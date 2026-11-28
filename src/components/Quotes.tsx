@@ -271,7 +271,7 @@ return <div className="content standard-invoice quotes-page"><style>{`
  <button className="secondary" type="button" onClick={()=>{setSearch('');setQuoteStatus('Todos');setDateFrom('');setDateTo('');}}>Limpiar</button>
  <span className="count" style={{width:"100%"}}>{filteredQuotes.length} resultados</span>
 </div><div className="card table-wrap quotes-list-table"><table><thead><tr><th>Número</th><th>Cliente</th><th>Fecha</th><th>Válida hasta</th><th>Estado</th><th>Total</th><th>Acciones</th></tr></thead><tbody>{filteredQuotes.map(q=><tr key={q.id} className="quote-editable-row"><td><strong>{q.number}</strong></td><td>{q.client}</td><td>{q.date}</td><td>{q.valid||'—'}</td><td><span className={q.valid&&q.valid<new Date().toISOString().slice(0,10)?'quote-status expired':'quote-status active'}>{q.valid&&q.valid<new Date().toISOString().slice(0,10)?'Vencida':'Vigente'}</span></td><td>{money(quoteFinancials(q.lines,q.discount,products,settings.billingInfo?.isvRate??15).total)}</td><td><button className="secondary" onClick={()=>setSelected(q)}><Eye size={14}/> Ver</button> <button className="secondary" onClick={()=>startEdit(q)}>Editar</button> <button className="icon-btn" aria-label="Eliminar cotización" onClick={()=>{if(confirm('¿Eliminar esta cotización?'))persist(quotes.filter(x=>x.id!==q.id))}}><Trash2 size={15}/></button></td></tr>)}{filteredQuotes.length===0&&<tr><td colSpan={7}><div className="empty"><h2>{quotes.length===0?'Aún no hay cotizaciones':'No hay resultados'}</h2><p>{quotes.length===0?'Crea tu primera cotización para empezar.':'Prueba con otro número o cliente.'}</p></div></td></tr>}</tbody></table></div></section></div>:null}
-{(creating||(!selected&&!showList))?<div className="orders-tab-panel">
+{(creating||(!selected&&!showList))?<>
  <div className="invoice-layout">
   <section className="card invoice-header-card quote-editor-card">
    <div className="invoice-header-grid">
@@ -431,4 +431,4 @@ return <div className="content standard-invoice quotes-page"><style>{`
   </label>
   <div className="invoice-code" style={{textAlign:"right"}}>{notes.length}/500</div>
  </section>
- </div>:null}</div></section>}
+ </>:null}</div></section></div>}
