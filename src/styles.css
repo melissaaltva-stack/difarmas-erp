@@ -8195,25 +8195,3 @@ button.icon-btn:focus-visible svg,
 }
 .app[data-theme="dark"] #root .app .invoice-ai-modal{background:#17231d;color:#e6f0e9;border-color:#34483e}
 .app[data-theme="dark"] #root .app .invoice-ai-modal-header{border-color:#34483e}
-
-
-/* Facturación estándar y Pedidos: accesos de izquierda a derecha */
-.billing-subnav-horizontal{
-  display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:4px;
-  margin-left:17px;
-  padding-left:10px;
-}
-.billing-subnav-horizontal button{
-  width:100%;
-  min-width:0;
-  text-align:center;
-  padding:9px 7px;
-  overflow-wrap:anywhere;
-}
-@media(max-width:900px){
-  .billing-subnav-horizontal{
-    grid-template-columns:minmax(0,1fr);
-  }
-}
