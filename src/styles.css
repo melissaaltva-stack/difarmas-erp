@@ -8255,7 +8255,7 @@ button.icon-btn:focus-visible svg,
 }
 #root .app .orders-tabs-bar .orders-tab-add{
  display:inline-flex;align-items:center;justify-content:center;gap:6px;
- flex:0 0 auto;min-height:42px;margin:4px 0 4px auto;padding:7px 13px;
+ flex:0 0 auto;min-height:42px;margin:4px 0 4px 0;padding:7px 13px;
  border:1px solid #d9e6dd!important;border-radius:12px!important;
  background:#fff!important;color:#347653!important;
  font-size:12px;font-weight:650;white-space:nowrap;
@@ -8269,7 +8269,7 @@ button.icon-btn:focus-visible svg,
 @media(max-width:650px){
  #root .app .orders-tabs-bar{min-height:68px;gap:8px;padding:10px}
  #root .app .orders-tabs-bar .orders-tab{flex-basis:140px;min-width:120px;min-height:46px}
- #root .app .orders-tabs-bar .orders-tab-add{min-height:40px;margin-left:2px;padding:6px 10px}
+ #root .app .orders-tabs-bar .orders-tab-add{min-height:40px;margin:4px 0 4px 0;padding:6px 10px}
  #root .app .orders-tab-content{padding:9px}
 }
 .app[data-theme="dark"] #root .app .orders-tabs-bar{
@@ -8290,3 +8290,11 @@ button.icon-btn:focus-visible svg,
  background:#26392d!important;border-color:#3d5b46!important;color:#c3e6cc!important;
 }
 .app[data-theme="dark"] #root .app .orders-tabs-bar .orders-tab-add:hover{background:#304b39!important}
+
+/* Ajustes de interacción: edición directa y botón Nuevo junto a las pestañas */
+#root .app .orders-tabs-bar .orders-tab-select{min-width:0;cursor:text}
+#root .app .orders-tabs-bar .orders-tab .orders-tab-title-input{
+ position:relative;z-index:2;display:block;flex:1 1 auto;
+ min-width:0;width:100%;pointer-events:auto;cursor:text;user-select:text;
+}
+#root .app .orders-tabs-bar .orders-tab-add{margin-left:0!important}
