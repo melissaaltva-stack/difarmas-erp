@@ -8056,7 +8056,7 @@ button.icon-btn:focus-visible svg,
 
 /* Acceso moderno a pedidos pendientes */
 #root .app .orders-heading{
-  display:flex;align-items:center;justify-content:flex-end;
+  display:flex;align-items:center;justify-content:flex-start;
   margin:0 0 12px;padding:0;
 }
 #root .app .orders-pending-shortcut{
@@ -8173,7 +8173,7 @@ button.icon-btn:focus-visible svg,
 .app[data-theme="dark"] #root .app .orders-pending-filter input{color:#e6f0e9}
 
 /* Accesos compactos en Factura estándar */
-#root .app .standard-invoice-shortcuts{display:flex;align-items:center;justify-content:flex-end;gap:9px;margin:0 0 12px;padding:0;flex-wrap:wrap}
+#root .app .standard-invoice-shortcuts{display:flex;align-items:center;justify-content:flex-start;gap:9px;margin:0 0 12px;padding:0;flex-wrap:wrap}
 #root .app .standard-invoice-shortcuts .orders-pending-shortcut{min-width:205px}
 #root .app .invoice-history-overlay,#root .app .invoice-ai-overlay{position:fixed;inset:0;z-index:1250;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(13,25,18,.5);backdrop-filter:blur(3px)}
 #root .app .invoice-history-modal{width:min(1120px,96vw);max-height:88vh;overflow:auto;margin:0;padding:16px}
