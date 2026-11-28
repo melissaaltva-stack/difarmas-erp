@@ -8440,3 +8440,8 @@ button.icon-btn:focus-visible svg,
 .app[data-theme="dark"] #purchases-panel .purchase-supplier-results>button{color:#e5f1e8}
 .app[data-theme="dark"] #purchases-panel .purchase-supplier-results>button:hover{background:#304b39}
 .app[data-theme="dark"] #purchases-panel .purchase-supplier-results>button small,.app[data-theme="dark"] #purchases-panel .purchase-supplier-no-results{color:#b0c7b8}
+
+
+/* Acción de cambios y devoluciones dentro de Nueva compra */
+#purchases-panel .purchase-returns-launch{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:32px;padding:6px 10px;font-size:11px;white-space:nowrap}
+@media(max-width:560px){#purchases-panel .purchase-inline-header-top{align-items:flex-start;flex-wrap:wrap}#purchases-panel .purchase-returns-launch{margin-left:auto}}
