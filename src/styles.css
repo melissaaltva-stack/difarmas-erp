@@ -8423,3 +8423,20 @@ button.icon-btn:focus-visible svg,
 #purchases-panel .purchase-supplier-field .purchase-new-supplier-icon svg{width:16px;height:16px}
 .app[data-theme="dark"] #purchases-panel .purchase-supplier-field .purchase-new-supplier-icon{background:#263d2e!important;border-color:#45634e!important;color:#bde7c9!important}
 .app[data-theme="dark"] #purchases-panel .purchase-supplier-field .purchase-new-supplier-icon:hover{background:#304b39!important}
+
+
+/* Buscador de proveedores con resultados en lista */
+#purchases-panel .purchase-supplier-field{position:relative}
+#purchases-panel .purchase-supplier-search-wrap{position:relative;display:flex;align-items:center;flex:1 1 auto;min-width:0}
+#purchases-panel .purchase-supplier-search-wrap>input{padding-left:29px!important}
+#purchases-panel .purchase-supplier-search-icon{position:absolute;left:9px;z-index:1;color:#71877a;pointer-events:none}
+#purchases-panel .purchase-supplier-results{position:absolute;z-index:40;top:calc(100% + 5px);left:0;right:37px;max-height:220px;overflow:auto;padding:4px;border:1px solid #d7e4db;border-radius:9px;background:#fff;box-shadow:0 8px 22px rgba(25,55,36,.16)}
+#purchases-panel .purchase-supplier-results>button{display:flex;width:100%;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 9px;border:0;border-radius:6px;background:transparent;color:#263b33;text-align:left;cursor:pointer}
+#purchases-panel .purchase-supplier-results>button:hover{background:#edf6f0}
+#purchases-panel .purchase-supplier-results>button strong{font-size:11px;font-weight:650}
+#purchases-panel .purchase-supplier-results>button small,#purchases-panel .purchase-supplier-no-results{font-size:10px;color:#71877a}
+#purchases-panel .purchase-supplier-no-results{padding:9px}
+.app[data-theme="dark"] #purchases-panel .purchase-supplier-results{background:#1b2b22;border-color:#405747}
+.app[data-theme="dark"] #purchases-panel .purchase-supplier-results>button{color:#e5f1e8}
+.app[data-theme="dark"] #purchases-panel .purchase-supplier-results>button:hover{background:#304b39}
+.app[data-theme="dark"] #purchases-panel .purchase-supplier-results>button small,.app[data-theme="dark"] #purchases-panel .purchase-supplier-no-results{color:#b0c7b8}
