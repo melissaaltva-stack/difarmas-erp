@@ -80,7 +80,6 @@ export function Purchases({products,sales,purchases,cart,setCart,search,setSearc
     setNewSupplierForm(emptyNewSupplier());
     setSupplierFormError('');
     setShowNewSupplierModal(false);
-    setPurchaseHeaderError('');
   };
   const minExpiry=sixMonthExpiryThreshold();
   const add=(p:Product)=>{const option=defaultPurchaseOption(p);setCart([...cart,{...p,purchaseLineId:crypto.randomUUID(),expiry:'',lot:'',qty:1,unitCost:Number((p.cost*option.unitsPerPresentation).toFixed(2)),purchaseUnit:option.name,baseUnitsPerPurchase:option.unitsPerPresentation,purchaseTaxRate:p.taxEnabled?Number(p.taxRate??15):0}]);setSearch('');setError('');};
