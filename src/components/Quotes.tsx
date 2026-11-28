@@ -431,4 +431,5 @@ return <div className="content standard-invoice quotes-page"><style>{`
   </label>
   <div className="invoice-code" style={{textAlign:"right"}}>{notes.length}/500</div>
  </section>
- </>:null}</div></section>}</div>
+ </>:null}</div></section>}</div>;
+}
