@@ -142,8 +142,11 @@ export function Purchases({products,sales,purchases,cart,setCart,search,setSearc
   }
 
   return <div className="content">
+  <div className="page-intro standard-invoice-shortcuts">
+    <button type="button" className="orders-pending-shortcut" onClick={()=>document.getElementById('purchase-order')?.scrollIntoView({behavior:'smooth',block:'start'})}><span className="orders-pending-shortcut-icon"><ShoppingCart size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Nueva compra</strong><small>Registrar una compra de proveedor</small></span></button>
+    <button type="button" className="orders-pending-shortcut" onClick={()=>setShowSupplierReturnsModal(true)} aria-label="Cambios y devoluciones"><span className="orders-pending-shortcut-icon"><ClipboardList size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Cambios y devoluciones</strong><small>Gestiona devoluciones a proveedores</small></span></button>
+  </div>
   <div id="purchases-panel">
-  <div className="purchase-page-heading purchase-main-actions"><button type="button" className="primary" onClick={()=>document.getElementById('purchase-order')?.scrollIntoView({behavior:'smooth',block:'start'})}><Plus size={16}/> Nueva compra</button><button type="button" className="orders-pending-shortcut purchase-returns-launch" onClick={()=>setShowSupplierReturnsModal(true)} aria-label="Cambios y devoluciones"><span className="orders-pending-shortcut-icon"><ClipboardList size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Cambios y devoluciones</strong><small>Gestiona devoluciones a proveedores</small></span></button></div>
   
   <div className="ai-purchase-launch" id="purchase-ai"><button className="primary" type="button" onClick={()=>setShowSuggestedPurchases(open=>!open)}><Sparkles size={17}/>{showSuggestedPurchases?'Ocultar compras sugeridas con IA':'Compras sugeridas con IA'}</button></div>
   {showSuggestedPurchases&&<section className="card ai-purchase-recommendations">
