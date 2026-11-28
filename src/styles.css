@@ -4426,7 +4426,7 @@ button.icon-btn:focus-visible svg,
 #purchases-panel .purchase-inline-header{display:grid;gap:10px;padding:0;border:0;border-radius:0;background:transparent;min-width:0}
 #purchases-panel .purchase-inline-header-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #purchases-panel .purchase-inline-header-top strong{font-size:13px;color:#214c41}
-#purchases-panel .purchase-inline-header-top button{padding:8px 11px;font-size:11px}
+#purchases-panel .purchase-inline-header-top button:not(.purchase-returns-launch){padding:8px 11px;font-size:11px}
 #purchases-panel .purchase-inline-header-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;width:100%;min-width:0;margin:0}
 #purchases-panel .purchase-inline-header-form label{display:block;min-width:0;font-size:11px;font-weight:700;color:#607a74}
 #purchases-panel .purchase-inline-header-form input,#purchases-panel .purchase-inline-header-form select{display:block;width:100%;min-width:0;height:38px;margin-top:5px;padding:8px 10px;border:1px solid #d9e5e2;border-radius:8px;background:#fff;color:#233c37;font:inherit;font-size:12px}
@@ -8442,6 +8442,6 @@ button.icon-btn:focus-visible svg,
 .app[data-theme="dark"] #purchases-panel .purchase-supplier-results>button small,.app[data-theme="dark"] #purchases-panel .purchase-supplier-no-results{color:#b0c7b8}
 
 
-/* Acción de cambios y devoluciones dentro de Nueva compra */
-#purchases-panel .purchase-returns-launch{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:32px;padding:6px 10px;font-size:11px;white-space:nowrap}
-@media(max-width:560px){#purchases-panel .purchase-inline-header-top{align-items:flex-start;flex-wrap:wrap}#purchases-panel .purchase-returns-launch{margin-left:auto}}
+/* Cambios y devoluciones: mismo acceso visual que Factura estándar y Pedidos */
+#purchases-panel .purchase-returns-launch{min-width:205px;white-space:normal}
+@media(max-width:560px){#purchases-panel .purchase-inline-header-top{align-items:flex-start;flex-wrap:wrap}#purchases-panel .purchase-returns-launch{width:100%;min-width:0}}
