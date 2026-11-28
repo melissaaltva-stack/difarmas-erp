@@ -8442,3 +8442,12 @@ button.icon-btn:focus-visible svg,
 /* Cambios y devoluciones: mismo acceso visual que Factura estándar y Pedidos */
 #purchases-panel .purchase-returns-launch{min-width:205px;white-space:normal}
 @media(max-width:560px){#purchases-panel .purchase-inline-header-top{align-items:flex-start;flex-wrap:wrap}#purchases-panel .purchase-returns-launch{width:100%;min-width:0}}
+
+
+/* Compact floating FARMI assistant button to avoid covering page controls. */
+.farmi-floating-assistant{right:16px;bottom:16px;gap:8px}
+.farmi-assistant-fab{width:42px;height:42px;min-height:42px;padding:0;gap:0;border-radius:50%;box-shadow:0 4px 14px rgba(20,50,40,.2)}
+.farmi-assistant-fab span{display:none}
+.farmi-assistant-fab svg{width:19px;height:19px}
+.farmi-assistant-fab:hover{transform:translateY(-1px);box-shadow:0 6px 18px rgba(20,50,40,.24)}
+@media(max-width:640px){.farmi-floating-assistant{right:10px;bottom:10px}.farmi-assistant-fab{width:38px;height:38px;min-height:38px}.farmi-assistant-fab svg{width:18px;height:18px}}
