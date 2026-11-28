@@ -8345,3 +8345,7 @@ button.icon-btn:focus-visible svg,
 .inventory-tab-panel .expiry-filter-row button{padding:8px 11px;font-size:11px}
 .inventory-tab-panel .table-wrap{margin-top:0}
 @media(max-width:650px){.inventory-tabs-bar{gap:4px;padding:5px}.inventory-tab{flex:1 1 100%;justify-content:flex-start;padding:10px 12px}.inventory-tab-panel .expiry-control-panel{padding:10px}}
+
+.inventory-tab-panel .expiry-products-table{margin-top:12px;border:1px solid var(--border-color,#e2ebe9);border-radius:10px;background:var(--card-bg,#fff)}
+.inventory-tab-panel .expiry-products-table table{width:100%;min-width:650px}
+.inventory-tab-panel .expiry-products-table td small{display:block;margin-top:3px;color:var(--text-secondary,#748a83);font-size:10px}
