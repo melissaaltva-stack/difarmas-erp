@@ -8413,3 +8413,13 @@ button.icon-btn:focus-visible svg,
 .app[data-theme="dark"] #purchases-panel .purchase-inline-header-form select{
   background:#1b2b22!important;color:#e5f1e8!important;border-color:#3a5143!important;
 }
+
+
+/* Nuevo proveedor como acción de icono junto al campo */
+#purchases-panel .purchase-supplier-field{display:flex;align-items:center;gap:5px;min-width:0}
+#purchases-panel .purchase-supplier-field>input{flex:1 1 auto;min-width:0;width:100%}
+#purchases-panel .purchase-supplier-field .purchase-new-supplier-icon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 32px;width:32px;height:32px;min-height:32px;padding:0;border:1px solid #cfe1d6!important;border-radius:7px!important;background:#f1f8f3!important;color:#28764e!important;cursor:pointer}
+#purchases-panel .purchase-supplier-field .purchase-new-supplier-icon:hover{background:#e3f2e8!important;border-color:#9fc9ad!important}
+#purchases-panel .purchase-supplier-field .purchase-new-supplier-icon svg{width:16px;height:16px}
+.app[data-theme="dark"] #purchases-panel .purchase-supplier-field .purchase-new-supplier-icon{background:#263d2e!important;border-color:#45634e!important;color:#bde7c9!important}
+.app[data-theme="dark"] #purchases-panel .purchase-supplier-field .purchase-new-supplier-icon:hover{background:#304b39!important}
