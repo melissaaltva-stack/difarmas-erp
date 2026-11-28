@@ -8298,3 +8298,34 @@ button.icon-btn:focus-visible svg,
  min-width:0;width:100%;pointer-events:auto;cursor:text;user-select:text;
 }
 #root .app .orders-tabs-bar .orders-tab-add{margin-left:0!important}
+
+
+/* Contraste del texto editable en las pestañas de Pedidos */
+#root .app .orders-tabs-bar .orders-tab .orders-tab-title-input,
+#root .app .orders-tabs-bar .orders-tab .orders-tab-title-input:focus {
+  color: #263b33 !important;
+  -webkit-text-fill-color: #263b33 !important;
+  opacity: 1 !important;
+}
+#root .app .orders-tabs-bar .orders-tab .orders-tab-title-input::placeholder {
+  color: #52665b !important;
+  -webkit-text-fill-color: #52665b !important;
+  opacity: 1 !important;
+}
+#root .app .orders-tabs-bar .orders-tab.active .orders-tab-title-input {
+  color: #145c3d !important;
+  -webkit-text-fill-color: #145c3d !important;
+}
+.app[data-theme="dark"] #root .app .orders-tabs-bar .orders-tab .orders-tab-title-input,
+.app[data-theme="dark"] #root .app .orders-tabs-bar .orders-tab .orders-tab-title-input:focus {
+  color: #edf7ef !important;
+  -webkit-text-fill-color: #edf7ef !important;
+}
+.app[data-theme="dark"] #root .app .orders-tabs-bar .orders-tab .orders-tab-title-input::placeholder {
+  color: #c0d2c5 !important;
+  -webkit-text-fill-color: #c0d2c5 !important;
+}
+.app[data-theme="dark"] #root .app .orders-tabs-bar .orders-tab.active .orders-tab-title-input {
+  color: #e3f6e9 !important;
+  -webkit-text-fill-color: #e3f6e9 !important;
+}
