@@ -8195,3 +8195,103 @@ button.icon-btn:focus-visible svg,
 }
 .app[data-theme="dark"] #root .app .invoice-ai-modal{background:#17231d;color:#e6f0e9;border-color:#34483e}
 .app[data-theme="dark"] #root .app .invoice-ai-modal-header{border-color:#34483e}
+
+\n\n/* Propuesta aprobada: pestañas minimalistas con indicador inferior */
+#root .app .orders-tabs-bar{
+  display:flex;align-items:center;flex-wrap:nowrap;gap:22px;
+  min-height:48px;padding:5px 14px;
+  overflow-x:auto;overflow-y:hidden;
+  background:var(--surface,#fff);
+  border-bottom:1px solid var(--border,#e5ebe7);
+  scrollbar-width:thin;
+}
+#root .app .orders-tabs-bar .orders-tab{
+  position:relative;display:flex;align-items:center;gap:5px;
+  flex:0 0 auto;min-width:105px;max-width:190px;min-height:38px;
+  padding:2px 1px 0;border:0!important;border-bottom:2px solid transparent!important;
+  border-radius:0!important;background:transparent!important;box-shadow:none!important;
+  color:var(--text-secondary,#718078)!important;
+  transition:color .15s ease,border-color .15s ease;
+}
+#root .app .orders-tabs-bar .orders-tab:hover{
+  background:transparent!important;border-color:transparent!important;
+  border-bottom-color:transparent!important;color:var(--text,#263b33)!important;
+  box-shadow:none!important;
+}
+#root .app .orders-tabs-bar .orders-tab.active{
+  background:transparent!important;border:0!important;
+  border-bottom:2px solid #26865e!important;border-radius:0!important;
+  color:var(--text,#263b33)!important;box-shadow:none!important;margin:0;
+}
+#root .app .orders-tabs-bar .orders-tab.active:before{display:none!important}
+#root .app .orders-tabs-bar .orders-tab .orders-tab-select{
+  display:flex;align-items:center;gap:7px;flex:1;min-width:0;
+  padding:5px 1px;cursor:pointer;
+}
+#root .app .orders-tabs-bar .orders-tab .orders-tab-dot{
+  width:6px;height:6px;flex:0 0 6px;border-radius:50%;
+  box-shadow:none;background:#d59b45;
+}
+#root .app .orders-tabs-bar .orders-tab .orders-tab-dot.saved{background:#8a9da5}
+#root .app .orders-tabs-bar .orders-tab.active .orders-tab-dot{background:#26865e}
+#root .app .orders-tabs-bar .orders-tab .orders-tab-title-input{
+  width:100%;min-width:0;min-height:24px;padding:2px 0;
+  border:0!important;border-radius:0!important;border-bottom:1px solid transparent!important;
+  outline:0!important;background:transparent!important;box-shadow:none!important;
+  color:inherit!important;-webkit-text-fill-color:currentColor!important;
+  font-size:12px;font-weight:600;letter-spacing:0;
+}
+#root .app .orders-tabs-bar .orders-tab .orders-tab-title-input::placeholder{
+  color:inherit!important;-webkit-text-fill-color:currentColor!important;
+  opacity:.82;font-weight:550;
+}
+#root .app .orders-tabs-bar .orders-tab .orders-tab-title-input:focus{
+  border-bottom-color:#26865e!important;
+}
+#root .app .orders-tabs-bar .orders-tab .orders-tab-close{
+  width:18px;height:18px;flex:0 0 18px;padding:0;
+  border:0;border-radius:50%;background:transparent!important;
+  color:var(--text-secondary,#87948d)!important;opacity:.55;
+}
+#root .app .orders-tabs-bar .orders-tab .orders-tab-close:hover{
+  background:var(--surface-muted,#eef3ef)!important;color:#a33f3f!important;opacity:1;
+}
+#root .app .orders-tabs-bar .orders-tab-add{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  flex:0 0 auto;min-height:30px;margin:0 0 0 auto;padding:4px 8px;
+  border:0;border-radius:6px;background:transparent!important;
+  color:var(--primary,#327653)!important;font-size:11px;font-weight:600;
+}
+#root .app .orders-tabs-bar .orders-tab-add:hover{
+  background:var(--surface-muted,#eef3ef)!important;
+}
+#root .app .orders-tabs-bar .orders-tab-add svg{width:14px;height:14px}
+#root .app .orders-tab-content{padding:14px}
+@media(max-width:650px){
+  #root .app .orders-tabs-bar{min-height:44px;gap:15px;padding:4px 9px}
+  #root .app .orders-tabs-bar .orders-tab{min-width:95px;max-width:150px}
+  #root .app .orders-tabs-bar .orders-tab-add{margin-left:auto;white-space:nowrap}
+  #root .app .orders-tab-content{padding:9px}
+}
+.app[data-theme="dark"] #root .app .orders-tabs-bar{
+  background:var(--surface,#17231d);border-color:var(--border,#34483e);
+}
+.app[data-theme="dark"] #root .app .orders-tabs-bar .orders-tab{
+  background:transparent!important;color:#bdcec3!important;
+}
+.app[data-theme="dark"] #root .app .orders-tabs-bar .orders-tab:hover{
+  background:transparent!important;color:#e5f1e9!important;
+}
+.app[data-theme="dark"] #root .app .orders-tabs-bar .orders-tab.active{
+  background:transparent!important;color:#edf7f0!important;
+  border-bottom-color:#68b486!important;
+}
+.app[data-theme="dark"] #root .app .orders-tabs-bar .orders-tab .orders-tab-title-input{
+  color:inherit!important;-webkit-text-fill-color:currentColor!important;
+}
+.app[data-theme="dark"] #root .app .orders-tabs-bar .orders-tab-add{
+  background:transparent!important;color:#b9e0c6!important;
+}
+.app[data-theme="dark"] #root .app .orders-tabs-bar .orders-tab-add:hover{
+  background:#203a2c!important;
+}
