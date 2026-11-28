@@ -45,7 +45,7 @@ export function CustomerSearchInput({customers,query,onQueryChange,open,onOpenCh
     {!showConsumerFinal&&matches.length===0&&<div className="customer-search-empty">No se encontraron clientes. Puedes registrar uno nuevo.</div>}
    </div>}
   </div>
-  <button className="text-button register-customer-button" type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>{onOpenChange(false);onRegisterNew();}}><UserPlus size={15}/> Registrar cliente nuevo</button>
+  <button className="icon-btn register-customer-icon" type="button" aria-label="Registrar nuevo cliente" title="Registrar nuevo cliente" onMouseDown={event=>event.preventDefault()} onClick={()=>{onOpenChange(false);onRegisterNew();}}><UserPlus size={17}/></button>
   {children}
  </div>;
 }
