@@ -8372,3 +8372,44 @@ button.icon-btn:focus-visible svg,
 #root .app .purchase-grid.purchase-grid-stacked{grid-template-columns:minmax(0,1fr);align-items:start}
 #root .app .purchase-grid.purchase-grid-stacked>.checkout{position:static;top:auto;width:100%;min-width:0;box-sizing:border-box}
 #root .app .purchase-grid.purchase-grid-stacked>section{min-width:0;width:100%}
+
+
+/* Nueva compra: datos compactos con proporciones de Factura estándar */
+#purchases-panel .purchase-head{
+  gap:9px!important;
+  padding:12px!important;
+}
+#purchases-panel .purchase-inline-header{gap:8px!important}
+#purchases-panel .purchase-inline-header-top{align-items:center!important;gap:8px!important}
+#purchases-panel .purchase-inline-header-top strong{font-size:12px!important;line-height:1.2}
+#purchases-panel .purchase-inline-header-top button{
+  min-height:30px!important;height:30px!important;padding:4px 9px!important;
+  border-radius:7px!important;font-size:10px!important;line-height:1.1;
+}
+#purchases-panel .purchase-inline-header-form{
+  grid-template-columns:repeat(4,minmax(0,1fr))!important;
+  align-items:end!important;gap:8px 10px!important;
+}
+#purchases-panel .purchase-inline-header-form>label{
+  gap:4px;font-size:10px!important;line-height:1.25;
+}
+#purchases-panel .purchase-inline-header-form input,
+#purchases-panel .purchase-inline-header-form select{
+  height:32px!important;min-height:32px!important;margin:0!important;
+  padding:4px 8px!important;border-radius:7px!important;font-size:11px!important;
+}
+#purchases-panel .purchase-head>.search{min-height:36px!important}
+@media(max-width:900px){
+  #purchases-panel .purchase-inline-header-form{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(max-width:560px){
+  #purchases-panel .purchase-head{padding:10px!important}
+  #purchases-panel .purchase-inline-header-form{grid-template-columns:minmax(0,1fr)!important;gap:8px!important}
+  #purchases-panel .purchase-inline-header-top{flex-direction:row!important;align-items:center!important}
+}
+.app[data-theme="dark"] #purchases-panel .purchase-inline-header-top strong{color:#d8eee1!important}
+.app[data-theme="dark"] #purchases-panel .purchase-inline-header-form>label{color:#b7cfc1!important}
+.app[data-theme="dark"] #purchases-panel .purchase-inline-header-form input,
+.app[data-theme="dark"] #purchases-panel .purchase-inline-header-form select{
+  background:#1b2b22!important;color:#e5f1e8!important;border-color:#3a5143!important;
+}
