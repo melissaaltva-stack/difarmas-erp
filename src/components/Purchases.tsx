@@ -143,7 +143,6 @@ export function Purchases({products,sales,purchases,cart,setCart,search,setSearc
 
   return <div className="content">
   <div className="page-intro standard-invoice-shortcuts">
-    <button type="button" className="orders-pending-shortcut" onClick={()=>document.getElementById('purchase-order')?.scrollIntoView({behavior:'smooth',block:'start'})}><span className="orders-pending-shortcut-icon"><ShoppingCart size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Nueva compra</strong><small>Registrar una compra de proveedor</small></span></button>
     <button type="button" className="orders-pending-shortcut" onClick={()=>setShowSupplierReturnsModal(true)} aria-label="Cambios y devoluciones"><span className="orders-pending-shortcut-icon"><ClipboardList size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Cambios y devoluciones</strong><small>Gestiona devoluciones a proveedores</small></span></button>
   </div>
   <div id="purchases-panel">
