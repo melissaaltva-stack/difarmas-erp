@@ -8458,3 +8458,23 @@ button.icon-btn:focus-visible svg,
 
 /* Inventario · traslados */
 .inventory-transfers-panel{display:grid;gap:14px}.inventory-transfer-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.inventory-transfer-summary>div{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid var(--border,#e5e7eb);border-radius:12px;background:var(--surface,#fff)}.inventory-transfer-summary small{font-size:12px;color:var(--muted,#6b7280)}.inventory-transfer-summary strong{font-size:22px;font-variant-numeric:tabular-nums}.inventory-transfer-form{display:grid;gap:12px}.inventory-transfer-locations,.inventory-transfer-product-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.inventory-transfer-form label{display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--text,#111827)}.inventory-transfer-form input,.inventory-transfer-form select{width:100%;min-width:0;box-sizing:border-box;height:36px;border:1px solid var(--border,#d1d5db);border-radius:8px;padding:0 10px;background:var(--surface,#fff);color:var(--text,#111827);font:inherit;font-weight:400}.inventory-transfer-stock{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;color:var(--muted,#6b7280)}.inventory-transfer-error{margin:0;color:#b91c1c;font-size:13px}.inventory-transfer-note{margin:0;font-size:12px;color:var(--muted,#6b7280)}.inventory-transfer-status{display:inline-flex;padding:4px 8px;border-radius:999px;background:#fff7ed;color:#9a3412;font-size:12px;font-weight:600;white-space:nowrap}.inventory-transfer-status.received{background:#ecfdf5;color:#047857}.inventory-transfer-receive{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.inventory-transfers-panel .table-scroll{overflow-x:auto}.inventory-transfers-panel table td small{display:block;margin-top:3px;color:var(--muted,#6b7280);font-size:11px}.inventory-transfers-panel .card-title p{margin-top:4px}@media(max-width:700px){.inventory-transfer-locations,.inventory-transfer-product-row{grid-template-columns:1fr}.inventory-transfer-summary>div{padding:10px}}
+
+
+.order-print-sheet{display:none}
+@media print{
+ @page{size:letter;margin:14mm}
+ body *{visibility:hidden!important}
+ .order-print-sheet,.order-print-sheet *{visibility:visible!important}
+ .order-print-sheet{display:block!important;position:absolute!important;left:0!important;top:0!important;width:100%!important;box-sizing:border-box!important;padding:4mm!important;background:#fff!important;color:#17252a!important;font-family:Arial,sans-serif!important;font-size:10pt!important}
+ .order-print-sheet header{display:flex!important;justify-content:space-between!important;align-items:flex-start!important;gap:20px!important;border-bottom:2px solid #16856b!important;padding-bottom:12px!important;margin-bottom:16px!important}
+ .order-print-sheet h1{font-size:22pt!important;margin:0 0 4px!important}
+ .order-print-sheet h2{font-size:15pt!important;margin:0!important}
+ .order-print-sheet p{margin:4px 0!important}
+ .order-print-customer{margin:12px 0 18px!important}
+ .order-print-sheet table{width:100%!important;border-collapse:collapse!important;font-size:9pt!important}
+ .order-print-sheet th,.order-print-sheet td{border:1px solid #cbd5d1!important;padding:7px!important;text-align:left!important}
+ .order-print-sheet th{background:#eef4f1!important}
+ .order-print-total{margin:16px 0 0 auto!important;width:240px!important;text-align:right!important}
+ .order-print-total h2{margin-top:8px!important;font-size:16pt!important}
+ .order-print-notes{margin-top:20px!important;border:1px solid #cbd5d1!important;padding:10px!important}
+}
