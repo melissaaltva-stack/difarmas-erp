@@ -1,6 +1,6 @@
 import type {
   CashClosure, CashMovement, CashOpeningBalance, Customer, Supplier, ErpSettings, Expense, InventoryMovement, Payable, PaymentTransaction, Product, PurchaseCostHistoryEntry, PurchaseRecord, PurchaseLogisticsRecord,
-  Receivable, SaleRecord, OrderRecord, MissingProductRequest, SupplierReturnRecord, SaleAdjustmentRecord, QuoteRecord, AccountingAccount, AccountingEntry, HrEmployee, HrAttendanceRecord, HrLeaveRequest, InventoryLot, LotKardexMovement,
+  Receivable, SaleRecord, OrderRecord, MissingProductRequest, SupplierReturnRecord, SaleAdjustmentRecord, QuoteRecord, AccountingAccount, AccountingEntry, HrEmployee, HrAttendanceRecord, HrLeaveRequest, InventoryLot, LotKardexMovement, InventoryTransfer,
 } from '../domain/types';
 import { requireSupabase } from './supabaseClient';
 
@@ -20,6 +20,7 @@ export type ErpSnapshot = {
   payables: Payable[];
   inventoryMovements: InventoryMovement[];
   inventoryLots?: InventoryLot[];
+  inventoryTransfers?: InventoryTransfer[];
   lotKardex?: LotKardexMovement[];
   fefoProductIds?: number[];
   monthlyGoal: number;
@@ -50,7 +51,7 @@ function normalizeSnapshot(value: unknown): ErpSnapshot {
       throw new Error(`El campo ${key} de los datos guardados no es válido.`);
     }
   }
-  for (const key of ['cashClosures', 'cashMovements', 'cashOpenings', 'paymentTransactions', 'missingProductRequests', 'supplierReturns', 'saleAdjustments', 'quotes', 'orders', 'hrEmployees', 'hrAttendance', 'hrLeaveRequests', 'inventoryLots', 'lotKardex', 'fefoProductIds', 'purchaseLogistics'] as const) {
+  for (const key of ['cashClosures', 'cashMovements', 'cashOpenings', 'paymentTransactions', 'missingProductRequests', 'supplierReturns', 'saleAdjustments', 'quotes', 'orders', 'hrEmployees', 'hrAttendance', 'hrLeaveRequests', 'inventoryLots', 'inventoryTransfers', 'lotKardex', 'fefoProductIds', 'purchaseLogistics'] as const) {
     if (value[key] !== undefined && !Array.isArray(value[key])) {
       throw new Error(`El campo ${key} de los datos guardados no es válido.`);
     }
@@ -76,6 +77,7 @@ function normalizeSnapshot(value: unknown): ErpSnapshot {
     payables: (value.payables ?? []) as Payable[],
     inventoryMovements: (value.inventoryMovements ?? []) as InventoryMovement[],
     inventoryLots: (value.inventoryLots ?? []) as InventoryLot[],
+    inventoryTransfers: (value.inventoryTransfers ?? []) as InventoryTransfer[],
     lotKardex: (value.lotKardex ?? []) as LotKardexMovement[],
     fefoProductIds: (value.fefoProductIds ?? []) as number[],
     monthlyGoal,
