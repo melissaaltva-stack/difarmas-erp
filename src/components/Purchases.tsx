@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ListExportActions } from './ListExportActions';
 import type { Dispatch, SetStateAction } from 'react';
 import { ShoppingCart, Search, Boxes, CalendarClock, History, TrendingUp, TrendingDown, Minus, AlertTriangle, Sparkles, Plus, Trash2, UserPlus, ClipboardList } from 'lucide-react';
 import type { PurchaseItem, Product, Supplier, PurchaseCostHistoryEntry, SaleRecord, PurchaseRecord } from '../domain/types';
@@ -133,7 +134,7 @@ export function Purchases({products,sales,purchases,cart,setCart,search,setSearc
         <label>Hasta<input type="date" value={purchaseListTo} min={purchaseListFrom||undefined} onChange={e=>{setPurchaseListTo(e.target.value);setPurchaseListPage(1);}}/></label>
         <button type="button" className="secondary purchase-list-clear" onClick={resetPurchaseFilters}>Limpiar filtros</button>
       </section>
-      <div className="purchase-list-summary"><span>{filteredPurchases.length} {filteredPurchases.length===1?'compra encontrada':'compras encontradas'}</span><span>Mostrando {filteredPurchases.length?((currentPage-1)*purchaseListPageSize+1):0}–{Math.min(currentPage*purchaseListPageSize,filteredPurchases.length)} de {filteredPurchases.length}</span></div>
+      <div className="purchase-list-summary"><span>{filteredPurchases.length} {filteredPurchases.length===1?'compra encontrada':'compras encontradas'}</span><span>Mostrando {filteredPurchases.length?((currentPage-1)*purchaseListPageSize+1):0}–{Math.min(currentPage*purchaseListPageSize,filteredPurchases.length)} de {filteredPurchases.length}</span></div><ListExportActions title="Lista de compras" rows={filteredPurchases} columns={[{title:'Fecha',value:r=>formatPurchaseDate(r.invoiceDate||r.date)},{title:'Proveedor',value:r=>r.supplier||'—'},{title:'N.º de factura',value:r=>r.invoiceNumber||'—'},{title:'Condiciones de pago',value:r=>r.paymentTerms||r.paymentMethod||'—'},{title:'Total',value:r=>r.total}]}/>
       <section className="card purchase-record-list">
         {visiblePurchases.length===0?<div className="purchase-detail-empty"><ShoppingCart size={24}/><strong>{purchases.length?'No hay resultados para estos filtros':'No hay compras registradas'}</strong><span>{purchases.length?'Cambia los filtros o utiliza «Limpiar filtros».':'Las compras aparecerán aquí después de confirmar su recepción.'}</span></div>:<div className="purchase-record-table-wrap"><table className="purchase-record-table"><thead><tr><th>Fecha</th><th>Proveedor</th><th>N.º de factura</th><th>Condiciones de pago</th><th>Total</th></tr></thead><tbody>{visiblePurchases.map(record=><tr key={record.id}><td>{formatPurchaseDate(record.invoiceDate||record.date)}</td><td>{record.supplier||'—'}</td><td>{record.invoiceNumber||'—'}</td><td>{record.paymentTerms||record.paymentMethod||'—'}</td><td><strong>{money(record.total)}</strong></td></tr>)}</tbody></table></div>}
       </section>
