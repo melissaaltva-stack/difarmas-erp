@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FileText, Printer, Search, Trash2, Plus, CheckCircle2, X, ChevronDown, BadgePercent, BrainCircuit, ClipboardList } from 'lucide-react';
+import { FileText, Printer, Search, Trash2, Plus, CheckCircle2, X, ChevronDown, BadgePercent, BrainCircuit, ClipboardList, Eraser, Save } from 'lucide-react';
 import type { CartItem, Customer, ErpSettings, Product, SaleRecord, StandardInvoiceDetails, OrderRecord } from '../domain/types';
 import { RegisterCustomerModal } from './Customers';
 import { CustomerSearchInput } from './CustomerSearchInput';
@@ -180,7 +180,12 @@ export function StandardInvoice({products,customers,sales,settings,payment,setPa
    <div className="invoice-summary-row invoice-summary-isv"><span>ISV</span><strong>{money(taxTotal)}</strong></div>
   </div>
   <div className="invoice-total"><span>Total de la factura</span><strong>{money(total)}</strong></div>
-  <div className="invoice-actions"><button className="secondary" onClick={()=>{setCart([]);setLineAdjustments({});}} disabled={!cart.length}>Vaciar detalle</button>{orderEditId===null&&!invoiceOrderId&&!editingInvoice&&<button type="button" className="secondary" onClick={saveAsOrder} disabled={!cart.length}>Guardar pedido</button>}<button className="primary" onClick={submit} disabled={!cart.length}>{orderEditId!==null?'Guardar cambios del pedido':editingInvoice?'Guardar cambios':invoiceOrderId?'Facturar pedido':'Imprimir factura'}</button></div>
+  <div className="invoice-actions order-editor-actions">
+   <button type="button" className="secondary" onClick={()=>{if(cart.length&&window.confirm('¿Vaciar todos los productos del detalle?')){setCart([]);setLineAdjustments({});setTaxDrafts({});setError('');}}} disabled={!cart.length}><Eraser size={15}/>Vaciar detalle</button>
+   <button type="button" className="secondary" onClick={()=>{if((cart.length||editingInvoice||invoiceOrderId!==null||orderEditId!==null)&&!window.confirm('¿Cancelar y descartar los cambios actuales?'))return;setCart([]);setLineAdjustments({});setTaxDrafts({});setSearch('');setCustomer('Consumidor Final');setCustomerSearch('Consumidor Final');setCustomerPickerOpen(false);setRtn('');setCustomerAddress('');setCustomerPhone('');setTerms('Contado');setNotes('');setEditingInvoice(null);setInvoiceOrderId(null);setOrderEditId(null);setError('');setNotice('Operación cancelada.');}}><X size={15}/>Cancelar</button>
+   {orderEditId===null&&!invoiceOrderId&&!editingInvoice&&<button type="button" className="secondary" onClick={saveAsOrder} disabled={!cart.length}><Save size={15}/>Guardar pedido</button>}
+   <button type="button" className="primary" onClick={submit} disabled={!cart.length}><Printer size={15}/>{orderEditId!==null?'Guardar cambios del pedido':editingInvoice?'Guardar cambios':invoiceOrderId?'Facturar pedido':'Imprimir factura'}</button>
+  </div>
  </section>
  <section className="card invoice-header-card invoice-notes-card"><div className="invoice-field inv-span-12"><label className="field-label" htmlFor="standard-invoice-notes">Notas de la factura</label><textarea id="standard-invoice-notes" rows={2} value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Ingresar notas en la factura (opcional)" /></div></section>
  
