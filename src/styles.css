@@ -7212,7 +7212,7 @@ button.icon-btn:focus-visible svg,
 
 .invoice-history-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .invoice-history-actions .secondary{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
-.invoice-detail-backdrop{z-index:120;backdrop-filter:blur(2px)}
+.invoice-detail-backdrop{z-index:1260;backdrop-filter:blur(3px)}
 .invoice-detail-modal{width:min(980px,100%);padding:20px;max-height:88vh}
 .invoice-detail-modal .modal-head{align-items:center;margin-bottom:14px}
 .invoice-detail-modal .modal-head h2{font-size:18px;color:var(--text-primary,#243c38)}
