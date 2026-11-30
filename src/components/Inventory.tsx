@@ -31,7 +31,7 @@ const makeBarcode = (products: Product[]) => {
   return code;
 };
 
-export function Inventory({products, allProducts, search, setSearch, movements, lots, lotKardex, fefoProductIds, onAddOpeningLot, onActivateFefo, onAdjustLot, onFraction, onNew, onEdit}:{products:Product[];allProducts:Product[];search:string;setSearch:(v:string)=>void;movements:InventoryMovement[];lots:InventoryLot[];lotKardex:LotKardexMovement[];fefoProductIds:number[];onAddOpeningLot:(productId:number,lotCode:string,expiry:string,quantity:number,unitCost:number,supplier:string)=>boolean;onActivateFefo:(productId:number)=>boolean;onAdjustLot:(lotId:string,delta:number,note:string)=>boolean;onFraction:(sourceId:number,packageQuantity:number,unitsPerPackage:number,presentationName:string,unitsPerPresentation:number,baseUnitName:string)=>boolean;onNew:()=>void;onEdit:(p:Product)=>void;transfers:InventoryTransfer[];onCreateTransfer:(origin:string,destination:string,productId:number,quantity:number,note:string)=>InventoryTransfer|null;onReceiveTransfer:(id:string)=>boolean;canWriteTransfers:boolean}) {
+export function Inventory({products, allProducts, search, setSearch, movements, lots, lotKardex, fefoProductIds, onAddOpeningLot, onActivateFefo, onAdjustLot, onFraction, transfers, onCreateTransfer, onReceiveTransfer, canWriteTransfers, onNew, onEdit}:{products:Product[];allProducts:Product[];search:string;setSearch:(v:string)=>void;movements:InventoryMovement[];lots:InventoryLot[];lotKardex:LotKardexMovement[];fefoProductIds:number[];onAddOpeningLot:(productId:number,lotCode:string,expiry:string,quantity:number,unitCost:number,supplier:string)=>boolean;onActivateFefo:(productId:number)=>boolean;onAdjustLot:(lotId:string,delta:number,note:string)=>boolean;onFraction:(sourceId:number,packageQuantity:number,unitsPerPackage:number,presentationName:string,unitsPerPresentation:number,baseUnitName:string)=>boolean;onNew:()=>void;onEdit:(p:Product)=>void;transfers:InventoryTransfer[];onCreateTransfer:(origin:string,destination:string,productId:number,quantity:number,note:string)=>InventoryTransfer|null;onReceiveTransfer:(id:string)=>boolean;canWriteTransfers:boolean}) {
   const lowStock = products.filter(p => p.itemType !== 'Servicio' && p.stock <= p.minStock);
   const usesLotExpiry = (p: Product) => fefoProductIds.includes(p.id);
   const productLotsForExpiry = (p: Product) => lots.filter(lot => lot.productId === p.id && lot.quantityRemaining > 0);
@@ -54,7 +54,7 @@ export function Inventory({products, allProducts, search, setSearch, movements, 
   const expired = products.filter(hasExpiredLot);
   const lowMargin = products.filter(p => margin(p.retail, p.cost) < 15);
   const [inventoryView, setInventoryView] = useState<'products'|'lots'|'kardex'>('products');
-  const [activeInventoryTab, setActiveInventoryTab] = useState<'inventory'|'expiry'|'movements'>('inventory');
+  const [activeInventoryTab, setActiveInventoryTab] = useState<'inventory'|'expiry'|'movements'|'transfers'>('inventory');
   const [expiryFilter, setExpiryFilter] = useState<'all'|'expired'|'30'|'60'|'90'|'180'|'missing'>('all');
   const movementToday = new Date().toLocaleDateString('en-CA');
   const [movementFrom, setMovementFrom] = useState(()=>movementToday.slice(0,8)+'01');
