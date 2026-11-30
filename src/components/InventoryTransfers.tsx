@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { ArrowLeftRight, CheckCircle2, Package, Truck } from 'lucide-react';
 import type { InventoryTransfer, Product } from '../domain/types';
 
@@ -12,7 +12,7 @@ export function InventoryTransfers({products,transfers,onCreate,onReceive,canWri
   const [error,setError]=useState('');
   const product=products.find(p=>p.id===productId);
   const pending=transfers.filter(t=>t.status==='En tránsito');
-  const submit=(event:React.FormEvent)=>{event.preventDefault();setError('');const created=onCreate(origin,destination,productId,Number(quantity),note);if(!created){setError('No se pudo crear el traslado. Verifica el stock, la cantidad, el lote disponible y las ubicaciones.');return;}setQuantity('1');setNote('');};
+  const submit=(event:FormEvent)=>{event.preventDefault();setError('');const created=onCreate(origin,destination,productId,Number(quantity),note);if(!created){setError('No se pudo crear el traslado. Verifica el stock, la cantidad, el lote disponible y las ubicaciones.');return;}setQuantity('1');setNote('');};
   return <div className="inventory-tab-panel inventory-transfers-panel">
     <div className="inventory-transfer-summary"><div><small>En tránsito</small><strong>{pending.length}</strong></div><div><small>Traslados registrados</small><strong>{transfers.length}</strong></div></div>
     <form className="card inventory-transfer-form" onSubmit={submit}>
