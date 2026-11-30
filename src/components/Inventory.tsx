@@ -58,7 +58,7 @@ export function Inventory({products, allProducts, search, setSearch, movements, 
   const catalogs:ProductCatalogs={categories:settings.productCatalogs?.categories??['Medicamentos','Vitaminas','Insumos','Cuidado personal'],presentations:settings.productCatalogs?.presentations??['Caja','Frasco','Ampolla','Blíster','Unidad'],laboratories:settings.productCatalogs?.laboratories??['Genérico']};
   const saveCatalogs=(next:ProductCatalogs)=>setSettings({...settings,productCatalogs:next});
   const addCatalogEntry=(key:keyof ProductCatalogs,value:string)=>{const name=value.trim();if(!name)return false;const current=catalogs[key];if(current.some(item=>item.toLocaleLowerCase('es-HN')===name.toLocaleLowerCase('es-HN')))return false;saveCatalogs({...catalogs,[key]:[...current,name].sort((a,b)=>a.localeCompare(b,'es-HN'))});return true;};
-  const [activeInventoryTab, setActiveInventoryTab] = useState<'inventory'|'expiry'|'movements'|'transfers'>('inventory');
+  const [activeInventoryTab, setActiveInventoryTab] = useState<'inventory'|'expiry'|'movements'|'transfers'|'catalogs'>('inventory');
   const [expiryFilter, setExpiryFilter] = useState<'all'|'expired'|'30'|'60'|'90'|'180'|'missing'>('all');
   const movementToday = new Date().toLocaleDateString('en-CA');
   const [movementFrom, setMovementFrom] = useState(()=>movementToday.slice(0,8)+'01');
