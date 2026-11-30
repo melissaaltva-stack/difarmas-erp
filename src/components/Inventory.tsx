@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ListExportActions } from './ListExportActions';
+import { ProductExcelImport } from './ProductExcelImport';
 import JsBarcode from 'jsbarcode';
-import { Search, Plus, Pencil, History, X, AlertTriangle, Printer, Barcode, Image as ImageIcon, CalendarClock, ChevronDown, Trash2, Package, Pill, DollarSign, Info, Truck, Tags } from 'lucide-react';
+import { Search, Plus, Pencil, History, X, AlertTriangle, Printer, Barcode, Image as ImageIcon, CalendarClock, ChevronDown, Trash2, Package, Pill, DollarSign, Info, Truck, Tags, FileSpreadsheet } from 'lucide-react';
 import type { InventoryLot, InventoryMovement, LotKardexMovement, Product, Supplier, InventoryTransfer, BranchConfig, WarehouseConfig, ErpSettings, ProductCatalogs } from '../domain/types';
 import { InventoryTransferHistory, InventoryTransfers } from './InventoryTransfers';
 import { InventoryLotsKardex } from './InventoryLotsKardex';
@@ -32,7 +33,7 @@ const makeBarcode = (products: Product[]) => {
   return code;
 };
 
-export function Inventory({products, allProducts, search, setSearch, movements, lots, lotKardex, fefoProductIds, onAddOpeningLot, onActivateFefo, onAdjustLot, onFraction, transfers, onCreateTransfer, onReceiveTransfer, canWriteTransfers, branches, warehouses, onNew, onEdit, settings, setSettings}:{products:Product[];allProducts:Product[];search:string;setSearch:(v:string)=>void;movements:InventoryMovement[];lots:InventoryLot[];lotKardex:LotKardexMovement[];fefoProductIds:number[];onAddOpeningLot:(productId:number,lotCode:string,expiry:string,quantity:number,unitCost:number,supplier:string)=>boolean;onActivateFefo:(productId:number)=>boolean;onAdjustLot:(lotId:string,delta:number,note:string)=>boolean;onFraction:(sourceId:number,packageQuantity:number,unitsPerPackage:number,presentationName:string,unitsPerPresentation:number,baseUnitName:string)=>boolean;onNew:()=>void;onEdit:(p:Product)=>void;transfers:InventoryTransfer[];onCreateTransfer:(origin:string,destination:string,productId:number,quantity:number,note:string)=>InventoryTransfer|null;onReceiveTransfer:(id:string)=>boolean;canWriteTransfers:boolean;branches:BranchConfig[];warehouses:WarehouseConfig[];settings:ErpSettings;setSettings:(s:ErpSettings)=>void}) {
+export function Inventory({products, allProducts, search, setSearch, movements, lots, lotKardex, fefoProductIds, onAddOpeningLot, onActivateFefo, onAdjustLot, onFraction, transfers, onCreateTransfer, onReceiveTransfer, canWriteTransfers, branches, warehouses, onNew, onEdit, settings, setSettings, onImportProducts}:{products:Product[];allProducts:Product[];search:string;setSearch:(v:string)=>void;movements:InventoryMovement[];lots:InventoryLot[];lotKardex:LotKardexMovement[];fefoProductIds:number[];onAddOpeningLot:(productId:number,lotCode:string,expiry:string,quantity:number,unitCost:number,supplier:string)=>boolean;onActivateFefo:(productId:number)=>boolean;onAdjustLot:(lotId:string,delta:number,note:string)=>boolean;onFraction:(sourceId:number,packageQuantity:number,unitsPerPackage:number,presentationName:string,unitsPerPresentation:number,baseUnitName:string)=>boolean;onNew:()=>void;onEdit:(p:Product)=>void;transfers:InventoryTransfer[];onCreateTransfer:(origin:string,destination:string,productId:number,quantity:number,note:string)=>InventoryTransfer|null;onReceiveTransfer:(id:string)=>boolean;canWriteTransfers:boolean;branches:BranchConfig[];warehouses:WarehouseConfig[];settings:ErpSettings;setSettings:(s:ErpSettings)=>void;onImportProducts:(rows:Array<Omit<Product,'id'>>)=>number}) {
   const lowStock = products.filter(p => p.itemType !== 'Servicio' && p.stock <= p.minStock);
   const usesLotExpiry = (p: Product) => fefoProductIds.includes(p.id);
   const productLotsForExpiry = (p: Product) => lots.filter(lot => lot.productId === p.id && lot.quantityRemaining > 0);
@@ -55,6 +56,7 @@ export function Inventory({products, allProducts, search, setSearch, movements, 
   const expired = products.filter(hasExpiredLot);
   const lowMargin = products.filter(p => margin(p.retail, p.cost) < 15);
   const [inventoryView, setInventoryView] = useState<'products'|'lots'|'kardex'>('products');
+  const [importOpen,setImportOpen]=useState(false);
   const [catalogModal,setCatalogModal]=useState<{key:keyof ProductCatalogs;title:string;value:string}|null>(null);
   const catalogs:ProductCatalogs={categories:settings.productCatalogs?.categories??['Medicamentos','Vitaminas','Insumos','Cuidado personal'],presentations:settings.productCatalogs?.presentations??['Caja','Frasco','Ampolla','Blíster','Unidad'],laboratories:settings.productCatalogs?.laboratories??['Genérico']};
   const saveCatalogs=(next:ProductCatalogs)=>setSettings({...settings,productCatalogs:next});
@@ -105,7 +107,7 @@ export function Inventory({products, allProducts, search, setSearch, movements, 
     {activeInventoryTab==='inventory' && <>
     <div className="inventory-view-switch"><label htmlFor="inventory-section-select">Vista</label><select id="inventory-section-select" value={inventoryView} onChange={e=>setInventoryView(e.target.value as 'products'|'lots'|'kardex')}><option value="products">Productos</option><option value="lots">Lotes</option><option value="kardex">Kardex FEFO</option></select></div>
     {inventoryView==='products' && <>
-    <div className="inventory-toolbar card"><div className="search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar por código, producto, categoría..." /></div><span className="count">{products.length} productos</span></div>
+    <div className="inventory-toolbar card"><div className="search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar por código, producto, categoría..." /></div><span className="count">{products.length} productos</span><button type="button" className="secondary" onClick={()=>setImportOpen(true)}><FileSpreadsheet size={16}/> Cargar desde Excel</button></div>{importOpen&&<ProductExcelImport products={allProducts} catalogs={catalogs} onImport={onImportProducts} onClose={()=>setImportOpen(false)}/>}
     <div className="inventory-alerts">
       {lowStock.length > 0 && <div className="card alert-card"><AlertTriangle size={18}/><div><strong>{lowStock.length} con stock bajo</strong><small>{lowStock.slice(0,3).map(p=>p.name).join(', ')}</small></div></div>}
       {expired.length > 0 && <div className="card alert-card danger"><AlertTriangle size={18}/><div><strong>{expired.length} vencido(s)</strong><small>{expired.slice(0,3).map(p=>p.name).join(', ')}</small></div></div>}
