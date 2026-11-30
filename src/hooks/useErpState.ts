@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CartItem, CashClosure, CashMovement, CashOpeningBalance, Customer, ErpSettings, Expense, InventoryMovement, Module, Payable, PaymentTransaction, Product, PurchaseCostHistoryEntry, PurchaseItem, PurchaseRecord, PurchaseLogisticsRecord, Receivable, SaleRecord, OrderRecord, Supplier, MissingProductRequest, SupplierReturnRecord, SaleAdjustmentRecord, QuoteRecord, StandardInvoiceDetails, AccountingAccount, AccountingEntry, HrEmployee, HrAttendanceRecord, HrLeaveRequest, InventoryLot, LotKardexMovement, LotAllocation } from '../domain/types';
+import type { CartItem, CashClosure, CashMovement, CashOpeningBalance, Customer, ErpSettings, Expense, InventoryMovement, Module, Payable, PaymentTransaction, Product, PurchaseCostHistoryEntry, PurchaseItem, PurchaseRecord, PurchaseLogisticsRecord, Receivable, SaleRecord, OrderRecord, Supplier, MissingProductRequest, SupplierReturnRecord, SaleAdjustmentRecord, QuoteRecord, StandardInvoiceDetails, AccountingAccount, AccountingEntry, HrEmployee, HrAttendanceRecord, HrLeaveRequest, InventoryLot, LotKardexMovement, LotAllocation, InventoryTransfer } from '../domain/types';
 import { loadJson as loadStoredJson, saveJson as saveStoredJson, loadNumber as loadStoredNumber, saveNumber as saveStoredNumber } from '../utils/storage';
 import { applyPurchaseToInventory, applySaleToInventory } from '../services/inventoryService';
 import { buildSaleRecord, createReceivableFromSale } from '../services/salesService';
@@ -148,6 +148,7 @@ export function useErpState(userId: string, demoMode = false) {
   };
   const [inventoryMovements, setInventoryMovements] = useState<InventoryMovement[]>(()=>loadJson<InventoryMovement[]>('difarmas_inventory_movements',[]));
   const [inventoryLots,setInventoryLots]=useState<InventoryLot[]>(()=>loadJson<InventoryLot[]>('farmi_inventory_lots',[]));
+  const [inventoryTransfers,setInventoryTransfers]=useState<InventoryTransfer[]>(()=>loadJson<InventoryTransfer[]>('farmi_inventory_transfers',[]));
   const [lotKardex,setLotKardex]=useState<LotKardexMovement[]>(()=>loadJson<LotKardexMovement[]>('farmi_lot_kardex',[]));
   const [fefoProductIds,setFefoProductIds]=useState<number[]>(()=>loadJson<number[]>('farmi_fefo_product_ids',[]));
   const lastInventoryMovementId = useRef(0);
@@ -220,6 +221,7 @@ export function useErpState(userId: string, demoMode = false) {
   useEffect(()=>{saveJson('difarmas_payables',payables)},[payables]);
   useEffect(()=>{saveJson('difarmas_inventory_movements',inventoryMovements)},[inventoryMovements]);
   useEffect(()=>{saveJson('farmi_inventory_lots',inventoryLots)},[inventoryLots]);
+  useEffect(()=>{saveJson('farmi_inventory_transfers',inventoryTransfers)},[inventoryTransfers]);
   useEffect(()=>{saveJson('farmi_lot_kardex',lotKardex)},[lotKardex]);
   useEffect(()=>{saveJson('farmi_fefo_product_ids',fefoProductIds)},[fefoProductIds]);
   useEffect(()=>{saveJson('difarmas_cash_closures',cashClosures)},[cashClosures]);
@@ -232,8 +234,8 @@ export function useErpState(userId: string, demoMode = false) {
 
   const snapshot = useMemo<ErpSnapshot>(() => ({
     customers, quotes, suppliers, products, sales, orders, purchases, purchaseLogistics, purchaseCostHistory, settings, expenses, receivables, payables,
-    inventoryMovements, inventoryLots, lotKardex, fefoProductIds, monthlyGoal, fixedExpenses, cashClosures, cashMovements, cashOpenings, paymentTransactions, missingProductRequests, supplierReturns, saleAdjustments, accountingAccounts, accountingEntries, hrEmployees, hrAttendance, hrLeaveRequests,
-  }), [customers, quotes, suppliers, products, sales, purchases, purchaseCostHistory, settings, expenses, receivables, payables, inventoryMovements, inventoryLots, lotKardex, fefoProductIds, monthlyGoal, fixedExpenses, cashClosures, cashMovements, cashOpenings, paymentTransactions, missingProductRequests, supplierReturns, saleAdjustments, orders, purchaseLogistics, accountingAccounts, accountingEntries, hrEmployees, hrAttendance, hrLeaveRequests]);
+    inventoryMovements, inventoryLots, inventoryTransfers, lotKardex, fefoProductIds, monthlyGoal, fixedExpenses, cashClosures, cashMovements, cashOpenings, paymentTransactions, missingProductRequests, supplierReturns, saleAdjustments, accountingAccounts, accountingEntries, hrEmployees, hrAttendance, hrLeaveRequests,
+  }), [customers, quotes, suppliers, products, sales, purchases, purchaseCostHistory, settings, expenses, receivables, payables, inventoryMovements, inventoryLots, inventoryTransfers, lotKardex, fefoProductIds, monthlyGoal, fixedExpenses, cashClosures, cashMovements, cashOpenings, paymentTransactions, missingProductRequests, supplierReturns, saleAdjustments, orders, purchaseLogistics, accountingAccounts, accountingEntries, hrEmployees, hrAttendance, hrLeaveRequests]);
 
   // Load the signed-in user's snapshot before allowing remote writes. A first login
   // seeds the cloud record from this browser's existing local data.
@@ -302,7 +304,7 @@ export function useErpState(userId: string, demoMode = false) {
         setReceivables(remote.receivables);
         setPayables(remote.payables);
         setInventoryMovements(remote.inventoryMovements);
-        setInventoryLots(remote.inventoryLots??[]);setLotKardex(remote.lotKardex??[]);setFefoProductIds(remote.fefoProductIds??[]);
+        setInventoryLots(remote.inventoryLots??[]);setInventoryTransfers(remote.inventoryTransfers??[]);setLotKardex(remote.lotKardex??[]);setFefoProductIds(remote.fefoProductIds??[]);
         if (remote.cashClosures !== undefined) setCashClosures(remote.cashClosures);
         if (remote.cashMovements !== undefined) setCashMovements(remote.cashMovements);
         if (remote.cashOpenings !== undefined) setCashOpenings(remote.cashOpenings);
@@ -841,6 +843,34 @@ export function useErpState(userId: string, demoMode = false) {
     return saved;
   };
 
+  const createInventoryTransfer=(origin:string,destination:string,productId:number,quantity:number,note=''):InventoryTransfer|null=>{
+    if(!canWriteSnapshot(remoteReady,syncStatus)||!origin.trim()||!destination.trim()||origin.trim()===destination.trim()||!Number.isInteger(quantity)||quantity<1)return null;
+    const product=products.find(item=>item.id===productId);if(!product||product.stock<quantity||product.itemType==='Servicio')return null;
+    let updatedLots=inventoryLots;const allocations:Array<{lotId:string;quantity:number}>=[];
+    if(fefoProductIds.includes(productId)){
+      let remaining=quantity;
+      const today=new Date();today.setHours(0,0,0,0);const todayKey=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');
+      const eligible=inventoryLots.filter(lot=>lot.productId===productId&&lot.quantityRemaining>0&&/^\d{4}-\d{2}-\d{2}$/.test(lot.expiry)&&lot.expiry>=todayKey).sort((a,b)=>a.expiry.localeCompare(b.expiry));
+      for(const lot of eligible){const take=Math.min(remaining,lot.quantityRemaining);if(take<=0)continue;allocations.push({lotId:lot.id,quantity:take});updatedLots=updatedLots.map(item=>item.id===lot.id?{...item,quantityRemaining:item.quantityRemaining-take}:item);remaining-=take;if(!remaining)break;}
+      if(remaining>0)return null;
+    }
+    const createdAt=new Date().toISOString();const transfer:InventoryTransfer={id:crypto.randomUUID(),number:'TR-'+String(Date.now()).slice(-8),origin:origin.trim(),destination:destination.trim(),productId,productName:product.name,quantity,lotAllocations:allocations,note:note.trim(),status:'En tránsito',createdAt};
+    setProducts(current=>current.map(item=>item.id===productId?{...item,stock:item.stock-quantity}:item));
+    setInventoryMovements(current=>[...current,{id:nextInventoryMovementId(),productId,productName:product.name,type:'Ajuste',quantity,stockBefore:product.stock,stockAfter:product.stock-quantity,date:createdAt,note:'Traslado '+transfer.number+' · salida '+transfer.origin+' → '+transfer.destination}]);
+    if(allocations.length){setInventoryLots(updatedLots);setLotKardex(current=>[...current,...allocations.map(allocation=>{const lot=inventoryLots.find(item=>item.id===allocation.lotId)!;return {id:crypto.randomUUID(),lotId:lot.id,productId,productName:product.name,lotCode:lot.lotCode,expiry:lot.expiry,type:'Ajuste' as const,quantity:allocation.quantity,stockBefore:lot.quantityRemaining,stockAfter:lot.quantityRemaining-allocation.quantity,unitCost:lot.unitCost,reference:transfer.number,date:createdAt,note:'Despacho de traslado'};})]);}
+    setInventoryTransfers(current=>[transfer,...current]);return transfer;
+  };
+  const receiveInventoryTransfer=(transferId:string):boolean=>{
+    if(!canWriteSnapshot(remoteReady,syncStatus))return false;
+    const transfer=inventoryTransfers.find(item=>item.id===transferId);if(!transfer||transfer.status!=='En tránsito')return false;
+    const product=products.find(item=>item.id===transfer.productId);if(!product)return false;
+    const receivedAt=new Date().toISOString();let updatedLots=inventoryLots;
+    const lotMovements:LotKardexMovement[]=transfer.lotAllocations.map(allocation=>{const lot=inventoryLots.find(item=>item.id===allocation.lotId);if(!lot)return null;updatedLots=updatedLots.map(item=>item.id===lot.id?{...item,quantityRemaining:item.quantityRemaining+allocation.quantity}:item);return {id:crypto.randomUUID(),lotId:lot.id,productId:transfer.productId,productName:transfer.productName,lotCode:lot.lotCode,expiry:lot.expiry,type:'Ajuste' as const,quantity:allocation.quantity,stockBefore:lot.quantityRemaining,stockAfter:lot.quantityRemaining+allocation.quantity,unitCost:lot.unitCost,reference:transfer.number,date:receivedAt,note:'Recepción de traslado'};}).filter((item):item is LotKardexMovement=>item!==null);
+    setProducts(current=>current.map(item=>item.id===transfer.productId?{...item,stock:item.stock+transfer.quantity}:item));
+    setInventoryMovements(current=>[...current,{id:nextInventoryMovementId(),productId:transfer.productId,productName:transfer.productName,type:'Ajuste',quantity:transfer.quantity,stockBefore:product.stock,stockAfter:product.stock+transfer.quantity,date:receivedAt,note:'Traslado '+transfer.number+' · recepción en '+transfer.destination}]);
+    if(transfer.lotAllocations.length){setInventoryLots(updatedLots);setLotKardex(current=>[...current,...lotMovements]);}
+    setInventoryTransfers(current=>current.map(item=>item.id===transferId?{...item,status:'Recibido',receivedAt}:item));return true;
+  };
   const deleteProduct=(id:number)=>{ if (!canWriteSnapshot(remoteReady, syncStatus)) return; setProducts(current=>current.filter(product=>product.id!==id)); };
 
   const receivePurchase=(items:PurchaseItem[],paymentMethod:string,dueDate:string,invoiceNumber='',invoiceDate='',notes='',enteredTotal?:number,paymentTerms='Contado - Efectivo',supplierOverride?:string):boolean=>{
@@ -955,5 +985,5 @@ export function useErpState(userId: string, demoMode = false) {
   const guardedSetPurchaseLogistics=guardSnapshotSetter(setPurchaseLogistics,canWriteSnapshotNow);
   const guardedSetSaleAdjustments = guardSnapshotSetter(setSaleAdjustments, canWriteSnapshotNow);
 
-  return {active,setActive,fractionInventoryProduct,purchaseLogistics,setPurchaseLogistics:guardedSetPurchaseLogistics,inventoryLots,lotKardex,fefoProductIds,registerOpeningLot,activateFefo,adjustInventoryLot,hrEmployees,setHrEmployees:guardedSetHrEmployees,hrAttendance,setHrAttendance:guardedSetHrAttendance,hrLeaveRequests,setHrLeaveRequests:guardedSetHrLeaveRequests,accountingAccounts,setAccountingAccounts:guardedSetAccountingAccounts,accountingEntries,setAccountingEntries:guardedSetAccountingEntries,orders,saveOrder,reserveOrderNumber,updateOrder,deleteOrder,customers,setCustomers:guardedSetCustomers,quotes,setQuotes:guardedSetQuotes,saveQuotes,nextQuoteNumber,suppliers,setSuppliers:guardedSetSuppliers,products,setProducts:guardedSetProducts,search,setSearch,monthlyGoal,setMonthlyGoal:guardedSetMonthlyGoal,fixedExpenses,setFixedExpenses:guardedSetFixedExpenses,settings,setSettings:guardedSetSettings,showForm,setShowForm,editing,setEditing,cart,setCart,saleType,setSaleType,payment,setPayment,saleSearch,setSaleSearch,purchaseCart,setPurchaseCart,purchaseSearch,setPurchaseSearch,purchaseSupplier,setPurchaseSupplier,sales,setSales:guardedSetSales,purchases,purchaseCostHistory,receivePurchaseLogistics,expenses,setExpenses:guardedSetExpenses,receivables,setReceivables:guardedSetReceivables,payables,setPayables:guardedSetPayables,inventoryMovements,cashClosures,setCashClosures:guardedSetCashClosures,cashMovements,setCashMovements:guardedSetCashMovements,cashOpenings,setCashOpenings:guardedSetCashOpenings,paymentTransactions,setPaymentTransactions:guardedSetPaymentTransactions,missingProductRequests,setMissingProductRequests:guardedSetMissingProductRequests,supplierReturns,setSupplierReturns:guardedSetSupplierReturns,saleAdjustments,setSaleAdjustments:guardedSetSaleAdjustments,recordSupplierDispatch,resolveSupplierReturn,recordSaleAdjustment,recordMissingProduct,filtered,recordSale,updateStandardInvoice,saveProduct,deleteProduct,receivePurchase,syncStatus,syncError,remoteReady};
+  return {active,setActive,inventoryTransfers,createInventoryTransfer,receiveInventoryTransfer,fractionInventoryProduct,purchaseLogistics,setPurchaseLogistics:guardedSetPurchaseLogistics,inventoryLots,lotKardex,fefoProductIds,registerOpeningLot,activateFefo,adjustInventoryLot,hrEmployees,setHrEmployees:guardedSetHrEmployees,hrAttendance,setHrAttendance:guardedSetHrAttendance,hrLeaveRequests,setHrLeaveRequests:guardedSetHrLeaveRequests,accountingAccounts,setAccountingAccounts:guardedSetAccountingAccounts,accountingEntries,setAccountingEntries:guardedSetAccountingEntries,orders,saveOrder,reserveOrderNumber,updateOrder,deleteOrder,customers,setCustomers:guardedSetCustomers,quotes,setQuotes:guardedSetQuotes,saveQuotes,nextQuoteNumber,suppliers,setSuppliers:guardedSetSuppliers,products,setProducts:guardedSetProducts,search,setSearch,monthlyGoal,setMonthlyGoal:guardedSetMonthlyGoal,fixedExpenses,setFixedExpenses:guardedSetFixedExpenses,settings,setSettings:guardedSetSettings,showForm,setShowForm,editing,setEditing,cart,setCart,saleType,setSaleType,payment,setPayment,saleSearch,setSaleSearch,purchaseCart,setPurchaseCart,purchaseSearch,setPurchaseSearch,purchaseSupplier,setPurchaseSupplier,sales,setSales:guardedSetSales,purchases,purchaseCostHistory,receivePurchaseLogistics,expenses,setExpenses:guardedSetExpenses,receivables,setReceivables:guardedSetReceivables,payables,setPayables:guardedSetPayables,inventoryMovements,cashClosures,setCashClosures:guardedSetCashClosures,cashMovements,setCashMovements:guardedSetCashMovements,cashOpenings,setCashOpenings:guardedSetCashOpenings,paymentTransactions,setPaymentTransactions:guardedSetPaymentTransactions,missingProductRequests,setMissingProductRequests:guardedSetMissingProductRequests,supplierReturns,setSupplierReturns:guardedSetSupplierReturns,saleAdjustments,setSaleAdjustments:guardedSetSaleAdjustments,recordSupplierDispatch,resolveSupplierReturn,recordSaleAdjustment,recordMissingProduct,filtered,recordSale,updateStandardInvoice,saveProduct,deleteProduct,receivePurchase,syncStatus,syncError,remoteReady};
 }
