@@ -8484,3 +8484,69 @@ button.icon-btn:focus-visible svg,
 .standard-invoice .invoice-actions.order-editor-actions{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex-wrap:wrap}
 .standard-invoice .invoice-actions.order-editor-actions button{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:30px;padding:5px 8px;font-size:11px;white-space:nowrap}
 @media(max-width:600px){.standard-invoice .invoice-actions.order-editor-actions{align-items:stretch}.standard-invoice .invoice-actions.order-editor-actions button{flex:1}}
+
+ 
+/* Adaptación móvil global DIFARMÁS: tabletas y teléfonos */
+@media (max-width: 760px) {
+  .main,.content,.content>*{min-width:0}
+  .content{width:100%;max-width:100%;overflow-x:clip}
+  .card,.table-wrap,.finance-table,.settings-layout,.inventory-tab-panel{min-width:0;max-width:100%}
+  .table-wrap,.finance-table,.pricing-table-scroll,.orders-table-wrap,.purchase-table-wrap{overflow-x:auto!important;-webkit-overflow-scrolling:touch}
+  .table-wrap table,.finance-table table,.pricing-table-scroll table{min-width:680px}
+  .form-grid,.form-row,.purchase-grid,.pos-grid,.finance-grid,.two-col{min-width:0}
+  .modal-backdrop{padding:12px}
+  .modal{max-width:100%;max-height:calc(100dvh - 24px);overflow:auto}
+  button,.primary,.secondary,.icon-btn,select{touch-action:manipulation}
+  button:not(.icon-btn){min-height:40px}
+}
+@media (max-width: 560px) {
+  html,body,#root{width:100%;min-height:100%;overflow-x:hidden}
+  .app,.main{width:100%;max-width:100%;min-width:0}
+  .topbar{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:8px;padding:10px 12px;min-height:68px}
+  .topbar-title{min-width:0}
+  .topbar h1{font-size:17px;line-height:1.2}
+  .topbar-actions{max-width:none;width:auto;min-width:0;align-items:flex-end;justify-content:center;gap:5px}
+  .topbar-actions .status{max-width:132px;font-size:9px;white-space:normal}
+  .topbar-actions .signout{font-size:10px;min-height:34px;padding:6px 8px}
+  .content{padding:12px 10px calc(28px + env(safe-area-inset-bottom))}
+  .content .card{padding:12px}
+  .page-head{gap:8px;margin-bottom:12px}
+  .page-head h2,.hero h2{font-size:19px}
+  .page-head p,.helper{font-size:11px}
+  .inventory-actions{display:grid;grid-template-columns:1fr 1fr;width:100%;gap:7px}
+  .inventory-actions button{min-width:0;min-height:42px;white-space:normal}
+  .inventory-tabs-bar,.standard-invoice-shortcuts{display:grid!important;grid-template-columns:minmax(0,1fr)!important;width:100%;gap:7px}
+  .inventory-tab,.inventory-tabs-bar .inventory-tab{width:100%;min-width:0;min-height:54px;flex:1 1 auto}
+  .inventory-alerts,.metrics,.social-metrics,.supplier-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .metrics .card,.inventory-alerts .card{min-width:0}
+  .inventory-view-switch{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .inventory-view-switch select{flex:1;min-width:0}
+  .search,.search-pos,.inventory-toolbar .search{width:100%;max-width:none;min-width:0}
+  .search input,.search-pos input{min-width:0;width:100%}
+  .form-grid,.settings-form-grid,.invoice-format-grid,.social-links-grid,.social-detail-fields,.inventory-transfer-locations,.inventory-transfer-product-row{grid-template-columns:minmax(0,1fr)!important}
+  .form-grid>* ,.settings-form-grid>*{min-width:0}
+  input,select,textarea{width:100%;min-width:0;font-size:16px!important}
+  .modal-backdrop{padding:8px;align-items:flex-end}
+  .modal,.customer-modal,.social-modal{width:100%!important;max-width:100%!important;max-height:calc(100dvh - 16px);border-radius:16px 16px 10px 10px;padding:14px;overflow-y:auto}
+  .modal-head,.modal>header{gap:10px}
+  .modal-actions{display:flex;flex-wrap:wrap;gap:8px}
+  .modal-actions button{flex:1 1 120px;min-height:44px}
+  .table-wrap,.finance-table,.pricing-table-scroll,.orders-table-wrap,.purchase-table-wrap{width:100%;max-width:100%;overflow-x:auto!important;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+  .table-wrap table,.finance-table table,.pricing-table-scroll table{min-width:680px}
+  .cart-row,.purchase-row{grid-template-columns:minmax(0,1fr) auto;min-width:0}
+  .checkout{width:100%;min-width:0}
+  .farmi-floating-assistant{right:10px;bottom:calc(10px + env(safe-area-inset-bottom))}
+  .farmi-assistant-popover{width:min(360px,calc(100vw - 20px));right:0;max-height:70dvh}
+  .farmi-notifications-panel{position:fixed;top:72px;right:10px;width:min(340px,calc(100vw - 20px));max-width:none}
+  .inventory-transfer-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .inventory-transfer-receive{white-space:normal}
+}
+@media (max-width: 380px) {
+  .topbar{grid-template-columns:40px minmax(0,1fr) auto;gap:6px;padding-inline:8px}
+  .topbar h1{font-size:15px}
+  .topbar-actions .status{display:none}
+  .content{padding-inline:8px}
+  .metrics,.social-metrics,.inventory-alerts,.supplier-metrics{grid-template-columns:minmax(0,1fr)}
+  .inventory-actions{grid-template-columns:minmax(0,1fr)}
+  .inventory-tab .orders-pending-shortcut-copy small{font-size:9px}
+}
