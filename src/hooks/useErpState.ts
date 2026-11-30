@@ -856,7 +856,7 @@ export function useErpState(userId: string, demoMode = false) {
     }
     const createdAt=new Date().toISOString();const transfer:InventoryTransfer={id:crypto.randomUUID(),number:'TR-'+String(Date.now()).slice(-8),origin:origin.trim(),destination:destination.trim(),productId,productName:product.name,quantity,lotAllocations:allocations,note:note.trim(),status:'En tránsito',createdAt};
     setProducts(current=>current.map(item=>item.id===productId?{...item,stock:item.stock-quantity}:item));
-    setInventoryMovements(current=>[...current,{id:nextInventoryMovementId(),productId,productName:product.name,type:'Ajuste',quantity,stockBefore:product.stock,stockAfter:product.stock-quantity,date:createdAt,note:'Traslado '+transfer.number+' · salida '+transfer.origin+' → '+transfer.destination}]);
+    setInventoryMovements(current=>[...current,{id:nextInventoryMovementId(),productId,productName:product.name,type:'Ajuste',quantity,stockBefore:product.stock,stockAfter:product.stock-quantity,unitCost:product.cost,date:createdAt,note:'Traslado '+transfer.number+' · salida '+transfer.origin+' → '+transfer.destination}]);
     if(allocations.length){setInventoryLots(updatedLots);setLotKardex(current=>[...current,...allocations.map(allocation=>{const lot=inventoryLots.find(item=>item.id===allocation.lotId)!;return {id:crypto.randomUUID(),lotId:lot.id,productId,productName:product.name,lotCode:lot.lotCode,expiry:lot.expiry,type:'Ajuste' as const,quantity:allocation.quantity,stockBefore:lot.quantityRemaining,stockAfter:lot.quantityRemaining-allocation.quantity,unitCost:lot.unitCost,reference:transfer.number,date:createdAt,note:'Despacho de traslado'};})]);}
     setInventoryTransfers(current=>[transfer,...current]);return transfer;
   };
@@ -865,9 +865,15 @@ export function useErpState(userId: string, demoMode = false) {
     const transfer=inventoryTransfers.find(item=>item.id===transferId);if(!transfer||transfer.status!=='En tránsito')return false;
     const product=products.find(item=>item.id===transfer.productId);if(!product)return false;
     const receivedAt=new Date().toISOString();let updatedLots=inventoryLots;
-    const lotMovements:LotKardexMovement[]=transfer.lotAllocations.map(allocation=>{const lot=inventoryLots.find(item=>item.id===allocation.lotId);if(!lot)return null;updatedLots=updatedLots.map(item=>item.id===lot.id?{...item,quantityRemaining:item.quantityRemaining+allocation.quantity}:item);return {id:crypto.randomUUID(),lotId:lot.id,productId:transfer.productId,productName:transfer.productName,lotCode:lot.lotCode,expiry:lot.expiry,type:'Ajuste' as const,quantity:allocation.quantity,stockBefore:lot.quantityRemaining,stockAfter:lot.quantityRemaining+allocation.quantity,unitCost:lot.unitCost,reference:transfer.number,date:receivedAt,note:'Recepción de traslado'};}).filter((item):item is LotKardexMovement=>item!==null);
+    const lotMovements:LotKardexMovement[]=[];
+    for(const allocation of transfer.lotAllocations){
+      const lot=inventoryLots.find(item=>item.id===allocation.lotId);
+      if(!lot)continue;
+      updatedLots=updatedLots.map(item=>item.id===lot.id?{...item,quantityRemaining:item.quantityRemaining+allocation.quantity}:item);
+      lotMovements.push({id:crypto.randomUUID(),lotId:lot.id,productId:transfer.productId,productName:transfer.productName,lotCode:lot.lotCode,expiry:lot.expiry,type:'Ajuste',quantity:allocation.quantity,stockBefore:lot.quantityRemaining,stockAfter:lot.quantityRemaining+allocation.quantity,unitCost:lot.unitCost,reference:transfer.number,date:receivedAt,note:'Recepción de traslado'});
+    }
     setProducts(current=>current.map(item=>item.id===transfer.productId?{...item,stock:item.stock+transfer.quantity}:item));
-    setInventoryMovements(current=>[...current,{id:nextInventoryMovementId(),productId:transfer.productId,productName:transfer.productName,type:'Ajuste',quantity:transfer.quantity,stockBefore:product.stock,stockAfter:product.stock+transfer.quantity,date:receivedAt,note:'Traslado '+transfer.number+' · recepción en '+transfer.destination}]);
+    setInventoryMovements(current=>[...current,{id:nextInventoryMovementId(),productId:transfer.productId,productName:transfer.productName,type:'Ajuste',quantity:transfer.quantity,stockBefore:product.stock,stockAfter:product.stock+transfer.quantity,unitCost:product.cost,date:receivedAt,note:'Traslado '+transfer.number+' · recepción en '+transfer.destination}]);
     if(transfer.lotAllocations.length){setInventoryLots(updatedLots);setLotKardex(current=>[...current,...lotMovements]);}
     setInventoryTransfers(current=>current.map(item=>item.id===transferId?{...item,status:'Recibido',receivedAt}:item));return true;
   };
