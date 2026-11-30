@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeftRight, CheckCircle2, Package, Truck } from 'lucide-react';
 import type { InventoryTransfer, Product } from '../domain/types';
 
@@ -10,6 +10,7 @@ export function InventoryTransfers({products,transfers,onCreate,onReceive,canWri
   const [quantity,setQuantity]=useState('1');
   const [note,setNote]=useState('');
   const [error,setError]=useState('');
+  useEffect(()=>{if(!products.some(p=>p.id===productId&&p.itemType!=='Servicio'))setProductId(products.find(p=>p.itemType!=='Servicio')?.id??0);},[products,productId]);
   const product=products.find(p=>p.id===productId);
   const pending=transfers.filter(t=>t.status==='En tránsito');
   const submit=(event:FormEvent)=>{event.preventDefault();setError('');const created=onCreate(origin,destination,productId,Number(quantity),note);if(!created){setError('No se pudo crear el traslado. Verifica el stock, la cantidad, el lote disponible y las ubicaciones.');return;}setQuantity('1');setNote('');};
