@@ -81,6 +81,13 @@ function OrderEditor({products,customers,initialItems,initialCustomer='',initial
    {notice&&<p className="helper" role="status">{notice}</p>}
   </section>
  <section className="card invoice-header-card invoice-notes-card"><div className="invoice-field inv-span-12"><label className="field-label">Notas del pedido</label><textarea rows={2} value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Ingresar notas en el pedido (opcional)"/></div></section>
+ <section className="order-print-sheet" aria-hidden="true">
+  <header><div><h1>DIFARMÁS</h1><h2>Pedido de venta</h2></div><div><strong>N.º {orderNumber||'—'}</strong><p>Fecha: {new Date().toLocaleDateString('es-HN')}</p></div></header>
+  <div className="order-print-customer"><p><strong>Cliente:</strong> {customer||'Consumidor final'}</p><p><strong>RTN:</strong> {customerRtn||'—'}</p></div>
+  <table><thead><tr><th>Código</th><th>Descripción</th><th>Cantidad</th><th>Precio</th><th>Total</th></tr></thead><tbody>{items.map((item,index)=><tr key={item.cartLineId??item.id+'-print-'+index}><td>{item.code}</td><td>{item.name}</td><td>{item.qty}</td><td>{money(item.price)}</td><td>{money(item.price*item.qty)}</td></tr>)}</tbody></table>
+  <div className="order-print-total"><p>Subtotal: <strong>{money(subtotal)}</strong></p><p>ISV: <strong>{money(taxTotal)}</strong></p><h2>Total: {money(total)}</h2></div>
+  {notes&&<p className="order-print-notes"><strong>Notas:</strong> {notes}</p>}
+ </section>
  </div>;
 }
 
