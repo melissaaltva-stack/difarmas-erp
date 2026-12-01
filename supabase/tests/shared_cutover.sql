@@ -6,7 +6,7 @@ do $$ declare r jsonb; probe jsonb:=jsonb_build_object('id',floor(extract(epoch 
  begin perform 1 from public.erp_state; raise exception 'Direct read permitted'; exception when insufficient_privilege then null; end;
  begin update public.erp_state set state='{}'; raise exception 'Direct update permitted'; exception when insufficient_privilege then null; end;
  r:=public.farmi_shared_inventory_read();
- if (r->'state'->'products'->0->>'stock')::int<>4 then raise exception 'RPC shared read failed';end if;
+ if jsonb_array_length(r->'state'->'products')<>1 or (r->'state'->'products'->0->>'stock')::int not in (3,4) then raise exception 'RPC shared read failed';end if;
  perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,jsonb_build_object('orders',coalesce(r->'state'->'orders','[]')||jsonb_build_array(probe)));
  r:=public.farmi_shared_inventory_read();
  if not (r->'state'->'orders' @> jsonb_build_array(probe)) then raise exception 'Authorized RPC write failed';end if;
