@@ -8550,3 +8550,7 @@ button.icon-btn:focus-visible svg,
   .inventory-actions{grid-template-columns:minmax(0,1fr)}
   .inventory-tab .orders-pending-shortcut-copy small{font-size:9px}
 }
+
+
+/* Uniform typography across the ERP: one readable base size for all interface text. */
+.app :where(*), .auth-page :where(*) { font-size: 14px !important; }
