@@ -26,6 +26,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in supabase/tests/bootstrap_test_database.sql supabase/migrations/202610170001_erp_state.sql supabase/migrations/202611020001_erp_state_role_write_guard.sql supabase/migrations/20261201000100_erp_state_fail_closed.sql supabase/migrations/20261201000200_admin_management_lock.sql supabase/migrations/20261201000300_account_workspaces.sql supabase/migrations/20261201000400_global_invoice_registry.sql supabase/tests/security_policies.sql supabase/tests/invoice_registry.sql supabase/migrations/20261201000500_shared_inventory.sql supabase/migrations/20261201000600_shared_pos_defaults.sql supabase/tests/shared_inventory.sql supabase/tests/shared_pos_defaults.sql; do
+          for file in supabase/tests/bootstrap_test_database.sql supabase/migrations/202610170001_erp_state.sql supabase/migrations/202611020001_erp_state_role_write_guard.sql supabase/migrations/20261201000100_erp_state_fail_closed.sql supabase/migrations/20261201000200_admin_management_lock.sql supabase/migrations/20261201000300_account_workspaces.sql supabase/migrations/20261201000400_global_invoice_registry.sql supabase/tests/security_policies.sql supabase/tests/invoice_registry.sql supabase/migrations/20261201000500_shared_inventory.sql supabase/migrations/20261201000600_shared_pos_defaults.sql supabase/tests/shared_inventory.sql supabase/tests/shared_pos_defaults.sql supabase/operations/activate_shared_inventory.sql supabase/tests/shared_cutover.sql; do
             docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 --single-transaction -d postgres -f - < "$file"
           done
+      - name: Verify backup restoration in a separate disposable database
+        shell: bash
+        run: |
+          set -euo pipefail
+          cid="${{ job.services.postgres.id }}"
+          docker exec "$cid" pg_dump -U postgres -Fc -d postgres -f /tmp/farmi-test.dump
+          docker exec "$cid" createdb -U postgres farmi_restore
+          docker exec "$cid" pg_restore -U postgres --exit-on-error --single-transaction -d farmi_restore /tmp/farmi-test.dump
+          original=$(docker exec -i "$cid" psql -U postgres -At -v ON_ERROR_STOP=1 -d postgres < supabase/tests/restore_fingerprint.sql)
+          restored=$(docker exec -i "$cid" psql -U postgres -At -v ON_ERROR_STOP=1 -d farmi_restore < supabase/tests/restore_fingerprint.sql)
+          test -n "$original" && test "$original" = "$restored"
+          echo "Backup restoration fingerprint and grants match"
+          docker exec -i "$cid" psql -U postgres -v ON_ERROR_STOP=1 -d farmi_restore < supabase/tests/shared_cutover.sql

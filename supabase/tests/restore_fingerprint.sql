@@ -1,0 +1,14 @@
+-- Run only against synthetic CI databases. Compare data without printing it.
+select md5(jsonb_build_object(
+ 'accounts',(select coalesce(jsonb_agg(to_jsonb(t) order by id),'[]') from auth.users t),
+ 'personal',(select coalesce(jsonb_agg(to_jsonb(t) order by user_id),'[]') from public.erp_state t),
+ 'workspaces',(select coalesce(jsonb_agg(to_jsonb(t) order by user_id,scope),'[]') from public.farmi_account_workspaces t),
+ 'inventory',(select coalesce(jsonb_agg(to_jsonb(t) order by singleton),'[]') from private.farmi_shared_inventory t),
+ 'audit',(select coalesce(jsonb_agg(to_jsonb(t) order by id),'[]') from private.farmi_inventory_audit t),
+ 'registry',(select coalesce(jsonb_agg(to_jsonb(t) order by invoice_number),'[]') from private.farmi_invoice_registry t),
+ 'lock',(select coalesce(jsonb_agg(to_jsonb(t)),'[]') from private.admin_management_lock t),
+ 'policies',(select coalesce(jsonb_agg(to_jsonb(p) order by schemaname,tablename,policyname),'[]') from pg_policies p where schemaname in ('public','private')),
+ 'legacy_select',has_table_privilege('authenticated','public.erp_state','SELECT'),
+ 'legacy_update',has_table_privilege('authenticated','public.erp_state','UPDATE'),
+ 'rpc_access',has_function_privilege('authenticated','public.farmi_shared_inventory_commit(uuid,timestamptz,jsonb)','EXECUTE')
+)::text);

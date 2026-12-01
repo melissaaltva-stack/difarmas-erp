@@ -20,3 +20,8 @@
 - Replace per-account snapshots with an explicit shared-company membership model and granular transaction policies if multi-user shared inventory is required.
 - Move account-specific draft and conversation data to scoped cloud storage with conflict detection and explicit legacy-data import.
 - Confirm leaked-password protection in Supabase Auth settings.
+
+## Shared inventory pilot cutover
+- Only after initialization, verify the isolated preview is using the shared RPC and then execute `supabase/operations/activate_shared_inventory.sql` in the intended database. This revokes authenticated direct table access, so older clients cannot keep writing separate inventory or bypass module checks. Do not run the cutover as a routine migration on production.
+- A rollback must reconcile current shared stock and movements with the personal snapshots; merely granting legacy access again would expose stale inventory. Keep the old clients blocked until a reviewed migration or recovery plan is approved.
+- CI exercises a logical pg_dump and pg_restore on a separate disposable PostgreSQL database, compares the synthetic data and privileges, and verifies the restored RPC. This is not a backup of the commercial database, nor proof of the provider's full Auth/Storage recovery. Verify production backup retention and perform an authorized independent restore before release.
