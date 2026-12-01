@@ -74,16 +74,16 @@ begin
   missing_dates:=0;
  else
   with records as (
-   select w.user_id owner_id,x.value item,x.ord,private.farmi_audit_day(x.value->>'date') day
+   select w.user_id owner_id,x.value item,x.ord,private.farmi_audit_day(x.value->>'date') operation_day
    from public.erp_state w cross join lateral jsonb_array_elements(case when jsonb_typeof(w.state->p_kind)='array' then w.state->p_kind else '[]'::jsonb end) with ordinality x(value,ord)
    where p_owner is null or w.user_id=p_owner
-  ), selected as (select * from records where day>=lo and day<hi),
-  page as (select * from selected order by day desc,owner_id,ord offset p_offset limit 100)
-  select (select count(*) from selected),(select count(*) from records where day is null),
-    coalesce(jsonb_agg(jsonb_build_object('key',p.owner_id::text||':'||p.ord::text,'ownerId',p.owner_id,'ownerLabel',coalesce(u.email,p.owner_id::text),'recordKey',p.item->>'id','field',p_kind,'date',p.day,
+  ), selected as (select * from records where operation_day>=lo and operation_day<hi),
+  page as (select * from selected order by operation_day desc,owner_id,ord offset p_offset limit 100)
+  select (select count(*) from selected),(select count(*) from records where operation_day is null),
+    coalesce(jsonb_agg(jsonb_build_object('key',p.owner_id::text||':'||p.ord::text,'ownerId',p.owner_id,'ownerLabel',coalesce(u.email,p.owner_id::text),'recordKey',p.item->>'id','field',p_kind,'date',p.operation_day,
       'document',coalesce(p.item->>'invoiceNumber',p.item->>'reference',p.item->>'refundReference',p.item->>'id'),
       'amount',case when p_kind in ('sales','purchases') then p.item->'total' when p_kind='cashClosures' then p.item->'counted' when p_kind='accountingEntries' then null else p.item->'amount' end,
-      'operation',audit.operation,'actorId',audit.actor_id,'actorLabel',case when audit.actor_id is null then null else coalesce(v.email,audit.actor_id::text) end,'recordedAt',audit.recorded_at) order by p.day desc,p.owner_id,p.ord),'[]') into total_rows,missing_dates,result
+      'operation',audit.operation,'actorId',audit.actor_id,'actorLabel',case when audit.actor_id is null then null else coalesce(v.email,audit.actor_id::text) end,'recordedAt',audit.recorded_at) order by p.operation_day desc,p.owner_id,p.ord),'[]') into total_rows,missing_dates,result
   from page p left join auth.users u on u.id=p.owner_id
   left join lateral (select a.* from private.farmi_commercial_audit a where a.workspace_id=p.owner_id and a.field=p_kind and a.record_key=p.item->>'id' order by a.id desc limit 1) audit on true
   left join auth.users v on v.id=audit.actor_id;
