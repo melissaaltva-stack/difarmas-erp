@@ -3,7 +3,7 @@ const product={id:1,code:'AUDIT-001',name:'Producto de auditoría',category:'Med
 const empty={customers:[],products:[product],sales:[],purchases:[],expenses:[],receivables:[],payables:[],inventoryMovements:[],monthlyGoal:100000,fixedExpenses:25000};
 const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
 async function setup(page,{demo=false,deny=false,readOnly=false}={}){
- let commits=0;let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
+ let commits=0;const patches=[];let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
  const user={id:'11111111-1111-4111-8111-111111111111',aud:'authenticated',role:'authenticated',email:'audit@farmi.invalid',app_metadata:{farmi_active:true,farmi_role:readOnly?'Solo lectura':'Administrador',farmi_permissions:['dashboard','ventas','inventario','facturacion_estandar']},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
  const token=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:user.id,aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600,app_metadata:user.app_metadata})+'.test';
  const session={access_token:token,refresh_token:'test-refresh-token',token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user};
@@ -26,13 +26,13 @@ async function setup(page,{demo=false,deny=false,readOnly=false}={}){
   if(url.pathname==='/rest/v1/rpc/farmi_shared_inventory_read')return json({state:empty,inventory_revision:'audit-rev-1',personal_revision:null});
   if(url.pathname==='/rest/v1/rpc/farmi_next_invoice_number')return json({number:'FAC-00000001',sequence:1,kind:'pos'});
   if(url.pathname==='/rest/v1/rpc/farmi_shared_inventory_commit'){
-   commits++;await gate;
+   commits++;patches.push(route.request().postDataJSON().p_patch);await gate;
    if(deny)return json({code:'40001',message:'Inventory revision conflict',details:null,hint:null},409);
    return json({inventory_revision:'audit-rev-2',personal_revision:'2026-12-01T16:00:00Z'});
   }
   return json(null);
  });
- return {commits:()=>commits,release:()=>{if(!released){released=true;resolveCommit();}}};
+ return {commits:()=>commits,patches,release:()=>{if(!released){released=true;resolveCommit();}}};
 }
 async function openPos(page){
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -87,3 +87,51 @@ test('rejected simulated POS keeps cart and does not print',async({page})=>{
  await expect(page.getByRole('button',{name:'Confirmar cobro',exact:true})).toBeDisabled();
  }finally{backend.release();}
 });
+
+async function enterPurchase(page){
+ await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Compras',exact:true}).click();
+ await page.getByRole('button',{name:'Nueva compra',exact:true}).click();
+ await page.getByRole('combobox',{name:'Buscar proveedor'}).fill('Proveedor de prueba');
+ await page.getByPlaceholder('N.º de factura',{exact:true}).fill('AUDIT-COMPRA-1');
+ await page.getByLabel('Términos de pago',{exact:true}).selectOption('Crédito a 30 días');
+ await page.getByPlaceholder('Buscar producto para agregar...').fill('AUDIT-001');
+ await page.getByRole('button',{name:'Agregar Producto de auditoría a la compra',exact:true}).click();
+ await page.getByLabel('Fecha de vencimiento de Producto de auditoría',{exact:true}).fill('2099-12-31');
+ await page.getByLabel('Número de lote de Producto de auditoría',{exact:true}).fill('AUDIT-LOTE');
+ await expect(page.getByRole('button',{name:'Recibir mercancía',exact:true})).toBeEnabled();
+ await page.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
+}
+for(const deny of [false,true]){
+ test(deny?'rejected purchase retains invoice and cart':'purchase waits for server and saves stock and payable together',async({page})=>{
+  const backend=await setup(page,{deny});
+  try{
+   await enterPurchase(page);
+   await expect.poll(backend.commits).toBe(1);
+   await expect(page.locator('#purchase-order .checkout-btn')).toBeDisabled();
+   await expect(page.getByPlaceholder('N.º de factura',{exact:true})).toHaveValue('AUDIT-COMPRA-1');
+   await expect(page.locator('.purchase-row-expiry')).toHaveCount(1);
+   const patch=backend.patches[0];
+   expect(patch.products.find(p=>p.id===1).stock).toBe(6);
+   expect(patch.purchases).toHaveLength(1);
+   expect(patch.inventoryMovements).toHaveLength(1);
+   expect(patch.purchaseCostHistory).toHaveLength(1);
+   expect(patch.payables).toHaveLength(1);
+   expect(patch.payables[0].purchaseId).toBe(patch.purchases[0].id);
+   expect(patch.payables[0].total).toBe(patch.purchases[0].total);
+   backend.release();
+   if(deny){
+    await expect(page.getByText(/No se confirmó la compra/)).toBeVisible();
+    await expect(page.getByPlaceholder('N.º de factura',{exact:true})).toHaveValue('AUDIT-COMPRA-1');
+    await expect(page.locator('.purchase-row-expiry')).toHaveCount(1);
+   }else{
+    await expect(page.getByPlaceholder('N.º de factura',{exact:true})).toHaveValue('');
+    await expect(page.locator('.purchase-row-expiry')).toHaveCount(0);
+    await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+   }
+   expect(backend.commits()).toBe(1);
+  }finally{backend.release();}
+ });
+}
