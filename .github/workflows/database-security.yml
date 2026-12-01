@@ -29,6 +29,10 @@ jobs:
           for file in supabase/tests/bootstrap_test_database.sql supabase/migrations/202610170001_erp_state.sql supabase/migrations/202611020001_erp_state_role_write_guard.sql supabase/migrations/20261201000100_erp_state_fail_closed.sql supabase/migrations/20261201000200_admin_management_lock.sql supabase/migrations/20261201000300_account_workspaces.sql supabase/migrations/20261201000400_global_invoice_registry.sql supabase/tests/security_policies.sql supabase/tests/invoice_registry.sql supabase/migrations/20261201000500_shared_inventory.sql supabase/migrations/20261201000600_shared_pos_defaults.sql supabase/tests/shared_inventory.sql supabase/tests/shared_pos_defaults.sql supabase/operations/activate_shared_inventory.sql supabase/tests/shared_cutover.sql supabase/migrations/20261201000700_company_invoice_numbers.sql supabase/tests/company_invoice_numbers.sql supabase/migrations/20261201000800_invoice_operation_integrity.sql supabase/tests/invoice_operation_integrity.sql supabase/migrations/20261201000900_return_integrity.sql supabase/tests/return_integrity.sql supabase/tests/module_role_matrix.sql supabase/migrations/20261201001000_refund_financial_integrity.sql supabase/tests/refund_financial_integrity.sql supabase/tests/rpc_access_boundary.sql; do
             docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 --single-transaction -d postgres -f - < "$file"
           done
+      - name: Exercise read-only commercial preflight on synthetic data
+        shell: bash
+        run: |
+          docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 -d postgres < supabase/operations/production_preflight.sql
       - name: Verify backup restoration in a separate disposable database
         shell: bash
         run: |
