@@ -18,10 +18,11 @@ const safeLoad=<T,>(key:string,fallback:T):T=>{try{const value=localStorage.getI
 const phoneDigits=(phone:string)=>phone.replace(/\D/g,'');
 const channelIcon=(channel:Channel)=>channel==='WhatsApp'?MessageCircle:channel==='Instagram'?Camera:channel==='Facebook'?Users:channel==='TikTok'?Music2:ShoppingBag;
 
-export function SocialSales({products,customers,settings}:{products:Product[];customers:Customer[];settings:ErpSettings}) {
-  const [leads,setLeads]=useState<Lead[]>(()=>safeLoad<Lead[]>(STORE_KEY,[]));
+export function SocialSales({products,customers,settings,userId}:{products:Product[];customers:Customer[];settings:ErpSettings;userId:string}) {
+  const storeKey=STORE_KEY+'_'+userId, linksKey=LINKS_KEY+'_'+userId;
+  const [leads,setLeads]=useState<Lead[]>(()=>safeLoad<Lead[]>(storeKey,[]));
   const nextLeadId=useRef(Math.max(Date.now(),...leads.map(lead=>Number.isSafeInteger(lead.id)?lead.id+1:0)));
-  const [links,setLinks]=useState<SocialLinks>(()=>({...defaultLinks,...safeLoad<Partial<SocialLinks>>(LINKS_KEY,{})}));
+  const [links,setLinks]=useState<SocialLinks>(()=>({...defaultLinks,...safeLoad<Partial<SocialLinks>>(linksKey,{})}));
   const [query,setQuery]=useState('');
   const [filter,setFilter]=useState<'Todos'|Stage>('Todos');
   const [selectedId,setSelectedId]=useState<number|null>(null);
@@ -29,8 +30,10 @@ export function SocialSales({products,customers,settings}:{products:Product[];cu
   const [form,setForm]=useState(blankLead);
   const [message,setMessage]=useState('');
   const [notice,setNotice]=useState('');
-  useEffect(()=>{try{localStorage.setItem(STORE_KEY,JSON.stringify(leads));}catch{setNotice('No se pudieron guardar los contactos en este navegador. Copia la información importante.');}},[leads]);
-  useEffect(()=>{try{localStorage.setItem(LINKS_KEY,JSON.stringify(links));}catch{}},[links]);
+  useEffect(()=>{try{localStorage.setItem(storeKey,JSON.stringify(leads));}catch{setNotice('No se pudieron guardar los contactos en este navegador. Copia la información importante.');}},[leads]);
+  useEffect(()=>{try{localStorage.setItem(linksKey,JSON.stringify(links));}catch{}},[links]);
+  const hasLegacy = userId !== 'farmi-demo-local' && (safeLoad<Lead[]>(STORE_KEY,[]).length>0 || Object.keys(safeLoad<Partial<SocialLinks>>(LINKS_KEY,{})).length>0);
+  const importLegacy=()=>{if(!window.confirm('Los registros antiguos de este navegador no identifican a su propietario. Confirma que pertenecen a esta cuenta antes de copiarlos.'))return;const old=safeLoad<Lead[]>(STORE_KEY,[]);setLeads(current=>[...current,...old.filter(item=>!current.some(row=>row.id===item.id))]);setLinks(current=>({...defaultLinks,...safeLoad<Partial<SocialLinks>>(LINKS_KEY,{}),...Object.fromEntries(Object.entries(current).filter(([,value])=>value))}));setNotice('Registros anteriores copiados a esta cuenta. El respaldo antiguo permanece intacto.');};
   const filtered=useMemo(()=>leads.filter(l=>(filter==='Todos'||l.status===filter)&&[l.customerName,l.phone,l.topic,l.channel,l.notes].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase())).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)),[leads,filter,query]);
  const pagination=useListPagination(filtered,JSON.stringify([query,filter]));
   const selected=leads.find(l=>l.id===selectedId)??null;
@@ -49,7 +52,8 @@ export function SocialSales({products,customers,settings}:{products:Product[];cu
   const whatsappNumber=phoneDigits(links.whatsapp||settings.phone);
   const sendMessage=()=>{if(!selected){setNotice('Selecciona una conversación primero.');return;}const url=createWhatsAppUrl(selected,message);if(!url){setNotice('Registra el teléfono del cliente con código de país para abrir WhatsApp.');return;}window.open(url,'_blank','noopener,noreferrer');};
   return <div className="content social-sales">
-    <div className="social-notice"><MessageCircle size={18}/><div><strong>Centro de atención comercial</strong><p>Registra manualmente los mensajes que recibes, controla su estado y abre WhatsApp con respuestas preparadas. La recepción automática requiere conectar las API oficiales. Los registros se guardan solo en este navegador y no se sincronizan; evita incluir datos de salud sensibles. Cambiar a «Pedido confirmado» solo actualiza el seguimiento: todavía no crea un pedido ni reserva inventario en el ERP.</p></div></div>
+    <div className="social-notice"><MessageCircle size={18}/><div><strong>Centro de atención comercial</strong><p>Registra manualmente los mensajes que recibes, controla su estado y abre WhatsApp con respuestas preparadas. La recepción automática requiere conectar las API oficiales. Los registros se guardan por cuenta en este navegador y aún no se sincronizan; evita incluir datos de salud sensibles. Cambiar a «Pedido confirmado» solo actualiza el seguimiento: todavía no crea un pedido ni reserva inventario en el ERP.</p></div></div>
+    {hasLegacy&&<button type="button" className="secondary" onClick={importLegacy}>Importar registros anteriores de este navegador</button>}
     {notice&&<div className="settings-notice" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Cerrar aviso">×</button></div>}
     <div className="grid metrics social-metrics">
       <article className="card metric"><div className="metric-top"><span>Conversaciones</span><MessageCircle size={20}/></div><strong>{leads.length}</strong><small>Total registradas</small></article>
