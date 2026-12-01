@@ -113,3 +113,7 @@ export type FinanceSyncStatus = 'loading' | 'saving' | 'synced' | 'error';
 export function canWriteFinance(remoteReady: boolean, syncStatus: FinanceSyncStatus): boolean {
   return remoteReady && syncStatus === 'synced';
 }
+
+export type FinancePatch = Partial<Pick<import('./remoteErpState').ErpSnapshot,'expenses'|'receivables'|'payables'|'paymentTransactions'|'cashClosures'|'cashMovements'|'cashOpenings'>>;
+export type SaveFinance = (patch:FinancePatch)=>Promise<boolean>;
+export const validMoney=(value:number)=>Number.isFinite(value)&&value>=0&&Number.isSafeInteger(Math.round(value*100))&&Math.abs(value*100-Math.round(value*100))<0.000001;
