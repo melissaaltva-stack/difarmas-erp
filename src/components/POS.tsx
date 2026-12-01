@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { BrowserMultiFormatReader } from '@zxing/browser';
 import { Barcode, Camera, Search, ShoppingCart, X, UserPlus, Pill, ExternalLink, FileText, Info, RotateCcw, ClipboardCheck, Activity, BadgePercent } from 'lucide-react';
 import type { CartItem, Customer, ErpSettings, Product, SaleRecord, SaleAdjustmentRecord, Receivable, PaymentTransaction } from '../domain/types';
 import { ReceivablesModule } from './FinancialModules';
@@ -376,10 +375,12 @@ function CameraScanner({onDetected,onClose}:{onDetected:(code:string)=>void;onCl
   useEffect(()=>{
     let cancelled=false;
     let controls:{stop:()=>void}|undefined;
-    const reader=new BrowserMultiFormatReader();
     const video=videoRef.current;
     if(!video){setCameraError('No se pudo preparar la vista de la cámara.');return;}
-    reader.decodeFromVideoDevice(undefined,video,(result)=>{
+    void import('@zxing/browser').then(({BrowserMultiFormatReader})=>{
+      if(cancelled)return;
+      const reader=new BrowserMultiFormatReader();
+      return reader.decodeFromVideoDevice(undefined,video,(result)=>{
       if(result&&!cancelled){
         const code=result.getText();
         cancelled=true;
@@ -387,7 +388,8 @@ function CameraScanner({onDetected,onClose}:{onDetected:(code:string)=>void;onCl
         detectedRef.current(code);
         closeRef.current();
       }
-    }).then(started=>{controls=started;if(cancelled)started.stop();}).catch(()=>{
+      }).then(started=>{controls=started;if(cancelled)started.stop();});
+    }).catch(()=>{
       if(!cancelled)setCameraError('No se pudo iniciar la cámara. Verifica los permisos del navegador y que el sitio use HTTPS.');
     });
     return ()=>{cancelled=true;controls?.stop();};

@@ -1,5 +1,4 @@
 import { useMemo, useRef, useState } from 'react';
-import * as XLSX from 'xlsx';
 import { Download, FileSpreadsheet, Upload, X, CheckCircle2, AlertCircle } from 'lucide-react';
 import type { Product, ProductCatalogs } from '../domain/types';
 
@@ -18,7 +17,7 @@ const readNumber = (value: unknown, fallback = 0) => {
   const parsed = typeof value === 'number' ? value : Number(String(value).replace(/,/g, '').trim());
   return Number.isFinite(parsed) ? parsed : Number.NaN;
 };
-const readDate = (value: unknown) => {
+const readDate = (value: unknown, XLSX: typeof import('xlsx')) => {
   if (typeof value === 'number') {
     const date = XLSX.SSF.parse_date_code(value);
     if (date) return [date.y, String(date.m).padStart(2, '0'), String(date.d).padStart(2, '0')].join('-');
@@ -39,19 +38,23 @@ export function ProductExcelImport({ products, catalogs, onImport, onClose }: Pr
   const [busy, setBusy] = useState(false);
   const existingCodes = useMemo(() => new Set(products.map(p => normalize(p.code)).filter(Boolean)), [products]);
 
-  const downloadTemplate = () => {
+  const downloadTemplate = async () => {
+    try {
+    const XLSX = await import('xlsx');
     const example = ['750100000001', 'Acetaminofén 500 mg', 'Caja x 100 tabletas', 'Medicamentos', 'Genérico', 80, 120, 110, 25, 5, '2027-12-31', 'Proveedor'];
     const sheet = XLSX.utils.aoa_to_sheet([headers, example]);
     sheet['!cols'] = headers.map(() => ({ wch: 20 }));
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, sheet, 'Productos');
     XLSX.writeFile(workbook, 'plantilla_productos_difarmas.xlsx');
+    } catch { setMessage('No se pudo preparar la plantilla. Intenta nuevamente.'); }
   };
 
   const processFile = async (file?: File) => {
     if (!file) return;
     setBusy(true); setMessage(''); setErrors([]); setRows([]);
     try {
+      const XLSX = await import('xlsx');
       const data = await file.arrayBuffer();
       const workbook = XLSX.read(data, { type: 'array', cellDates: false });
       const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
@@ -87,7 +90,7 @@ export function ProductExcelImport({ products, catalogs, onImport, onClose }: Pr
           category: String(get('Categoría', 'Categoria')).trim() || catalogs.categories[0] || 'Medicamentos',
           laboratory: String(get('Laboratorio')).trim() || catalogs.laboratories[0] || 'Genérico',
           cost, retail, wholesale, stock, minStock,
-          expiry: readDate(get('Vencimiento', 'Fecha de vencimiento', 'Caducidad')),
+          expiry: readDate(get('Vencimiento', 'Fecha de vencimiento', 'Caducidad'), XLSX),
           supplier: String(get('Proveedor')).trim(), lot: ''
         });
       });

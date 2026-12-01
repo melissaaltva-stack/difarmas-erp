@@ -1,0 +1,29 @@
+name: Browser smoke
+on:
+  push:
+    branches: ['feat/**','security/**']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm install --no-save --package-lock=false @playwright/test@1.65.1
+      - run: npx playwright install --with-deps chromium
+      - name: Build with synthetic credentials and no real database
+        run: npm run build
+        env:
+          VERCEL: '1'
+          VITE_SUPABASE_URL: https://farmi-e2e.invalid
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_fixture
+          VITE_FARMI_SHARED_INVENTORY: 'true'
+          VITE_FARMI_CLOUD_WORKSPACES: 'true'
+      - run: npx playwright test
