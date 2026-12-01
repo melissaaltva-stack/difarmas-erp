@@ -126,3 +126,33 @@ describe('remoteErpState', () => {
     expect(result).toMatchObject(finance);
   });
 });
+
+describe('quote revision safety', () => {
+ beforeEach(() => {vi.resetModules();vi.clearAllMocks();chainQuery();});
+ const oldRevision='2026-10-17T12:00:00.000Z';
+ const newRevision='2026-10-17T12:00:01.000Z';
+ const row=(updated_at:string)=>({user_id:'user-1',updated_at,state:emptySnapshot});
+ it('rejects a remote change before quote save without advancing the local revision',async()=>{
+  mocks.query.maybeSingle.mockResolvedValueOnce({data:row(oldRevision),error:null}).mockResolvedValueOnce({data:row(newRevision),error:null}).mockResolvedValueOnce({data:null,error:null});
+  const {loadErpSnapshot,saveQuotesForUser,saveErpSnapshot}=await import('./remoteErpState');
+  await loadErpSnapshot('user-1');
+  await expect(saveQuotesForUser('user-1',[],emptySnapshot)).rejects.toThrow(/cambios más recientes/);
+  expect(mocks.query.update).not.toHaveBeenCalled();
+  await expect(saveErpSnapshot('user-1',emptySnapshot)).rejects.toThrow(/cambios más recientes/);
+  expect(mocks.query.eq).toHaveBeenCalledWith('updated_at',oldRevision);
+ });
+ it('rejects a conflicting quote write instead of retrying over another session',async()=>{
+  mocks.query.maybeSingle.mockResolvedValueOnce({data:row(oldRevision),error:null}).mockResolvedValueOnce({data:row(oldRevision),error:null}).mockResolvedValueOnce({data:null,error:null});
+  const {loadErpSnapshot,saveQuotesForUser}=await import('./remoteErpState');
+  await loadErpSnapshot('user-1');
+  await expect(saveQuotesForUser('user-1',[],emptySnapshot)).rejects.toThrow(/cambios más recientes/);
+  expect(mocks.query.update).toHaveBeenCalledTimes(1);
+ });
+ it('preserves the other snapshot fields during a quote-only update',async()=>{
+  mocks.query.maybeSingle.mockResolvedValueOnce({data:row(oldRevision),error:null}).mockResolvedValueOnce({data:row(oldRevision),error:null}).mockResolvedValueOnce({data:{updated_at:newRevision},error:null});
+  const {loadErpSnapshot,saveQuotesForUser}=await import('./remoteErpState');
+  await loadErpSnapshot('user-1');
+  await saveQuotesForUser('user-1',[],emptySnapshot);
+  expect(mocks.query.update).toHaveBeenCalledWith(expect.objectContaining({state:{...emptySnapshot,quotes:[]}}));
+ });
+});
