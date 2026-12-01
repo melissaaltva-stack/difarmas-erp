@@ -752,7 +752,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     }
   };
 
-  const recordSaleAdjustment=(adjustment:SaleAdjustmentRecord):boolean=>{
+  const recordSaleAdjustment=async(adjustment:SaleAdjustmentRecord):Promise<boolean>=>{
     if(!canWriteSnapshotNow())return false;
     if(saleAdjustments.some(item=>item.id===adjustment.id)||!sales.some(sale=>sale.id===adjustment.saleId)||!adjustment.items.length||!Number.isFinite(adjustment.amount)||adjustment.amount<=0)return false;
     if(adjustment.items.some(item=>!Number.isInteger(item.quantity)||item.quantity<=0||!Number.isFinite(item.unitPrice)||item.unitPrice<0||!Number.isFinite(item.unitCost)||item.unitCost<0))return false;
@@ -822,19 +822,17 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     const creditReduction=receivable
       ? Math.min(adjustment.amount,Math.max(0,receivable.total-receivable.paid))
       : 0;
-    setProducts(updated);
-    setInventoryMovements(current=>[...current,...movements]);
-    if(lotReturnMovements.length){setInventoryLots(returnedLots);setLotKardex(current=>[...current,...lotReturnMovements]);}
-    if(receivable&&creditReduction>0){
-      setReceivables(current=>current.map(item=>item.saleId===adjustment.saleId
-        ? {...item,total:Math.max(item.paid,item.total-creditReduction)}
-        : item));
-    }
-    if(adjustment.paymentMethod.toLowerCase().includes('efectivo')){
-      setCashMovements(current=>[{id:adjustment.id,type:'Salida',description:'Reembolso por '+adjustment.type+' '+adjustment.invoiceNumber,amount:adjustment.amount,category:'Devoluciones de ventas',date:new Date().toISOString()},...current]);
-    }
-    setSaleAdjustments(current=>[savedAdjustment,...current]);
-    return true;
+    const nextMovements=[...inventoryMovements,...movements];
+    const nextLots=lotReturnMovements.length?returnedLots:inventoryLots;
+    const nextKardex=lotReturnMovements.length?[...lotKardex,...lotReturnMovements]:lotKardex;
+    const nextReceivables=receivable&&creditReduction>0?receivables.map(item=>item.saleId===adjustment.saleId?{...item,total:Math.max(item.paid,item.total-creditReduction)}:item):receivables;
+    // A cash refund is a recorded cash outflow, not an additional reduction of an unpaid balance.
+    const cashRefund=adjustment.paymentMethod.toLowerCase().includes('efectivo')?Math.max(0,adjustment.amount-creditReduction):0;
+    const nextCash:CashMovement[]=cashRefund>0?[{id:adjustment.id,type:'Salida',description:'Reembolso por '+adjustment.type+' '+adjustment.invoiceNumber,amount:cashRefund,category:'Devoluciones de ventas',date:movementDate},...cashMovements]:cashMovements;
+    const nextAdjustments=[savedAdjustment,...saleAdjustments];
+    return confirmSaleSnapshot({...snapshot,products:updated,inventoryMovements:nextMovements,inventoryLots:nextLots,lotKardex:nextKardex,receivables:nextReceivables,cashMovements:nextCash,saleAdjustments:nextAdjustments},()=>{
+      setProducts(updated);setInventoryMovements(nextMovements);setInventoryLots(nextLots);setLotKardex(nextKardex);setReceivables(nextReceivables);setCashMovements(nextCash);setSaleAdjustments(nextAdjustments);
+    });
   };
 
   const importProducts=(rows:Array<Omit<Product,'id'>>):number=>{
@@ -923,7 +921,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     setProducts(current=>current.filter(p=>p.id!==id));
   };
 
-  const receivePurchase=(items:PurchaseItem[],paymentMethod:string,dueDate:string,invoiceNumber='',invoiceDate='',notes='',enteredTotal?:number,paymentTerms='Contado - Efectivo',supplierOverride?:string):boolean=>{
+  const receivePurchase=async(items:PurchaseItem[],paymentMethod:string,dueDate:string,invoiceNumber='',invoiceDate='',notes='',enteredTotal?:number,paymentTerms='Contado - Efectivo',supplierOverride?:string):Promise<boolean>=>{
     if (!canWriteSnapshotNow() || purchaseInProgress.current) return false;
     const receivingSupplier=(supplierOverride??purchaseSupplier).trim();
     if(!receivingSupplier)return false;
@@ -937,20 +935,22 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     try { updated = applyPurchaseToInventory(products,inventoryItems,receivingSupplier); } catch { return false; }
     const receivedAt=new Date().toISOString();const newLots:InventoryLot[]=[];const newLotMovements:LotKardexMovement[]=[];
     for(const item of inventoryItems){if(!fefoProductIds.includes(item.id))continue;if(!item.lot?.trim()||!item.expiry||!/^\d{4}-\d{2}-\d{2}$/.test(item.expiry))return false;const lotId=crypto.randomUUID();const lot:InventoryLot={id:lotId,productId:item.id,lotCode:item.lot.trim(),expiry:item.expiry,receivedAt,supplier:receivingSupplier,unitCost:item.unitCost,quantityReceived:item.qty,quantityRemaining:item.qty,sourceReference:invoiceNumber||'COMPRA',opening:false};newLots.push(lot);newLotMovements.push({id:crypto.randomUUID(),lotId,productId:item.id,productName:item.name,lotCode:lot.lotCode,expiry:lot.expiry,type:'Compra',quantity:item.qty,stockBefore:0,stockAfter:item.qty,unitCost:item.unitCost,reference:invoiceNumber||'COMPRA',date:receivedAt});}
-    purchaseInProgress.current=true;
     const referenceId = nextPurchaseId();
-    setProducts(updated);
-    setInventoryMovements(current=>[...current,...createInventoryMovementsForPurchase(products,inventoryItems,referenceId,nextInventoryMovementId)]);
+    const nextMovements=[...inventoryMovements,...createInventoryMovementsForPurchase(products,inventoryItems,referenceId,nextInventoryMovementId)];
     const calculatedTotal=items.reduce((sum,item)=>sum+item.qty*item.unitCost,0);
     const total=typeof enteredTotal==='number'&&Number.isFinite(enteredTotal)&&enteredTotal>=0?enteredTotal:calculatedTotal;
-    setPurchases(current=>[{id:referenceId,supplier:receivingSupplier,total,paymentMethod:paymentMethod as 'Efectivo'|'Transferencia'|'Crédito',date:receivedAt,invoiceNumber,invoiceDate,notes,paymentTerms,dueDate:paymentMethod==='Crédito'?dueDate:undefined},...current]);
-    if(newLots.length){setInventoryLots(current=>[...current,...newLots]);setLotKardex(current=>[...current,...newLotMovements]);}
-    setPurchaseCostHistory(current=>[
-      ...inventoryItems.map((item):PurchaseCostHistoryEntry=>({id:nextPurchaseCostHistoryId(),purchaseId:referenceId,productId:item.id,productCode:item.code,productName:item.name,supplier:receivingSupplier,unitCost:item.unitCost,quantity:item.qty,date:receivedAt})),
-      ...current,
-    ]);
-    if(paymentMethod==='Crédito'){const payable=createPayableFromPurchase(items,receivingSupplier,dueDate,new Date(),referenceId,invoiceNumber,nextPayableId());setPayables(current=>[...current,{...payable,total}]);}
-    return true;
+    if(!Number.isFinite(total)||total<0)return false;
+    const nextPurchases:PurchaseRecord[]=[{id:referenceId,supplier:receivingSupplier,total,paymentMethod:paymentMethod as 'Efectivo'|'Transferencia'|'Crédito',date:receivedAt,invoiceNumber,invoiceDate,notes,paymentTerms,dueDate:paymentMethod==='Crédito'?dueDate:undefined},...purchases];
+    const nextLots=newLots.length?[...inventoryLots,...newLots]:inventoryLots;
+    const nextKardex=newLotMovements.length?[...lotKardex,...newLotMovements]:lotKardex;
+    const nextHistory=[...inventoryItems.map((item):PurchaseCostHistoryEntry=>({id:nextPurchaseCostHistoryId(),purchaseId:referenceId,productId:item.id,productCode:item.code,productName:item.name,supplier:receivingSupplier,unitCost:item.unitCost,quantity:item.qty,date:receivedAt})),...purchaseCostHistory];
+    const nextPayables=paymentMethod==='Crédito'?[...payables,{...createPayableFromPurchase(items,receivingSupplier,dueDate,new Date(),referenceId,invoiceNumber,nextPayableId()),total}]:payables;
+    purchaseInProgress.current=true;
+    try{
+      return await confirmSaleSnapshot({...snapshot,products:updated,inventoryMovements:nextMovements,purchases:nextPurchases,inventoryLots:nextLots,lotKardex:nextKardex,purchaseCostHistory:nextHistory,payables:nextPayables},()=>{
+        setProducts(updated);setInventoryMovements(nextMovements);setPurchases(nextPurchases);setInventoryLots(nextLots);setLotKardex(nextKardex);setPurchaseCostHistory(nextHistory);setPayables(nextPayables);
+      });
+    }finally{purchaseInProgress.current=false;}
   };
 
   // Public snapshot setters fail closed; internal hydration continues using raw setters.
