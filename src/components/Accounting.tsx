@@ -68,7 +68,7 @@ export function Accounting({accounts,entries,saveAccounting,sales,saleAdjustment
  const journalPage=useListPagination(periodEntries,JSON.stringify([dateFrom,dateTo]));
  const ledgerPage=useListPagination(selectedLines,JSON.stringify([dateFrom,dateTo,selectedAccount]));
  return <div className="content accounting-page">
-  <div className="page-intro accounting-intro"><div><h2>Contabilidad general</h2><p>Registro de partida doble y reportes contables en lempiras.</p></div><span className="pill">HNL · Lempiras</span></div>
+  <div className="page-intro accounting-intro"><div><h2>Contabilidad general</h2><p>Registro de partida doble de esta cuenta; no es un libro mayor consolidado de la empresa.</p></div><span className="pill">HNL · Lempiras</span></div>
   <div className="accounting-tabs">{([['resumen','Resumen'],['asientos','Nuevo asiento'],['diario','Libro diario'],['mayor','Libro mayor'],['balance','Balance de comprobación'],['resultados','Estado de resultados'],['cuentas','Catálogo de cuentas']] as [Tab,string][]).map(([key,label])=><button type="button" key={key} className={tab===key?'active':''} onClick={()=>setTab(key)}>{label}</button>)}</div>
   <div className="accounting-period"><label>Desde<input type="date" value={dateFrom} onChange={e=>setDateFrom(e.target.value)}/></label><label>Hasta<input type="date" value={dateTo} onChange={e=>setDateTo(e.target.value)}/></label><span>{periodEntries.length} asientos en el período</span></div>
   {notice&&<p className="helper" role="status">{notice}</p>}

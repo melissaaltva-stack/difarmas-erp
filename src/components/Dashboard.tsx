@@ -76,8 +76,8 @@ export function Dashboard({ products, sales, saleAdjustments, expenses, monthlyG
     <section className="hero dashboard-hero">
       <div>
         <span className="pill">DIFARMÁS · PANEL DE CONTROL</span>
-        <h2>Resumen general</h2>
-        <p>Ventas netas sin ISV registrado, devoluciones en su fecha y rentabilidad operativa.</p>
+        <h2>Resumen de esta cuenta</h2>
+        <p>Ventas, gastos y metas de esta cuenta. El inventario es compartido. No son totales consolidados de la empresa.</p>
       </div>
       <div className="hero-goal">
         <span>Meta mensual</span>

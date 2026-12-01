@@ -535,7 +535,7 @@ function ManagementReports({sales,saleAdjustments,expenses}:{sales:SaleRecord[];
 
 export function ManagementSuite({sales,saleAdjustments,expenses,receivables,payables,products,customers,setCustomers}:{sales:SaleRecord[];saleAdjustments:SaleAdjustmentRecord[];expenses:Expense[];receivables:Receivable[];payables:Payable[];products:Product[];customers:Customer[];setCustomers:React.Dispatch<React.SetStateAction<Customer[]>>}) {
   return <div className="content">
-    <div className="page-head"><div><span className="pill">MÓDULO GERENCIAL</span><h2>Gestión y análisis</h2><p>Herramientas de rentabilidad, compras, riesgo y planificación.</p></div></div>
+    <div className="page-head"><div><span className="pill">MÓDULO GERENCIAL</span><h2>Gestión y análisis</h2><p>Indicadores de esta cuenta; inventario compartido. No representan el total empresarial.</p></div></div>
     <ProductProfitability sales={sales} saleAdjustments={saleAdjustments}/>
     <SmartPurchasing products={products} sales={sales}/>
     <FinancialRiskControl sales={sales} expenses={expenses} receivables={receivables} payables={payables} products={products}/>
