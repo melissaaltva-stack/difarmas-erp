@@ -2,9 +2,9 @@ import {test,expect} from '@playwright/test';
 const product={id:1,code:'AUDIT-001',name:'Producto de auditoría',category:'Medicamentos',laboratory:'Prueba',presentation:'Unidad',cost:10,retail:20,wholesale:15,stock:5,minStock:1,lot:'AUDIT',expiry:'2099-12-31',supplier:'Prueba'};
 const empty={customers:[],products:[product],sales:[],purchases:[],expenses:[],receivables:[],payables:[],inventoryMovements:[],monthlyGoal:100000,fixedExpenses:25000};
 const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
-async function setup(page,{demo=false,deny=false,readOnly=false}={}){
+async function setup(page,{demo=false,deny=false,readOnly=false,hr=false}={}){
  let commits=0;const patches=[];let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
- const user={id:'11111111-1111-4111-8111-111111111111',aud:'authenticated',role:'authenticated',email:'audit@farmi.invalid',app_metadata:{farmi_active:true,farmi_role:readOnly?'Solo lectura':'Administrador',farmi_permissions:['dashboard','ventas','inventario','facturacion_estandar']},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
+ const user={id:'11111111-1111-4111-8111-111111111111',aud:'authenticated',role:'authenticated',email:'audit@farmi.invalid',app_metadata:{farmi_active:true,farmi_role:hr?'RRHH':readOnly?'Solo lectura':'Administrador',farmi_permissions:hr?['rrhh']:['dashboard','ventas','inventario','facturacion_estandar']},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
  const token=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:user.id,aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600,app_metadata:user.app_metadata})+'.test';
  const session={access_token:token,refresh_token:'test-refresh-token',token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user};
  await page.addInitScript(({demo,session})=>{
@@ -23,6 +23,12 @@ async function setup(page,{demo=false,deny=false,readOnly=false}={}){
   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors,body:''});
   const json=(value,status=200)=>route.fulfill({status,headers:cors,json:value});
   if(url.pathname==='/auth/v1/user')return json(user);
+  if(hr&&['/rest/v1/hr_employees','/rest/v1/hr_attendance','/rest/v1/hr_leave_requests'].includes(url.pathname)){
+   if(route.request().method()==='GET')return json([]);
+   commits++;patches.push(route.request().postDataJSON());await gate;
+   if(deny)return json({code:'42501',message:'Denied',details:null,hint:null},403);
+   return json({id:route.request().postDataJSON().id});
+  }
   if(url.pathname==='/rest/v1/rpc/farmi_shared_inventory_read')return json({state:empty,inventory_revision:'audit-rev-1',personal_revision:null});
   if(url.pathname==='/rest/v1/rpc/farmi_next_invoice_number')return json({number:'FAC-00000001',sequence:1,kind:'pos'});
   if(url.pathname==='/rest/v1/rpc/farmi_shared_inventory_commit'){
@@ -132,6 +138,33 @@ for(const deny of [false,true]){
     await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
    }
    expect(backend.commits()).toBe(1);
+  }finally{backend.release();}
+ });
+}
+
+for(const deny of [false,true]){
+ test(deny?'HR rejected employee insert preserves form':'HR employee insert waits for server confirmation',async({page})=>{
+  const backend=await setup(page,{hr:true,deny});
+  try{
+   await page.goto('/');
+   await expect(page.getByRole('heading',{name:'Recursos Humanos',exact:true})).toBeVisible();
+   await expect(page.getByRole('button',{name:'Ventas / POS',exact:true})).toHaveCount(0);
+   await expect(page.getByRole('button',{name:'Inventario',exact:true})).toHaveCount(0);
+   await page.getByRole('button',{name:'Nuevo colaborador',exact:true}).click();
+   await page.getByLabel('Nombre completo *',{exact:true}).fill('Colaborador de auditoría');
+   await page.getByLabel('Puesto *',{exact:true}).fill('Auditoría');
+   await page.getByRole('button',{name:'Guardar expediente',exact:true}).click();
+   await expect.poll(backend.commits).toBe(1);
+   await expect(page.getByRole('button',{name:'Guardar expediente',exact:true})).toBeDisabled();
+   expect(backend.patches[0].full_name).toBe('Colaborador de auditoría');
+   backend.release();
+   if(deny){
+    await expect(page.getByText('No se confirmó el guardado de RRHH.',{exact:false})).toBeVisible();
+    await expect(page.getByLabel('Nombre completo *',{exact:true})).toHaveValue('Colaborador de auditoría');
+   }else{
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByText('Colaborador de auditoría',{exact:true})).toBeVisible();
+   }
   }finally{backend.release();}
  });
 }
