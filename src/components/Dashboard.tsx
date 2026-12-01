@@ -1,4 +1,4 @@
-import { businessDateKey, salesEvents, summarizeSales } from '../services/reportingService';
+import { businessDateKey, salesEvents, summarizeSales, inventoryValuation, taxAdjustmentWarnings } from '../services/reportingService';
 import { AlertTriangle, CalendarDays, DollarSign, Package, ShoppingCart, TrendingUp, Wallet } from 'lucide-react';
 import type { Product, SaleRecord, Expense, InventoryLot, SaleAdjustmentRecord } from '../domain/types';
 import { dateKey, localDateKey } from '../utils/dates';
@@ -23,7 +23,10 @@ export function Dashboard({ products, sales, saleAdjustments, expenses, monthlyG
   const grossProfit=monthTotals.profit;
   const expenseTotal = monthExpenses.reduce((total, expense) => total + expense.amount, 0);
   const netResult = grossProfit - expenseTotal;
-  const inventoryValue = products.reduce((total, product) => total + product.cost * product.stock, 0);
+  const valuation=inventoryValuation(products,lots,fefoProductIds);
+  const inventoryValue=valuation.reduce((total,row)=>total+(row.value??0),0);
+  const unreconciled=valuation.filter(row=>!row.reconciled).length;
+  const taxWarnings=taxAdjustmentWarnings(sales,saleAdjustments).length;
   const lowStock = products.filter(product => product.stock <= product.minStock);
   const todayKey = businessDateKey(now);
   const salesToday=summarizeSales(events.filter(e=>businessDateKey(e.date)===todayKey)).revenue;
@@ -83,6 +86,7 @@ export function Dashboard({ products, sales, saleAdjustments, expenses, monthlyG
       </div>
     </section>
 
+    {taxWarnings>0&&<p role="status" className="settings-notice">{taxWarnings} devolución(es) vinculadas a facturas con ISV requieren conciliación fiscal; el ajuste registrado no desglosa el impuesto.</p>}
     <section className="grid metrics dashboard-kpis" aria-label="Indicadores principales">
       <article className="card metric">
         <div className="metric-top"><span>Ventas netas del día</span><ShoppingCart size={19} aria-hidden="true" /></div>
@@ -144,7 +148,7 @@ export function Dashboard({ products, sales, saleAdjustments, expenses, monthlyG
         <div className="alert"><div className="dot warning" /><div><strong>Stock bajo</strong><p>{lowStock.length ? `${lowStock.length} producto(s) en o por debajo del mínimo.` : 'No hay productos bajo el mínimo.'}</p></div></div>
         <div className="alert"><div className="dot danger" /><div><strong>Productos vencidos</strong><p>{expired.length ? `${expired.length} producto(s) tienen fecha de vencimiento anterior a hoy.` : 'No hay productos vencidos registrados.'}</p></div></div>
         <div className="alert"><div className="dot warning" /><div><strong>Próximos vencimientos</strong><p>{expiringSoon.length ? `${expiringSoon.length} producto(s) vencen dentro de los próximos 90 días.` : 'No hay vencimientos en los próximos 90 días.'}</p></div></div>
-        <div className="alert"><div className="dot info" /><div><strong>Inventario valorizado</strong><p>{money(inventoryValue)} al costo · {products.length} productos registrados.</p></div></div>
+        <div className="alert"><div className="dot info" /><div><strong>Inventario valorizado</strong><p>{money(inventoryValue)} al costo {unreconciled?'(subtotal verificado)':''} · {products.length} productos registrados. {unreconciled?unreconciled+' producto(s) excluidos por lotes sin conciliar.':''}</p></div></div>
       </article>
     </section>
 

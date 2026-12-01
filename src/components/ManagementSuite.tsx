@@ -1,4 +1,4 @@
-import { businessDateKey, receivableBalance, salesEvents, summarizeSales } from '../services/reportingService';
+import { businessDateKey, receivableBalance, salesEvents, summarizeSales, productProfitability } from '../services/reportingService';
 import * as React from 'react';
 import { useMemo, useState } from 'react';
 import { TrendingUp, Search, DollarSign, ShoppingCart, Users, Target, BrainCircuit, Scale, SlidersHorizontal, ShieldCheck, LayoutDashboard, CheckCircle2, Clock3, ListChecks, ReceiptText, WalletCards, ArrowUpDown, Brain, LineChart, BarChart3, Megaphone, ShoppingBag, Award, Package, AlertTriangle, History, Calculator, Activity, Plus } from 'lucide-react';
@@ -11,27 +11,28 @@ const localDateKey = (d = new Date()) => { const y=d.getFullYear(); const m=Stri
 const currentMonthKey = (d = new Date()) => localDateKey(d).slice(0,7);
 const isCurrentMonth = (date:string) => dateKey(date).slice(0,7) === currentMonthKey();
 
-function ProductProfitability({sales}:{sales:SaleRecord[]}) {
+function ProductProfitability({sales,saleAdjustments}:{sales:SaleRecord[];saleAdjustments:SaleAdjustmentRecord[]}) {
   const [search,setSearch]=useState('');
   const [group,setGroup]=useState<'Producto'|'Categoría'|'Laboratorio'>('Producto');
   const rows=useMemo(()=>{
-    const map=new Map<string,{name:string;category:string;laboratory:string;units:number;revenue:number;cost:number;profit:number}>();
-    sales.forEach(s=>s.items?.forEach(i=>{
-      const key=group==='Producto'?i.productName:group==='Categoría'?i.category:i.laboratory;
-      const current=map.get(key)||{name:key,category:i.category,laboratory:i.laboratory,units:0,revenue:0,cost:0,profit:0};
-      current.units+=i.qty; current.revenue+=i.revenue; current.cost+=i.cost; current.profit+=i.profit; map.set(key,current);
-    }));
+    const map=new Map<string,{key:string;name:string;category:string;laboratory:string;units:number;revenue:number;cost:number;profit:number}>();
+    productProfitability(sales,saleAdjustments).forEach(i=>{
+      const name=group==='Producto'?i.name:group==='Categoría'?i.category:i.laboratory;
+      const key=group==='Producto'?String(i.productId):name;
+      const current=map.get(key)||{key,name,category:i.category,laboratory:i.laboratory,units:0,revenue:0,cost:0,profit:0};
+      current.units+=i.units; current.revenue+=i.revenue; current.cost+=i.cost; current.profit+=i.profit; map.set(key,current);
+    });
     return [...map.values()].filter(r=>r.name.toLowerCase().includes(search.toLowerCase())).sort((a,b)=>b.profit-a.profit);
-  },[sales,group,search]);
+  },[sales,saleAdjustments,group,search]);
   const revenue=rows.reduce((a,r)=>a+r.revenue,0);
   const profit=rows.reduce((a,r)=>a+r.profit,0);
   const best=rows[0];
   return <section className="card profitability">
-    <div className="card-title"><div><h3>Rentabilidad por producto</h3><p>Utilidad real basada en las líneas registradas en el POS.</p></div><TrendingUp size={20}/></div>
+    <div className="card-title"><div><h3>Rentabilidad por producto</h3><p>Rentabilidad operativa de líneas con detalle, neta de devoluciones; unidades base.</p></div><TrendingUp size={20}/></div>
     <div className="profit-toolbar"><div className="search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar producto, categoría o laboratorio..." /></div><select value={group} onChange={e=>setGroup(e.target.value as typeof group)}><option>Producto</option><option>Categoría</option><option>Laboratorio</option></select></div>
     <div className="grid metrics profit-metrics"><article className="card metric"><span>Ventas con detalle</span><strong>{money(revenue)}</strong></article><article className="card metric"><span>Utilidad</span><strong>{money(profit)}</strong></article><article className="card metric"><span>Margen</span><strong>{revenue?((profit/revenue)*100).toFixed(1):'0.0'}%</strong></article><article className="card metric"><span>Mayor utilidad</span><strong>{best?best.name:'—'}</strong></article></div>
     {rows.length===0?<div className="cart-empty">Las nuevas ventas quedarán disponibles aquí con producto, costo, precio, unidades y utilidad. Las ventas históricas sin detalle no pueden desglosarse por producto.</div>:
-    <div className="table-wrap"><table><thead><tr><th>{group}</th><th>Unidades</th><th>Ventas</th><th>Costo</th><th>Utilidad</th><th>Margen</th></tr></thead><tbody>{rows.map(r=><tr key={r.name}><td><strong>{r.name}</strong>{group!=='Producto'&&<small>{r.category} · {r.laboratory}</small>}</td><td>{r.units}</td><td>{money(r.revenue)}</td><td>{money(r.cost)}</td><td>{money(r.profit)}</td><td>{r.revenue?((r.profit/r.revenue)*100).toFixed(1):'0.0'}%</td></tr>)}</tbody></table></div>}
+    <div className="table-wrap"><table><thead><tr><th>{group}</th><th>Unidades</th><th>Ventas</th><th>Costo</th><th>Utilidad</th><th>Margen</th></tr></thead><tbody>{rows.map(r=><tr key={r.key}><td><strong>{r.name}</strong>{group!=='Producto'&&<small>{r.category} · {r.laboratory}</small>}</td><td>{r.units}</td><td>{money(r.revenue)}</td><td>{money(r.cost)}</td><td>{money(r.profit)}</td><td>{r.revenue?((r.profit/r.revenue)*100).toFixed(1):'0.0'}%</td></tr>)}</tbody></table></div>}
   </section>;
 }
 
@@ -523,11 +524,11 @@ function ManagementReports({sales,saleAdjustments,expenses}:{sales:SaleRecord[];
   const totals=summarizeSales(salesEvents(sales,saleAdjustments));const totalSales=totals.revenue;
   const totalProfit=totals.profit;
   const totalExpenses=expenses.reduce((a,e)=>a+e.amount,0);
-  const topProducts=useMemo(()=>{const m=new Map<string,{name:string;units:number;profit:number}>();sales.forEach(s=>s.items?.forEach(i=>{const x=m.get(i.productName)||{name:i.productName,units:0,profit:0};x.units+=i.qty;x.profit+=i.profit;m.set(i.productName,x)}));return [...m.values()].sort((a,b)=>b.profit-a.profit).slice(0,5)},[sales]);
+  const topProducts=useMemo(()=>productProfitability(sales,saleAdjustments).sort((a,b)=>b.profit-a.profit).slice(0,5),[sales,saleAdjustments]);
   return <section className="card"><div className="card-title"><div><h3>Reportes gerenciales</h3><p>Ventas, utilidad y resultado por período.</p></div><TrendingUp size={20}/></div>
     <div className="grid metrics"><article className="card metric"><span>Ventas acumuladas</span><strong>{money(totalSales)}</strong></article><article className="card metric"><span>Utilidad bruta</span><strong>{money(totalProfit)}</strong></article><article className="card metric"><span>Gastos</span><strong>{money(totalExpenses)}</strong></article><article className="card metric"><span>Resultado</span><strong>{money(totalProfit-totalExpenses)}</strong></article></div>
     <div className="table-wrap"><table><thead><tr><th>Mes</th><th>Ventas</th><th>Utilidad</th><th>Gastos</th><th>Resultado</th><th>Margen</th></tr></thead><tbody>{monthly.length?monthly.map(x=><tr key={x.month}><td><strong>{x.month}</strong></td><td>{money(x.sales)}</td><td>{money(x.profit)}</td><td>{money(x.expenses)}</td><td>{money(x.net)}</td><td>{x.sales?((x.profit/x.sales)*100).toFixed(1):'0.0'}%</td></tr>):<tr><td colSpan={6}>Aún no hay datos.</td></tr>}</tbody></table></div>
-    <div className="finance-grid"><div className="card"><div className="card-title"><div><h3>Top productos rentables</h3><p>Ordenados por utilidad registrada.</p></div></div>{topProducts.length?topProducts.map((p,i)=><div className="expense-row" key={p.name}><div><strong>#{i+1} {p.name}</strong><small>{p.units} unidades</small></div><strong>{money(p.profit)}</strong></div>):<div className="cart-empty">Registra nuevas ventas para generar el ranking.</div>}</div></div>
+    <div className="finance-grid"><div className="card"><div className="card-title"><div><h3>Top productos rentables</h3><p>Ordenados por utilidad registrada.</p></div></div>{topProducts.length?topProducts.map((p,i)=><div className="expense-row" key={p.productId}><div><strong>#{i+1} {p.name}</strong><small>{p.units} unidades</small></div><strong>{money(p.profit)}</strong></div>):<div className="cart-empty">Registra nuevas ventas para generar el ranking.</div>}</div></div>
   </section>;
 }
 
@@ -535,7 +536,7 @@ function ManagementReports({sales,saleAdjustments,expenses}:{sales:SaleRecord[];
 export function ManagementSuite({sales,saleAdjustments,expenses,receivables,payables,products,customers,setCustomers}:{sales:SaleRecord[];saleAdjustments:SaleAdjustmentRecord[];expenses:Expense[];receivables:Receivable[];payables:Payable[];products:Product[];customers:Customer[];setCustomers:React.Dispatch<React.SetStateAction<Customer[]>>}) {
   return <div className="content">
     <div className="page-head"><div><span className="pill">MÓDULO GERENCIAL</span><h2>Gestión y análisis</h2><p>Herramientas de rentabilidad, compras, riesgo y planificación.</p></div></div>
-    <ProductProfitability sales={sales}/>
+    <ProductProfitability sales={sales} saleAdjustments={saleAdjustments}/>
     <SmartPurchasing products={products} sales={sales}/>
     <FinancialRiskControl sales={sales} expenses={expenses} receivables={receivables} payables={payables} products={products}/>
     <DynamicBreakEven sales={sales} expenses={expenses}/>

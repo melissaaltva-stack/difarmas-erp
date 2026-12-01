@@ -1,4 +1,4 @@
-import type { SaleRecord, SaleAdjustmentRecord, Receivable } from '../domain/types';
+import type { SaleRecord, SaleAdjustmentRecord, Receivable, Product, InventoryLot } from '../domain/types';
 
 const businessDateFormatter=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Tegucigalpa',year:'numeric',month:'2-digit',day:'2-digit'});
 export function businessDateKey(value:string|Date):string {
@@ -36,3 +36,41 @@ export function safeSpreadsheetText(value:unknown):string{
  return /^[\s\u0000-\u001f\ufeff]*[=+@-]/.test(text)||/^[\t\r\n]/.test(text)?"'"+text:text;
 }
 export const csvCell=(value:unknown)=>'"'+safeSpreadsheetText(value).replace(/"/g,'""')+'"';
+
+export type ProductResult={productId:number;name:string;category:string;laboratory:string;units:number;revenue:number;cost:number;profit:number};
+export function productProfitability(sales:SaleRecord[],adjustments:SaleAdjustmentRecord[]):ProductResult[]{
+ const rows=new Map<number,ProductResult>();
+ const bySale=new Map(sales.map(s=>[s.id,s]));
+ function add(id:number,name:string,category:string,laboratory:string,units:number,revenue:number,cost:number){
+  const row=rows.get(id)??{productId:id,name,category,laboratory,units:0,revenue:0,cost:0,profit:0};
+  row.units+=units;row.revenue+=revenue;row.cost+=cost;rows.set(id,row);
+ }
+ for(const s of sales)for(const i of s.items??[])add(i.productId,i.productName,i.category,i.laboratory,i.qty*(i.baseUnitsPerSale??1),i.revenue,i.cost);
+ for(const a of adjustments){
+  const original=bySale.get(a.saleId);
+  if(!original)continue;
+  for(const i of a.items){
+   const line=original.items?.find(l=>l.productId===i.productId);
+   if(!line)continue;
+   add(i.productId,line.productName,line.category,line.laboratory,-i.quantity*(i.baseUnitsPerSale??1),-i.quantity*i.unitPrice,i.returnToStock?-i.quantity*i.unitCost:0);
+  }
+ }
+ return [...rows.values()].map(r=>({...r,revenue:roundMoney(r.revenue),cost:roundMoney(r.cost),profit:roundMoney(r.revenue-r.cost)}));
+}
+export function inventoryValuation(products:Product[],lots:InventoryLot[],fefoIds:number[]){
+ const active=new Set(fefoIds),byProduct=new Map<number,InventoryLot[]>();
+ for(const lot of lots){if(!active.has(lot.productId))continue;const rows=byProduct.get(lot.productId)??[];rows.push(lot);byProduct.set(lot.productId,rows);}
+ return products.map(p=>{
+  if(p.itemType==='Servicio')return {productId:p.id,value:0,method:'Servicio',reconciled:true};
+  if(!active.has(p.id))return {productId:p.id,value:roundMoney(p.stock*p.cost),method:'Costo de catálogo',reconciled:true};
+  const rows=byProduct.get(p.id)??[];
+  const valid=rows.every(l=>Number.isFinite(l.quantityRemaining)&&l.quantityRemaining>=0&&Number.isFinite(l.unitCost)&&l.unitCost>=0);
+  const total=rows.reduce((n,l)=>n+l.quantityRemaining,0);
+  if(!valid||Math.abs(total-p.stock)>1e-9)return {productId:p.id,value:null,method:'Lotes sin conciliar',reconciled:false};
+  return {productId:p.id,value:roundMoney(rows.reduce((n,l)=>n+l.quantityRemaining*l.unitCost,0)),method:'Costo por lote FEFO',reconciled:true};
+ });
+}
+export function taxAdjustmentWarnings(sales:SaleRecord[],adjustments:SaleAdjustmentRecord[]){
+ const byId=new Map(sales.map(s=>[s.id,s]));
+ return adjustments.filter(a=>{const original=byId.get(a.saleId);return !!original&&((original.taxTotal??0)>0||(original.items??[]).some(i=>(i.taxAmount??0)>0));});
+}
