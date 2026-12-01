@@ -5,7 +5,7 @@ import { applyPurchaseToInventory, applySaleToInventory } from '../services/inve
 import { buildSaleRecord, createReceivableFromSale } from '../services/salesService';
 import { createPayableFromPurchase } from '../services/purchaseService';
 import { createInventoryMovementsForPurchase, createInventoryMovementsForSale } from '../services/inventoryMovementService';
-import { loadErpSnapshot, saveErpSnapshot, saveQuotesForUser, type ErpSnapshot } from '../services/remoteErpState';
+import { loadErpSnapshot, saveErpSnapshot, saveQuotesForUser, sharedInventoryEnabled, acceptSharedSnapshotBaseline, type ErpSnapshot } from '../services/remoteErpState';
 import { ensureCustomerCodes } from '../services/customerCodeService';
 import { canWriteSnapshot, guardSnapshotSetter } from '../services/snapshotWriteGuard';
 
@@ -190,6 +190,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   const autoSaveTimerRef = useRef<number | null>(null);
   const saleInProgress = useRef(false);
   const confirmedSnapshot = useRef<string | null>(null);
+  const sharedHydrating=useRef(false);
   const orderSaveInProgress=useRef(false);
   const orderMutationInProgress=useRef<Set<number>>(new Set());
   const purchaseInProgress = useRef(false);
@@ -252,6 +253,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     loadErpSnapshot(userId).then(remote => {
       if (!activeRequest) return;
       if (remote) {
+        sharedHydrating.current=sharedInventoryEnabled();
         setCustomers(remote.customers);
         setQuotes(remote.quotes ?? []);
         setSuppliers(remote.suppliers ?? []);
@@ -272,10 +274,10 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
         setPayables(remote.payables);
         setInventoryMovements(remote.inventoryMovements);
         setInventoryLots(remote.inventoryLots??[]);setInventoryTransfers(remote.inventoryTransfers??[]);setLotKardex(remote.lotKardex??[]);setFefoProductIds(remote.fefoProductIds??[]);
-        if (remote.cashClosures !== undefined) setCashClosures(remote.cashClosures);
-        if (remote.cashMovements !== undefined) setCashMovements(remote.cashMovements);
-        if (remote.cashOpenings !== undefined) setCashOpenings(remote.cashOpenings);
-        if (remote.paymentTransactions !== undefined) setPaymentTransactions(remote.paymentTransactions);
+        setCashClosures(remote.cashClosures??[]);
+        setCashMovements(remote.cashMovements??[]);
+        setCashOpenings(remote.cashOpenings??[]);
+        setPaymentTransactions(remote.paymentTransactions??[]);
         setMissingProductRequests(remote.missingProductRequests ?? []);
         setSupplierReturns(remote.supplierReturns ?? []);
         setSaleAdjustments(remote.saleAdjustments ?? []);
@@ -297,6 +299,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
 
   useEffect(() => {
     if (!remoteReady || demoMode || readOnly || hrOnly) return;
+    if(sharedHydrating.current){sharedHydrating.current=false;acceptSharedSnapshotBaseline(userId,snapshot);setSyncStatus('synced');return;}
     if (confirmedSnapshot.current !== null && confirmedSnapshot.current === JSON.stringify(snapshot)) { confirmedSnapshot.current = null; return; }
     confirmedSnapshot.current = null;
     setSyncStatus('saving');

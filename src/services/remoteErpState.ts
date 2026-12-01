@@ -100,9 +100,46 @@ function normalizeSnapshot(value: unknown): ErpSnapshot {
 // Keep the last server revision observed by this browser session. Conditional
 // updates prevent an older tab/device from silently replacing a newer snapshot.
 const lastSeenRevision = new Map<string, string>();
+export const sharedInventoryEnabled = () => import.meta.env.VITE_FARMI_SHARED_INVENTORY==='true';
+type SharedRevision={inventory_revision:string;personal_revision:string|null};
+const sharedRevisions=new Map<string,SharedRevision>();
+const sharedBaselines=new Map<string,ErpSnapshot>();
+export function acceptSharedSnapshotBaseline(userId:string,snapshot:ErpSnapshot){
+ if(sharedInventoryEnabled()&&sharedRevisions.has(userId))sharedBaselines.set(userId,structuredClone(snapshot));
+}
+export function buildSnapshotPatch(previous:ErpSnapshot,next:ErpSnapshot):Record<string,unknown>{
+ const patch:Record<string,unknown>={};
+ for(const key of Object.keys(next) as (keyof ErpSnapshot)[]){
+  if(next[key]!==undefined && JSON.stringify(previous[key])!==JSON.stringify(next[key]))patch[key]=next[key];
+ }
+ return patch;
+}
+async function saveSharedSnapshot(userId:string,next:ErpSnapshot){
+ const revision=sharedRevisions.get(userId),baseline=sharedBaselines.get(userId);
+ if(!revision||!baseline)throw new Error('No se ha cargado el inventario compartido.');
+ const patch=buildSnapshotPatch(baseline,next);
+ if(!Object.keys(patch).length)return;
+ const {data,error}=await requireSupabase().rpc('farmi_shared_inventory_commit',{p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision,p_patch:patch});
+ if(error?.code==='40001')throw new Error('Otra sesión cambió el inventario o tus registros. Recarga antes de repetir la operación.');
+ if(error?.code==='23505')throw new Error('Correlativo o identificador duplicado. No se guardó la operación.');
+ if(error)throw new Error(error.message);
+ if(!isRecord(data)||typeof data.inventory_revision!=='string'||(data.personal_revision!==null&&typeof data.personal_revision!=='string'))throw new Error('No se confirmó la revisión del inventario.');
+ sharedRevisions.set(userId,{inventory_revision:data.inventory_revision,personal_revision:data.personal_revision as string|null});
+ sharedBaselines.set(userId,structuredClone(next));
+}
 
 export async function loadErpSnapshot(userId: string): Promise<ErpSnapshot | null> {
   const client = requireSupabase();
+  if(sharedInventoryEnabled()){
+    sharedRevisions.delete(userId);sharedBaselines.delete(userId);
+    const {data,error}=await client.rpc('farmi_shared_inventory_read');
+    if(error)throw new Error(error.message);
+    if(!isRecord(data)||typeof data.inventory_revision!=='string'||(data.personal_revision!==null&&typeof data.personal_revision!=='string'))throw new Error('No se pudo verificar la revisión compartida.');
+    const state=normalizeSnapshot(data.state);
+    sharedRevisions.set(userId,{inventory_revision:data.inventory_revision,personal_revision:data.personal_revision as string|null});
+    sharedBaselines.set(userId,structuredClone(state));
+    return state;
+  }
   const { data, error } = await client
     .from('erp_state')
     .select('user_id,state,updated_at')
@@ -123,6 +160,7 @@ export async function loadErpSnapshot(userId: string): Promise<ErpSnapshot | nul
 const saveQueues = new Map<string, Promise<void>>();
 
 async function saveErpSnapshotNow(userId: string, snapshot: ErpSnapshot): Promise<void> {
+  if(sharedInventoryEnabled())return saveSharedSnapshot(userId,snapshot);
   const client = requireSupabase();
   const expectedRevision = lastSeenRevision.get(userId);
 
@@ -168,6 +206,7 @@ async function saveErpSnapshotNow(userId: string, snapshot: ErpSnapshot): Promis
 
 
 async function saveQuotesForUserNow(userId: string, quotes: QuoteRecord[], fallbackSnapshot: ErpSnapshot): Promise<void> {
+  if(sharedInventoryEnabled())return saveSharedSnapshot(userId,{...fallbackSnapshot,quotes});
   const client = requireSupabase();
   const expectedRevision = lastSeenRevision.get(userId);
   const { data, error } = await client.from('erp_state').select('user_id,state,updated_at').eq('user_id', userId).maybeSingle();
