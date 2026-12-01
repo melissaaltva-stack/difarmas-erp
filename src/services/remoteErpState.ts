@@ -39,7 +39,7 @@ function normalizeSnapshot(value: unknown): ErpSnapshot {
       throw new Error(`El campo ${key} de los datos guardados no es válido.`);
     }
   }
-  for (const key of ['cashClosures', 'cashMovements', 'paymentTransactions', 'missingProductRequests', 'supplierReturns', 'saleAdjustments', 'quotes'] as const) {
+  for (const key of ['cashClosures', 'cashMovements', 'paymentTransactions', 'missingProductRequests', 'supplierReturns', 'saleAdjustments', 'quotes', 'suppliers', 'purchaseCostHistory'] as const) {
     if (value[key] !== undefined && !Array.isArray(value[key])) {
       throw new Error(`El campo ${key} de los datos guardados no es válido.`);
     }
@@ -92,8 +92,9 @@ export async function loadErpSnapshot(userId: string): Promise<ErpSnapshot | nul
   }
   if (data.user_id !== userId) throw new Error('La cuenta no coincide con el propietario de los datos.');
   if (typeof data.updated_at !== 'string') throw new Error('No se pudo verificar la versión de los datos en Supabase.');
+  const snapshot = normalizeSnapshot(data.state);
   lastSeenRevision.set(userId, data.updated_at);
-  return normalizeSnapshot(data.state);
+  return snapshot;
 }
 
 const saveQueues = new Map<string, Promise<void>>();
@@ -164,7 +165,9 @@ async function saveQuotesForUserNow(userId: string, quotes: QuoteRecord[], fallb
     if (data.user_id !== userId) throw new Error('La cuenta no coincide con el propietario de los datos.');
     if (typeof data.updated_at !== 'string') throw new Error('No se pudo verificar la versión de los datos en Supabase.');
 
-    const latestState = isRecord(data.state) ? data.state : {};
+    if (!isRecord(data.state)) throw new Error('Los datos guardados en Supabase no tienen un formato válido.');
+    normalizeSnapshot(data.state);
+    const latestState = data.state;
     const nextRevision = new Date(Math.max(Date.now(), Date.parse(data.updated_at) + 1)).toISOString();
     const { data: updated, error: updateError } = await client
       .from('erp_state')
