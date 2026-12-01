@@ -35,8 +35,10 @@ async function setup(page,{demo=false,deny=false,readOnly=false}={}){
  return {commits:()=>commits,release:()=>{if(!released){released=true;resolveCommit();}}};
 }
 async function openPos(page){
- await page.goto('/');
- await expect(page.locator('.topbar')).toBeVisible();
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const response=await page.goto('/');
+ expect(response?.status()).toBe(200);
+ try{await expect(page.locator('.topbar')).toBeVisible({timeout:15000});}catch(error){console.log('Startup diagnostics:',JSON.stringify({url:page.url(),errors,body:(await page.locator('body').innerText()).slice(0,1200)}));throw error;}
  await page.getByRole('button',{name:'Ventas / POS',exact:true}).click();
  await expect(page.getByRole('textbox',{name:'Buscar o escanear código de producto'})).toBeVisible();
 }

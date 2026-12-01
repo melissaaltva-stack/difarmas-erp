@@ -26,3 +26,9 @@ jobs:
           VITE_FARMI_SHARED_INVENTORY: 'true'
           VITE_FARMI_CLOUD_WORKSPACES: 'true'
       - run: npm run test:browser
+        env:
+          VERCEL: '1'
+      - name: Print browser failure context
+        if: failure()
+        run: |
+          find test-results -name error-context.md -print -exec head -c 4000 {} \\;
