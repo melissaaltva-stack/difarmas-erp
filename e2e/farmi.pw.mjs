@@ -96,7 +96,7 @@ async function enterPurchase(page){
  await page.getByRole('button',{name:'Nueva compra',exact:true}).click();
  await page.getByRole('combobox',{name:'Buscar proveedor'}).fill('Proveedor de prueba');
  await page.getByPlaceholder('N.º de factura',{exact:true}).fill('AUDIT-COMPRA-1');
- await page.getByLabel('Términos de pago',{exact:true}).selectOption('Crédito a 30 días');
+ await page.getByRole('combobox',{name:'Términos de pago',exact:true}).selectOption('Crédito a 30 días');
  await page.getByPlaceholder('Buscar producto para agregar...').fill('AUDIT-001');
  await page.getByRole('button',{name:'Agregar Producto de auditoría a la compra',exact:true}).click();
  await page.getByLabel('Fecha de vencimiento de Producto de auditoría',{exact:true}).fill('2099-12-31');
