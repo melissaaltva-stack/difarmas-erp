@@ -23,13 +23,13 @@ begin
  begin perform public.farmi_company_summary('2026-13');raise exception 'Invalid month accepted';exception when invalid_parameter_value then null;end;
  execute 'reset role';
  foreach scenario in array array['allowed_finance','allowed_supervisor','sales','read_only','missing_reports','disabled'] loop
- update auth.users set raw_app_meta_data=case scenario
+ update auth.users set raw_app_meta_data=(case scenario
  when 'allowed_finance' then '{"farmi_active":true,"farmi_role":"Finanzas","farmi_permissions":["finanzas","reportes"]}'
  when 'allowed_supervisor' then '{"farmi_active":true,"farmi_role":"Supervisor","farmi_permissions":["finanzas","reportes"]}'
  when 'sales' then '{"farmi_active":true,"farmi_role":"Ventas","farmi_permissions":["finanzas","reportes"]}'
  when 'read_only' then '{"farmi_active":true,"farmi_role":"Solo lectura","farmi_permissions":["finanzas","reportes"]}'
  when 'missing_reports' then '{"farmi_active":true,"farmi_role":"Finanzas","farmi_permissions":["finanzas"]}'
- else '{"farmi_active":false,"farmi_role":"Finanzas","farmi_permissions":["finanzas","reportes"]}' end where id=b;
+ else '{"farmi_active":false,"farmi_role":"Finanzas","farmi_permissions":["finanzas","reportes"]}' end)::jsonb where id=b;
  execute 'set local role authenticated';perform set_config('request.jwt.claims',jsonb_build_object('sub',b,'app_metadata', '{"farmi_active":true,"farmi_role":"Administrador"}'::jsonb)::text,true);
  if scenario in ('allowed_finance','allowed_supervisor') then
  r:=public.farmi_company_summary('2026-12');if r->>'scope'<>'company' then raise exception 'Authorized role denied';end if;
