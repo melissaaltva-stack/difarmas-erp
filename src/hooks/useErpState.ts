@@ -620,6 +620,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   const updateStandardInvoice=async(invoiceId:number,sold:CartItem[],customer='',customerRtn='',details?:StandardInvoiceDetails):Promise<SaleRecord|false>=>{
     if (!canWriteSnapshotNow()) return false;
     const original=sales.find(sale=>sale.id===invoiceId);
+    if(saleAdjustments.some(item=>item.saleId===invoiceId))return false;
     if(!original||original.type!=='factura_estandar'||!sold.length||sold.some(item=>!Number.isInteger(item.qty)||item.qty<=0||!Number.isFinite(item.price)||item.price<0))return false;
     if((original.items??[]).some(line=>products.some(product=>product.id===line.productId&&product.unitInventoryEnabled&&line.baseUnitsPerSale===undefined)))return false;
     const oldQty=new Map<number,number>();
@@ -757,12 +758,13 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     if(adjustment.items.some(item=>!Number.isInteger(item.quantity)||item.quantity<=0||!Number.isFinite(item.unitPrice)||item.unitPrice<0||!Number.isFinite(item.unitCost)||item.unitCost<0))return false;
     const originalSale=sales.find(sale=>sale.id===adjustment.saleId);
     if(!originalSale)return false;
+    if(saleAdjustments.some(item=>item.saleId===adjustment.saleId&&item.type==='Anulación'))return false;
     const calculatedAmount=adjustment.items.reduce((sum,item)=>sum+item.unitPrice*item.quantity,0);
-    const alreadyAdjustedAmount=saleAdjustments.filter(item=>item.saleId===adjustment.saleId&&item.type!=='Anulación').reduce((sum,item)=>sum+item.amount,0);
+    const alreadyAdjustedAmount=saleAdjustments.filter(item=>item.saleId===adjustment.saleId).reduce((sum,item)=>sum+item.amount,0);
     if(!Number.isFinite(calculatedAmount)||Math.abs(calculatedAmount-adjustment.amount)>0.01||adjustment.amount>Math.max(0,originalSale.total-alreadyAdjustedAmount)+0.01)return false;
     const soldQuantities=new Map<number,number>();
     (originalSale.items??[]).forEach(line=>soldQuantities.set(line.productId,(soldQuantities.get(line.productId)??0)+line.qty*(line.baseUnitsPerSale??1)));
-    const adjustedItems=saleAdjustments.filter(item=>item.saleId===adjustment.saleId&&item.type!=='Anulación').flatMap(item=>item.items);
+    const adjustedItems=saleAdjustments.filter(item=>item.saleId===adjustment.saleId).flatMap(item=>item.items);
     const alreadyAdjusted=new Map<number,number>();
     adjustedItems.forEach(item=>alreadyAdjusted.set(item.productId,(alreadyAdjusted.get(item.productId)??0)+item.quantity*(item.baseUnitsPerSale??1)));
     if(adjustment.items.some(item=>!validBaseMultiplier(item.baseUnitsPerSale)))return false;
