@@ -871,7 +871,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     if(fefoProductIds.includes(productId)){
       let remaining=quantity;
       const today=new Date();today.setHours(0,0,0,0);const todayKey=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');
-      const eligible=inventoryLots.filter(lot=>lot.productId===productId&&lot.quantityRemaining>0&&/^\d{4}-\d{2}-\d{2}$/.test(lot.expiry)&&lot.expiry>=todayKey).sort((a,b)=>a.expiry.localeCompare(b.expiry));
+      const eligible=inventoryLots.filter(lot=>lot.productId===productId&&lot.quantityRemaining>0&&/^\d{4}-\d{2}-\d{2}$/.test(lot.expiry)&&lot.expiry>=todayKey).sort((a,b)=>a.expiry.localeCompare(b.expiry)||a.receivedAt.localeCompare(b.receivedAt));
       for(const lot of eligible){const take=Math.min(remaining,lot.quantityRemaining);if(take<=0)continue;allocations.push({lotId:lot.id,quantity:take});updatedLots=updatedLots.map(item=>item.id===lot.id?{...item,quantityRemaining:item.quantityRemaining-take}:item);remaining-=take;if(!remaining)break;}
       if(remaining>0)return null;
     }
@@ -889,7 +889,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     const lotMovements:LotKardexMovement[]=[];
     for(const allocation of transfer.lotAllocations){
       const lot=inventoryLots.find(item=>item.id===allocation.lotId);
-      if(!lot)continue;
+      if(!lot||lot.productId!==transfer.productId)return false;
       updatedLots=updatedLots.map(item=>item.id===lot.id?{...item,quantityRemaining:item.quantityRemaining+allocation.quantity}:item);
       lotMovements.push({id:crypto.randomUUID(),lotId:lot.id,productId:transfer.productId,productName:transfer.productName,lotCode:lot.lotCode,expiry:lot.expiry,type:'Ajuste',quantity:allocation.quantity,stockBefore:lot.quantityRemaining,stockAfter:lot.quantityRemaining+allocation.quantity,unitCost:lot.unitCost,reference:transfer.number,date:receivedAt,note:'Recepción de traslado'});
     }

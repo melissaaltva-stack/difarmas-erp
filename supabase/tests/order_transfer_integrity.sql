@@ -66,3 +66,61 @@ begin
  exception when sqlstate 'P7777' then null;end;
 end $test$;
 select '23 order and transfer scenarios passed' as result;
+
+-- Full FEFO reservation, conversion and transfer using disposable stock.
+do $test$
+declare seller uuid; admin_id uuid; r jsonb; product_row jsonb; pid bigint:=99600011; qty numeric:=8; price numeric:=20; cst numeric:=10; orig_products jsonb; next_products jsonb; ledger jsonb; mv jsonb; ord jsonb; tr jsonb; sale jsonb; candidate jsonb; lot1 jsonb; lot2 jsonb; lots jsonb; new_lots jsonb; kardex jsonb; lm jsonb; alloc jsonb; good jsonb; stamp text:=clock_timestamp()::text; today date:=(clock_timestamp() at time zone 'UTC')::date;
+begin
+ select u.id into seller from auth.users u where u.raw_app_meta_data->>'farmi_role'='Ventas' and u.raw_app_meta_data->'farmi_active'='true'::jsonb order by u.id limit 1;
+ select u.id into admin_id from auth.users u where u.raw_app_meta_data->>'farmi_role'='Administrador' and u.raw_app_meta_data->'farmi_active'='true'::jsonb order by u.id limit 1;
+ if seller is null or admin_id is null then raise exception 'Missing test accounts';end if;
+ begin
+ execute 'set local role authenticated';perform set_config('request.jwt.claims',jsonb_build_object('sub',admin_id)::text,true);
+ r:=public.farmi_shared_inventory_read();
+ product_row:=jsonb_build_object('id',pid,'code','AUDIT-FEFO-LOGISTICS','name','Audit product','stock',qty,'cost',cst,'retail',price,'wholesale',15);
+ orig_products:=r->'state'->'products'||jsonb_build_array(product_row);
+ perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,jsonb_build_object('products',orig_products));
+ r:=public.farmi_shared_inventory_read();
+ lot1:=jsonb_build_object('id','audit-logistics-early','productId',pid,'lotCode','EARLY','expiry',(today+180)::text,'receivedAt',stamp,'supplier','Audit','unitCost',cst,'quantityReceived',4,'quantityRemaining',4,'sourceReference','APERTURA','opening',true);
+ lot2:=lot1||jsonb_build_object('id','audit-logistics-late','lotCode','LATE','expiry',(today+360)::text);
+ lots:=coalesce(r->'state'->'inventoryLots','[]')||jsonb_build_array(lot1,lot2);
+ select coalesce(r->'state'->'lotKardex','[]')||jsonb_agg(jsonb_build_object('id','open-'||(x->>'id'),'lotId',x->>'id','productId',pid,'productName','Audit product','lotCode',x->>'lotCode','expiry',x->>'expiry','type','Apertura','quantity',4,'stockBefore',0,'stockAfter',4,'unitCost',cst,'reference','APERTURA','date',stamp) order by i) into kardex from jsonb_array_elements(jsonb_build_array(lot1,lot2)) with ordinality z(x,i);
+ perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,jsonb_build_object('inventoryLots',lots,'lotKardex',kardex,'fefoProductIds',coalesce(r->'state'->'fefoProductIds','[]')||jsonb_build_array(pid)));
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',seller)::text,true);r:=public.farmi_shared_inventory_read();
+ alloc:=jsonb_build_object('lotId',lot1->>'id','lotCode',lot1->>'lotCode','expiry',lot1->>'expiry','quantity',2,'unitCost',cst);
+ ord:=jsonb_build_object('id',996011,'number','PED-996011','status','Pendiente','date',stamp,'updatedAt',stamp,'total',2*price,'items',jsonb_build_array(product_row||jsonb_build_object('qty',2,'price',price,'baseUnitsPerSale',1)),'lotAllocations',jsonb_build_array(alloc));
+ select jsonb_agg(case when x->'id'=to_jsonb(pid) then jsonb_set(x,'{stock}','6') else x end order by i) into next_products from jsonb_array_elements(orig_products) with ordinality z(x,i);
+ select jsonb_agg(case when x->'id'=lot1->'id' then jsonb_set(x,'{quantityRemaining}','2') else x end order by i) into new_lots from jsonb_array_elements(lots) with ordinality z(x,i);
+ mv:=jsonb_build_object('id',996012,'productId',pid,'type','Ajuste','quantity',2,'stockBefore',8,'stockAfter',6,'unitCost',cst,'referenceId',996011,'date',stamp);
+ lm:=jsonb_build_object('id','audit-order-reserve','lotId',lot1->>'id','productId',pid,'lotCode',lot1->>'lotCode','expiry',lot1->>'expiry','type','Reserva','quantity',2,'stockBefore',4,'stockAfter',2,'unitCost',cst,'reference','PED-996011','date',stamp);
+ good:=jsonb_build_object('orders',coalesce(r->'state'->'orders','[]')||jsonb_build_array(ord),'products',next_products,'inventoryMovements',coalesce(r->'state'->'inventoryMovements','[]')||jsonb_build_array(mv),'inventoryLots',new_lots,'lotKardex',kardex||jsonb_build_array(lm));
+ begin perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,good||jsonb_build_object('orders',coalesce(r->'state'->'orders','[]')||jsonb_build_array(ord||'{"lotAllocations":[]}')));raise exception 'Reservation without allocation accepted';exception when invalid_parameter_value then null;end;
+ perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,good);
+ r:=public.farmi_shared_inventory_read();candidate:=public.farmi_next_invoice_number('standard');
+ sale:=jsonb_build_object('id',996013,'type','factura_estandar','invoiceNumber',candidate->>'number','payment','Efectivo','total',2*price,'cost',2*cst,'profit',2*(price-cst),'date',stamp,'items',jsonb_build_array(jsonb_build_object('productId',pid,'qty',2,'baseUnitsPerSale',1,'revenue',2*price,'cost',2*cst)),'lotAllocations',jsonb_build_array(alloc));
+ good:=jsonb_build_object('orders',(select jsonb_agg(case when x->'id'='996011'::jsonb then x||'{"status":"Facturado","invoiceId":996013}' else x end) from jsonb_array_elements(r->'state'->'orders') x),'sales',coalesce(r->'state'->'sales','[]')||jsonb_build_array(sale));
+ perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,good);
+ r:=public.farmi_shared_inventory_read();
+ if not exists(select 1 from jsonb_array_elements(r->'state'->'products') x where x->'id'=to_jsonb(pid) and x->'stock'='6'::jsonb) or r->'state'->'inventoryLots' is distinct from new_lots then raise exception 'Order conversion deducted stock twice';end if;
+ begin perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,jsonb_build_object('orders',(select jsonb_agg(case when x->'id'='996011'::jsonb then ord else x end) from jsonb_array_elements(r->'state'->'orders') x)));raise exception 'Invoiced order reopened';exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',admin_id)::text,true);r:=public.farmi_shared_inventory_read();
+ lots:=r->'state'->'inventoryLots';kardex:=r->'state'->'lotKardex';ledger:=r->'state'->'inventoryMovements';orig_products:=r->'state'->'products';
+ tr:=jsonb_build_object('id','audit-logistics-transfer','number','TR-996014','origin','Audit A','destination','Audit B','productId',pid,'quantity',1,'lotAllocations',jsonb_build_array(jsonb_build_object('lotId',lot1->>'id','quantity',1)),'status','En tránsito','createdAt',stamp);
+ select jsonb_agg(case when x->'id'=to_jsonb(pid) then jsonb_set(x,'{stock}','5') else x end order by i) into next_products from jsonb_array_elements(orig_products) with ordinality z(x,i);
+ select jsonb_agg(case when x->'id'=lot1->'id' then jsonb_set(x,'{quantityRemaining}','1') else x end order by i) into new_lots from jsonb_array_elements(lots) with ordinality z(x,i);
+ mv:=jsonb_build_object('id',996015,'productId',pid,'type','Ajuste','quantity',1,'stockBefore',6,'stockAfter',5,'unitCost',cst,'date',stamp,'note','Traslado TR-996014 · salida Audit A');
+ lm:=jsonb_build_object('id','audit-transfer-out','lotId',lot1->>'id','productId',pid,'lotCode',lot1->>'lotCode','expiry',lot1->>'expiry','type','Ajuste','quantity',1,'stockBefore',2,'stockAfter',1,'unitCost',cst,'reference','TR-996014','date',stamp,'note','Despacho de traslado');
+ good:=jsonb_build_object('inventoryTransfers',coalesce(r->'state'->'inventoryTransfers','[]')||jsonb_build_array(tr),'products',next_products,'inventoryMovements',ledger||jsonb_build_array(mv),'inventoryLots',new_lots,'lotKardex',kardex||jsonb_build_array(lm));
+ begin perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,good-array['inventoryLots','lotKardex']);raise exception 'FEFO transfer without lot movements accepted';exception when invalid_parameter_value then null;end;
+ perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,good);
+ r:=public.farmi_shared_inventory_read();
+ mv:=jsonb_build_object('id',996016,'productId',pid,'type','Ajuste','quantity',1,'stockBefore',5,'stockAfter',6,'unitCost',cst,'date',stamp,'note','Traslado TR-996014 · recepción Audit B');
+ lm:=lm||'{"id":"audit-transfer-in","stockBefore":1,"stockAfter":2,"note":"Recepción de traslado"}';
+ good:=jsonb_build_object('inventoryTransfers',(select jsonb_agg(case when x->>'id'='audit-logistics-transfer' then x||jsonb_build_object('status','Recibido','receivedAt',stamp) else x end) from jsonb_array_elements(r->'state'->'inventoryTransfers') x),'products',orig_products,'inventoryMovements',r->'state'->'inventoryMovements'||jsonb_build_array(mv),'inventoryLots',lots,'lotKardex',r->'state'->'lotKardex'||jsonb_build_array(lm));
+ perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,good);
+ r:=public.farmi_shared_inventory_read();
+ if r->'state'->'products' is distinct from orig_products or r->'state'->'inventoryLots' is distinct from lots then raise exception 'Transfer receipt did not restore stock and lot';end if;
+ execute 'reset role';raise exception using errcode='P7777',message='Rollback FEFO logistics fixtures';
+ exception when sqlstate 'P7777' then null;end;
+end $test$;
+select 'FEFO reservation, invoice conversion and transfer receipt passed' as result;
