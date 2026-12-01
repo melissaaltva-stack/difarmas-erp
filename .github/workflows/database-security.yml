@@ -1,0 +1,31 @@
+name: Database security
+on:
+  push:
+    branches: [main, 'feat/**', 'security/**']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  isolated-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: disposable-test-only
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Apply migrations and test access boundaries in isolated PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in supabase/tests/bootstrap_test_database.sql supabase/migrations/202610170001_erp_state.sql supabase/migrations/202611020001_erp_state_role_write_guard.sql supabase/migrations/20261201000100_erp_state_fail_closed.sql supabase/migrations/20261201000200_admin_management_lock.sql supabase/migrations/20261201000300_account_workspaces.sql supabase/tests/security_policies.sql; do
+            docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 -d postgres < "$file"
+          done
