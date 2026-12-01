@@ -824,15 +824,13 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     // Una devolución de una venta a crédito reduce primero el saldo pendiente.
     // No se reduce el importe ya abonado ni se registra un reembolso en efectivo
     // automáticamente: ese movimiento requiere un pago real por separado.
-    const creditReduction=receivable
-      ? Math.min(adjustment.amount,Math.max(0,receivable.total-receivable.paid))
-      : 0;
+    const creditReduction=prepared.debtReduction;
     const nextMovements=[...inventoryMovements,...movements];
     const nextLots=lotReturnMovements.length?returnedLots:inventoryLots;
     const nextKardex=lotReturnMovements.length?[...lotKardex,...lotReturnMovements]:lotKardex;
-    const nextReceivables=receivable&&creditReduction>0?receivables.map(item=>item.saleId===adjustment.saleId?{...item,total:Math.max(item.paid,item.total-creditReduction)}:item):receivables;
+    const nextReceivables=receivable&&creditReduction>0?receivables.map(item=>item.saleId===adjustment.saleId?{...item,total:Math.round(Math.max(item.paid,item.total-creditReduction)*100)/100}:item):receivables;
     // A cash refund is a recorded cash outflow, not an additional reduction of an unpaid balance.
-    const cashRefund=adjustment.paymentMethod.toLowerCase().includes('efectivo')?Math.max(0,adjustment.amount-creditReduction):0;
+    const cashRefund=prepared.cashRefund;
     const nextCash:CashMovement[]=cashRefund>0?[{id:adjustment.id,type:'Salida',description:'Reembolso por '+adjustment.type+' '+adjustment.invoiceNumber,amount:cashRefund,category:'Devoluciones de ventas',date:movementDate},...cashMovements]:cashMovements;
     const nextAdjustments=[savedAdjustment,...saleAdjustments];
     return confirmSaleSnapshot({...snapshot,products:updated,inventoryMovements:nextMovements,inventoryLots:nextLots,lotKardex:nextKardex,receivables:nextReceivables,cashMovements:nextCash,saleAdjustments:nextAdjustments},()=>{
