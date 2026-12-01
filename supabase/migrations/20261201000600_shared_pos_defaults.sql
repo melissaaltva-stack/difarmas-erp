@@ -61,9 +61,9 @@ begin
   if field='settings' and not private.farmi_has_module(meta,allowed) then
    -- POS increments only its own invoice sequence in the same transaction.
    if not can_sales or not (p_patch?'sales') or jsonb_typeof(personal->'settings') is distinct from 'object'
-    or (value-'documentNumbering') is distinct from (personal->'settings'-'documentNumbering')
-    or (value->'documentNumbering'-'factura') is distinct from (previous_numbering-'factura')
-    or (value->'documentNumbering'->'factura'-'nextNumber') is distinct from (previous_numbering->'factura'-'nextNumber')
+    or (value-'documentNumbering') is distinct from ((personal->'settings')-'documentNumbering')
+    or ((value->'documentNumbering')-'factura') is distinct from (previous_numbering-'factura')
+    or ((value->'documentNumbering'->'factura')-'nextNumber') is distinct from ((previous_numbering->'factura')-'nextNumber')
     or jsonb_typeof(value->'documentNumbering'->'factura'->'nextNumber') is distinct from 'number'
     or (value->'documentNumbering'->'factura'->>'nextNumber')::numeric <= coalesce((previous_numbering->'factura'->>'nextNumber')::numeric,1)
    then raise exception 'Settings write forbidden' using errcode='42501'; end if;
