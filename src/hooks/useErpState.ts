@@ -187,6 +187,7 @@ export function useErpState(userId: string, demoMode = false) {
   const canWriteSnapshotNow = () => canWriteSnapshot(syncStateRef.current.remoteReady, syncStateRef.current.syncStatus);
   const autoSaveTimerRef = useRef<number | null>(null);
   const saleInProgress = useRef(false);
+  const confirmedSnapshot = useRef<string | null>(null);
   const orderSaveInProgress=useRef(false);
   const orderMutationInProgress=useRef<Set<number>>(new Set());
   const purchaseInProgress = useRef(false);
@@ -194,7 +195,7 @@ export function useErpState(userId: string, demoMode = false) {
   const supplierDispatchInProgress = useRef<Set<number>>(new Set());
   const supplierReturnResolutionInProgress = useRef<Set<number>>(new Set());
 
-  useEffect(()=>{saleInProgress.current=false},[sales]);
+
   useEffect(()=>{orderSaveInProgress.current=false;orderMutationInProgress.current.clear();},[orders]);
   useEffect(()=>{purchaseInProgress.current=false},[purchases]);
   useEffect(()=>{logisticsReceiptInProgress.current.clear()},[purchaseLogistics]);
@@ -331,6 +332,8 @@ export function useErpState(userId: string, demoMode = false) {
 
   useEffect(() => {
     if (!remoteReady || demoMode) return;
+    if (confirmedSnapshot.current !== null && confirmedSnapshot.current === JSON.stringify(snapshot)) { confirmedSnapshot.current = null; return; }
+    confirmedSnapshot.current = null;
     setSyncStatus('saving');
     setSyncError(null);
     const timer = window.setTimeout(() => {
@@ -549,12 +552,31 @@ export function useErpState(userId: string, demoMode = false) {
     setProducts(updated);setInventoryMovements(current=>[...current,...movements]);if((order.lotAllocations??[]).length){setInventoryLots(released.lots);setLotKardex(current=>[...current,...released.movements]);}setOrders(current=>current.filter(item=>item.id!==orderId));return true;
   };
 
-  const recordSale=(sold:CartItem[],customer='',dueDate='',customerRtn='',invoiceNumber='',invoiceDetails?:StandardInvoiceDetails):boolean=>{
+  // Persist the complete sale, stock changes, receivable and POS sequence in a single CAS write.
+  // Never mutate visible commercial state or acknowledge printing before the database responds.
+  const confirmSaleSnapshot=async(next:ErpSnapshot,apply:()=>void):Promise<boolean>=>{
+    if(saleInProgress.current||!canWriteSnapshotNow())return false;
+    saleInProgress.current=true;
+    syncStateRef.current={remoteReady:true,syncStatus:'saving'};
+    if(autoSaveTimerRef.current!==null){window.clearTimeout(autoSaveTimerRef.current);autoSaveTimerRef.current=null;}
+    setSyncStatus('saving');setSyncError(null);
+    try{
+      if(!demoMode){await saveErpSnapshot(userId,next);confirmedSnapshot.current=JSON.stringify(next);}
+      apply();
+      syncStateRef.current={remoteReady:true,syncStatus:'synced'};
+      setSyncStatus('synced');return true;
+    }catch(error){
+      syncStateRef.current={remoteReady:true,syncStatus:'error'};
+      setSyncStatus('error');setSyncError(error instanceof Error?error.message:'No se confirmó el guardado. Recarga y verifica el historial antes de repetir.');
+      return false;
+    }finally{saleInProgress.current=false;}
+  };
+  const recordSale=async(sold:CartItem[],customer='',dueDate='',customerRtn='',invoiceNumber='',invoiceDetails?:StandardInvoiceDetails,posSequence?:number):Promise<SaleRecord|false>=>{
     if (!canWriteSnapshot(remoteReady, syncStatus) || saleInProgress.current) return false;
     if (!sold.length || sold.some(item => !Number.isInteger(item.qty) || item.qty <= 0 || !validBaseMultiplier(item.baseUnitsPerSale))) return false;
     if (((settings.paymentMethods??[]).find(method=>method.name===payment)?.kind==='credit'||payment==='Crédito') && (!customer.trim() || !dueDate.trim())) return false;
     const normalizedInvoiceNumber=invoiceNumber.trim().toLocaleLowerCase();
-    if(invoiceDetails&&normalizedInvoiceNumber&&sales.some(sale=>sale.type==='factura_estandar'&&sale.invoiceNumber?.trim().toLocaleLowerCase()===normalizedInvoiceNumber))return false;
+    if(!normalizedInvoiceNumber||sales.some(sale=>sale.invoiceNumber?.trim().toLocaleLowerCase()===normalizedInvoiceNumber))return false;
     const requestedQuantities=new Map<number,number>();sold.forEach(item=>requestedQuantities.set(item.id,(requestedQuantities.get(item.id)??0)+baseQuantityOf(item)));
     const sourceOrder=invoiceDetails?.orderId?orders.find(order=>order.id===invoiceDetails.orderId&&order.status==='Pendiente'):undefined;
     if(invoiceDetails?.orderId&&!sourceOrder)return false;
@@ -564,7 +586,6 @@ export function useErpState(userId: string, demoMode = false) {
     if(!sourceOrder){try { updated = applySaleToInventory(products,[...requestedQuantities].map(([id,qty])=>{const product=products.find(item=>item.id===id)!;return {...product,qty,price:product.retail,cost:product.cost};})); } catch { return false; }
       for(const [productId,qty] of requestedQuantities){if(!fefoProductIds.includes(productId))continue;const allocated=allocateFefo(saleLots,productId,qty,invoiceNumber||'VENTA','Venta');if(!allocated)return false;saleLots=allocated.lots;saleLotMovements.push(...allocated.movements);saleLotAllocations.push(...allocated.allocations);}
     }
-    saleInProgress.current=true;
     const recordDate=invoiceDetails?.invoiceDate ? new Date(invoiceDetails.invoiceDate+'T12:00:00') : new Date();
     const base=buildSaleRecord(sold,payment,invoiceDetails?'factura_estandar':saleType,customer,dueDate,recordDate,nextSaleId());
     const items=invoiceDetails ? (base.items??[]).map(line=>{
@@ -595,14 +616,26 @@ export function useErpState(userId: string, demoMode = false) {
       taxTotal:invoiceDetails?.taxTotal,
       dueDate:payment==='Crédito'||((settings.paymentMethods??[]).find(method=>method.name===payment)?.kind==='credit')?dueDate:undefined
     };
-    if(!sourceOrder){setProducts(updated);setInventoryMovements(current=>[...current,...createInventoryMovementsForSale(products,[...requestedQuantities].map(([id,qty])=>({id,qty})),sale.id,nextInventoryMovementId)]);if(saleLotMovements.length){setInventoryLots(saleLots);setLotKardex(current=>[...current,...saleLotMovements.map(m=>({...m,reference:invoiceNumber||String(sale.id)}))]);}}
-    else setOrders(current=>current.map(order=>order.id===sourceOrder.id?{...order,status:'Facturado',invoiceId:sale.id,updatedAt:new Date().toISOString()}:order));
-    setSales(current=>[...current,sale]);
-    if((settings.paymentMethods??[]).find(method=>method.name===payment)?.kind==='credit'||payment==='Crédito') setReceivables(current=>[...current,createReceivableFromSale(sale,customer,dueDate)]);
-    return true;
+    const nextProducts=sourceOrder?products:updated;
+    const nextMovements=sourceOrder?inventoryMovements:[...inventoryMovements,...createInventoryMovementsForSale(products,[...requestedQuantities].map(([id,qty])=>({id,qty})),sale.id,nextInventoryMovementId)];
+    const nextLots=!sourceOrder&&saleLotMovements.length?saleLots:inventoryLots;
+    const nextKardex=!sourceOrder&&saleLotMovements.length?[...lotKardex,...saleLotMovements.map(m=>({...m,reference:invoiceNumber||String(sale.id)}))]:lotKardex;
+    const nextOrders=sourceOrder?orders.map(order=>order.id===sourceOrder.id?{...order,status:'Facturado' as const,invoiceId:sale.id,updatedAt:new Date().toISOString()}:order):orders;
+    const nextSales=[...sales,sale];
+    const nextReceivables=((settings.paymentMethods??[]).find(method=>method.name===payment)?.kind==='credit'||payment==='Crédito')?[...receivables,createReceivableFromSale(sale,customer,dueDate)]:receivables;
+    let nextSettings=settings;
+    if(posSequence!==undefined){
+      if(!Number.isSafeInteger(posSequence)||posSequence<1||posSequence>=Number.MAX_SAFE_INTEGER)return false;
+      const numbering=settings.documentNumbering??initialSettings.documentNumbering;
+      if(!numbering||posSequence<(numbering.factura?.nextNumber??1))return false;
+      nextSettings={...settings,documentNumbering:{...numbering,factura:{...numbering.factura,prefix:numbering.factura?.prefix??'FAC-',nextNumber:posSequence+1}}};
+    }
+    const next={...snapshot,products:nextProducts,inventoryMovements:nextMovements,inventoryLots:nextLots,lotKardex:nextKardex,orders:nextOrders,sales:nextSales,receivables:nextReceivables,settings:nextSettings};
+    const ok=await confirmSaleSnapshot(next,()=>{setProducts(nextProducts);setInventoryMovements(nextMovements);setInventoryLots(nextLots);setLotKardex(nextKardex);setOrders(nextOrders);setSales(nextSales);setReceivables(nextReceivables);setSettings(nextSettings);});
+    return ok?sale:false;
   };
 
-  const updateStandardInvoice=(invoiceId:number,sold:CartItem[],customer='',customerRtn='',details?:StandardInvoiceDetails):boolean=>{
+  const updateStandardInvoice=async(invoiceId:number,sold:CartItem[],customer='',customerRtn='',details?:StandardInvoiceDetails):Promise<SaleRecord|false>=>{
     if (!canWriteSnapshot(remoteReady, syncStatus)) return false;
     const original=sales.find(sale=>sale.id===invoiceId);
     if(!original||original.type!=='factura_estandar'||!sold.length||sold.some(item=>!Number.isInteger(item.qty)||item.qty<=0||!Number.isFinite(item.price)||item.price<0))return false;
@@ -649,12 +682,14 @@ export function useErpState(userId: string, demoMode = false) {
     };
     const existingReceivable=receivables.find(item=>item.saleId===invoiceId);
     if(existingReceivable&&updatedSale.total<existingReceivable.paid)return false;
-    setProducts(updatedProducts);
-    if(lotMovements.length){setInventoryLots(updatedLots);setLotKardex(current=>[...current,...lotMovements]);}
-    setInventoryMovements(current=>[...current,...movements]);
-    setSales(current=>current.map(sale=>sale.id===invoiceId?updatedSale:sale));
-    if(existingReceivable)setReceivables(current=>current.map(item=>item.saleId===invoiceId?{...item,total:updatedSale.total,customer:updatedSale.customer||item.customer,dueDate:updatedSale.dueDate||item.dueDate}:item));
-    return true;
+    const nextLots=lotMovements.length?updatedLots:inventoryLots;
+    const nextKardex=lotMovements.length?[...lotKardex,...lotMovements]:lotKardex;
+    const nextMovements=[...inventoryMovements,...movements];
+    const nextSales=sales.map(sale=>sale.id===invoiceId?updatedSale:sale);
+    const nextReceivables=existingReceivable?receivables.map(item=>item.saleId===invoiceId?{...item,total:updatedSale.total,customer:updatedSale.customer||item.customer,dueDate:updatedSale.dueDate||item.dueDate}:item):receivables;
+    const next={...snapshot,products:updatedProducts,inventoryLots:nextLots,lotKardex:nextKardex,inventoryMovements:nextMovements,sales:nextSales,receivables:nextReceivables};
+    const ok=await confirmSaleSnapshot(next,()=>{setProducts(updatedProducts);setInventoryLots(nextLots);setLotKardex(nextKardex);setInventoryMovements(nextMovements);setSales(nextSales);setReceivables(nextReceivables);});
+    return ok?updatedSale:false;
   };
 
   const recordSupplierDispatch=(record:SupplierReturnRecord):boolean=>{
