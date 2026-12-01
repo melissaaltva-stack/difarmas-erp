@@ -73,7 +73,7 @@ export function Inventory({products, allProducts, search, setSearch, movements, 
   const [movementTo, setMovementTo] = useState(movementToday);
   const [movementSearch, setMovementSearch] = useState('');
   const [movementPage, setMovementPage] = useState(1);
-  const movementPageSize = 15;
+  const movementPageSize = 25;
   const [selected, setSelected] = useState<number[]>([]);
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
   const [fractionProduct,setFractionProduct]=useState<Product|null>(null);

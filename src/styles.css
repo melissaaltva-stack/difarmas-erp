@@ -8556,3 +8556,5 @@ button.icon-btn:focus-visible svg,
 @media screen {
   .app :where(*):not(svg, svg *, .brand-wordmark, .brand-wordmark *, .nav-chevron), .auth-page :where(*):not(svg, svg *) { font-size: 14px !important; }
 }
+
+.farmi-list-pagination{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px}.farmi-list-pagination>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.farmi-list-pagination button:disabled{opacity:.5;cursor:not-allowed}

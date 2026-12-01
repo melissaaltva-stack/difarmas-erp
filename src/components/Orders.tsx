@@ -1,3 +1,4 @@
+import {ListPagination,useListPagination} from './ListPagination';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FileText, Pencil, Trash2, Search, Plus, Save, X, ClipboardList, Printer, Eraser, Eye } from 'lucide-react';
 import { RegisterCustomerModal } from './Customers';
@@ -111,6 +112,7 @@ export function Orders({orders,onDelete,onInvoice,userId,products,customers,onSa
  useEffect(()=>{try{localStorage.setItem(tabTitleKey(userId),JSON.stringify(savedTabTitles));}catch{/* Los nombres personalizados siguen disponibles en memoria durante esta sesión. */}},[savedTabTitles,userId]);
  const pending=orders.filter(order=>order.status==='Pendiente');
  const visiblePending=pending.filter(order=>!pendingSearch.trim()||[order.number,order.customer??'',order.customerRtn??'',...order.items.map(item=>item.name)].join(' ').toLocaleLowerCase('es').includes(pendingSearch.trim().toLocaleLowerCase('es')));
+ const pagination=useListPagination(visiblePending,pendingSearch);
  const createDraft=():OrderDraft=>({id:'new-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),orderNumber:remoteReady?reserveOrderNumber():'',customer:'',customerRtn:'',items:[]});
  const addDraft=()=>{const draft=createDraft();setNewDrafts(current=>[draft,...current]);setActiveTab('new:'+draft.id);};
  const openSavedOrder=(id:number)=>{setPendingModalOpen(false);setEditingIds(current=>current.includes(id)?current:[...current,id]);setActiveTab('saved:'+id);};
@@ -153,14 +155,14 @@ export function Orders({orders,onDelete,onInvoice,userId,products,customers,onSa
      <label className="orders-pending-filter"><Search size={15}/><input type="search" value={pendingSearch} onChange={event=>setPendingSearch(event.target.value)} placeholder="Filtrar por número, cliente o producto..." aria-label="Filtrar pedidos pendientes"/><button type="button" className="secondary" onClick={()=>setPendingSearch('')} disabled={!pendingSearch}>Limpiar</button></label>
      {!pending.length?<p className="muted orders-pending-empty">{orders.some(order=>order.status==='Pendiente')?'No hay pedidos pendientes que coincidan con los filtros.':'Todavía no hay pedidos pendientes.'}</p>:!visiblePending.length?<p className="muted orders-pending-empty">No hay pedidos que coincidan con el filtro.</p>:<div className="orders-pending-rows">
       <div className="orders-pending-row orders-pending-row-head"><span>Pedido / fecha</span><span>Cliente</span><span>Artículos</span><span>Total</span><span>Acciones</span></div>
-      {visiblePending.map(order=><article className="orders-pending-row" key={order.id}>
+      {pagination.rows.map(order=><article className="orders-pending-row" key={order.id}>
        <div className="orders-pending-order"><strong>{order.number}</strong><small>{orderDate(order.date)}</small></div>
        <span className="orders-pending-customer">{order.customer||'Consumidor final'}</span>
        <span>{order.items.reduce((sum,item)=>sum+item.qty,0)} unidades</span>
        <strong className="orders-pending-total">{money(order.total)}</strong>
        <div className="orders-pending-actions"><button type="button" className="icon-button action-view" aria-label={'Ver '+order.number} title="Ver pedido" onClick={()=>setViewingPendingOrder(order)}><Eye size={16}/></button><button type="button" className="icon-button action-edit" aria-label={'Abrir '+order.number} title="Abrir para editar" onClick={()=>openSavedOrder(order.id)}><Pencil size={16}/></button><button type="button" className="icon-button action-invoice" aria-label={'Facturar '+order.number} title="Facturar pedido" onClick={()=>{setPendingModalOpen(false);onInvoice(order);}}><FileText size={16}/></button><button type="button" className="icon-button action-delete" aria-label={'Borrar '+order.number} title="Borrar pedido" onClick={()=>{if(window.confirm('¿Eliminar '+order.number+' y devolver las cantidades reservadas al inventario?')){const deleted=onDelete(order.id);setNotice(deleted?'':'No se pudo eliminar el pedido.');}}}><Trash2 size={16}/></button></div>
       </article>)}
-     </div>}
+     </div>}<ListPagination {...pagination}/>
     </div>
    </section>
   </div>}

@@ -22,7 +22,7 @@ export function Purchases({products,sales,purchases,cart,setCart,search,setSearc
   const [purchaseListFrom,setPurchaseListFrom]=useState('');
   const [purchaseListTo,setPurchaseListTo]=useState('');
   const [purchaseListPage,setPurchaseListPage]=useState(1);
-  const purchaseListPageSize=10;
+  const purchaseListPageSize=25;
   useEffect(()=>{setSection(requestedSection==='proveedores'?'proveedores':requestedSection==='lista-compras'?'lista-compras':'compras');},[sectionRequest,requestedSection]);
   const [showSuggestedPurchases,setShowSuggestedPurchases]=useState(false);
   const [showPurchaseHistory,setShowPurchaseHistory]=useState(false);

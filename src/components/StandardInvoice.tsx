@@ -71,7 +71,7 @@ export function StandardInvoice({products,customers,sales,settings,payment,setPa
   const promotionDiscountPercent=(p:Product,qty=1)=>p.retail>0?Math.max(0,Math.min(100,(1-promotionUnitPrice(p,qty)/p.retail)*100)):0;
  const priceFor=(p:Product,list=priceList,units=1,unitName?:string)=>{if(units===1)return list==='Precio de venta mayoreo'?p.wholesale:p.retail;const option=invoiceUnitOptions(p).find(item=>item.name===unitName);const configured=list==='Precio de venta mayoreo'?option?.wholesalePrice:option?.retailPrice;return configured&&configured>0?configured:(list==='Precio de venta mayoreo'?p.wholesale:p.retail)*units;};
  const reservedForCurrentEdit=(productId:number)=>orderEditId!==null?(orderToEdit?.items??[]).filter(item=>item.id===productId).reduce((sum,item)=>sum+item.qty*(item.baseUnitsPerSale??1),0):editingInvoice?(editingInvoice.items??[]).filter(item=>item.productId===productId).reduce((sum,item)=>sum+item.qty*(item.baseUnitsPerSale??1),0):0;
- const historyPageSize=15;
+ const historyPageSize=25;
   const invoiceHistory=[...sales].filter(s=>s.type==='factura_estandar'||(s.invoiceNumber??'').startsWith('EST-')).filter(s=>{const date=String(s.invoiceDate||s.date||'').slice(0,10);return (!historyFrom||date>=historyFrom)&&(!historyTo||date<=historyTo);}).filter(s=>!historySearch||normalize([s.invoiceNumber??'',s.customer??'',String(s.id)].join(' ')).includes(normalize(historySearch))).sort((a,b)=>new Date(b.date).getTime()-new Date(a.date).getTime());
   const historyPageCount=Math.max(1,Math.ceil(invoiceHistory.length/historyPageSize));
   const visibleInvoiceHistory=invoiceHistory.slice((historyPage-1)*historyPageSize,historyPage*historyPageSize);

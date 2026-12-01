@@ -1,3 +1,4 @@
+import {ListPagination,useListPagination} from './ListPagination';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MessageCircle, Camera, Users, Music2, Plus, Search, Send, ShoppingBag, CheckCircle2, Clock3, UserRound, ExternalLink, Copy, Trash2 } from 'lucide-react';
 import type { Customer, ErpSettings, Product } from '../domain/types';
@@ -31,6 +32,7 @@ export function SocialSales({products,customers,settings}:{products:Product[];cu
   useEffect(()=>{try{localStorage.setItem(STORE_KEY,JSON.stringify(leads));}catch{setNotice('No se pudieron guardar los contactos en este navegador. Copia la información importante.');}},[leads]);
   useEffect(()=>{try{localStorage.setItem(LINKS_KEY,JSON.stringify(links));}catch{}},[links]);
   const filtered=useMemo(()=>leads.filter(l=>(filter==='Todos'||l.status===filter)&&[l.customerName,l.phone,l.topic,l.channel,l.notes].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase())).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)),[leads,filter,query]);
+ const pagination=useListPagination(filtered,JSON.stringify([query,filter]));
   const selected=leads.find(l=>l.id===selectedId)??null;
   const count=(stage:Stage)=>leads.filter(l=>l.status===stage).length;
   const openNew=()=>{setForm(blankLead());setShowForm(true);setNotice('');};
@@ -70,7 +72,7 @@ export function SocialSales({products,customers,settings}:{products:Product[];cu
         <div className="card-title"><div><h3>Bandeja de conversaciones</h3><p>Consulta, busca y cambia la etapa de cada cliente.</p></div></div>
         <label className="search-box social-search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar nombre, teléfono o consulta"/></label>
         <div className="social-filters"><select value={filter} onChange={e=>setFilter(e.target.value as 'Todos'|Stage)}><option>Todos</option>{stages.map(s=><option key={s}>{s}</option>)}</select><span>{filtered.length} resultados</span></div>
-        <div className="social-lead-list">{filtered.map(lead=>{const Icon=channelIcon(lead.channel);return <button key={lead.id} className={selectedId===lead.id?'social-lead selected':'social-lead'} onClick={()=>{setSelectedId(lead.id);setMessage('');}}><span className="social-channel-icon"><Icon size={17}/></span><span className="social-lead-main"><strong>{lead.customerName}</strong><small>{lead.channel} · {lead.topic}</small><small>{new Date(lead.updatedAt).toLocaleString('es-HN',{dateStyle:'short',timeStyle:'short'})}</small></span><span className={'social-stage stage-'+lead.status.toLowerCase().replace(/ /g,'-')}>{lead.status}</span></button>})}{filtered.length===0&&<div className="social-empty"><UserRound size={26}/><strong>No hay conversaciones</strong><p>Registra un mensaje entrante para iniciar el seguimiento.</p></div>}</div>
+        <div className="social-lead-list">{pagination.rows.map(lead=>{const Icon=channelIcon(lead.channel);return <button key={lead.id} className={selectedId===lead.id?'social-lead selected':'social-lead'} onClick={()=>{setSelectedId(lead.id);setMessage('');}}><span className="social-channel-icon"><Icon size={17}/></span><span className="social-lead-main"><strong>{lead.customerName}</strong><small>{lead.channel} · {lead.topic}</small><small>{new Date(lead.updatedAt).toLocaleString('es-HN',{dateStyle:'short',timeStyle:'short'})}</small></span><span className={'social-stage stage-'+lead.status.toLowerCase().replace(/ /g,'-')}>{lead.status}</span></button>})}{filtered.length===0&&<div className="social-empty"><UserRound size={26}/><strong>No hay conversaciones</strong><p>Registra un mensaje entrante para iniciar el seguimiento.</p></div>}</div><ListPagination {...pagination}/>
       </section>
       <section className="card social-detail">
         {!selected?<div className="social-empty social-empty-large"><MessageCircle size={38}/><h3>Selecciona una conversación</h3><p>O crea una nueva para registrar la consulta de un cliente.</p><button className="primary" onClick={openNew}><Plus size={16}/> Nueva conversación</button></div>:<>
