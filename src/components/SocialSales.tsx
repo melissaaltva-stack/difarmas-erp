@@ -1,3 +1,6 @@
+import {useAccountWorkspace} from '../hooks/useAccountWorkspace';
+import {WorkspaceStatus} from './WorkspaceStatus';
+import type {SetStateAction} from 'react';
 import {ListPagination,useListPagination} from './ListPagination';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MessageCircle, Camera, Users, Music2, Plus, Search, Send, ShoppingBag, CheckCircle2, Clock3, UserRound, ExternalLink, Copy, Trash2 } from 'lucide-react';
@@ -18,11 +21,20 @@ const safeLoad=<T,>(key:string,fallback:T):T=>{try{const value=localStorage.getI
 const phoneDigits=(phone:string)=>phone.replace(/\D/g,'');
 const channelIcon=(channel:Channel)=>channel==='WhatsApp'?MessageCircle:channel==='Instagram'?Camera:channel==='Facebook'?Users:channel==='TikTok'?Music2:ShoppingBag;
 
-export function SocialSales({products,customers,settings,userId}:{products:Product[];customers:Customer[];settings:ErpSettings;userId:string}) {
+type SocialWorkspace={leads:Lead[];links:SocialLinks};
+type SocialProps={products:Product[];customers:Customer[];settings:ErpSettings;userId:string;canImportLegacy:boolean};
+export function SocialSales(props:SocialProps){
+ const storeKey=STORE_KEY+'_'+props.userId,linksKey=LINKS_KEY+'_'+props.userId;
+ const workspace=useAccountWorkspace<SocialWorkspace>(props.userId,'social_sales',()=>({leads:safeLoad<Lead[]>(storeKey,[]),links:{...defaultLinks,...safeLoad<Partial<SocialLinks>>(linksKey,{})}}),v=>Array.isArray(v.leads)&&!!v.links&&Object.keys(defaultLinks).every(k=>typeof v.links[k as keyof SocialLinks]==='string'));
+ if(!workspace.loaded)return <div className="content"><WorkspaceStatus {...workspace}/></div>;
+ return <><WorkspaceStatus {...workspace}/><SocialSalesEditor {...props} workspace={workspace}/></>;
+}
+function SocialSalesEditor({products,customers,settings,userId,canImportLegacy,workspace}:SocialProps&{workspace:ReturnType<typeof useAccountWorkspace<SocialWorkspace>>}){
   const storeKey=STORE_KEY+'_'+userId, linksKey=LINKS_KEY+'_'+userId;
-  const [leads,setLeads]=useState<Lead[]>(()=>safeLoad<Lead[]>(storeKey,[]));
+  const {leads,links}=workspace.value;
+  const setLeads=(next:SetStateAction<Lead[]>)=>workspace.setValue(current=>({...current,leads:typeof next==='function'?next(current.leads):next}));
+  const setLinks=(next:SetStateAction<SocialLinks>)=>workspace.setValue(current=>({...current,links:typeof next==='function'?next(current.links):next}));
   const nextLeadId=useRef(Math.max(Date.now(),...leads.map(lead=>Number.isSafeInteger(lead.id)?lead.id+1:0)));
-  const [links,setLinks]=useState<SocialLinks>(()=>({...defaultLinks,...safeLoad<Partial<SocialLinks>>(linksKey,{})}));
   const [query,setQuery]=useState('');
   const [filter,setFilter]=useState<'Todos'|Stage>('Todos');
   const [selectedId,setSelectedId]=useState<number|null>(null);
@@ -30,9 +42,9 @@ export function SocialSales({products,customers,settings,userId}:{products:Produ
   const [form,setForm]=useState(blankLead);
   const [message,setMessage]=useState('');
   const [notice,setNotice]=useState('');
-  useEffect(()=>{try{localStorage.setItem(storeKey,JSON.stringify(leads));}catch{setNotice('No se pudieron guardar los contactos en este navegador. Copia la información importante.');}},[leads]);
-  useEffect(()=>{try{localStorage.setItem(linksKey,JSON.stringify(links));}catch{}},[links]);
-  const hasLegacy = userId !== 'farmi-demo-local' && (safeLoad<Lead[]>(STORE_KEY,[]).length>0 || Object.keys(safeLoad<Partial<SocialLinks>>(LINKS_KEY,{})).length>0);
+  useEffect(()=>{if(workspace.cloud)return;try{localStorage.setItem(storeKey,JSON.stringify(leads));}catch{setNotice('No se pudieron guardar los contactos en este navegador. Copia la información importante.');}},[leads]);
+  useEffect(()=>{if(workspace.cloud)return;try{localStorage.setItem(linksKey,JSON.stringify(links));}catch{}},[links]);
+  const hasLegacy = canImportLegacy && userId !== 'farmi-demo-local' && (safeLoad<Lead[]>(STORE_KEY,[]).length>0 || Object.keys(safeLoad<Partial<SocialLinks>>(LINKS_KEY,{})).length>0);
   const importLegacy=()=>{if(!window.confirm('Los registros antiguos de este navegador no identifican a su propietario. Confirma que pertenecen a esta cuenta antes de copiarlos.'))return;const old=safeLoad<Lead[]>(STORE_KEY,[]);setLeads(current=>[...current,...old.filter(item=>!current.some(row=>row.id===item.id))]);setLinks(current=>({...defaultLinks,...safeLoad<Partial<SocialLinks>>(LINKS_KEY,{}),...Object.fromEntries(Object.entries(current).filter(([,value])=>value))}));setNotice('Registros anteriores copiados a esta cuenta. El respaldo antiguo permanece intacto.');};
   const filtered=useMemo(()=>leads.filter(l=>(filter==='Todos'||l.status===filter)&&[l.customerName,l.phone,l.topic,l.channel,l.notes].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase())).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)),[leads,filter,query]);
  const pagination=useListPagination(filtered,JSON.stringify([query,filter]));
@@ -52,7 +64,7 @@ export function SocialSales({products,customers,settings,userId}:{products:Produ
   const whatsappNumber=phoneDigits(links.whatsapp||settings.phone);
   const sendMessage=()=>{if(!selected){setNotice('Selecciona una conversación primero.');return;}const url=createWhatsAppUrl(selected,message);if(!url){setNotice('Registra el teléfono del cliente con código de país para abrir WhatsApp.');return;}window.open(url,'_blank','noopener,noreferrer');};
   return <div className="content social-sales">
-    <div className="social-notice"><MessageCircle size={18}/><div><strong>Centro de atención comercial</strong><p>Registra manualmente los mensajes que recibes, controla su estado y abre WhatsApp con respuestas preparadas. La recepción automática requiere conectar las API oficiales. Los registros se guardan por cuenta en este navegador y aún no se sincronizan; evita incluir datos de salud sensibles. Cambiar a «Pedido confirmado» solo actualiza el seguimiento: todavía no crea un pedido ni reserva inventario en el ERP.</p></div></div>
+    <div className="social-notice"><MessageCircle size={18}/><div><strong>Centro de atención comercial</strong><p>Registra manualmente los mensajes que recibes, controla su estado y abre WhatsApp con respuestas preparadas. La recepción automática requiere conectar las API oficiales. {workspace.cloud?'Los registros se sincronizan de forma privada por cuenta.':'Los registros se guardan por cuenta en este navegador y aún no se sincronizan.'} Evita incluir datos de salud sensibles. Cambiar a «Pedido confirmado» solo actualiza el seguimiento: todavía no crea un pedido ni reserva inventario en el ERP.</p></div></div>
     {hasLegacy&&<button type="button" className="secondary" onClick={importLegacy}>Importar registros anteriores de este navegador</button>}
     {notice&&<div className="settings-notice" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Cerrar aviso">×</button></div>}
     <div className="grid metrics social-metrics">
@@ -80,7 +92,7 @@ export function SocialSales({products,customers,settings,userId}:{products:Produ
       </section>
       <section className="card social-detail">
         {!selected?<div className="social-empty social-empty-large"><MessageCircle size={38}/><h3>Selecciona una conversación</h3><p>O crea una nueva para registrar la consulta de un cliente.</p><button className="primary" onClick={openNew}><Plus size={16}/> Nueva conversación</button></div>:<>
-          <div className="card-title"><div><span className="pill">{selected.channel}</span><h3>{selected.customerName}</h3><p>{selected.phone||'Teléfono no registrado'} · {selected.topic}</p></div><button className="icon-btn" title="Eliminar conversación" onClick={()=>{if(window.confirm('¿Eliminar esta conversación del registro local?')){setLeads(current=>current.filter(l=>l.id!==selected.id));setSelectedId(null);}}}><Trash2 size={16}/></button></div>
+          <div className="card-title"><div><span className="pill">{selected.channel}</span><h3>{selected.customerName}</h3><p>{selected.phone||'Teléfono no registrado'} · {selected.topic}</p></div><button className="icon-btn" title="Eliminar conversación" onClick={()=>{if(window.confirm('¿Eliminar esta conversación del registro?')){setLeads(current=>current.filter(l=>l.id!==selected.id));setSelectedId(null);}}}><Trash2 size={16}/></button></div>
           <div className="social-detail-fields"><label>Estado<select value={selected.status} onChange={e=>updateLead(selected.id,{status:e.target.value as Stage})}>{stages.map(s=><option key={s}>{s}</option>)}</select></label><label>Canal<select value={selected.channel} onChange={e=>updateLead(selected.id,{channel:e.target.value as Channel})}>{channels.map(c=><option key={c}>{c}</option>)}</select></label></div>
           <label className="social-notes-label">Notas internas<textarea rows={3} value={selected.notes} onChange={e=>updateLead(selected.id,{notes:e.target.value})} placeholder="Presentación solicitada, dirección de entrega, seguimiento..."/></label>
           <div className="social-product-picker"><h4><ShoppingBag size={16}/> Compartir información de productos</h4><p>Selecciona un producto para preparar un mensaje con el precio minorista registrado.</p><div className="social-products">{products.filter(p=>p.stock>0).slice(0,30).map(product=><button key={product.id} className="social-product" onClick={()=>{setMessage(makeProductMessage(product));if(!selected.productIds.includes(product.id))updateLead(selected.id,{productIds:[...selected.productIds,product.id]});}}><span><strong>{product.name}</strong><small>{product.presentation} · Existencia: {product.stock}</small></span><b>{money(product.retail)}</b></button>)}{products.filter(p=>p.stock>0).length===0&&<p>No hay productos con existencia registrada.</p>}</div></div>

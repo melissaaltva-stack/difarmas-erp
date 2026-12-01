@@ -1,3 +1,6 @@
+import {useAccountWorkspace} from '../hooks/useAccountWorkspace';
+import {WorkspaceStatus} from './WorkspaceStatus';
+import type {SetStateAction} from 'react';
 import {ListPagination,useListPagination} from './ListPagination';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FileText, Pencil, Trash2, Search, Plus, Save, X, ClipboardList, Printer, Eraser, Eye } from 'lucide-react';
@@ -92,15 +95,24 @@ function OrderEditor({products,customers,initialItems,initialCustomer='',initial
  </div>;
 }
 
-export function Orders({orders,onDelete,onInvoice,userId,products,customers,onSaveOrder,onUpdateOrder,onCreateCustomer,reserveOrderNumber,remoteReady}:{orders:OrderRecord[];onDelete:(id:number)=>boolean;onInvoice:(order:OrderRecord)=>void;userId:string;products:Product[];customers:Customer[];onCreateCustomer:(customer:Customer)=>void;reserveOrderNumber:()=>string;remoteReady:boolean;onSaveOrder:(items:CartItem[],customer:string,rtn:string,total:number,number:string)=>boolean;onUpdateOrder:(id:number,items:CartItem[],customer:string,rtn:string,total:number)=>boolean}){
+type OrdersProps={orders:OrderRecord[];onDelete:(id:number)=>boolean;onInvoice:(order:OrderRecord)=>void;userId:string;products:Product[];customers:Customer[];onCreateCustomer:(customer:Customer)=>void;reserveOrderNumber:()=>string;remoteReady:boolean;onSaveOrder:(items:CartItem[],customer:string,rtn:string,total:number,number:string)=>boolean;onUpdateOrder:(id:number,items:CartItem[],customer:string,rtn:string,total:number)=>boolean};
+type DraftWorkspace={drafts:OrderDraft[];titles:Record<string,string>};
+export function Orders(props:OrdersProps){
+ const workspace=useAccountWorkspace<DraftWorkspace>(props.userId,'order_drafts',()=>{const saved=readDrafts(props.userId);return {drafts:saved.length?saved:[{id:'new-initial-'+props.userId,customer:'',customerRtn:'',items:[]}],titles:readSavedTabTitles(props.userId)};},v=>Array.isArray(v.drafts)&&v.drafts.every(d=>d&&typeof d.id==='string'&&Array.isArray(d.items))&&!!v.titles&&typeof v.titles==='object'&&!Array.isArray(v.titles));
+ if(!workspace.loaded)return <div className="content"><WorkspaceStatus {...workspace}/></div>;
+ return <><WorkspaceStatus {...workspace}/><OrdersEditor {...props} workspace={workspace}/></>;
+}
+function OrdersEditor({orders,onDelete,onInvoice,userId,products,customers,onSaveOrder,onUpdateOrder,onCreateCustomer,reserveOrderNumber,remoteReady,workspace}:OrdersProps&{workspace:ReturnType<typeof useAccountWorkspace<DraftWorkspace>>}){
  const [notice,setNotice]=useState('');
  const [pendingModalOpen,setPendingModalOpen]=useState(false);
  const [pendingSearch,setPendingSearch]=useState('');
  const [viewingPendingOrder,setViewingPendingOrder]=useState<OrderRecord|null>(null);
- const [newDrafts,setNewDrafts]=useState<OrderDraft[]>(()=>{const saved=readDrafts(userId);return saved.length?saved:[{id:'new-initial-'+userId,customer:'',customerRtn:'',items:[]}];});
+ const newDrafts=workspace.value.drafts;
+ const setNewDrafts=(next:SetStateAction<OrderDraft[]>)=>workspace.setValue(current=>({...current,drafts:typeof next==='function'?next(current.drafts):next}));
  const [editingIds,setEditingIds]=useState<number[]>([]);
- const [savedTabTitles,setSavedTabTitles]=useState<Record<string,string>>(()=>readSavedTabTitles(userId));
- const [activeTab,setActiveTab]=useState('new:'+ (readDrafts(userId)[0]?.id??'new-initial-'+userId));
+ const savedTabTitles=workspace.value.titles;
+ const setSavedTabTitles=(next:SetStateAction<Record<string,string>>)=>workspace.setValue(current=>({...current,titles:typeof next==='function'?next(current.titles):next}));
+ const [activeTab,setActiveTab]=useState('new:'+ (newDrafts[0]?.id??'new-initial-'+userId));
  const draftNumbersAssigned=useRef(false);
  useEffect(()=>{
   if(!remoteReady||draftNumbersAssigned.current)return;
@@ -108,8 +120,8 @@ export function Orders({orders,onDelete,onInvoice,userId,products,customers,onSa
   const reserved=new Map(newDrafts.filter(draft=>!draft.orderNumber).map(draft=>[draft.id,reserveOrderNumber()]));
   if(reserved.size)setNewDrafts(current=>current.map(draft=>reserved.has(draft.id)?{...draft,orderNumber:reserved.get(draft.id)}:draft));
  },[remoteReady,userId]);
- useEffect(()=>{try{localStorage.setItem(draftKey(userId),JSON.stringify(newDrafts));}catch{/* Los borradores siguen disponibles en memoria durante esta sesión. */}},[newDrafts,userId]);
- useEffect(()=>{try{localStorage.setItem(tabTitleKey(userId),JSON.stringify(savedTabTitles));}catch{/* Los nombres personalizados siguen disponibles en memoria durante esta sesión. */}},[savedTabTitles,userId]);
+ useEffect(()=>{if(workspace.cloud)return;try{localStorage.setItem(draftKey(userId),JSON.stringify(newDrafts));}catch{/* Los borradores siguen disponibles en memoria durante esta sesión. */}},[newDrafts,userId]);
+ useEffect(()=>{if(workspace.cloud)return;try{localStorage.setItem(tabTitleKey(userId),JSON.stringify(savedTabTitles));}catch{/* Los nombres personalizados siguen disponibles en memoria durante esta sesión. */}},[savedTabTitles,userId]);
  const pending=orders.filter(order=>order.status==='Pendiente');
  const visiblePending=pending.filter(order=>!pendingSearch.trim()||[order.number,order.customer??'',order.customerRtn??'',...order.items.map(item=>item.name)].join(' ').toLocaleLowerCase('es').includes(pendingSearch.trim().toLocaleLowerCase('es')));
  const pagination=useListPagination(visiblePending,pendingSearch);
