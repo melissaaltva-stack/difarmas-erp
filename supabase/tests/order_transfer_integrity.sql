@@ -25,7 +25,7 @@ begin
  when 'reservation_unknown_product' then good||jsonb_build_object('orders',coalesce(r->'state'->'orders','[]')||jsonb_build_array(jsonb_set(ord,'{items,0,id}','999999999')))
  when 'reservation_already_invoiced' then good||jsonb_build_object('orders',coalesce(r->'state'->'orders','[]')||jsonb_build_array(ord||'{"status":"Facturado"}'))
  when 'reservation_wrong_reference' then good||jsonb_build_object('inventoryMovements',ledger||jsonb_build_array(mv||'{"referenceId":999999}')) else good end;
- accepted:=false;begin perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,attempt);raise exception using errcode='P7778',message='Rollback scenario';exception when sqlstate 'P7778' then accepted:=true;when invalid_parameter_value or insufficient_privilege or unique_violation then null;end;
+ accepted:=false;begin perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,attempt);raise exception using errcode='P7778',message='Rollback scenario';exception when sqlstate 'P7778' then accepted:=true;when invalid_parameter_value or insufficient_privilege or unique_violation then if scenario in ('valid_reservation','valid_dispatch','valid_receipt') then raise;end if;end;
  if accepted is distinct from (scenario='valid_reservation') then raise exception 'Unexpected result: %',scenario;end if;
  end loop;
  perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,good);
@@ -47,7 +47,7 @@ begin
  good:=jsonb_build_object('inventoryTransfers',jsonb_build_array(tr),'products',after_products,'inventoryMovements',ledger||jsonb_build_array(mv));
  foreach scenario in array array['valid_dispatch','dispatch_without_stock','dispatch_without_ledger','dispatch_same_origin','dispatch_invalid_product','dispatch_received_directly'] loop
  attempt:=case scenario when 'dispatch_without_stock' then good-array['products','inventoryMovements'] when 'dispatch_without_ledger' then good-'inventoryMovements' when 'dispatch_same_origin' then jsonb_set(good,'{inventoryTransfers,0,destination}','"Audit A"') when 'dispatch_invalid_product' then jsonb_set(good,'{inventoryTransfers,0,productId}','999999999') when 'dispatch_received_directly' then jsonb_set(good,'{inventoryTransfers,0,status}','"Recibido"') else good end;
- accepted:=false;begin perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,attempt);raise exception using errcode='P7778',message='Rollback scenario';exception when sqlstate 'P7778' then accepted:=true;when invalid_parameter_value or insufficient_privilege or unique_violation then null;end;
+ accepted:=false;begin perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,attempt);raise exception using errcode='P7778',message='Rollback scenario';exception when sqlstate 'P7778' then accepted:=true;when invalid_parameter_value or insufficient_privilege or unique_violation then if scenario in ('valid_reservation','valid_dispatch','valid_receipt') then raise;end if;end;
  if accepted is distinct from (scenario='valid_dispatch') then raise exception 'Unexpected result: %',scenario;end if;
  end loop;
  perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,good);
@@ -56,7 +56,7 @@ begin
  good:=jsonb_build_object('inventoryTransfers',jsonb_build_array(rec),'products',orig_products,'inventoryMovements',ledger||jsonb_build_array(mv));
  foreach scenario in array array['valid_receipt','receipt_without_stock','receipt_wrong_quantity','delete_transfer'] loop
  attempt:=case scenario when 'receipt_without_stock' then good-array['products','inventoryMovements'] when 'receipt_wrong_quantity' then jsonb_set(good,'{inventoryTransfers,0,quantity}','3') when 'delete_transfer' then '{"inventoryTransfers":[]}'::jsonb else good end;
- accepted:=false;begin perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,attempt);raise exception using errcode='P7778',message='Rollback scenario';exception when sqlstate 'P7778' then accepted:=true;when invalid_parameter_value or insufficient_privilege or unique_violation then null;end;
+ accepted:=false;begin perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,attempt);raise exception using errcode='P7778',message='Rollback scenario';exception when sqlstate 'P7778' then accepted:=true;when invalid_parameter_value or insufficient_privilege or unique_violation then if scenario in ('valid_reservation','valid_dispatch','valid_receipt') then raise;end if;end;
  if accepted is distinct from (scenario='valid_receipt') then raise exception 'Unexpected result: %',scenario;end if;
  end loop;
  perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,good);

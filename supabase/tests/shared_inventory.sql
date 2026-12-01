@@ -13,7 +13,7 @@ do $$ declare r jsonb; result jsonb; begin
  begin
  perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,'{"products":[{"id":1,"name":"Test","stock":4}]}');
  raise exception 'Unlinked stock write';exception when insufficient_privilege then null;end;
- result:=public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,'{"products":[{"id":1,"name":"Test","stock":4}],"inventoryMovements":[{"id":1,"productId":1,"stockBefore":5,"stockAfter":4}],"orders":[{"id":1}]}');
+ result:=public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,'{"products":[{"id":1,"name":"Test","stock":4}],"inventoryMovements":[{"id":1,"productId":1,"type":"Ajuste","quantity":1,"stockBefore":5,"stockAfter":4,"referenceId":1}],"orders":[{"id":1,"number":"PED-000001","status":"Pendiente","date":"2026-01-01T12:00:00Z","updatedAt":"2026-01-01T12:00:00Z","total":20,"items":[{"id":1,"name":"Test","qty":1,"price":20,"baseUnitsPerSale":1}],"lotAllocations":[]}]}');
  if result->>'inventory_revision'=r->>'inventory_revision' then raise exception 'Revision not updated';end if;
  begin
  perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,'{"orders":[]}');
