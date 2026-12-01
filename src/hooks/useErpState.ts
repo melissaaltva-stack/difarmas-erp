@@ -595,7 +595,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     let nextSettings=settings;
     if(posSequence!==undefined){
       if(!Number.isSafeInteger(posSequence)||posSequence<1||posSequence>=Number.MAX_SAFE_INTEGER)return false;
-      const numbering=settings.documentNumbering??initialSettings.documentNumbering;
+      const numbering=settings.documentNumbering??{factura:{prefix:'FAC-',nextNumber:1},orden_compra:{prefix:'OC-',nextNumber:1},nota_debito:{prefix:'ND-',nextNumber:1},nota_credito:{prefix:'NC-',nextNumber:1},orden_entrega:{prefix:'OE-',nextNumber:1}};
       if(!numbering||posSequence<(numbering.factura?.nextNumber??1))return false;
       nextSettings={...settings,documentNumbering:{...numbering,factura:{...numbering.factura,prefix:numbering.factura?.prefix??'FAC-',nextNumber:posSequence+1}}};
     }
