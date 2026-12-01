@@ -158,6 +158,7 @@ async function saveErpSnapshotNow(userId: string, snapshot: ErpSnapshot): Promis
     .select('updated_at')
     .maybeSingle();
 
+  if (error?.code === '23505') throw new Error('El correlativo o identificador ya está registrado. No se confirmó la operación; verifica el historial y la numeración.');
   if (error) throw error;
   if (!data || typeof data.updated_at !== 'string') {
     throw new Error('Se detectaron cambios más recientes desde otra sesión. No se sobrescribieron; recarga el ERP antes de continuar.');

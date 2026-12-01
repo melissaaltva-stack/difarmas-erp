@@ -26,6 +26,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in supabase/tests/bootstrap_test_database.sql supabase/migrations/202610170001_erp_state.sql supabase/migrations/202611020001_erp_state_role_write_guard.sql supabase/migrations/20261201000100_erp_state_fail_closed.sql supabase/migrations/20261201000200_admin_management_lock.sql supabase/migrations/20261201000300_account_workspaces.sql supabase/tests/security_policies.sql; do
+          for file in supabase/tests/bootstrap_test_database.sql supabase/migrations/202610170001_erp_state.sql supabase/migrations/202611020001_erp_state_role_write_guard.sql supabase/migrations/20261201000100_erp_state_fail_closed.sql supabase/migrations/20261201000200_admin_management_lock.sql supabase/migrations/20261201000300_account_workspaces.sql supabase/migrations/20261201000400_global_invoice_registry.sql supabase/tests/security_policies.sql supabase/tests/invoice_registry.sql; do
             docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 -d postgres < "$file"
           done
