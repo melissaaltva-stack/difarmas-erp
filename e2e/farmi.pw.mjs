@@ -58,6 +58,7 @@ test('desktop light/dark and mobile demo navigation',async({page})=>{
  await page.getByRole('switch').click();
  await expect(page.locator('html')).toHaveAttribute('data-theme','light');
  await page.setViewportSize({width:390,height:844});
+ await expect(page.getByRole('button',{name:'Abrir menú',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Abrir menú',exact:true}).click();
  await page.getByRole('button',{name:'Inventario',exact:true}).click();
  await expect(page.locator('.topbar h1')).toHaveText('Inventario');

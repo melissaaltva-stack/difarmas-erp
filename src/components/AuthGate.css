@@ -563,3 +563,7 @@
   background:var(--farmi-accent-soft,#e7f4ef);
 }
 .auth-brand-copy h2{white-space:pre-line}
+
+/* Keep the demo notice in normal document flow: never cover navigation or theme controls. */
+.main>.demo-mode-banner{position:relative;z-index:auto;top:auto;left:auto;transform:none;width:auto;margin:8px 12px;border-radius:9px;box-shadow:none}
+@media print{.demo-mode-banner{display:none!important}}

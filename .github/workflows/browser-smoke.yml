@@ -31,4 +31,4 @@ jobs:
       - name: Print browser failure context
         if: failure()
         run: |
-          find test-results -name error-context.md -print -exec head -c 4000 {} \\;
+          find test-results -name error-context.md -print -exec head -c 4000 {} +
