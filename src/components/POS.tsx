@@ -282,7 +282,7 @@ export function POS({products,fefoProductIds=[],customers,cart,setCart,saleType,
     try {
     const saved=await onComplete(discountedCart,customerName,dueDate,customerRtn.trim(),invoiceNumber,undefined,invoiceSequence);
     if(saved){
-      setInvoice({number:invoiceNumber,date:new Date().toLocaleString('es-HN'),items:discountedCart.map(i=>({...i})),total,payment,customer:customerName,customerRtn:customerRtn.trim(),received:isCredit?0:received,change:changeDue,format:printFormat});
+      setInvoice({number:saved.invoiceNumber??invoiceNumber,date:new Date().toLocaleString('es-HN'),items:discountedCart.map(i=>({...i})),total,payment,customer:customerName,customerRtn:customerRtn.trim(),received:isCredit?0:received,change:changeDue,format:printFormat});
       clearActivePosDraft();setPrintAfterCheckout(true);
     }else{setError('No se confirmó la venta. Conserva el carrito; verifica sincronización e historial antes de repetir.');}
     }catch{setError('No se confirmó la venta. Verifica el historial antes de repetir.');}finally{checkoutBusy.current=false;setConfirmingCheckout(false);}

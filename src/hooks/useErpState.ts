@@ -5,7 +5,7 @@ import { applyPurchaseToInventory, applySaleToInventory } from '../services/inve
 import { buildSaleRecord, createReceivableFromSale } from '../services/salesService';
 import { createPayableFromPurchase } from '../services/purchaseService';
 import { createInventoryMovementsForPurchase, createInventoryMovementsForSale } from '../services/inventoryMovementService';
-import { loadErpSnapshot, saveErpSnapshot, saveQuotesForUser, sharedInventoryEnabled, acceptSharedSnapshotBaseline, type ErpSnapshot } from '../services/remoteErpState';
+import { loadErpSnapshot, saveErpSnapshot, saveQuotesForUser, sharedInventoryEnabled, acceptSharedSnapshotBaseline, getCentralInvoiceNumber, type ErpSnapshot } from '../services/remoteErpState';
 import { ensureCustomerCodes } from '../services/customerCodeService';
 import { canWriteSnapshot, guardSnapshotSetter } from '../services/snapshotWriteGuard';
 
@@ -186,7 +186,8 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   const [syncError, setSyncError] = useState<string | null>(null);
   const syncStateRef = useRef<{remoteReady:boolean;syncStatus:'loading'|'saving'|'synced'|'error'}>({remoteReady:false,syncStatus:'loading'});
   syncStateRef.current = {remoteReady, syncStatus};
-  const canWriteSnapshotNow = () => !readOnly && !hrOnly && canWriteSnapshot(syncStateRef.current.remoteReady, syncStateRef.current.syncStatus);
+  const numberingInProgress = useRef(false);
+  const canWriteSnapshotNow = () => !numberingInProgress.current && !readOnly && !hrOnly && canWriteSnapshot(syncStateRef.current.remoteReady, syncStateRef.current.syncStatus);
   const autoSaveTimerRef = useRef<number | null>(null);
   const saleInProgress = useRef(false);
   const confirmedSnapshot = useRef<string | null>(null);
@@ -544,6 +545,18 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     if (!canWriteSnapshotNow() || saleInProgress.current) return false;
     if (!sold.length || sold.some(item => !Number.isInteger(item.qty) || item.qty <= 0 || !validBaseMultiplier(item.baseUnitsPerSale))) return false;
     if (((settings.paymentMethods??[]).find(method=>method.name===payment)?.kind==='credit'||payment==='Crédito') && (!customer.trim() || !dueDate.trim())) return false;
+    if(!demoMode&&sharedInventoryEnabled()){
+      numberingInProgress.current=true;
+      try{
+        const candidate=await getCentralInvoiceNumber(invoiceDetails?'standard':'pos');
+        invoiceNumber=candidate.number;
+        if(!invoiceDetails)posSequence=candidate.sequence;
+      }catch(error){
+        setSyncError(error instanceof Error?error.message:'No se pudo obtener el correlativo central.');
+        return false;
+      }finally{numberingInProgress.current=false;}
+      if(!canWriteSnapshotNow()||saleInProgress.current)return false;
+    }
     const normalizedInvoiceNumber=invoiceNumber.trim().toLocaleLowerCase();
     if(!normalizedInvoiceNumber||sales.some(sale=>sale.invoiceNumber?.trim().toLocaleLowerCase()===normalizedInvoiceNumber))return false;
     const requestedQuantities=new Map<number,number>();sold.forEach(item=>requestedQuantities.set(item.id,(requestedQuantities.get(item.id)??0)+baseQuantityOf(item)));

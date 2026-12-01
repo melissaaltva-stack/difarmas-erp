@@ -1,3 +1,4 @@
+import { sharedInventoryEnabled } from '../services/remoteErpState';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FileText, Printer, Search, Trash2, Plus, CheckCircle2, X, ChevronDown, BadgePercent, BrainCircuit, ClipboardList, Eraser, Save } from 'lucide-react';
 import type { CartItem, Customer, ErpSettings, Product, SaleRecord, StandardInvoiceDetails, OrderRecord, QuoteRecord } from '../domain/types';
@@ -103,7 +104,7 @@ export function StandardInvoice({products,customers,sales,settings,payment,setPa
   const effectiveTerms=credit?'Crédito':'Contado';
   const details:StandardInvoiceDetails={invoiceDate,maxDate,terms:effectiveTerms,priceList,seller,customerAddress,customerPhone,notes,discountTotal,taxTotal,orderId:invoiceOrderId??undefined,lines:calculatedLines.map(line=>({productId:line.product.id,unit:line.unit,baseUnitsPerSale:line.product.baseUnitsPerSale??1,discountPercent:line.discountPercent,taxPercent:line.taxPercent,discountAmount:line.discountAmount,taxAmount:line.taxAmount,lineTotal:line.lineTotal,netTotal:line.netTotal}))};
   const number=invoiceNumber.trim()||nextInvoiceNumber(sales.filter(s=>s.type==='factura_estandar').map(s=>s.invoiceNumber??''));
-  if(!editingInvoice&&sales.some(s=>s.type==='factura_estandar'&&(s.invoiceNumber??'').trim().toLocaleLowerCase()===number.toLocaleLowerCase())){setError('Ese número de factura ya está registrado. Verifica el correlativo antes de continuar.');return;}
+  if(!sharedInventoryEnabled()&&!editingInvoice&&sales.some(s=>s.type==='factura_estandar'&&(s.invoiceNumber??'').trim().toLocaleLowerCase()===number.toLocaleLowerCase())){setError('Ese número de factura ya está registrado. Verifica el correlativo antes de continuar.');return;}
   submitting.current=true;setConfirmingInvoice(true);
   let record:SaleRecord|false;
   try {
@@ -114,8 +115,8 @@ export function StandardInvoice({products,customers,sales,settings,payment,setPa
   finally{submitting.current=false;setConfirmingInvoice(false);}
   if(!record){setError('No se confirmó el guardado. Conserva el carrito y verifica sincronización e historial antes de repetir.');return;}
   const shouldPrintAfterSave=!editingInvoice;
-  setLastInvoice(record);setSelectedInvoice(shouldPrintAfterSave?null:record);setInvoiceOrderId(null);setCart([]);setLineAdjustments({});setSearch('');setEditingInvoice(null);setNotice(editingInvoice?`Factura ${number} actualizada correctamente.`:`Factura ${number} guardada correctamente.`);
-  setInvoiceNumber(nextInvoiceNumber([...sales.filter(s=>s.type==='factura_estandar').map(s=>s.invoiceNumber??''),number]));setNotes('');
+  setLastInvoice(record);setSelectedInvoice(shouldPrintAfterSave?null:record);setInvoiceOrderId(null);setCart([]);setLineAdjustments({});setSearch('');setEditingInvoice(null);setNotice(editingInvoice?`Factura ${record.invoiceNumber??number} actualizada correctamente.`:`Factura ${record.invoiceNumber??number} guardada correctamente.`);
+  setInvoiceNumber(nextInvoiceNumber([...sales.filter(s=>s.type==='factura_estandar').map(s=>s.invoiceNumber??''),record.invoiceNumber??number]));setNotes('');
   if(shouldPrintAfterSave)printInvoice(record);
  };
  return <div className="content standard-invoice">
@@ -143,7 +144,7 @@ export function StandardInvoice({products,customers,sales,settings,payment,setPa
  <section className="card invoice-header-card">
   <div className="invoice-header-grid">
    <div className="invoice-top-fields-row">
-    <div className="invoice-field invoice-field-number"><label className="field-label" htmlFor="standard-invoice-number">N.º de factura</label><input id="standard-invoice-number" value={invoiceNumber} onChange={e=>setInvoiceNumber(e.target.value)} /></div>
+    <div className="invoice-field invoice-field-number"><label className="field-label" htmlFor="standard-invoice-number">N.º de factura</label><input id="standard-invoice-number" value={sharedInventoryEnabled()&&!editingInvoice?"Asignado al guardar":invoiceNumber} readOnly={sharedInventoryEnabled()||!!editingInvoice} onChange={e=>setInvoiceNumber(e.target.value)} /></div>
     <div className="invoice-field invoice-field-seller"><label className="field-label" htmlFor="standard-invoice-seller">Vendedor</label><select id="standard-invoice-seller" value={seller} onChange={e=>setSeller(e.target.value)}><option>General</option>{(settings.users??[]).filter(u=>u.active).map(u=><option key={u.id} value={u.name}>{u.name}</option>)}</select></div>
     <div className="invoice-field invoice-field-date"><label className="field-label" htmlFor="standard-invoice-date">Fecha</label><input id="standard-invoice-date" type="date" value={invoiceDate} onChange={e=>{setInvoiceDate(e.target.value);setCart(current=>current.map(p=>({...p,promotionApplied:false})));setLineAdjustments(current=>Object.fromEntries(Object.entries(current).map(([id,value])=>[id,{...value,discountPercent:0}])));}} /></div>
     <div className="invoice-field invoice-field-max-date"><label className="field-label" htmlFor="standard-invoice-max-date">Fecha máxima</label><input id="standard-invoice-max-date" type="date" min={invoiceDate} value={maxDate} onChange={e=>setMaxDate(e.target.value)} /></div>
