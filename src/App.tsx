@@ -53,9 +53,9 @@ function App({ userId, userEmail, userAppMetadata, signOut }: { userId: string; 
   const roleOptions:UserAccess['role'][]=['Administrador','Supervisor','Ventas','Compras','Finanzas','Solo lectura'];
   const metadataRole=typeof userAppMetadata.farmi_role==='string'&&roleOptions.includes(userAppMetadata.farmi_role as UserAccess['role'])?userAppMetadata.farmi_role as UserAccess['role']:undefined;
   const metadataPermissions=Array.isArray(userAppMetadata.farmi_permissions)?userAppMetadata.farmi_permissions.filter((value):value is Module=>nav.some(item=>item[0]===value)):undefined;
-  const tokenAccess:UserAccess|undefined=metadataRole?{id:userId,email:userEmail,name:userEmail.split('@')[0],role:metadataRole,permissions:metadataPermissions??[],active:userAppMetadata.farmi_active!==false}:undefined;
+  const tokenAccess:UserAccess|undefined=metadataRole?{id:userId,email:userEmail,name:userEmail.split('@')[0],role:metadataRole,permissions:metadataPermissions??[],active:userAppMetadata.farmi_active===true}:undefined;
   const userAccess=tokenAccess;
-  const permissions=userAccess?.permissions??['dashboard','configuracion'];
+  const permissions=userAccess?.active===true?userAccess.permissions:[];
   // Existing user records may predate the reports module. Preserve role-based access for those accounts.
   const canSee=(module:string)=>permissions.includes(module as Module);
   const visibleNav=nav.filter(([id])=>id!=='proveedores'&&id!=='cuentas_cobrar'&&id!=='cuentas_pagar'&&(id==='compras'?(canSee('compras')||canSee('proveedores')):canSee(id)));
