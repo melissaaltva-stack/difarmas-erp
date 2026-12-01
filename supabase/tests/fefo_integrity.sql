@@ -6,13 +6,14 @@ begin
  begin
  update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Administrador"}' where id=admin_id;
  update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Ventas","farmi_permissions":["ventas","facturacion_estandar"]}' where id=actor;
- -- CI's early fixture has a small stock and no cost. Adjust only inside rollback.
- update private.farmi_shared_inventory set state=jsonb_set(jsonb_set(state,'{products,0,cost}','10'),'{products,0,stock}','8') where singleton and state->'products'->0->'cost' is null;
+ -- Use a dedicated synthetic product rather than the earlier shared inventory
+ -- fixture, which now has a valid pending reservation and cannot activate FEFO.
  execute 'set local role authenticated';perform set_config('request.jwt.claims',jsonb_build_object('sub',admin_id)::text,true);
  r:=public.farmi_shared_inventory_read();
- select x into p from jsonb_array_elements(r->'state'->'products') x where (x->>'stock')::numeric>=5 and (x->>'cost')::numeric>0 order by (x->>'id')::bigint limit 1;
- if p is null then raise exception 'Missing lot fixture product';end if;
- pid:=(p->>'id')::bigint;qty:=(p->>'stock')::numeric;cst:=(p->>'cost')::numeric;price:=coalesce((p->>'retail')::numeric,20);
+ pid:=99400001;qty:=8;cst:=10;price:=20;
+ p:=jsonb_build_object('id',pid,'code','AUDIT-FEFO-OPENING','name','Audit FEFO product','stock',qty,'cost',cst,'retail',price,'wholesale',15);
+ perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,jsonb_build_object('products',coalesce(r->'state'->'products','[]')||jsonb_build_array(p)));
+ r:=public.farmi_shared_inventory_read();
  lot1:=jsonb_build_object('id','audit-lot-expired','productId',pid,'lotCode','EXP','expiry',(today-1)::text,'receivedAt',stamp,'supplier','Audit','unitCost',cst,'quantityReceived',1,'quantityRemaining',1,'sourceReference','APERTURA','opening',true);
  lot2:=lot1||jsonb_build_object('id','audit-lot-early','lotCode','EARLY','expiry',(today+180)::text,'quantityReceived',2,'quantityRemaining',2);
  lot3:=lot1||jsonb_build_object('id','audit-lot-late','lotCode','LATE','expiry',(today+360)::text,'quantityReceived',qty-3,'quantityRemaining',qty-3);
@@ -25,7 +26,7 @@ begin
  when 'fractional_lot' then jsonb_build_object('inventoryLots',jsonb_set(opening_lots,'{0,quantityRemaining}','0.5'),'lotKardex',opening_kardex)
  when 'negative_lot' then jsonb_build_object('inventoryLots',jsonb_set(opening_lots,'{0,quantityRemaining}','-1'),'lotKardex',opening_kardex)
  else jsonb_build_object('inventoryLots',opening_lots,'lotKardex',opening_kardex,'fefoProductIds',jsonb_build_array(pid)) end;
- accepted:=false;begin perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,patch);raise exception using errcode='P7778',message='Rollback case';exception when sqlstate 'P7778' then accepted:=true;when invalid_parameter_value or insufficient_privilege or unique_violation then null;end;
+ accepted:=false;begin perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,patch);raise exception using errcode='P7778',message='Rollback case';exception when sqlstate 'P7778' then accepted:=true;when invalid_parameter_value or insufficient_privilege or unique_violation then if testname='valid_opening' then raise;end if;end;
  if accepted is distinct from (testname='valid_opening') then raise exception 'Unexpected opening test result: %',testname;end if;
  end loop;
  perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,jsonb_build_object('inventoryLots',opening_lots,'lotKardex',opening_kardex,'fefoProductIds',jsonb_build_array(pid)));
@@ -44,7 +45,7 @@ begin
  if testname='sale_without_kardex' then patch:=patch-'lotKardex';end if;
  if testname='sale_wrong_allocation' then patch:=patch||jsonb_build_object('sales',coalesce(r->'state'->'sales','[]')||jsonb_build_array(sale||jsonb_build_object('lotAllocations',jsonb_build_array(allot||'{"lotId":"nonexistent"}'))));end if;
  if testname='lot_identity_changed' then patch:=patch||jsonb_build_object('inventoryLots',jsonb_set(new_lots,'{1,expiry}','"2099-01-01"'));end if;
- accepted:=false;begin perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,patch);raise exception using errcode='P7778',message='Rollback case';exception when sqlstate 'P7778' then accepted:=true;when invalid_parameter_value or insufficient_privilege or unique_violation then null;end;
+ accepted:=false;begin perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,patch);raise exception using errcode='P7778',message='Rollback case';exception when sqlstate 'P7778' then accepted:=true;when invalid_parameter_value or insufficient_privilege or unique_violation then if testname='valid_fefo_sale' then raise;end if;end;
  if accepted is distinct from (testname='valid_fefo_sale') then raise exception 'Unexpected FEFO sale result: %',testname;end if;
  end loop;
  execute 'reset role';raise exception using errcode='P7777',message='Rollback fixtures';exception when sqlstate 'P7777' then null;end;
