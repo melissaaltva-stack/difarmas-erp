@@ -8,8 +8,8 @@ declare
  old_orders jsonb:=coalesce(p_old->'purchaseLogistics','[]'); new_orders jsonb:=coalesce(p_patch->'purchaseLogistics',old_orders);
  old_payables jsonb:=coalesce(p_old->'payables','[]'); new_payables jsonb:=coalesce(p_patch->'payables',old_payables);
  inv jsonb; old_products jsonb; new_products jsonb; old_moves jsonb; new_moves jsonb;
- purchases_added jsonb; history_added jsonb; moves_added jsonb; purchase jsonb; receipt_order jsonb; prior_order jsonb; ord jsonb; prev jsonb; batch jsonb:='[]'; l jsonb; m jsonb; b jsonb; a jsonb;
- receipt_count int:=0; purchase_count int; purchase_id jsonb; supplier text; quantity numeric; value numeric; expected_cost numeric; expected_register boolean; remaining boolean; n int; paid_count int;
+ purchases_added jsonb; history_added jsonb; moves_added jsonb; purchase jsonb; receipt_order jsonb; prior_order jsonb; ord jsonb; prev jsonb; batch jsonb:='[]'; receipt_line jsonb; movement_row jsonb; before_product jsonb; after_product jsonb;
+ receipt_count int:=0; purchase_count int; purchase_id jsonb; supplier text; received_quantity numeric; received_value numeric; expected_cost numeric; expected_register boolean; remaining boolean; paid_count int;
 begin
  if new_purchases is not distinct from old_purchases and new_history is not distinct from old_history and new_orders is not distinct from old_orders then return;end if;
  if not private.farmi_has_module(p_meta,array['compras']) then raise exception 'Purchase permission required' using errcode='42501';end if;
@@ -38,8 +38,8 @@ begin
   if jsonb_array_length(receipt_order->'receivedItems')<=jsonb_array_length(coalesce(prior_order->'receivedItems','[]')) or exists(select 1 from jsonb_array_elements(coalesce(prior_order->'receivedItems','[]')) with ordinality x(v,i) where v is distinct from receipt_order->'receivedItems'->((i-1)::int)) then raise exception 'Receipt history is immutable' using errcode='42501';end if;
   select coalesce(jsonb_agg(v order by i),'[]') into batch from jsonb_array_elements(receipt_order->'receivedItems') with ordinality x(v,i) where i>jsonb_array_length(coalesce(prior_order->'receivedItems','[]'));
   if exists(select 1 from jsonb_array_elements(prior_order->'items') o group by coalesce(o->>'purchaseLineId',o->>'id') having count(*)>1) then raise exception 'Ambiguous order lines' using errcode='22023';end if;
-  for l in select value from jsonb_array_elements(batch) loop
-   if jsonb_typeof(l->'id') is distinct from 'number' or jsonb_typeof(l->'qty') is distinct from 'number' or jsonb_typeof(l->'unitCost') is distinct from 'number' or (l->>'qty')::numeric<=0 or (l->>'unitCost')::numeric<0 or coalesce((l->>'baseUnitsPerPurchase')::numeric,1)<1 or coalesce((l->>'baseUnitsPerPurchase')::numeric,1)>1000000 or coalesce((l->>'baseUnitsPerPurchase')::numeric,1)<>trunc(coalesce((l->>'baseUnitsPerPurchase')::numeric,1)) or not exists(select 1 from jsonb_array_elements(prior_order->'items') o where coalesce(o->>'purchaseLineId',o->>'id')=coalesce(l->>'purchaseLineId',l->>'id') and o->'id'=l->'id' and coalesce((o->>'baseUnitsPerPurchase')::numeric,1)=coalesce((l->>'baseUnitsPerPurchase')::numeric,1)) then raise exception 'Invalid received order line' using errcode='22023';end if;
+  for receipt_line in select value from jsonb_array_elements(batch) loop
+   if jsonb_typeof(receipt_line->'id') is distinct from 'number' or jsonb_typeof(receipt_line->'qty') is distinct from 'number' or jsonb_typeof(receipt_line->'unitCost') is distinct from 'number' or (receipt_line->>'qty')::numeric<=0 or (receipt_line->>'unitCost')::numeric<0 or coalesce((receipt_line->>'baseUnitsPerPurchase')::numeric,1)<1 or coalesce((receipt_line->>'baseUnitsPerPurchase')::numeric,1)>1000000 or coalesce((receipt_line->>'baseUnitsPerPurchase')::numeric,1)<>trunc(coalesce((receipt_line->>'baseUnitsPerPurchase')::numeric,1)) or not exists(select 1 from jsonb_array_elements(prior_order->'items') o where coalesce(o->>'purchaseLineId',o->>'id')=coalesce(receipt_line->>'purchaseLineId',receipt_line->>'id') and o->'id'=receipt_line->'id' and coalesce((o->>'baseUnitsPerPurchase')::numeric,1)=coalesce((receipt_line->>'baseUnitsPerPurchase')::numeric,1)) then raise exception 'Invalid received order line' using errcode='22023';end if;
   end loop;
   if exists(with received as (select coalesce(l->>'purchaseLineId',l->>'id') k,sum((l->>'qty')::numeric) q from jsonb_array_elements(receipt_order->'receivedItems') l group by 1) select 1 from received r left join jsonb_array_elements(prior_order->'items') o on coalesce(o->>'purchaseLineId',o->>'id')=r.k where o is null or r.q>(o->>'qty')::numeric+0.000001) then raise exception 'Receipt exceeds ordered quantity' using errcode='22023';end if;
   select exists(select 1 from jsonb_array_elements(prior_order->'items') o where (o->>'qty')::numeric>coalesce((select sum((l->>'qty')::numeric) from jsonb_array_elements(receipt_order->'receivedItems') l where coalesce(l->>'purchaseLineId',l->>'id')=coalesce(o->>'purchaseLineId',o->>'id')),0)+0.000001) into remaining;
@@ -81,14 +81,14 @@ begin
  ) then raise exception 'Purchase quantities or costs do not reconcile' using errcode='22023';end if;
  if exists(select 1 from jsonb_array_elements(old_products) o where not exists(select 1 from jsonb_array_elements(new_products) n where n->'id'=o->'id')) or exists(select 1 from jsonb_array_elements(new_products) n where not exists(select 1 from jsonb_array_elements(old_products) o where n->'id'=o->'id')) then raise exception 'Purchase cannot add or remove catalog products' using errcode='22023';end if;
  if exists(select 1 from jsonb_array_elements(old_products) o join jsonb_array_elements(new_products) n on n->'id'=o->'id' where not exists(select 1 from jsonb_array_elements(moves_added) m where m->'productId'=o->'id') and n is distinct from o) then raise exception 'Purchase cannot modify unrelated products' using errcode='22023';end if;
- for m in select value from jsonb_array_elements(moves_added) loop
-  select o into b from jsonb_array_elements(old_products) o where o->'id'=m->'productId';
-  select n into a from jsonb_array_elements(new_products) n where n->'id'=m->'productId';
-  if b is null or a is null or b->'stock' is distinct from m->'stockBefore' or a->'stock' is distinct from m->'stockAfter' or jsonb_typeof(b->'cost') is distinct from 'number' or jsonb_typeof(a->'cost') is distinct from 'number' or (b->>'cost')::numeric<0 or (a->>'cost')::numeric<0 or (a->>'stock')::numeric<=0 then raise exception 'Purchase stock does not reconcile' using errcode='22023';end if;
-  select sum((h->>'quantity')::numeric),sum((h->>'quantity')::numeric*(h->>'unitCost')::numeric) into quantity,value from jsonb_array_elements(history_added) h where h->'productId'=m->'productId';
-  expected_cost:=((b->>'stock')::numeric*(b->>'cost')::numeric+value)/((a->>'stock')::numeric);
-  -- Tolerate JavaScript's binary rounding at half cents, not a different cost.
-  if abs((a->>'cost')::numeric-expected_cost)>0.00500001 or (a->>'cost')::numeric<>round((a->>'cost')::numeric,2) then raise exception 'Weighted average purchase cost mismatch' using errcode='22023';end if;
+ for movement_row in select value from jsonb_array_elements(moves_added) loop
+  select o into before_product from jsonb_array_elements(old_products) o where o->'id'=movement_row->'productId';
+  select n into after_product from jsonb_array_elements(new_products) n where n->'id'=movement_row->'productId';
+  if before_product is null or after_product is null or before_product->'stock' is distinct from movement_row->'stockBefore' or after_product->'stock' is distinct from movement_row->'stockAfter' or jsonb_typeof(before_product->'cost') is distinct from 'number' or jsonb_typeof(after_product->'cost') is distinct from 'number' or (before_product->>'cost')::numeric<0 or (after_product->>'cost')::numeric<0 or (after_product->>'stock')::numeric<=0 then raise exception 'Purchase stock does not reconcile' using errcode='22023';end if;
+  select sum((h->>'quantity')::numeric),sum((h->>'quantity')::numeric*(h->>'unitCost')::numeric) into received_quantity,received_value from jsonb_array_elements(history_added) h where h->'productId'=movement_row->'productId';
+  expected_cost:=((before_product->>'stock')::numeric*(before_product->>'cost')::numeric+received_value)/((after_product->>'stock')::numeric);
+  -- Tolerate JavaScript's binary rounding at half cents, not after_product different cost.
+  if abs((after_product->>'cost')::numeric-expected_cost)>0.00500001 or (after_product->>'cost')::numeric<>round((after_product->>'cost')::numeric,2) then raise exception 'Weighted average purchase cost mismatch' using errcode='22023';end if;
  end loop;
 end $$;
 revoke all on function private.farmi_validate_purchase(jsonb,jsonb,jsonb) from public,anon,authenticated;
