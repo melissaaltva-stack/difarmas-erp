@@ -10,7 +10,7 @@ do $$ declare r jsonb;c jsonb; oldsales jsonb; begin
  if (public.farmi_next_invoice_number('standard')->>'sequence')::bigint<>(c->>'sequence')::bigint+1 then raise exception 'Central sequence did not advance';end if;
  begin perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,jsonb_build_object('sales',r->'state'->'sales'||jsonb_build_array(jsonb_build_object('id',91902,'type','factura_estandar','invoiceNumber',c->>'number'))));raise exception 'Old number accepted';exception when serialization_failure then null;end;
  begin perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,jsonb_build_object('sales',oldsales));raise exception 'Issued sale removed';exception when insufficient_privilege then null;end;
- if has_function_privilege(current_user,'private.farmi_shared_inventory_commit_core(uuid,timestamptz,jsonb)','EXECUTE') then raise exception 'Core bypass exposed';end if;
+ begin perform private.farmi_shared_inventory_commit_core((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,'{}');raise exception 'Core bypass exposed';exception when insufficient_privilege then null;end;
 end $$;
 reset role;
 update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Ventas","farmi_permissions":["ventas","facturacion_estandar"]}' where id='22222222-2222-4222-8222-222222222222';
