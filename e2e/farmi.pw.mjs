@@ -92,7 +92,7 @@ async function enterPurchase(page){
  await page.goto('/');
  await expect(page.locator('.topbar')).toBeVisible();
  await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
- await page.getByRole('button',{name:'Compras',exact:true}).click();
+ await page.getByRole('button',{name:/^Compras(?:\s|$)/}).click();
  await page.getByRole('button',{name:'Nueva compra',exact:true}).click();
  await page.getByRole('combobox',{name:'Buscar proveedor'}).fill('Proveedor de prueba');
  await page.getByPlaceholder('N.º de factura',{exact:true}).fill('AUDIT-COMPRA-1');
