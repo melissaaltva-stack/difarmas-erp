@@ -7,6 +7,7 @@ import type { InventoryLot, InventoryMovement, LotKardexMovement, Product, Suppl
 import { InventoryTransferHistory, InventoryTransfers } from './InventoryTransfers';
 import { InventoryLotsKardex } from './InventoryLotsKardex';
 import { localDateKey } from '../utils/dates';
+import { knownPackageUnits, fractionExpiryValid } from '../services/fractionService';
 
 const productDisplayName = (product: Product) => product.laboratory?.trim() ? `${product.name} — ${product.laboratory.trim()}` : product.name;
 const money = (value: number) => new Intl.NumberFormat('es-HN', { style: 'currency', currency: 'HNL', maximumFractionDigits: 2 }).format(value);
@@ -16,10 +17,6 @@ const daysUntil = (expiry: string) => {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   return Math.ceil((new Date(expiry + 'T00:00:00').getTime() - today.getTime()) / 86400000);
-};
-const inferPackageUnits = (presentation:string) => {
-  const match=presentation.match(/(?:x|×)\s*(\d+)/i)||presentation.match(/(\d+)\s*(?:tabletas?|cápsulas?|capsulas?|unidades?|ml|g|mg)\b/i);
-  return match?Math.max(1,Number(match[1])):1;
 };
 const inferBaseUnit = (presentation:string) => {
   const match=presentation.match(/(?:tabletas?|cápsulas?|capsulas?|unidades?|ml|g|mg)\b/i);
@@ -174,9 +171,10 @@ export function Inventory({products, allProducts, search, setSearch, movements, 
 
 
 function FractionInventoryModal({product,onClose,onConfirm}:{product:Product;onClose:()=>void;onConfirm:(packageQuantity:number,unitsPerPackage:number,presentationName:string,unitsPerPresentation:number,baseUnitName:string)=>boolean}) {
-  const inferredUnits=inferPackageUnits(product.presentation);
+  const inferredUnits=knownPackageUnits(product);
+  const [confirmedContent,setConfirmedContent]=useState(false);
   const [packageQuantity,setPackageQuantity]=useState('1');
-  const [unitsPerPackage,setUnitsPerPackage]=useState(String(inferredUnits));
+  const [unitsPerPackage,setUnitsPerPackage]=useState(inferredUnits===undefined?'':String(inferredUnits));
   const [presentationName,setPresentationName]=useState('Blíster');
   const [unitsPerPresentation,setUnitsPerPresentation]=useState('10');
   const [baseUnitName,setBaseUnitName]=useState(inferBaseUnit(product.presentation));
@@ -185,7 +183,7 @@ function FractionInventoryModal({product,onClose,onConfirm}:{product:Product;onC
   const totalUnits=packages*content;
   const output=totalUnits/perPresentation;
   const unitCost=content>0?product.cost/content*perPresentation:0;
-  const canConfirm=Number.isInteger(packages)&&packages>0&&packages<=product.stock&&Number.isInteger(content)&&content>0&&Number.isInteger(perPresentation)&&perPresentation>0&&Boolean(presentationName.trim())&&Boolean(baseUnitName.trim())&&Number.isInteger(output)&&output>0;
+  const canConfirm=!product.unitInventoryEnabled&&fractionExpiryValid(product.expiry)&&(inferredUnits!==undefined?content===inferredUnits:confirmedContent)&&content>1&&perPresentation<content&&Number.isSafeInteger(totalUnits)&&Number.isInteger(packages)&&packages>0&&packages<=product.stock&&Number.isInteger(content)&&content>0&&Number.isInteger(perPresentation)&&perPresentation>0&&Boolean(presentationName.trim())&&Boolean(baseUnitName.trim())&&Number.isInteger(output)&&output>0;
   const submit=()=>{setError('');if(!canConfirm){setError('Revisa las cantidades. El contenido debe dividirse exactamente entre las presentaciones que deseas crear.');return;}if(!onConfirm(packages,content,presentationName,perPresentation,baseUnitName))setError('No se pudo completar el fraccionamiento. Verifica la sincronización y la existencia disponible.');};
   return <div className="modal-backdrop fraction-modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
     <section className="modal fraction-modal" role="dialog" aria-modal="true" aria-labelledby="fraction-modal-title">
@@ -193,11 +191,13 @@ function FractionInventoryModal({product,onClose,onConfirm}:{product:Product;onC
       <div className="fraction-source"><div><small>Producto original</small><strong>{productDisplayName(product)}</strong><span>{product.presentation} · Existencia: {product.stock}</span></div><div><small>Costo por empaque</small><strong>{money(product.cost)}</strong></div></div>
       <div className="fraction-form-grid">
         <label>Empaques a fraccionar<input type="number" min="1" max={product.stock} step="1" value={packageQuantity} onChange={e=>setPackageQuantity(e.target.value)}/><small>Disponible: {product.stock}</small></label>
-        <label>Contenido por empaque<input type="number" min="1" step="1" value={unitsPerPackage} onChange={e=>setUnitsPerPackage(e.target.value)}/><small>Unidades mínimas por caja, frasco o paquete</small></label>
+        <label>Contenido por empaque<input type="number" min="1" step="1" value={unitsPerPackage} readOnly={inferredUnits!==undefined} onChange={e=>{setUnitsPerPackage(e.target.value);setConfirmedContent(false);}}/><small>{inferredUnits===undefined?"Verifica el contenido físico del empaque":"Contenido registrado en el producto"}</small></label>
         <label>Unidad mínima<input value={baseUnitName} onChange={e=>setBaseUnitName(e.target.value)} placeholder="Tableta, cápsula, ml..."/></label>
         <label>Presentación que se creará<input value={presentationName} onChange={e=>setPresentationName(e.target.value)} placeholder="Blíster, unidad, paquete..."/></label>
         <label>Unidades por presentación<input type="number" min="1" step="1" value={unitsPerPresentation} onChange={e=>setUnitsPerPresentation(e.target.value)}/></label>
       </div>
+      {inferredUnits===undefined&&<label><input type="checkbox" checked={confirmedContent} onChange={e=>setConfirmedContent(e.target.checked)}/> Confirmo el contenido físico del empaque.</label>}
+      {(!fractionExpiryValid(product.expiry)||product.unitInventoryEnabled)&&<p className="form-error">No se permite fraccionar un producto vencido, sin vencimiento válido o con inventario en unidades base.</p>}
       <div className="fraction-preview"><div><small>Se descontarán del original</small><strong>{Number.isFinite(packages)&&packages>0?packages:0} empaque(s)</strong></div><div><small>Se crearán</small><strong>{Number.isInteger(output)&&output>0?output:0} {presentationName.trim()||'presentación'}(es)</strong></div><div><small>Costo por nueva presentación</small><strong>{money(Number.isFinite(unitCost)?unitCost:0)}</strong></div></div>
       <p className="fraction-price-note">Precios sugeridos calculados con los márgenes configurados: 40% minorista y 20% mayorista. El producto fraccionado quedará vinculado al original.</p>
       {error&&<p className="form-error" role="alert">{error}</p>}
