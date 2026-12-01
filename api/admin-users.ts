@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual, randomUUID } from 'node:crypto';
 import { createClient, type User } from '@supabase/supabase-js';
 
 type Req = {
@@ -30,7 +30,25 @@ const ROLE_PERMISSIONS: Record<Role, string[]> = {
 const ROLES: Role[] = ['Administrador','Supervisor','Ventas','Compras','Finanzas','RRHH','Solo lectura'];
 const isRole = (value: unknown): value is Role => typeof value === 'string' && ROLES.includes(value as Role);
 export const safeRole = (value: unknown): Role => isRole(value) ? value : 'Solo lectura';
-const isAdmin = (user: User) => user.app_metadata?.farmi_admin === true || user.app_metadata?.farmi_role === 'Administrador';
+export const isUserBanned = (user: User) => Boolean(user.banned_until && (!Number.isFinite(Date.parse(user.banned_until)) || Date.parse(user.banned_until) > Date.now()));
+export const isUserActive = (user: User) => user.app_metadata?.farmi_active === true && !isUserBanned(user);
+export const isPendingActivation = (user: User) => user.app_metadata?.farmi_active == null && !isUserBanned(user);
+export const isAdmin = (user: User) => isUserActive(user) && user.app_metadata?.farmi_role === 'Administrador';
+export const isBootstrapAccount = (user: User, allowedId: string | undefined) => isPendingActivation(user) && Boolean(allowedId) && user.id === allowedId;
+class AdminLockBusyError extends Error {}
+async function withAdminLock<T>(client: ReturnType<typeof createClient>, operation: () => Promise<T>): Promise<T> {
+  const token = randomUUID();
+  const { data, error } = await client.rpc('acquire_admin_management_lock', {p_token: token, p_lease_seconds: 900});
+  if (error) throw error;
+  if (data !== true) throw new AdminLockBusyError('Administración ocupada.');
+  try { return await operation(); }
+  finally {
+    try {
+      const result = await client.rpc('release_admin_management_lock', {p_token: token});
+      if (result.error || result.data !== true) console.error('No se pudo liberar el bloqueo administrativo.');
+    } catch { console.error('Error liberando el bloqueo administrativo.'); }
+  }
+}
 
 export function safePermissions(role: Role, value: unknown): string[] {
   if (role === 'Administrador') return [...MODULES];
@@ -68,7 +86,8 @@ function safeUser(user: User) {
     emailConfirmed: Boolean(user.email_confirmed_at),
     role: safeRole(metadata.farmi_role),
     permissions: safePermissions(safeRole(metadata.farmi_role), metadata.farmi_permissions),
-    active: metadata.farmi_active !== false && !user.banned_until,
+    active: isUserActive(user),
+    status: isUserBanned(user) ? 'suspended' : isUserActive(user) ? 'active' : isPendingActivation(user) ? 'pending' : 'disabled',
     isAdmin: isAdmin(user),
   };
 }
@@ -120,8 +139,8 @@ export default async function handler(req: Req, res: Res) {
   const adminClient = createClient(url, secret, { auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false } });
   const { data: currentData, error: authError } = await adminClient.auth.getUser(accessToken);
   if (authError || !currentData.user) return reply(res, 401, { error: 'La sesión no es válida o ha caducado. Inicia sesión de nuevo.' });
-  if (currentData.user.app_metadata?.farmi_active === false) return reply(res, 403, { error: 'Esta cuenta está desactivada. Pide al administrador que reactive el acceso.' });
-  const currentUser = currentData.user;
+  if (!isUserActive(currentData.user) && !isPendingActivation(currentData.user)) return reply(res, 403, { error: 'Esta cuenta está desactivada. Pide al administrador que reactive el acceso.' });
+  let currentUser = currentData.user;
   const body = getBody(req);
   const action = typeof body.action === 'string' ? body.action : '';
 
@@ -131,9 +150,9 @@ export default async function handler(req: Req, res: Res) {
       const { data, error } = await adminClient.auth.admin.listUsers({ page, perPage: 100 });
       if (error) throw error;
       all.push(...data.users);
-      if (data.users.length < 100) break;
+      if (data.users.length < 100) return all;
     }
-    return all;
+    throw new Error('Se superó el límite de paginación administrativa.');
   };
   const claimForRole = (role: Role, permissions: string[], active = true) => ({
     farmi_admin: role === 'Administrador',
@@ -145,11 +164,16 @@ export default async function handler(req: Req, res: Res) {
   try {
     if (action === 'status') {
       const admins = (await listAllUsers()).filter(isAdmin);
-      return reply(res, 200, { isAdmin: isAdmin(currentUser), canBootstrap: admins.length === 0 && Boolean(process.env.FARMI_ADMIN_BOOTSTRAP_TOKEN), email: currentUser.email ?? '' });
+      return reply(res, 200, { isAdmin: isAdmin(currentUser), canBootstrap: isBootstrapAccount(currentUser, process.env.FARMI_ADMIN_BOOTSTRAP_USER_ID) && admins.length === 0 && Boolean(process.env.FARMI_ADMIN_BOOTSTRAP_TOKEN), email: currentUser.email ?? '' });
     }
 
+    const mutate = async () => {
+    const fresh = await adminClient.auth.admin.getUserById(currentUser.id);
+    if (fresh.error || !fresh.data.user) return reply(res, 403, {error: 'No se pudo verificar la autorización actual.'});
+    currentUser = fresh.data.user;
     if (action === 'bootstrap') {
       if (isAdmin(currentUser)) return reply(res, 200, { isAdmin: true, message: 'Esta cuenta ya es administradora.' });
+      if (!isBootstrapAccount(currentUser, process.env.FARMI_ADMIN_BOOTSTRAP_USER_ID)) return reply(res, 403, {error: 'Cuenta no autorizada para activar la administración.'});
       const configured = process.env.FARMI_ADMIN_BOOTSTRAP_TOKEN ?? '';
       const supplied = typeof body.bootstrapToken === 'string' ? body.bootstrapToken : '';
       if (!configured || !constantTimeMatch(configured, supplied)) return reply(res, 403, { error: 'El código de activación no es válido.' });
@@ -236,7 +260,8 @@ export default async function handler(req: Req, res: Res) {
       const target = targetData.user;
       const oldRole = safeRole(target.app_metadata?.farmi_role);
       const role = isRole(body.role) ? body.role : oldRole;
-      const active = typeof body.active === 'boolean' ? body.active : (target.app_metadata?.farmi_active !== false && !target.banned_until);
+      const preservePending = isPendingActivation(target) && body.active !== true;
+      const active = !preservePending && (typeof body.active === 'boolean' ? body.active : isUserActive(target));
       const permissions = safePermissions(role, body.permissions ?? target.app_metadata?.farmi_permissions);
 
       const allUsers = await listAllUsers();
@@ -245,16 +270,22 @@ export default async function handler(req: Req, res: Res) {
       if ((demotesAdmin || !active) && (target.id === currentUser.id || (isAdmin(target) && adminCount <= 1))) {
         return reply(res, 409, { error: 'No puedes desactivar o quitar permisos de administrador a la última cuenta administradora.' });
       }
+      const metadata: Record<string, unknown> = { ...(target.app_metadata ?? {}), ...claimForRole(role, permissions, active) };
+      if (preservePending) metadata.farmi_active = null;
       const { data, error } = await adminClient.auth.admin.updateUserById(targetId, {
-        app_metadata: { ...(target.app_metadata ?? {}), ...claimForRole(role, permissions, active) },
-        ban_duration: active ? 'none' : '876000h',
+        app_metadata: metadata,
+        ban_duration: active || preservePending ? 'none' : '876000h',
       });
       if (error || !data.user) return reply(res, 400, { error: 'No se pudieron guardar los cambios de usuario. Verifica los datos e inténtalo de nuevo.' });
       return reply(res, 200, { user: safeUser(data.user) });
     }
 
     return reply(res, 400, { error: 'Operación de usuarios desconocida.' });
+    };
+    if (action === 'list') return await mutate();
+    return await withAdminLock(adminClient, mutate);
   } catch (error) {
+    if (error instanceof AdminLockBusyError) return reply(res, 409, {error: 'Otra operación administrativa está en curso. Intenta nuevamente.'});
     // Provider/database error details can contain implementation information.
     // Keep the diagnostic in server logs and return a stable message to clients.
     const code = typeof error === 'object' && error !== null && 'code' in error

@@ -8553,4 +8553,6 @@ button.icon-btn:focus-visible svg,
 
 
 /* Uniform typography across the ERP: one readable base size for all interface text. */
-.app :where(*), .auth-page :where(*) { font-size: 14px !important; }
+@media screen {
+  .app :where(*):not(svg, svg *, .brand-wordmark, .brand-wordmark *, .nav-chevron), .auth-page :where(*):not(svg, svg *) { font-size: 14px !important; }
+}

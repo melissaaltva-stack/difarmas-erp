@@ -1,5 +1,6 @@
 import { lazy, Suspense, startTransition, useEffect, useState } from 'react';
 import { useErpState } from './hooks/useErpState';
+import { PendingAdminActivation } from './components/PendingAdminActivation';
 import type { Module, UserAccess } from './domain/types';
 
 const Orders = lazy(() => import('./components/Orders').then(m => ({ default: m.Orders })));
@@ -46,7 +47,7 @@ const preloadModule = (id: string) => {
   }
 };
 
-function App({ userId, userEmail, userAppMetadata, signOut }: { userId: string; userEmail:string; userAppMetadata:Record<string, unknown>; signOut: () => Promise<void> }) {
+function ActiveApp({ userId, userEmail, userAppMetadata, signOut }: { userId: string; userEmail:string; userAppMetadata:Record<string, unknown>; signOut: () => Promise<void> }) {
   const demoMode = userAppMetadata.farmi_demo === true;
   const {
     active,setActive,quotes,setQuotes,saveQuotes,nextQuoteNumber,products,search,setSearch,suppliers,setSuppliers,customers,setCustomers,inventoryMovements,cashMovements,monthlyGoal,setMonthlyGoal,fixedExpenses,setFixedExpenses,
@@ -62,7 +63,7 @@ function App({ userId, userEmail, userAppMetadata, signOut }: { userId: string; 
   const roleOptions:UserAccess['role'][]=['Administrador','Supervisor','Ventas','Compras','Finanzas','RRHH','Solo lectura'];
   const metadataRole=typeof userAppMetadata.farmi_role==='string'&&roleOptions.includes(userAppMetadata.farmi_role as UserAccess['role'])?userAppMetadata.farmi_role as UserAccess['role']:undefined;
   const metadataPermissions=Array.isArray(userAppMetadata.farmi_permissions)?userAppMetadata.farmi_permissions.filter((value):value is Module=>(nav.some(item=>item[0]===value)||value==='cotizaciones')):undefined;
-  const tokenAccess:UserAccess|undefined=metadataRole?{id:userId,email:userEmail,name:userEmail.split('@')[0],role:metadataRole,permissions:metadataPermissions??[],active:userAppMetadata.farmi_active!==false}:undefined;
+  const tokenAccess:UserAccess|undefined=metadataRole?{id:userId,email:userEmail,name:userEmail.split('@')[0],role:metadataRole,permissions:metadataPermissions??[],active:userAppMetadata.farmi_active===true}:undefined;
   const userAccess=tokenAccess;
   const permissions=userAccess?.permissions??['dashboard','configuracion'];
   // Existing user records may predate the reports module. Preserve role-based access for those accounts.
@@ -168,4 +169,12 @@ function App({ userId, userEmail, userAppMetadata, signOut }: { userId: string; 
 
 function ModulePlaceholder({name}:{name:string}) { return <div className="content"><div className="empty card"><Boxes size={42}/><h2>{name}</h2><p>Este módulo está preparado en la navegación. Será construido en la siguiente fase del MVP.</p><span className="pill">PRÓXIMO MÓDULO</span></div></div> }
 // Cambios y devoluciones se gestionan ahora dentro del módulo Proveedores.
+function App(props: {userId:string;userEmail:string;userAppMetadata:Record<string,unknown>;signOut:()=>Promise<void>}) {
+  const role = props.userAppMetadata.farmi_role;
+  const validRole = ['Administrador','Supervisor','Ventas','Compras','Finanzas','RRHH','Solo lectura'].includes(String(role));
+  if (props.userAppMetadata.farmi_active !== true || !validRole) {
+    return <div className="auth-page"><section className="auth-card"><h1>Acceso pendiente de autorización</h1><p>Solicita al administrador que active tu cuenta y asigne un rol válido.</p><PendingAdminActivation/><button className="secondary" type="button" onClick={()=>void props.signOut()}>Cerrar sesión</button></section></div>;
+  }
+  return <ActiveApp key={props.userId} {...props}/>;
+}
 export default App;
