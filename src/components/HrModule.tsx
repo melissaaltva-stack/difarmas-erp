@@ -30,7 +30,7 @@ const blankEmployee=(employees:HrEmployee[]):EmployeeDraft=>{
 };
 const statusClass=(status:string)=>status.toLocaleLowerCase('es-HN').replace(/\s+/g,'-');
 
-export function HrModule({canWrite}:Pick<Props,'canWrite'>){
+export function HrModule({canWrite,demoMode=false}:Pick<Props,'canWrite'>&{demoMode?:boolean}){
 
   const [employees,setEmployees]=useState<HrEmployee[]>([]);
   const [attendance,setAttendance]=useState<HrAttendanceRecord[]>([]);
@@ -40,7 +40,7 @@ export function HrModule({canWrite}:Pick<Props,'canWrite'>){
   useEffect(()=>{attendanceRef.current=attendance},[attendance]);
   useEffect(()=>{leaveRequestsRef.current=leaveRequests},[leaveRequests]);
   const loadSharedRecords=useCallback(async()=>{
-    if(!supabase)return;
+    if(demoMode||!supabase)return;
     const [employeeResult,attendanceResult,leaveResult]=await Promise.all([
       supabase.from('hr_employees').select('*').order('full_name'),
       supabase.from('hr_attendance').select('*').order('attendance_date',{ascending:false}),
@@ -51,10 +51,10 @@ export function HrModule({canWrite}:Pick<Props,'canWrite'>){
     setEmployees((employeeResult.data??[]).map(row=>({id:row.id,employeeCode:row.employee_code,fullName:row.full_name,position:row.position,department:row.department,phone:row.phone,email:row.email,hireDate:row.hire_date,contractType:row.contract_type,status:row.status,emergencyContact:row.emergency_contact,notes:row.notes,createdAt:row.created_at,updatedAt:row.updated_at} as HrEmployee)));
     setAttendance((attendanceResult.data??[]).map(row=>({id:row.id,employeeId:row.employee_id,date:row.attendance_date,status:row.status,checkIn:row.check_in??'',checkOut:row.check_out??'',notes:row.notes,createdAt:row.created_at,updatedAt:row.updated_at} as HrAttendanceRecord)));
     setLeaveRequests((leaveResult.data??[]).map(row=>({id:row.id,employeeId:row.employee_id,type:row.request_type,startDate:row.start_date,endDate:row.end_date,days:row.days,reason:row.reason,status:row.status,requestedAt:row.requested_at,reviewedAt:row.reviewed_at??undefined} as HrLeaveRequest)));
-  },[]);
+  },[demoMode]);
   useEffect(()=>{
     const client=supabase;
-    if(!client)return;
+    if(demoMode||!client)return;
     void loadSharedRecords();
     const channel=client.channel('farmi-hr-shared-records')
       .on('postgres_changes',{event:'*',schema:'public',table:'hr_employees'},()=>void loadSharedRecords())
@@ -66,29 +66,29 @@ export function HrModule({canWrite}:Pick<Props,'canWrite'>){
     return()=>{window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);void client.removeChannel(channel);};
   },[loadSharedRecords]);
   const persistEmployees=useCallback((next:HrEmployee[])=>{
-    if(!supabase||!canWrite)return;
+    if(demoMode||!supabase||!canWrite)return;
     const previous=employeesRef.current,nextIds=new Set(next.map(item=>item.id));
     const changed=next.filter(item=>{const old=previous.find(value=>value.id===item.id);return !old||JSON.stringify(old)!==JSON.stringify(item);});
     const removed=previous.filter(item=>!nextIds.has(item.id)).map(item=>item.id);
     if(changed.length)void supabase.from('hr_employees').upsert(changed.map(item=>({id:item.id,employee_code:item.employeeCode,full_name:item.fullName,position:item.position,department:item.department,phone:item.phone,email:item.email,hire_date:item.hireDate,contract_type:item.contractType,status:item.status,emergency_contact:item.emergencyContact,notes:item.notes,created_at:item.createdAt,updated_at:item.updatedAt}))).then(({error})=>{if(error){console.error('Error guardando colaboradores:',error.message);void loadSharedRecords();}});
     if(removed.length)void supabase.from('hr_employees').delete().in('id',removed).then(({error})=>{if(error){console.error('Error eliminando colaboradores:',error.message);void loadSharedRecords();}});
-  },[canWrite,loadSharedRecords]);
+  },[canWrite,loadSharedRecords,demoMode]);
   const persistAttendance=useCallback((next:HrAttendanceRecord[])=>{
-    if(!supabase||!canWrite)return;
+    if(demoMode||!supabase||!canWrite)return;
     const previous=attendanceRef.current,nextIds=new Set(next.map(item=>item.id));
     const changed=next.filter(item=>{const old=previous.find(value=>value.id===item.id);return !old||JSON.stringify(old)!==JSON.stringify(item);});
     const removed=previous.filter(item=>!nextIds.has(item.id)).map(item=>item.id);
     if(changed.length)void supabase.from('hr_attendance').upsert(changed.map(item=>({id:item.id,employee_id:item.employeeId,attendance_date:item.date,status:item.status,check_in:item.checkIn||null,check_out:item.checkOut||null,notes:item.notes,created_at:item.createdAt,updated_at:item.updatedAt})),{onConflict:'employee_id,attendance_date'}).then(({error})=>{if(error){console.error('Error guardando asistencia:',error.message);void loadSharedRecords();}});
     if(removed.length)void supabase.from('hr_attendance').delete().in('id',removed).then(({error})=>{if(error){console.error('Error eliminando asistencia:',error.message);void loadSharedRecords();}});
-  },[canWrite,loadSharedRecords]);
+  },[canWrite,loadSharedRecords,demoMode]);
   const persistLeaveRequests=useCallback((next:HrLeaveRequest[])=>{
-    if(!supabase||!canWrite)return;
+    if(demoMode||!supabase||!canWrite)return;
     const previous=leaveRequestsRef.current,nextIds=new Set(next.map(item=>item.id));
     const changed=next.filter(item=>{const old=previous.find(value=>value.id===item.id);return !old||JSON.stringify(old)!==JSON.stringify(item);});
     const removed=previous.filter(item=>!nextIds.has(item.id)).map(item=>item.id);
     if(changed.length)void supabase.from('hr_leave_requests').upsert(changed.map(item=>({id:item.id,employee_id:item.employeeId,request_type:item.type,start_date:item.startDate,end_date:item.endDate,days:item.days,reason:item.reason,status:item.status,requested_at:item.requestedAt,reviewed_at:item.reviewedAt??null}))).then(({error})=>{if(error){console.error('Error guardando solicitudes:',error.message);void loadSharedRecords();}});
     if(removed.length)void supabase.from('hr_leave_requests').delete().in('id',removed).then(({error})=>{if(error){console.error('Error eliminando solicitudes:',error.message);void loadSharedRecords();}});
-  },[canWrite,loadSharedRecords]);
+  },[canWrite,loadSharedRecords,demoMode]);
   const setEmployeesShared=(update:HrEmployee[]|((current:HrEmployee[])=>HrEmployee[]))=>{const next=typeof update==='function'?update(employeesRef.current):update;persistEmployees(next);employeesRef.current=next;setEmployees(next);};
   const setAttendanceShared=(update:HrAttendanceRecord[]|((current:HrAttendanceRecord[])=>HrAttendanceRecord[]))=>{const next=typeof update==='function'?update(attendanceRef.current):update;persistAttendance(next);attendanceRef.current=next;setAttendance(next);};
   const setLeaveRequestsShared=(update:HrLeaveRequest[]|((current:HrLeaveRequest[])=>HrLeaveRequest[]))=>{const next=typeof update==='function'?update(leaveRequestsRef.current):update;persistLeaveRequests(next);leaveRequestsRef.current=next;setLeaveRequests(next);};

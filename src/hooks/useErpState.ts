@@ -57,9 +57,11 @@ const demoSuppliers: Supplier[] = [
 ];
 const demoSettings: ErpSettings = { ...initialSettings, businessName: 'FARMI · EMPRESA DE PRUEBA', businessSubtitle: 'Datos ficticios para capacitación', rtn: '', phone: '', address: 'Empresa de demostración · Honduras', email: '' };
 
-export function useErpState(userId: string, demoMode = false) {
+export function useErpState(userId: string, demoMode = false, readOnly = false, hrOnly = false) {
   const [active, setActive] = useState<Module>('dashboard');
-  const scopedKey = (key: string) => demoMode ? `farmi_demo_${key}` : key;
+  const scopedKey = (key: string) => demoMode ? `farmi_demo_${key}` : `farmi_account_${userId}_${key}`;
+  const legacyOwned = () => { try { return !hrOnly && !demoMode && localStorage.getItem('difarmas_owner_user_id')===userId; } catch { return false; } };
+  const allowLocalWrite = !readOnly && !hrOnly;
   const loadJson = <T,>(key: string, fallback: T): T => {
     const demoFallback = demoMode
       ? key === 'difarmas_products' ? demoProducts as unknown as T
@@ -68,17 +70,17 @@ export function useErpState(userId: string, demoMode = false) {
       : key === 'difarmas_settings' ? demoSettings as unknown as T
       : fallback
       : fallback;
-    return loadStoredJson<T>(scopedKey(key), demoFallback);
+    return hrOnly ? fallback : loadStoredJson<T>(scopedKey(key), legacyOwned() ? loadStoredJson<T>(key,demoFallback) : demoFallback);
   };
-  const saveJson = <T,>(key: string, value: T) => saveStoredJson(scopedKey(key), value);
-  const loadNumber = (key: string, fallback: number) => loadStoredNumber(scopedKey(key), fallback);
-  const saveNumber = (key: string, value: number) => saveStoredNumber(scopedKey(key), value);
+  const saveJson = <T,>(key: string, value: T) => { if(allowLocalWrite) saveStoredJson(scopedKey(key), value); };
+  const loadNumber = (key: string, fallback: number) => hrOnly?fallback:loadStoredNumber(scopedKey(key), legacyOwned()?loadStoredNumber(key,fallback):fallback);
+  const saveNumber = (key: string, value: number) => { if(allowLocalWrite) saveStoredNumber(scopedKey(key), value); };
 
   const [customers,setCustomersRaw]=useState<Customer[]>(()=>ensureCustomerCodes(loadJson<Customer[]>('difarmas_customers',[])));
   const setCustomers=(value:Customer[]|((current:Customer[])=>Customer[]))=>setCustomersRaw(current=>ensureCustomerCodes(typeof value==='function'?value(current):value,current));
   const [quotes,setQuotes]=useState<QuoteRecord[]>(()=>loadJson<QuoteRecord[]>('difarmas_quotes',[]));
   const [suppliers,setSuppliers]=useState<Supplier[]>(()=>loadJson<Supplier[]>('difarmas_suppliers',[]));
-  const [products, setProducts] = useState<Product[]>(() => loadJson<Product[]>('difarmas_products',initialProducts));
+  const [products, setProducts] = useState<Product[]>(() => loadJson<Product[]>('difarmas_products',demoMode?initialProducts:[]));
   const [search, setSearch] = useState('');
   const [monthlyGoal, setMonthlyGoal] = useState(() => loadNumber('difarmas_monthly_goal',100000));
   const [fixedExpenses, setFixedExpenses] = useState(() => loadNumber('difarmas_fixed_expenses',25000));
@@ -184,7 +186,7 @@ export function useErpState(userId: string, demoMode = false) {
   const [syncError, setSyncError] = useState<string | null>(null);
   const syncStateRef = useRef<{remoteReady:boolean;syncStatus:'loading'|'saving'|'synced'|'error'}>({remoteReady:false,syncStatus:'loading'});
   syncStateRef.current = {remoteReady, syncStatus};
-  const canWriteSnapshotNow = () => canWriteSnapshot(syncStateRef.current.remoteReady, syncStateRef.current.syncStatus);
+  const canWriteSnapshotNow = () => !readOnly && !hrOnly && canWriteSnapshot(syncStateRef.current.remoteReady, syncStateRef.current.syncStatus);
   const autoSaveTimerRef = useRef<number | null>(null);
   const saleInProgress = useRef(false);
   const confirmedSnapshot = useRef<string | null>(null);
@@ -241,47 +243,11 @@ export function useErpState(userId: string, demoMode = false) {
   // Load the signed-in user's snapshot before allowing remote writes. A first login
   // seeds the cloud record from this browser's existing local data.
   useEffect(() => {
-    if (demoMode) { setRemoteReady(true); setSyncStatus('synced'); setSyncError(null); return; }
+    if (demoMode || hrOnly) { setRemoteReady(true); setSyncStatus('synced'); setSyncError(null); return; }
     let activeRequest = true;
     setRemoteReady(false);
     setSyncStatus('loading');
     setSyncError(null);
-
-    // localStorage is shared by all accounts in this browser. Never seed one
-    // account from another account's local cache.
-    const previousOwner = localStorage.getItem('difarmas_owner_user_id');
-    const accountChanged = Boolean(previousOwner && previousOwner !== userId);
-    if (accountChanged) {
-      setCustomers([]);
-      setQuotes([]);
-      setSuppliers([]);
-      setProducts(initialProducts);
-      setSales([]);
-      setAccountingAccounts([]);
-      setAccountingEntries([]);
-      setHrEmployeesRaw([]);
-      setHrAttendanceRaw([]);
-      setHrLeaveRequestsRaw([]);
-      setOrders([]);
-      setPurchases([]);
-      setPurchaseLogistics([]);
-      setPurchaseCostHistory([]);
-      setSettings(initialSettings);
-      setExpenses([]);
-      setReceivables([]);
-      setPayables([]);
-      setInventoryMovements([]);
-      setInventoryLots([]);setLotKardex([]);setFefoProductIds([]);
-      setCashClosures([]);
-      setCashMovements([]);
-      setCashOpenings([]);
-      setPaymentTransactions([]);
-      setMissingProductRequests([]);
-      setSupplierReturns([]);
-      setSaleAdjustments([]);
-      setMonthlyGoal(100000);
-      setFixedExpenses(25000);
-    }
 
     loadErpSnapshot(userId).then(remote => {
       if (!activeRequest) return;
@@ -316,9 +282,8 @@ export function useErpState(userId: string, demoMode = false) {
         setMonthlyGoal(remote.monthlyGoal);
         setFixedExpenses(remote.fixedExpenses);
       }
-      localStorage.setItem('difarmas_owner_user_id', userId);
       setRemoteReady(true);
-      setSyncStatus('saving');
+      setSyncStatus(readOnly?'synced':'saving');
       setSyncError(null);
     }).catch((error: unknown) => {
       if (!activeRequest) return;
@@ -328,10 +293,10 @@ export function useErpState(userId: string, demoMode = false) {
       setSyncError(error instanceof Error ? error.message : 'No se pudieron leer los datos de Supabase. Verifica la conexión y la configuración.');
     });
     return () => { activeRequest = false; };
-  }, [userId, demoMode]);
+  }, [userId, demoMode, readOnly, hrOnly]);
 
   useEffect(() => {
-    if (!remoteReady || demoMode) return;
+    if (!remoteReady || demoMode || readOnly || hrOnly) return;
     if (confirmedSnapshot.current !== null && confirmedSnapshot.current === JSON.stringify(snapshot)) { confirmedSnapshot.current = null; return; }
     confirmedSnapshot.current = null;
     setSyncStatus('saving');
@@ -350,11 +315,12 @@ export function useErpState(userId: string, demoMode = false) {
       window.clearTimeout(timer);
       if (autoSaveTimerRef.current === timer) autoSaveTimerRef.current = null;
     };
-  }, [remoteReady, userId, snapshot, demoMode]);
+  }, [remoteReady, userId, snapshot, demoMode, readOnly, hrOnly]);
 
   const saveQuotes = async (nextQuotes: QuoteRecord[]): Promise<void> => {
+    if (readOnly || hrOnly) throw new Error('Esta cuenta no puede modificar cotizaciones.');
     if (demoMode) { setQuotes(nextQuotes); return; }
-    if (!canWriteSnapshot(remoteReady, syncStatus)) throw new Error('El sistema no está sincronizado. Espera a que termine la sincronización e inténtalo de nuevo.');
+    if (!canWriteSnapshotNow()) throw new Error('El sistema no está sincronizado. Espera a que termine la sincronización e inténtalo de nuevo.');
     // Cancel a delayed autosave captured before this edit. Any save already
     // queued completes first; the quote update then merges only the quotes field.
     if (autoSaveTimerRef.current !== null) {
@@ -394,7 +360,7 @@ export function useErpState(userId: string, demoMode = false) {
   const filtered=useMemo(()=>products.filter(p=>[p.code,p.name,p.category,p.laboratory].join(' ').toLowerCase().includes(search.toLowerCase())),[products,search]);
 
   const recordMissingProduct=(request:Omit<MissingProductRequest,'id'|'requestedAt'|'status'>):boolean=>{
-    if (!canWriteSnapshot(remoteReady, syncStatus)) return false;
+    if (!canWriteSnapshotNow()) return false;
     const name=request.name.trim();
     if(!name||!Number.isFinite(request.quantity)||request.quantity<1)return false;
     setMissingProductRequests(current=>[{...request,name,id:nextMissingProductRequestId(),requestedAt:new Date().toISOString(),status:'Pendiente'},...current]);
@@ -423,7 +389,7 @@ export function useErpState(userId: string, demoMode = false) {
     return {lots:next,movements};
   };
   const registerOpeningLot=(productId:number,lotCode:string,expiry:string,quantity:number,unitCost:number,supplier=''):boolean=>{
-    if(!canWriteSnapshot(remoteReady,syncStatus)||fefoProductIds.includes(productId))return false;
+    if(!canWriteSnapshotNow()||fefoProductIds.includes(productId))return false;
     const product=products.find(item=>item.id===productId);if(!product||!lotCode.trim()||!/^\d{4}-\d{2}-\d{2}$/.test(expiry)||!Number.isInteger(quantity)||quantity<=0||!Number.isFinite(unitCost)||unitCost<0)return false;
     const already=inventoryLots.filter(lot=>lot.productId===productId&&lot.opening).reduce((sum,lot)=>sum+lot.quantityReceived,0);
     if(already+quantity>product.stock)return false;
@@ -434,14 +400,14 @@ export function useErpState(userId: string, demoMode = false) {
     return true;
   };
   const activateFefo=(productId:number):boolean=>{
-    if(!canWriteSnapshot(remoteReady,syncStatus)||fefoProductIds.includes(productId))return false;
+    if(!canWriteSnapshotNow()||fefoProductIds.includes(productId))return false;
     const product=products.find(item=>item.id===productId);if(!product||orders.some(order=>order.status==='Pendiente'&&order.items.some(item=>item.id===productId)))return false;
     const opening=inventoryLots.filter(lot=>lot.productId===productId&&lot.opening);
     if(opening.reduce((sum,lot)=>sum+lot.quantityRemaining,0)!==product.stock||opening.length===0)return false;
     setFefoProductIds(current=>[...current,productId]);return true;
   };
   const adjustInventoryLot=(lotId:string,delta:number,note:string):boolean=>{
-    if(!canWriteSnapshot(remoteReady,syncStatus)||!Number.isInteger(delta)||delta===0||!note.trim())return false;
+    if(!canWriteSnapshotNow()||!Number.isInteger(delta)||delta===0||!note.trim())return false;
     const lot=inventoryLots.find(item=>item.id===lotId);if(!lot)return false;
     const product=products.find(item=>item.id===lot.productId);if(!product||lot.quantityRemaining+delta<0||product.stock+delta<0)return false;
     const date=new Date().toISOString();const nextBalance=lot.quantityRemaining+delta;
@@ -453,7 +419,7 @@ export function useErpState(userId: string, demoMode = false) {
   };
 
   const fractionInventoryProduct=(sourceId:number,packageQuantity:number,unitsPerPackage:number,presentationName:string,unitsPerPresentation:number,baseUnitName:string):boolean=>{
-    if(!canWriteSnapshot(remoteReady,syncStatus)||fefoProductIds.includes(sourceId))return false;
+    if(!canWriteSnapshotNow()||fefoProductIds.includes(sourceId))return false;
     const source=products.find(item=>item.id===sourceId);
     if(!source||source.itemType==='Servicio'||!Number.isInteger(packageQuantity)||packageQuantity<1||packageQuantity>source.stock||!Number.isInteger(unitsPerPackage)||unitsPerPackage<1||!Number.isInteger(unitsPerPresentation)||unitsPerPresentation<1||!presentationName.trim()||!baseUnitName.trim())return false;
     const totalBaseUnits=packageQuantity*unitsPerPackage;
@@ -499,7 +465,7 @@ export function useErpState(userId: string, demoMode = false) {
 
   const saveOrder=(items:CartItem[],customer='',customerRtn='',total=0,requestedNumber?:string):number|null=>{
     if(orderSaveInProgress.current)return null;
-    if(!canWriteSnapshot(remoteReady,syncStatus)||!items.length||items.some(item=>!Number.isInteger(item.qty)||item.qty<1||!Number.isFinite(item.price)||item.price<0))return null;
+    if(!canWriteSnapshotNow()||!items.length||items.some(item=>!Number.isInteger(item.qty)||item.qty<1||!Number.isFinite(item.price)||item.price<0))return null;
     if(items.some(item=>!validBaseMultiplier(item.baseUnitsPerSale)))return null;
     const quantities=new Map<number,number>();items.forEach(item=>quantities.set(item.id,(quantities.get(item.id)??0)+baseQuantityOf(item)));
     if([...quantities].some(([id,qty])=>!products.some(product=>product.id===id&&product.stock>=qty)))return null;
@@ -523,7 +489,7 @@ export function useErpState(userId: string, demoMode = false) {
   };
   const updateOrder=(orderId:number,items:CartItem[],customer='',customerRtn='',total=0):boolean=>{
     if(orderMutationInProgress.current.has(orderId))return false;
-    if(!canWriteSnapshot(remoteReady,syncStatus)||!items.length||items.some(item=>!Number.isInteger(item.qty)||item.qty<1||!Number.isFinite(item.price)||item.price<0))return false;
+    if(!canWriteSnapshotNow()||!items.length||items.some(item=>!Number.isInteger(item.qty)||item.qty<1||!Number.isFinite(item.price)||item.price<0))return false;
     const order=orders.find(item=>item.id===orderId&&item.status==='Pendiente');if(!order)return false;
     const before=new Map<number,number>(),after=new Map<number,number>();
     if(items.some(item=>!validBaseMultiplier(item.baseUnitsPerSale)))return false;
@@ -540,7 +506,7 @@ export function useErpState(userId: string, demoMode = false) {
   };
   const deleteOrder=(orderId:number):boolean=>{
     if(orderMutationInProgress.current.has(orderId))return false;
-    if(!canWriteSnapshot(remoteReady,syncStatus))return false;
+    if(!canWriteSnapshotNow())return false;
     const order=orders.find(item=>item.id===orderId&&item.status==='Pendiente');if(!order)return false;
     const quantities=new Map<number,number>();order.items.forEach(item=>quantities.set(item.id,(quantities.get(item.id)??0)+baseQuantityOf(item)));
     if([...quantities.keys()].some(id=>!products.some(product=>product.id===id)))return false;
@@ -572,7 +538,7 @@ export function useErpState(userId: string, demoMode = false) {
     }finally{saleInProgress.current=false;}
   };
   const recordSale=async(sold:CartItem[],customer='',dueDate='',customerRtn='',invoiceNumber='',invoiceDetails?:StandardInvoiceDetails,posSequence?:number):Promise<SaleRecord|false>=>{
-    if (!canWriteSnapshot(remoteReady, syncStatus) || saleInProgress.current) return false;
+    if (!canWriteSnapshotNow() || saleInProgress.current) return false;
     if (!sold.length || sold.some(item => !Number.isInteger(item.qty) || item.qty <= 0 || !validBaseMultiplier(item.baseUnitsPerSale))) return false;
     if (((settings.paymentMethods??[]).find(method=>method.name===payment)?.kind==='credit'||payment==='Crédito') && (!customer.trim() || !dueDate.trim())) return false;
     const normalizedInvoiceNumber=invoiceNumber.trim().toLocaleLowerCase();
@@ -636,7 +602,7 @@ export function useErpState(userId: string, demoMode = false) {
   };
 
   const updateStandardInvoice=async(invoiceId:number,sold:CartItem[],customer='',customerRtn='',details?:StandardInvoiceDetails):Promise<SaleRecord|false>=>{
-    if (!canWriteSnapshot(remoteReady, syncStatus)) return false;
+    if (!canWriteSnapshotNow()) return false;
     const original=sales.find(sale=>sale.id===invoiceId);
     if(!original||original.type!=='factura_estandar'||!sold.length||sold.some(item=>!Number.isInteger(item.qty)||item.qty<=0||!Number.isFinite(item.price)||item.price<0))return false;
     if((original.items??[]).some(line=>products.some(product=>product.id===line.productId&&product.unitInventoryEnabled&&line.baseUnitsPerSale===undefined)))return false;
@@ -693,7 +659,7 @@ export function useErpState(userId: string, demoMode = false) {
   };
 
   const recordSupplierDispatch=(record:SupplierReturnRecord):boolean=>{
-    if(!canWriteSnapshot(remoteReady, syncStatus))return false;
+    if(!canWriteSnapshotNow())return false;
     const dispatchNote='Devolución enviada al proveedor: ';
     if(supplierDispatchInProgress.current.has(record.id)||inventoryMovements.some(movement=>movement.referenceId===record.id&&movement.note?.startsWith(dispatchNote)))return false;
     if(!record.items.length||record.items.some(item=>!Number.isInteger(item.quantity)||item.quantity<=0||!Number.isFinite(item.unitCost)||item.unitCost<0))return false;
@@ -723,7 +689,7 @@ export function useErpState(userId: string, demoMode = false) {
   };
 
   const resolveSupplierReturn=(record:SupplierReturnRecord,status:SupplierReturnRecord['status']):boolean=>{
-    if(!canWriteSnapshot(remoteReady, syncStatus))return false;
+    if(!canWriteSnapshotNow())return false;
     if(supplierReturnResolutionInProgress.current.has(record.id))return false;
     supplierReturnResolutionInProgress.current.add(record.id);
     try {
@@ -770,7 +736,7 @@ export function useErpState(userId: string, demoMode = false) {
   };
 
   const recordSaleAdjustment=(adjustment:SaleAdjustmentRecord):boolean=>{
-    if(!canWriteSnapshot(remoteReady, syncStatus))return false;
+    if(!canWriteSnapshotNow())return false;
     if(saleAdjustments.some(item=>item.id===adjustment.id)||!sales.some(sale=>sale.id===adjustment.saleId)||!adjustment.items.length||!Number.isFinite(adjustment.amount)||adjustment.amount<=0)return false;
     if(adjustment.items.some(item=>!Number.isInteger(item.quantity)||item.quantity<=0||!Number.isFinite(item.unitPrice)||item.unitPrice<0||!Number.isFinite(item.unitCost)||item.unitCost<0))return false;
     const originalSale=sales.find(sale=>sale.id===adjustment.saleId);
@@ -854,7 +820,7 @@ export function useErpState(userId: string, demoMode = false) {
   };
 
   const importProducts=(rows:Array<Omit<Product,'id'>>):number=>{
-    if(!canWriteSnapshot(remoteReady,syncStatus)||!Array.isArray(rows)||rows.length===0)return 0;
+    if(!canWriteSnapshotNow()||!Array.isArray(rows)||rows.length===0)return 0;
     const existingCodes=new Set(products.map(product=>product.code.trim().toLocaleLowerCase('es-HN')).filter(Boolean));
     let nextId=Math.max(0,...products.map(product=>product.id))+1;
     const imported:Product[]=[];
@@ -872,7 +838,7 @@ export function useErpState(userId: string, demoMode = false) {
   };
 
   const saveProduct=(product:Product):Product|null=>{
-    if (!canWriteSnapshot(remoteReady, syncStatus)) return null;
+    if (!canWriteSnapshotNow()) return null;
     if (!product.name.trim() || [product.cost,product.retail,product.wholesale,product.stock,product.minStock].some(v=>!Number.isFinite(v)||v<0)) return null;
     let saved:Product;
     if (editing) {
@@ -897,7 +863,7 @@ export function useErpState(userId: string, demoMode = false) {
   };
 
   const createInventoryTransfer=(origin:string,destination:string,productId:number,quantity:number,note=''):InventoryTransfer|null=>{
-    if(!canWriteSnapshot(remoteReady,syncStatus)||!origin.trim()||!destination.trim()||origin.trim()===destination.trim()||!Number.isInteger(quantity)||quantity<1)return null;
+    if(!canWriteSnapshotNow()||!origin.trim()||!destination.trim()||origin.trim()===destination.trim()||!Number.isInteger(quantity)||quantity<1)return null;
     const product=products.find(item=>item.id===productId);if(!product||product.stock<quantity||product.itemType==='Servicio')return null;
     let updatedLots=inventoryLots;const allocations:Array<{lotId:string;quantity:number}>=[];
     if(fefoProductIds.includes(productId)){
@@ -914,7 +880,7 @@ export function useErpState(userId: string, demoMode = false) {
     setInventoryTransfers(current=>[transfer,...current]);return transfer;
   };
   const receiveInventoryTransfer=(transferId:string):boolean=>{
-    if(!canWriteSnapshot(remoteReady,syncStatus))return false;
+    if(!canWriteSnapshotNow())return false;
     const transfer=inventoryTransfers.find(item=>item.id===transferId);if(!transfer||transfer.status!=='En tránsito')return false;
     const product=products.find(item=>item.id===transfer.productId);if(!product)return false;
     const receivedAt=new Date().toISOString();let updatedLots=inventoryLots;
@@ -931,7 +897,7 @@ export function useErpState(userId: string, demoMode = false) {
     setInventoryTransfers(current=>current.map(item=>item.id===transferId?{...item,status:'Recibido',receivedAt}:item));return true;
   };
   const deleteProduct=(id:number)=>{
-    if (!canWriteSnapshot(remoteReady, syncStatus)) {window.alert('No se puede eliminar mientras el sistema no esté sincronizado.');return;}
+    if (!canWriteSnapshotNow()) {window.alert('No se puede eliminar mientras el sistema no esté sincronizado.');return;}
     const product=products.find(p=>p.id===id);
     if(!product)return;
     const referenced=product.stock!==0||inventoryMovements.some(m=>m.productId===id)||inventoryLots.some(l=>l.productId===id)||lotKardex.some(m=>m.productId===id)||inventoryTransfers.some(t=>t.productId===id)||purchaseCostHistory.some(h=>h.productId===id)||sales.some(s=>s.items?.some(i=>i.productId===id))||orders.some(o=>o.items.some(i=>i.id===id))||quotes.some(q=>q.lines.some(l=>l.id===id))||supplierReturns.some(r=>r.items.some(i=>i.productId===id));
@@ -940,7 +906,7 @@ export function useErpState(userId: string, demoMode = false) {
   };
 
   const receivePurchase=(items:PurchaseItem[],paymentMethod:string,dueDate:string,invoiceNumber='',invoiceDate='',notes='',enteredTotal?:number,paymentTerms='Contado - Efectivo',supplierOverride?:string):boolean=>{
-    if (!canWriteSnapshot(remoteReady, syncStatus) || purchaseInProgress.current) return false;
+    if (!canWriteSnapshotNow() || purchaseInProgress.current) return false;
     const receivingSupplier=(supplierOverride??purchaseSupplier).trim();
     if(!receivingSupplier)return false;
     if (!items.length || items.some(item => !Number.isFinite(item.qty) || item.qty <= 0 || !Number.isFinite(item.unitCost) || item.unitCost < 0)) return false;
@@ -993,7 +959,7 @@ export function useErpState(userId: string, demoMode = false) {
   const guardedSetMissingProductRequests = guardSnapshotSetter(setMissingProductRequests, canWriteSnapshotNow);
   const guardedSetSupplierReturns = guardSnapshotSetter(setSupplierReturns, canWriteSnapshotNow);
   const receivePurchaseLogistics=(orderId:string,items:PurchaseItem[]):boolean=>{
-    if(!canWriteSnapshot(remoteReady,syncStatus)||logisticsReceiptInProgress.current.has(orderId))return false;
+    if(!canWriteSnapshotNow()||logisticsReceiptInProgress.current.has(orderId))return false;
     const order=purchaseLogistics.find(record=>record.id===orderId);
     if(!order||order.status==='Recibida'||!items.length)return false;
     const lineKey=(item:PurchaseItem)=>item.purchaseLineId??String(item.id);
