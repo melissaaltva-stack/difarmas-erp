@@ -1,5 +1,6 @@
+import { businessDateKey, salesEvents, summarizeSales } from '../services/reportingService';
 import { AlertTriangle, CalendarDays, DollarSign, Package, ShoppingCart, TrendingUp, Wallet } from 'lucide-react';
-import type { Product, SaleRecord, Expense, InventoryLot } from '../domain/types';
+import type { Product, SaleRecord, Expense, InventoryLot, SaleAdjustmentRecord } from '../domain/types';
 import { dateKey, localDateKey } from '../utils/dates';
 
 const money = (value: number) => new Intl.NumberFormat('es-HN', { style: 'currency', currency: 'HNL', maximumFractionDigits: 2 }).format(value);
@@ -11,36 +12,38 @@ const calendarDays = (count: number, end = new Date()) => Array.from({ length: c
   return { key: localDateKey(day), label: day.toLocaleDateString('es-HN', { weekday: 'short' }).replace('.', '').slice(0, 2).toUpperCase() };
 });
 
-export function Dashboard({ products, sales, expenses, monthlyGoal, fixedExpenses, lots, fefoProductIds }: { products: Product[]; sales: SaleRecord[]; expenses: Expense[]; monthlyGoal: number; fixedExpenses: number; lots: InventoryLot[]; fefoProductIds: number[] }) {
+export function Dashboard({ products, sales, saleAdjustments, expenses, monthlyGoal, fixedExpenses, lots, fefoProductIds }: { products: Product[]; sales: SaleRecord[]; saleAdjustments: SaleAdjustmentRecord[]; expenses: Expense[]; monthlyGoal: number; fixedExpenses: number; lots: InventoryLot[]; fefoProductIds: number[] }) {
   const now = new Date();
-  const monthKey = currentMonthKey(now);
-  const monthSales = sales.filter(s => isCurrentMonth(s.date, monthKey));
-  const monthExpenses = expenses.filter(e => isCurrentMonth(e.date, monthKey));
-  const salesTotal = monthSales.reduce((total, sale) => total + sale.total, 0);
-  const grossProfit = monthSales.reduce((total, sale) => total + sale.profit, 0);
+  const monthKey = businessDateKey(now).slice(0,7);
+  const events=salesEvents(sales,saleAdjustments);
+  const monthSales = sales.filter(s => businessDateKey(s.date).slice(0,7)===monthKey);
+  const monthExpenses = expenses.filter(e => businessDateKey(e.date).slice(0,7)===monthKey);
+  const monthTotals=summarizeSales(events.filter(e=>businessDateKey(e.date).slice(0,7)===monthKey));
+  const salesTotal=monthTotals.revenue;
+  const grossProfit=monthTotals.profit;
   const expenseTotal = monthExpenses.reduce((total, expense) => total + expense.amount, 0);
   const netResult = grossProfit - expenseTotal;
   const inventoryValue = products.reduce((total, product) => total + product.cost * product.stock, 0);
   const lowStock = products.filter(product => product.stock <= product.minStock);
-  const todayKey = localDateKey(now);
-  const salesToday = sales.filter(sale => dateKey(sale.date) === todayKey).reduce((total, sale) => total + sale.total, 0);
+  const todayKey = businessDateKey(now);
+  const salesToday=summarizeSales(events.filter(e=>businessDateKey(e.date)===todayKey)).revenue;
   const goal = monthlyGoal;
   const workDays = 26;
   const dailyGoal = goal / workDays;
   const progress = goal > 0 ? Math.min(100, Math.max(0, (salesTotal / goal) * 100)) : 0;
   const margin = salesTotal > 0 ? grossProfit / salesTotal : 0;
-  const breakEvenSales = margin > 0 ? fixedExpenses / margin : 0;
-  const breakEvenDaily = breakEvenSales / workDays;
+  const breakEvenSales = margin > 0 ? fixedExpenses / margin : null;
+  const breakEvenDaily = breakEvenSales===null?null:breakEvenSales/workDays;
   const goalRemaining = Math.max(0, goal - salesTotal);
 
-  const days = calendarDays(7, now);
+  const days = calendarDays(7, new Date(todayKey+'T12:00:00'));
   const salesByDay = new Map<string, number>();
-  for (const sale of sales) {
-    const key = dateKey(sale.date);
-    if (days.some(day => day.key === key)) salesByDay.set(key, (salesByDay.get(key) ?? 0) + sale.total);
+  for (const sale of events) {
+    const key = businessDateKey(sale.date);
+    if (days.some(day => day.key === key)) salesByDay.set(key, (salesByDay.get(key) ?? 0) + sale.revenue);
   }
   const chartValues = days.map(day => salesByDay.get(day.key) ?? 0);
-  const maxChart = Math.max(...chartValues, 1);
+  const maxChart = Math.max(...chartValues.map(Math.abs), 1);
   const recentSales = [...sales].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 7);
 
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -71,7 +74,7 @@ export function Dashboard({ products, sales, expenses, monthlyGoal, fixedExpense
       <div>
         <span className="pill">DIFARMÁS · PANEL DE CONTROL</span>
         <h2>Resumen general</h2>
-        <p>Indicadores de ventas, rentabilidad e inventario del negocio.</p>
+        <p>Ventas netas sin ISV registrado, devoluciones en su fecha y rentabilidad operativa.</p>
       </div>
       <div className="hero-goal">
         <span>Meta mensual</span>
@@ -82,19 +85,19 @@ export function Dashboard({ products, sales, expenses, monthlyGoal, fixedExpense
 
     <section className="grid metrics dashboard-kpis" aria-label="Indicadores principales">
       <article className="card metric">
-        <div className="metric-top"><span>Ventas del día</span><ShoppingCart size={19} aria-hidden="true" /></div>
+        <div className="metric-top"><span>Ventas netas del día</span><ShoppingCart size={19} aria-hidden="true" /></div>
         <strong>{money(salesToday)}</strong>
-        <small>{sales.filter(sale => dateKey(sale.date) === todayKey).length} operaciones hoy</small>
+        <small>{sales.filter(sale => businessDateKey(sale.date) === todayKey).length} operaciones hoy</small>
       </article>
       <article className="card metric">
-        <div className="metric-top"><span>Ventas del mes</span><TrendingUp size={19} aria-hidden="true" /></div>
+        <div className="metric-top"><span>Ventas netas del mes</span><TrendingUp size={19} aria-hidden="true" /></div>
         <strong>{money(salesTotal)}</strong>
         <small>{monthSales.length} operaciones este mes</small>
       </article>
       <article className="card metric">
         <div className="metric-top"><span>Utilidad bruta</span><DollarSign size={19} aria-hidden="true" /></div>
         <strong>{money(grossProfit)}</strong>
-        <small>Margen bruto {salesTotal ? ((grossProfit / salesTotal) * 100).toFixed(1) : '0.0'}%</small>
+        <small>Margen bruto {monthTotals.margin===null?'No disponible':(monthTotals.margin*100).toFixed(1)+'%'}</small>
       </article>
       <article className="card metric">
         <div className="metric-top"><span>Resultado neto</span><Wallet size={19} aria-hidden="true" /></div>
@@ -110,8 +113,8 @@ export function Dashboard({ products, sales, expenses, monthlyGoal, fixedExpense
       <div className="grid metrics">
         <article className="card metric"><span>Meta mensual</span><strong>{money(goal)}</strong><small>Restante: {money(goalRemaining)}</small></article>
         <article className="card metric"><span>Meta diaria</span><strong>{money(dailyGoal)}</strong><small>Meta distribuida en {workDays} días</small></article>
-        <article className="card metric"><span>Punto de equilibrio</span><strong>{money(breakEvenSales)}</strong><small>Ventas mensuales estimadas</small></article>
-        <article className="card metric"><span>Equilibrio diario</span><strong>{money(breakEvenDaily)}</strong><small>Estimado para cubrir gastos fijos</small></article>
+        <article className="card metric"><span>Punto de equilibrio</span><strong>{breakEvenSales===null?'No disponible':money(breakEvenSales)}</strong><small>Ventas mensuales estimadas</small></article>
+        <article className="card metric"><span>Equilibrio diario</span><strong>{breakEvenDaily===null?'No disponible':money(breakEvenDaily)}</strong><small>Estimado para cubrir gastos fijos</small></article>
       </div>
     </section>
 
@@ -147,9 +150,9 @@ export function Dashboard({ products, sales, expenses, monthlyGoal, fixedExpense
 
     <section className="dashboard-grid">
       <article className="card">
-        <div className="card-title"><div><h3>Tendencia diaria de ventas</h3><p>Importe vendido durante los últimos 7 días</p></div><CalendarDays size={19} aria-hidden="true" /></div>
+        <div className="card-title"><div><h3>Tendencia diaria de ventas</h3><p>Ventas netas de los últimos 7 días; barras negativas identifican días con devoluciones netas.</p></div><CalendarDays size={19} aria-hidden="true" /></div>
         <div className="bar-area live-bars" role="img" aria-label={days.map((day, index) => `${day.key}: ${money(chartValues[index])}`).join('; ')}>
-          {chartValues.map((value, index) => <div key={days[index].key} className={index === chartValues.length - 1 ? 'bar current' : 'bar'} style={{ height: `${value > 0 ? Math.max(4, value / maxChart * 100) : 0}%` }} title={`${days[index].key}: ${money(value)}`} />)}
+          {chartValues.map((value, index) => <div key={days[index].key} className={index === chartValues.length - 1 ? 'bar current' : 'bar'} style={{ height: `${value !== 0 ? Math.max(4, Math.abs(value) / maxChart * 100) : 0}%`,background:value<0?'#b91c1c':undefined }} title={`${days[index].key}: ${money(value)}`} />)}
         </div>
         <div className="days">{days.map(day => <span key={day.key} title={day.key}>{day.label}</span>)}</div>
       </article>

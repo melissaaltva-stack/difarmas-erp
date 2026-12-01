@@ -1,3 +1,4 @@
+import { receivableBalance } from './reportingService';
 import type { CashClosure, CashMovement, Expense, Payable, Receivable, SaleRecord } from '../domain/types';
 
 export function sumSales(sales: SaleRecord[]): number {
@@ -18,7 +19,7 @@ export function cashExpenses(expenses: Expense[]): number {
 }
 
 export function pendingReceivables(receivables: Receivable[]): number {
-  return receivables.reduce((sum, item) => sum + Math.max(0, item.total - item.paid), 0);
+  return receivables.reduce((sum, item) => sum + receivableBalance(item), 0);
 }
 
 export function pendingPayables(payables: Payable[]): number {

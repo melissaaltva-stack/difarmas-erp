@@ -1,3 +1,4 @@
+import { safeSpreadsheetText } from '../services/reportingService';
 import { FileSpreadsheet, FileText } from 'lucide-react';
 
 export type ExportColumn<T> = { title: string; value: (row: T) => unknown };
@@ -18,7 +19,7 @@ function downloadBlob(blob: Blob, name: string) {
 export function ListExportActions<T>({ title, rows, columns }: { title: string; rows: T[]; columns: ExportColumn<T>[] }) {
   const exportExcel = () => {
     const table = '<table><thead><tr>' + columns.map(c => '<th>' + safeText(c.title) + '</th>').join('') + '</tr></thead><tbody>' +
-      rows.map(row => '<tr>' + columns.map(c => '<td>' + safeText(c.value(row)) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+      rows.map(row => '<tr>' + columns.map(c => '<td>' + safeText(safeSpreadsheetText(c.value(row))) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
     const html = '<html><head><meta charset="utf-8"></head><body><h2>' + safeText(title) + '</h2><p>Registros: ' + rows.length + '</p>' + table + '</body></html>';
     downloadBlob(new Blob(['\ufeff', html], { type: 'application/vnd.ms-excel;charset=utf-8' }), fileName(title) + '.xls');
   };
