@@ -61,7 +61,9 @@ describe('inventoryService', () => {
     const second={...purchaseItem(3,30),lot:'LOTE-B',expiry:'2028-06-30'};
     const result=applyPurchaseToInventory([product],[first,second],'Proveedor B')[0];
     expect(result.stock).toBe(10);
-    expect(result.cost).toBe(22);
+    // Existing inventory: 5 × 10; new lots: 2 × 20 and 3 × 30.
+    // Weighted cost = (50 + 40 + 90) / 10 = 18.
+    expect(result.cost).toBe(18);
     expect(result.expiry).toBe('2027-12-31');
   });
 

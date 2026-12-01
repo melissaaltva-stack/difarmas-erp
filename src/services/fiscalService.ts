@@ -18,7 +18,7 @@ export function validateFiscalAuthorization(
   const rangeStartDigits = normalizeFiscalCode(fiscal.authorizedRangeStart);
   const rangeEndDigits = normalizeFiscalCode(fiscal.authorizedRangeEnd);
 
-  if (!invoiceSeries || !rangeStartDigits || !rangeEndDigits) {
+  if (!invoiceSeries || !fiscal.authorizedRangeStart?.trim() || !fiscal.authorizedRangeEnd?.trim()) {
     return 'Completa el CAI, la serie de facturación y los rangos desde/hasta antes de emitir una factura.';
   }
 
