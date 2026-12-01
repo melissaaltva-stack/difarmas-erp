@@ -20,7 +20,8 @@ export function salesEvents(sales:SaleRecord[],adjustments:SaleAdjustmentRecord[
   // The current adjustment ledger records the actual adjustment amount (net line price).
   // Restore cost only for merchandise actually returned to inventory.
   const restoredCost=a.items.filter(i=>i.returnToStock).reduce((sum,i)=>sum+i.quantity*i.unitCost,0);
-  result.push({key:'adjustment-'+a.id,date:a.date,customer:original.customer||'Venta general',type:a.type,payment:a.paymentMethod,amount:-a.amount,revenue:-a.amount,profit:-a.amount+restoredCost});
+  const net=a.netAmount??a.amount;
+  result.push({key:'adjustment-'+a.id,date:a.date,customer:original.customer||'Venta general',type:a.type,payment:a.paymentMethod,amount:-a.amount,revenue:-net,profit:-net+restoredCost});
  }
  return result;
 }
@@ -52,7 +53,7 @@ export function productProfitability(sales:SaleRecord[],adjustments:SaleAdjustme
   for(const i of a.items){
    const line=original.items?.find(l=>l.productId===i.productId);
    if(!line)continue;
-   add(i.productId,line.productName,line.category,line.laboratory,-i.quantity*(i.baseUnitsPerSale??1),-i.quantity*i.unitPrice,i.returnToStock?-i.quantity*i.unitCost:0);
+   add(i.productId,line.productName,line.category,line.laboratory,-i.quantity*(i.baseUnitsPerSale??1),-(i.netAmount??i.quantity*i.unitPrice),i.returnToStock?-i.quantity*i.unitCost:0);
   }
  }
  return [...rows.values()].map(r=>({...r,revenue:roundMoney(r.revenue),cost:roundMoney(r.cost),profit:roundMoney(r.revenue-r.cost)}));
@@ -72,5 +73,5 @@ export function inventoryValuation(products:Product[],lots:InventoryLot[],fefoId
 }
 export function taxAdjustmentWarnings(sales:SaleRecord[],adjustments:SaleAdjustmentRecord[]){
  const byId=new Map(sales.map(s=>[s.id,s]));
- return adjustments.filter(a=>{const original=byId.get(a.saleId);return !!original&&((original.taxTotal??0)>0||(original.items??[]).some(i=>(i.taxAmount??0)>0));});
+ return adjustments.filter(a=>{const original=byId.get(a.saleId);return a.taxAmount===undefined&&!!original&&((original.taxTotal??0)>0||(original.items??[]).some(i=>(i.taxAmount??0)>0));});
 }

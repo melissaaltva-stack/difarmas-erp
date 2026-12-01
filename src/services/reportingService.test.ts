@@ -27,3 +27,5 @@ describe('product and inventory reporting',()=>{
  it('excludes services from inventory value',()=>expect(inventoryValuation([{...p,itemType:'Servicio'}],[],[])[0].value).toBe(0));
  it('flags taxable refunds rather than inventing a tax reversal',()=>{expect(taxAdjustmentWarnings([sale],[adjustment])).toHaveLength(1);expect(taxAdjustmentWarnings([{...sale,taxTotal:0}],[adjustment])).toHaveLength(0)});
 });
+
+it('does not subtract refunded tax from net revenue or profit',()=>{const a={...adjustment,amount:28.75,netAmount:25,taxAmount:3.75,items:[{...adjustment.items[0],netAmount:25,taxAmount:3.75}]};expect(summarizeSales(salesEvents([sale],[a]))).toEqual({amount:86.25,revenue:75,profit:30,margin:.4});expect(taxAdjustmentWarnings([sale],[a])).toHaveLength(0)});

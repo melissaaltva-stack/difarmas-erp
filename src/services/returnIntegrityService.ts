@@ -1,24 +1,50 @@
-import type { SaleRecord, SaleLine, SaleAdjustmentItem } from '../domain/types';
-
-// Adjustments currently record net prices and do not carry an ISV credit.
-// Fail closed on taxable or ambiguous lines until gross refunds are implemented.
+import type { SaleRecord, SaleLine, SaleAdjustmentItem, SaleAdjustmentRecord, Receivable } from '../domain/types';
+const cents=(n:number)=>Math.round((n+Number.EPSILON)*100);
+const money=(n:number)=>Number.isFinite(n)&&n>=0&&Number.isSafeInteger(cents(n));
+const prorate=(amount:number,q:number,total:number)=>Math.round(cents(amount)*q/total);
+type Request=Pick<SaleAdjustmentItem,'productId'|'baseUnitsPerSale'|'unitPrice'|'unitCost'|'quantity'>;
+type Result={error:string|null;lines:Array<{productId:number;netAmount:number;taxAmount:number}>;netAmount:number;taxAmount:number;amount:number};
+const invalid=(error:string):Result=>({error,lines:[],netAmount:0,taxAmount:0,amount:0});
 export function returnLineRequiresTaxReview(sale:SaleRecord,line:SaleLine):boolean{
- if((line.taxAmount??0)>0||(line.taxPercent??0)>0)return true;
- if((sale.taxTotal??0)>0){
-  const lines=sale.items??[];
-  if(!lines.length||lines.some(l=>typeof l.taxAmount!=='number'||!Number.isFinite(l.taxAmount)||l.taxAmount<0))return true;
-  if(Math.abs(lines.reduce((sum,l)=>sum+(l.taxAmount??0),0)-(sale.taxTotal??0))>0.011)return true;
- }
- return false;
+ const tax=sale.taxTotal??0;
+ if(!money(tax))return true;
+ const lines=sale.items??[];
+ const taxed=tax>0||lines.some(l=>(l.taxAmount??0)>0||(l.taxPercent??0)>0);
+ if(!taxed)return false;
+ return !lines.length||lines.some(l=>typeof l.taxAmount!=='number'||!money(l.taxAmount)||!money(l.revenue)||!money(l.lineTotal??NaN)||cents(l.lineTotal!)!==cents(l.revenue)+cents(l.taxAmount))
+ ||lines.reduce((sum,l)=>sum+cents(l.taxAmount??0),0)!==cents(tax)
+ ||lines.reduce((sum,l)=>sum+cents(l.lineTotal??0),0)!==cents(sale.total)
+ ||typeof line.taxAmount!=='number';
 }
-type ReturnLine=Pick<SaleAdjustmentItem,'productId'|'baseUnitsPerSale'|'unitPrice'|'unitCost'>;
-export function checkReturnLines(sale:SaleRecord,items:ReturnLine[]):string|null{
+export function prepareReturn(sale:SaleRecord,items:Request[],history:SaleAdjustmentRecord[]=[],receivable?:Receivable):Result{
+ const lines:Result['lines']=[];const seen=new Set<number>();let net=0,tax=0;
  for(const item of items){
   const matches=(sale.items??[]).filter(l=>l.productId===item.productId&&(l.baseUnitsPerSale??1)===(item.baseUnitsPerSale??1));
-  if(matches.length!==1)return 'La línea original no se puede identificar de forma inequívoca.';
-  const line=matches[0];
-  if(returnLineRequiresTaxReview(sale,line))return 'Esta devolución incluye ISV sin conciliación de reembolso. No se registrará hasta completar el cálculo fiscal.';
-  if(!Number.isFinite(item.unitPrice)||!Number.isFinite(item.unitCost)||!Number.isFinite(line.unitPrice)||!Number.isFinite(line.unitCost)||Math.abs(item.unitPrice-line.unitPrice)>0.000001||Math.abs(item.unitCost-line.unitCost)>0.000001)return 'El precio o costo de devolución no coincide con la factura original.';
+  if(matches.length!==1||seen.has(item.productId))return invalid('La línea original no se puede identificar de forma inequívoca.');
+  seen.add(item.productId);const line=matches[0];
+  if(returnLineRequiresTaxReview(sale,line))return invalid('El desglose de ISV de la factura original no concilia.');
+  if(!money(item.unitPrice)||!money(item.unitCost)||!money(line.unitPrice)||!money(line.unitCost)||Math.abs(item.unitPrice-line.unitPrice)>0.000001||Math.abs(item.unitCost-line.unitCost)>0.000001)return invalid('El precio o costo de devolución no coincide con la factura original.');
+  if(!Number.isSafeInteger(item.quantity)||item.quantity<=0||!Number.isSafeInteger(line.qty)||line.qty<=0)return invalid('Cantidad de devolución inválida.');
+  const prior=history.filter(a=>a.saleId===sale.id).flatMap(a=>a.items).filter(i=>i.productId===item.productId);
+  if(prior.some(i=>(i.baseUnitsPerSale??1)!==(item.baseUnitsPerSale??1)))return invalid('El historial usa una presentación diferente.');
+  const before=prior.reduce((sum,i)=>sum+i.quantity,0),after=before+item.quantity;
+  if(!Number.isSafeInteger(before)||before<0||after>line.qty)return invalid('La devolución supera la cantidad facturada.');
+  const lineNet=line.revenue??line.unitPrice*line.qty,lineTax=line.taxAmount??0;
+  if(!money(lineNet)||!money(lineTax)||Math.abs(lineNet-line.unitPrice*line.qty)>0.011)return invalid('El importe neto de la factura no concilia.');
+  if(lineTax>0&&prior.some(i=>typeof i.netAmount!=='number'||typeof i.taxAmount!=='number'))return invalid('Hay devoluciones gravadas históricas sin desglose; requieren conciliación manual.');
+  const priorNet=prior.reduce((sum,i)=>sum+cents(i.netAmount??i.quantity*i.unitPrice),0),priorTax=prior.reduce((sum,i)=>sum+cents(i.taxAmount??0),0);
+  if(priorNet!==prorate(lineNet,before,line.qty)||priorTax!==prorate(lineTax,before,line.qty))return invalid('Los importes devueltos anteriormente no concilian.');
+  const n=prorate(lineNet,after,line.qty)-priorNet,t=prorate(lineTax,after,line.qty)-priorTax;
+  if(n<0||t<0)return invalid('Importe de devolución inválido.');
+  lines.push({productId:item.productId,netAmount:n/100,taxAmount:t/100});net+=n;tax+=t;
  }
- return null;
+ if(!Number.isSafeInteger(net+tax)||net+tax<=0)return invalid('Importe de devolución inválido.');
+ if(tax>0&&sale.payment!=='Efectivo'){
+  if(sale.payment!=='Crédito'||!receivable||(receivable.creditNotes??0)!==0||(receivable.debitNotes??0)!==0||cents(receivable.total-receivable.paid)<net+tax)return invalid('La devolución gravada requiere efectivo o crédito con saldo pendiente suficiente y sin notas. Otros reembolsos necesitan conciliación manual.');
+ }
+ return {error:null,lines,netAmount:net/100,taxAmount:tax/100,amount:(net+tax)/100};
+}
+export function checkReturnLines(sale:SaleRecord,items:Request[],history:SaleAdjustmentRecord[]=[],receivable?:Receivable):string|null{return prepareReturn(sale,items,history,receivable).error;}
+export function matchesPreparedReturn(record:SaleAdjustmentRecord,prepared:Result):boolean{
+ return !prepared.error&&record.amount===prepared.amount&&record.netAmount===prepared.netAmount&&record.taxAmount===prepared.taxAmount&&record.items.every(i=>{const p=prepared.lines.find(l=>l.productId===i.productId);return p&&i.netAmount===p.netAmount&&i.taxAmount===p.taxAmount;});
 }

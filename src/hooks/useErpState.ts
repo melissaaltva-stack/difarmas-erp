@@ -1,4 +1,4 @@
-import { checkReturnLines } from '../services/returnIntegrityService';
+import { prepareReturn, matchesPreparedReturn } from '../services/returnIntegrityService';
 import type { FinancePatch } from '../services/financeService';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CartItem, CashClosure, CashMovement, CashOpeningBalance, Customer, ErpSettings, Expense, InventoryMovement, Module, Payable, PaymentTransaction, Product, PurchaseCostHistoryEntry, PurchaseItem, PurchaseRecord, PurchaseLogisticsRecord, Receivable, SaleRecord, OrderRecord, Supplier, MissingProductRequest, SupplierReturnRecord, SaleAdjustmentRecord, QuoteRecord, StandardInvoiceDetails, AccountingAccount, AccountingEntry, HrEmployee, HrAttendanceRecord, HrLeaveRequest, InventoryLot, LotKardexMovement, LotAllocation, InventoryTransfer } from '../domain/types';
@@ -760,9 +760,11 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     if(saleAdjustments.some(item=>item.id===adjustment.id)||!sales.some(sale=>sale.id===adjustment.saleId)||!adjustment.items.length||!Number.isFinite(adjustment.amount)||adjustment.amount<=0)return false;
     if(adjustment.items.some(item=>!Number.isInteger(item.quantity)||item.quantity<=0||!Number.isFinite(item.unitPrice)||item.unitPrice<0||!Number.isFinite(item.unitCost)||item.unitCost<0))return false;
     const originalSale=sales.find(sale=>sale.id===adjustment.saleId);
-    if(!originalSale||checkReturnLines(originalSale,adjustment.items))return false;
+    if(!originalSale)return false;
+    const prepared=prepareReturn(originalSale,adjustment.items,saleAdjustments,receivables.find(r=>r.saleId===originalSale.id));
+    if(!matchesPreparedReturn(adjustment,prepared))return false;
     if(saleAdjustments.some(item=>item.saleId===adjustment.saleId&&item.type==='Anulación'))return false;
-    const calculatedAmount=adjustment.items.reduce((sum,item)=>sum+item.unitPrice*item.quantity,0);
+    const calculatedAmount=prepared.amount;
     const alreadyAdjustedAmount=saleAdjustments.filter(item=>item.saleId===adjustment.saleId).reduce((sum,item)=>sum+item.amount,0);
     if(!Number.isFinite(calculatedAmount)||Math.abs(calculatedAmount-adjustment.amount)>0.01||adjustment.amount>Math.max(0,originalSale.total-alreadyAdjustedAmount)+0.01)return false;
     const soldQuantities=new Map<number,number>();
