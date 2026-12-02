@@ -527,3 +527,31 @@ test('workspace conflict remains visible after navigating away',async({page})=>{
  await expect(page.getByRole('textbox',{name:'Nombre de la pestaña del pedido',exact:true}).first()).toHaveValue('Conflicto de auditoría');
  expect(backend.workspaceReads.filter(s=>s==='order_drafts')).toHaveLength(1);
 });
+
+test('sales priorities appear in four selling modules and exclude unsafe inventory',async({page})=>{
+ const today=new Date(),future=new Date(today.getFullYear(),today.getMonth(),today.getDate()+15),past=new Date(today.getFullYear(),today.getMonth(),today.getDate()-1);
+ const key=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+ const priority={...product,expiry:key(future),name:'Producto prioritario de prueba',stock:12};
+ const expired={...product,id:2,code:'EXPIRED',name:'Producto vencido de prueba',expiry:key(past),stock:12};
+ const backend=await setup(page,{fixture:{...empty,products:[priority,expired]}});backend.release();
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ for(const [parent,child,title] of visualRoutes.slice(1,5)){
+  await visualNavigate(page,parent,child,title,false);
+  const reminder=page.getByRole('region',{name:'Impulso de ventas'});
+  await expect(reminder).toBeVisible();
+  await reminder.getByRole('button',{name:/Productos prioritarios/}).click();
+  await expect(reminder.getByText(priority.name,{exact:true})).toBeVisible();
+  await expect(reminder.getByText(expired.name,{exact:true})).toHaveCount(0);
+  expect(backend.commits()).toBe(0);
+ }
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ await page.getByRole('tab',{name:/Impulso de ventas/}).click();
+ await expect(page.getByRole('heading',{name:'Impulso de ventas'})).toBeVisible();
+ await page.getByRole('button',{name:'Configurar prioridad de '+priority.name}).click();
+ await page.getByRole('tab',{name:'Promociones',exact:true}).click();
+ await expect(page.getByRole('checkbox',{name:'Marcar producto como prioritario'})).toBeVisible();
+ await page.getByRole('checkbox',{name:'Marcar producto como prioritario'}).check();
+ await expect(page.getByLabel('Meta (unidades base)')).toBeVisible();
+ await page.getByRole('button',{name:'Cancelar',exact:true}).click();
+ expect(backend.commits()).toBe(0);
+});
