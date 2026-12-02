@@ -1,4 +1,3 @@
-import './purchase-pricing.css';
 import {SalesPriorityManager} from './SalesPriority';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ListExportActions } from './ListExportActions';
@@ -308,13 +307,6 @@ const costHistory=[...(form.costHistory??[])].sort((a,b)=>b.date.localeCompare(a
         </tbody></table></div>
         <div className="pricing-table-footer"><span>{2+(form.additionalPrices??[]).length} niveles de precio</span><button type="button" className="secondary" onClick={addPriceOption}><Plus size={16}/> Agregar nivel</button></div>
       </div>
-      {!isService&&<label className="product-purchase-price-option">
-        <input type="checkbox" checked={form.autoUpdatePurchasePrices===true} onChange={event=>{
-          const checked=event.target.checked;
-          setForm(current=>({...current,autoUpdatePurchasePrices:checked}));
-        }}/>
-        Seleccionar automáticamente los precios sugeridos en la recepción de compras
-      </label>}
       <div className="pricing-stock-card"><strong>{form.unitInventoryEnabled?'Existencia en unidad mínima':'Existencia del almacén'}</strong><div><label>Existencia actual<input value={form.stock} readOnly/></label><label>Existencia mínima<input type="number" min="0" step="1" value={form.minStock || ''} onChange={e=>setForm(f=>({...f,minStock:Math.max(0,Number(e.target.value)||0)}))}/></label><label>Existencia final<input value={form.stock} readOnly/></label></div></div>
       
     </section>}{activeTab==='costHistory'&&<section style={{display:'grid',gap:14}}><div className="card" style={{padding:14,display:'grid',gap:10}}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap'}}><strong>Registro de cambios</strong><span className="helper">{costHistory.length} registro(s)</span></div>{costHistory.length===0?<p className="helper">Todavía no hay cambios registrados. El historial comenzará a llenarse automáticamente al guardar el costo y proveedor del producto.</p>:<div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',minWidth:520}}><thead><tr><th style={{textAlign:'left',padding:8}}>Fecha</th><th style={{textAlign:'left',padding:8}}>Proveedor</th><th style={{textAlign:'right',padding:8}}>Costo unitario</th><th style={{textAlign:'left',padding:8}}>Evento</th></tr></thead><tbody>{costHistory.map(entry=><tr key={entry.id} style={{borderTop:'1px solid var(--border-color, #ddd)'}}><td style={{padding:8}}>{entry.date}</td><td style={{padding:8}}>{entry.supplier||'Sin proveedor'}</td><td style={{padding:8,textAlign:'right'}}>{money(entry.unitCost)}</td><td style={{padding:8}}>{entry.notes||'Cambio registrado automáticamente'}</td></tr>)}</tbody></table></div>}</div></section>}{activeTab==='promotion'&&<section className="product-promotion-editor">

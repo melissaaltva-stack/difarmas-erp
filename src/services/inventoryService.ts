@@ -45,6 +45,7 @@ export type PurchasePriceProposal = {
   receivedUnits: number;
   newStock: number;
   averageCost: number;
+  costIncreased: boolean;
   incomingCost: number;
   prices?: PurchasePrices;
   presentations?: ProductUnitPresentation[];
@@ -76,7 +77,9 @@ function averagePurchaseCost(product: Product, received: ReceivedStock) {
       !Number.isFinite(received.value) || !Number.isFinite(average)) {
     throw new Error('La compra produciría una existencia o costo fuera de rango. Verifica los datos.');
   }
-  return { newStock, averageCost: Number(average.toFixed(2)) };
+  const averageCost = Number(average.toFixed(2));
+  const previousCost = Number(product.cost.toFixed(2));
+  return { newStock, averageCost, costIncreased: previousCost > 0 && averageCost > previousCost };
 }
 
 function suggestedPurchasePrices(product: Product, cost: number): PurchasePrices | undefined {
@@ -92,13 +95,14 @@ export function purchasePriceProposals(products: Product[], items: PurchaseItem[
   return products.flatMap(product => {
     const summary = received.get(product.id);
     if (!summary || product.itemType === 'Servicio') return [];
-    const { newStock, averageCost } = averagePurchaseCost(product, summary);
+    const { newStock, averageCost, costIncreased } = averagePurchaseCost(product, summary);
     const prices = suggestedPurchasePrices(product, averageCost);
     return [{
       product,
       receivedUnits: summary.quantity,
       newStock,
       averageCost,
+      costIncreased,
       incomingCost: summary.value / summary.quantity,
       prices,
       presentations: prices && product.unitInventoryEnabled ? withPurchasePrices(product, prices).unitPresentations : undefined,
@@ -120,7 +124,7 @@ export function applyPurchaseToInventory(
   products: Product[],
   items: PurchaseItem[],
   supplier: string,
-  confirmedPriceUpdates?: ReadonlySet<number>,
+  confirmedPriceUpdates: ReadonlySet<number> = new Set(),
 ): Product[] {
   if (!items.length) throw new Error('La compra debe contener al menos un producto.');
   if (items.some(item => !products.some(product => product.id === item.id))) throw new Error('No se encontró un producto de la compra en el inventario.');
@@ -133,28 +137,16 @@ export function applyPurchaseToInventory(
   return products.map(product => {
     const summary = received.get(product.id);
     if (!summary) return product;
-    const { newStock, averageCost } = averagePurchaseCost(product, summary);
+    const { newStock, averageCost, costIncreased } = averagePurchaseCost(product, summary);
     const receivedExpiry = summary.earliestExpiry;
     const expiry = product.expiry && product.stock > 0 && receivedExpiry
       ? (product.expiry < receivedExpiry ? product.expiry : receivedExpiry)
       : receivedExpiry || product.expiry;
     const updated = { ...product, stock: newStock, cost: averageCost, expiry, supplier: supplier.trim() || product.supplier };
 
-    const reprice = confirmedPriceUpdates?.has(product.id) ??
-      (product.autoUpdatePurchasePrices === true && averageCost !== product.cost);
-    if (reprice) {
+    if (costIncreased && confirmedPriceUpdates.has(product.id)) {
       const prices = suggestedPurchasePrices(product, averageCost);
       if (prices) return withPurchasePrices(updated, prices);
-      return updated;
-    }
-    // Preserve the existing logistics receipt behavior for legacy unitized products.
-    if (!confirmedPriceUpdates && product.autoUpdatePurchasePrices === undefined && product.unitInventoryEnabled) {
-      const marginFor = (price: number, fallback: number) =>
-        price > product.cost ? Math.min(0.999, (price - product.cost) / price) : fallback;
-      return withPurchasePrices(updated, {
-        retail: Number((averageCost / (1 - marginFor(product.retail, 0.4))).toFixed(2)),
-        wholesale: Number((averageCost / (1 - marginFor(product.wholesale, 0.2))).toFixed(2)),
-      });
     }
     return updated;
   });

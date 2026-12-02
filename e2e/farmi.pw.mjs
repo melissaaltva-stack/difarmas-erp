@@ -857,36 +857,67 @@ test('company logo stays out of the sidebar and formats can override it independ
 });
 
 
-test('purchase suggests weighted prices and applies only the approved products',async({page})=>{
+test('purchase opens a price review only for increases and applies approved prices',async({page})=>{
  const regular={...product,cost:50,stock:1,retail:84,wholesale:63};
- const automatic={...regular,id:2,code:'AUDIT-AUTO',name:'Producto automático',autoUpdatePurchasePrices:true};
- const backend=await setup(page,{fixture:{...empty,products:[regular,automatic]}});
+ const automatic={...regular,id:2,code:'AUDIT-AUTO',name:'Producto con ajuste anterior',autoUpdatePurchasePrices:true};
+ const lower={...regular,id:3,code:'AUDIT-LOW',name:'Producto con menor costo'};
+ const backend=await setup(page,{fixture:{...empty,products:[regular,automatic,lower]}});
  backend.release();
  await enterPurchase(page,{submit:false});
  await page.getByRole('spinbutton',{name:'Costo unitario de Producto de auditoría',exact:true}).fill('60');
  await page.getByPlaceholder('Buscar producto para agregar...').fill('AUDIT-AUTO');
- await page.getByRole('button',{name:'Agregar Producto automático a la compra',exact:true}).click();
- await page.getByLabel('Fecha de vencimiento de Producto automático',{exact:true}).fill('2099-12-31');
- await page.getByRole('spinbutton',{name:'Costo unitario de Producto automático',exact:true}).fill('60');
+ await page.getByRole('button',{name:'Agregar Producto con ajuste anterior a la compra',exact:true}).click();
+ await page.getByLabel('Fecha de vencimiento de Producto con ajuste anterior',{exact:true}).fill('2099-12-31');
+ await page.getByRole('spinbutton',{name:'Costo unitario de Producto con ajuste anterior',exact:true}).fill('60');
 
- const review=page.getByRole('region',{name:'Precios sugeridos',exact:true});
+ await page.getByPlaceholder('Buscar producto para agregar...').fill('AUDIT-LOW');
+ await page.getByRole('button',{name:'Agregar Producto con menor costo a la compra',exact:true}).click();
+ await page.getByLabel('Fecha de vencimiento de Producto con menor costo',{exact:true}).fill('2099-12-31');
+ await page.getByRole('spinbutton',{name:'Costo unitario de Producto con menor costo',exact:true}).fill('40');
+ const receive=page.getByRole('button',{name:'Recibir mercancía',exact:true});
+ const dialog=page.getByRole('dialog',{name:'Confirmar precios ponderados',exact:true});
+ await expect(dialog).toBeHidden();
+ await receive.click();
+ await expect(dialog).toBeVisible();
+ expect(backend.commits()).toBe(0);
+ await dialog.getByRole('button',{name:'Cancelar',exact:true}).click();
+ await expect(dialog).toBeHidden();
+ expect(backend.commits()).toBe(0);
+ await expect(page.getByPlaceholder('N.º de factura',{exact:true})).toHaveValue('AUDIT-COMPRA-1');
+ await receive.click();
+ const review=dialog.getByRole('region',{name:'Precios sugeridos',exact:true});
+ await expect(review.getByRole('row',{name:/Producto con menor costo/})).toHaveCount(0);
  const regularRow=review.getByRole('row',{name:/Producto de auditoría/});
  const manual=regularRow.getByRole('checkbox',{name:'Actualizar precios de Producto de auditoría',exact:true});
- const auto=review.getByRole('checkbox',{name:'Actualizar precios de Producto automático',exact:true});
+ const auto=review.getByRole('checkbox',{name:'Actualizar precios de Producto con ajuste anterior',exact:true});
  await expect(regularRow).toContainText('55.00 ponderado');
  await expect(regularRow).toContainText('60.00 de reposición');
  await expect(regularRow).toContainText('91.67');
  await expect(regularRow).toContainText('68.75');
  await expect(manual).not.toBeChecked();
- await expect(auto).toBeChecked();
+ await expect(auto).not.toBeChecked();
  await manual.check();
- await auto.uncheck();
 
- await page.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
+ await dialog.getByRole('button',{name:'Confirmar recepción',exact:true}).click();
  await expect.poll(backend.commits).toBe(1);
  const [patch]=backend.patches;
  expect(patch.products.find(entry=>entry.id===1)).toMatchObject({stock:2,cost:55,retail:91.67,wholesale:68.75});
  expect(patch.products.find(entry=>entry.id===2)).toMatchObject({stock:2,cost:55,retail:84,wholesale:63});
- expect(patch.purchaseCostHistory.map(entry=>entry.unitCost)).toEqual([60,60]);
+ expect(patch.products.find(entry=>entry.id===3)).toMatchObject({stock:2,cost:45,retail:84,wholesale:63});
+ expect(patch.purchaseCostHistory.map(entry=>entry.unitCost)).toEqual([60,60,40]);
+ await expect(dialog).toBeHidden();
+ await expect(page.getByPlaceholder('N.º de factura',{exact:true})).toHaveValue('');
+});
+
+
+test('a purchase at a lower cost is received without price review',async({page})=>{
+ const backend=await setup(page);
+ backend.release();
+ await enterPurchase(page,{submit:false});
+ await page.getByRole('spinbutton',{name:'Costo unitario de Producto de auditoría',exact:true}).fill('4');
+ await page.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
+ await expect.poll(backend.commits).toBe(1);
+ await expect(page.getByRole('dialog',{name:'Confirmar precios ponderados',exact:true})).toBeHidden();
+ expect(backend.patches[0].products.find(entry=>entry.id===1)).toMatchObject({stock:6,cost:9,retail:20,wholesale:15});
  await expect(page.getByPlaceholder('N.º de factura',{exact:true})).toHaveValue('');
 });

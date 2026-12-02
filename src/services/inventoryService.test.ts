@@ -46,14 +46,14 @@ describe('inventoryService', () => {
     expect(result.supplier).toBe('Proveedor B');
   });
 
-  it('recalculates unit and package sale prices from the weighted-average cost for fractionable products', () => {
+  it('keeps unit and package sale prices until an increase is approved', () => {
     const fractionable: Product = { ...product, unitInventoryEnabled: true, baseUnitName: 'Tableta', unitPresentations: [{ id: 'box', name: 'Caja', unitsPerPresentation: 100, retailPrice: 1500, wholesalePrice: 1300 }] };
-    const result = applyPurchaseToInventory([fractionable], [purchaseItem(5, 20)], 'Proveedor B')[0];
-    expect(result.cost).toBe(15);
-    expect(result.retail).toBe(22.5);
-    expect(result.wholesale).toBe(19.5);
-    expect(result.unitPresentations?.[0].retailPrice).toBe(2250);
-    expect(result.unitPresentations?.[0].wholesalePrice).toBe(1950);
+    const batch = [purchaseItem(5, 20)];
+    const [unchangedPrices] = applyPurchaseToInventory([fractionable], batch, 'Proveedor B');
+    expect(unchangedPrices).toMatchObject({ cost: 15, retail: 15, wholesale: 13, unitPresentations: fractionable.unitPresentations });
+    const [approved] = applyPurchaseToInventory([fractionable], batch, 'Proveedor B', new Set([1]));
+    expect(approved).toMatchObject({ cost: 15, retail: 25, wholesale: 18.75,
+      unitPresentations: [{ retailPrice: 2500, wholesalePrice: 1875 }] });
   });
 
   it('aggregates multiple lots of the same product into stock and weighted average cost', () => {
@@ -76,7 +76,7 @@ describe('inventoryService', () => {
     const batch = [purchaseItem(10, 57), purchaseItem(20, 61.5)];
     const [proposal] = purchasePriceProposals([existing], batch);
     expect(proposal).toMatchObject({
-      receivedUnits: 30, newStock: 50, averageCost: 56, incomingCost: 60,
+      receivedUnits: 30, newStock: 50, averageCost: 56, costIncreased: true, incomingCost: 60,
       prices: { retail: 93.34, wholesale: 70 },
     });
     expect(applyPurchaseToInventory([existing], batch, 'Proveedor B', new Set())[0])
@@ -103,15 +103,23 @@ describe('inventoryService', () => {
       .toEqual(existing.unitPresentations);
   });
 
-  it('accepts an opt-out for an automatic product and skips repricing tax-inclusive products', () => {
-    const auto = { ...product, stock: 0, autoUpdatePurchasePrices: true };
+  it('ignores legacy automatic pricing and skips repricing tax-inclusive products', () => {
+    const legacy = { ...product, stock: 0, autoUpdatePurchasePrices: true };
     const batch = [purchaseItem(3, 60)];
-    expect(applyPurchaseToInventory([auto], batch, 'Proveedor B')[0])
-      .toMatchObject({ stock: 3, cost: 60, retail: 100, wholesale: 75 });
-    expect(applyPurchaseToInventory([auto], batch, 'Proveedor B', new Set())[0].retail).toBe(15);
-    const taxInclusive = { ...auto, priceIncludesTax: true };
+    expect(applyPurchaseToInventory([legacy], batch, 'Proveedor B')[0])
+      .toMatchObject({ stock: 3, cost: 60, retail: 15, wholesale: 13 });
+    const taxInclusive = { ...legacy, priceIncludesTax: true };
     expect(purchasePriceProposals([taxInclusive], batch)[0].prices).toBeUndefined();
     expect(applyPurchaseToInventory([taxInclusive], batch, 'Proveedor B', new Set([1]))[0].retail).toBe(15);
+  });
+
+  it('does not offer an increase for a first cost, an unchanged cost, or a decrease', () => {
+    for (const existing of [{...product,cost:0}, {...product,cost:10}, {...product,cost:15}]) {
+      const batch=[purchaseItem(5,10)];
+      expect(purchasePriceProposals([existing],batch)[0].costIncreased).toBe(false);
+      expect(applyPurchaseToInventory([existing],batch,'Proveedor B',new Set([1]))[0])
+        .toMatchObject({stock:10,retail:15,wholesale:13});
+    }
   });
 
   it('rejects purchases when existing inventory cost is invalid', () => {

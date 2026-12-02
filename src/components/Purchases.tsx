@@ -55,18 +55,17 @@ export function Purchases({products,sales,purchases,cart,setCart,search,setSearc
   const [error,setError]=useState('');
   const receivingRef=useRef(false);
   const [receiving,setReceiving]=useState(false);
+  const priceReviewRef=useRef<HTMLDialogElement>(null);
+  const [priceReviewOpen,setPriceReviewOpen]=useState(false);
+  const receiveButtonRef=useRef<HTMLButtonElement>(null);
   const [priceSelections,setPriceSelections]=useState<Record<number,boolean>>({});
   const priceProposals=useMemo(()=>{
     try {
-      return purchasePriceProposals(products,cart);
+      return purchasePriceProposals(products,cart).filter(proposal=>proposal.costIncreased);
     } catch {
       return [];
     }
   },[products,cart]);
-  const shouldApplyPrice=(proposal:(typeof priceProposals)[number])=> Boolean(proposal.prices) &&
-    (priceSelections[proposal.product.id] ??
-      (proposal.product.autoUpdatePurchasePrices===true && proposal.product.cost!==proposal.averageCost));
-
   const purchaseFormRef=useRef<HTMLDivElement>(null);
   useEffect(()=>{const form=purchaseFormRef.current;if(!form)return;form.inert=receiving;return()=>{form.inert=false;};},[receiving]);
   const [dueDate,setDueDate]=useState(()=>{const d=new Date();d.setDate(d.getDate()+30);return localDateKey(d);});
@@ -116,6 +115,60 @@ export function Purchases({products,sales,purchases,cart,setCart,search,setSearc
   const updateLot=(lineId:string,value:string)=>setCart(cart.map(i=>purchaseLineId(i)===lineId?{...i,lot:value}:i));
   const invalidExpiry=cart.filter(i=>!isExpiryAtLeastSixMonths(i.expiry));
   const invalidLot=cart.filter(i=>fefoProductIds.includes(i.id)&&!i.lot?.trim());
+  const canReceive=Boolean(cart.length&&supplier.trim()&&!receiving&&!invalidExpiry.length&&!invalidLot.length);
+  const closePriceReview=()=>{
+    if(!receivingRef.current)priceReviewRef.current?.close();
+  };
+  const validateReceipt=()=>{
+    if(!canReceive||receivingRef.current)return false;
+    const duplicate=invoiceNumber.trim()&&purchases.some(p=>
+      p.supplier.trim().toLocaleLowerCase()===supplier.trim().toLocaleLowerCase()&&
+      String(p.invoiceNumber??'').trim().toLocaleLowerCase()===invoiceNumber.trim().toLocaleLowerCase());
+    const invalidItem=cart.some(item=>!Number.isFinite(item.qty)||item.qty<=0||!Number.isFinite(item.unitCost)||item.unitCost<0);
+    const message=duplicate?'Esta factura ya fue registrada para este proveedor. Verifica el historial de compras antes de continuar.'
+      :invalidItem?'Revisa las cantidades y los costos de la compra.':'';
+    setError(message);
+    return !message;
+  };
+  const confirmReceipt=async(priceUpdateIds:readonly number[])=>{
+    if(!validateReceipt())return;
+    receivingRef.current=true;
+    setReceiving(true);
+    try{
+      const saved=await onReceive(cart,paymentMethod,dueDate,invoiceNumber.trim(),invoiceDate,purchaseNotes.trim(),total,paymentTerms,undefined,priceUpdateIds);
+      if(!saved){
+        setError('No se confirmó la compra. Conserva el carrito y verifica el historial y la sincronización antes de repetir.');
+        return;
+      }
+      priceReviewRef.current?.close();
+      setCart([]);
+      setPriceSelections({});
+      setSupplier('');
+      setPaymentMethod('Efectivo');
+      setPaymentTerms('Contado - Efectivo');
+      setInvoiceNumber('');
+      setInvoiceDate(localDateKey(new Date()));
+      setPurchaseNotes('');
+    }catch{
+      setError('No se confirmó el guardado. Verifica el historial antes de repetir.');
+    }finally{
+      receivingRef.current=false;
+      setReceiving(false);
+    }
+  };
+  const requestReceipt=()=>{
+    if(!priceProposals.length){
+      void confirmReceipt([]);
+      return;
+    }
+    if(!validateReceipt())return;
+    const dialog=priceReviewRef.current;
+    if(dialog&&!dialog.open){
+      setPriceSelections({});
+      dialog.showModal();
+      setPriceReviewOpen(true);
+    }
+  };
   const priceChanges=cart.map(item=>{const product=products.find(p=>p.id===item.id);const units=item.baseUnitsPerPurchase??1;const oldCost=(product?.cost??item.cost/units)*units;const delta=item.unitCost-oldCost;const changePct=oldCost>0?delta/oldCost*100:(item.unitCost>0?100:0);const option=product?purchaseOptions(product).find(choice=>choice.name===item.purchaseUnit):undefined;const retail=option?.retailPrice??(product?.retail??0)*units;const oldMargin=retail>0?(retail-oldCost)/retail*100:null;const newMargin=retail>0?(retail-item.unitCost)/retail*100:null;return {item,oldCost,delta,changePct,oldMargin,newMargin};});
   const historyProducts=Array.from(new Map(cart.map(item=>[item.id,item])).values());
   const increases=priceChanges.filter(x=>x.delta>0.005);
@@ -247,8 +300,24 @@ export function Purchases({products,sales,purchases,cart,setCart,search,setSearc
       </div>
     </div>
   </div></section><aside className="card checkout" id="purchase-reception"><h3>Resumen y recepción</h3>
-    {priceProposals.length>0&&<section className="purchase-pricing" aria-labelledby="purchase-pricing-title">
-      <h4 id="purchase-pricing-title">Costo ponderado y precios de venta</h4>
+    <div className="purchase-invoice-summary"><span>Factura proveedor</span><strong>{invoiceNumber.trim()||'Sin número registrado'}</strong><small>{invoiceDate?new Date(invoiceDate+'T12:00:00').toLocaleDateString('es-HN'):'Fecha no indicada'}</small></div><div className="summary-line"><span>Subtotal de productos</span><strong>{money(itemsTotal)}</strong></div><div className="summary-line"><span>ISV</span><strong>{money(purchaseTaxTotal)}</strong></div><div className="summary-line"><span>Términos de pago</span><strong>{paymentTerms}</strong></div>{creditTerm&&<div className="summary-line"><span>Fecha de crédito</span><strong>{dueDate?new Date(dueDate+'T12:00:00').toLocaleDateString('es-HN'):'—'}</strong></div>}<div className="summary-line"><span>Unidades mínimas</span><strong>{cart.reduce((s,i)=>s+i.qty*(i.baseUnitsPerPurchase??1),0)}</strong></div><div className="grand"><span>Total factura</span><strong>{money(total)}</strong></div>{invalidExpiry.length>0&&<p className="form-error" role="alert">No se puede recibir la compra: {invalidExpiry.length} producto(s) sin fecha válida o con menos de 6 meses restantes.</p>}{invalidLot.length>0&&<p className="form-error" role="alert">Completa el número de lote de {invalidLot.length} producto(s) con control FEFO antes de recibir la mercancía.</p>}{error&&!priceReviewOpen&&<p className="form-error" role="alert">{error}</p>}<button type="button" ref={receiveButtonRef} className="primary checkout-btn" disabled={!canReceive} aria-haspopup={priceProposals.length?'dialog':undefined} onClick={requestReceipt}>{receiving?'Confirmando guardado…':'Recibir mercancía'}</button><small className="helper">La recepción está bloqueada si falta una fecha de vencimiento o quedan menos de seis meses. El sistema actualiza stock y costo promedio.</small><div className="card expiry-policy" id="purchase-policy"><CalendarClock size={19}/><div><strong>Política de vencimiento: mínimo 6 meses</strong><p>No se puede recibir un producto cuya fecha de vencimiento sea anterior al <b>{minExpiry}</b>. Registra la fecha impresa en el envase de la mercancía que llega.</p></div></div></aside></div>
+  <label className="purchase-notes-label purchase-detail-notes purchase-page-notes">
+    Observaciones de la compra
+    <textarea value={purchaseNotes} {...spanishTextProps(value=>setPurchaseNotes(value))} rows={2} placeholder="Observaciones opcionales..."/>
+  </label></div>
+  <dialog ref={priceReviewRef} className="modal purchase-pricing-dialog" aria-labelledby="purchase-pricing-title" aria-describedby="purchase-pricing-instructions" aria-busy={receiving} onCancel={event=>{
+    event.preventDefault();
+    closePriceReview();
+  }} onClose={()=>{
+    setPriceReviewOpen(false);
+    receiveButtonRef.current?.focus();
+  }}>
+    <div className="modal-head">
+      <div>
+        <h2 id="purchase-pricing-title">Confirmar precios ponderados</h2>
+        <p id="purchase-pricing-instructions">Subió el costo de estos productos. Marca los que quieras actualizar al recibir la compra.</p>
+      </div>
+    </div>
       <div className="purchase-pricing-scroll" role="region" aria-label="Precios sugeridos" tabIndex={0}>
         <table>
           <thead><tr><th scope="col">Producto</th><th scope="col">Costo por unidad</th><th scope="col">Minorista · {purchasePriceMargins.retail}%</th><th scope="col">Mayorista · {purchasePriceMargins.wholesale}%</th><th scope="col">Actualizar</th></tr></thead>
@@ -256,25 +325,28 @@ export function Purchases({products,sales,purchases,cart,setCart,search,setSearc
             const {product,prices,presentations,averageCost,incomingCost,receivedUnits,newStock}=proposal;
             return <tr key={product.id}>
               <th scope="row">{product.name}<small>{product.stock} + {receivedUnits} = {newStock} {product.baseUnitName||'unidades'}</small></th>
-              <td><strong>{money(averageCost)} ponderado</strong><small>{money(incomingCost)} de reposición</small></td>
+              <td><strong>{money(product.cost)} → {money(averageCost)} ponderado</strong><small>{money(incomingCost)} de reposición</small></td>
               {prices?<>
                 <td>{money(product.retail)} → <strong>{money(prices.retail)}</strong><small>Margen de reposición {replacementMargin(product.retail,incomingCost)} → {replacementMargin(prices.retail,incomingCost)}</small>{presentations?.map(option=><small key={option.id}>{option.name} {money(option.retailPrice)}</small>)}</td>
                 <td>{money(product.wholesale)} → <strong>{money(prices.wholesale)}</strong><small>Margen de reposición {replacementMargin(product.wholesale,incomingCost)} → {replacementMargin(prices.wholesale,incomingCost)}</small>{presentations?.map(option=><small key={option.id}>{option.name} {money(option.wholesalePrice)}</small>)}</td>
-                <td><label><input type="checkbox" aria-label={'Actualizar precios de '+product.name} checked={shouldApplyPrice(proposal)} onChange={event=>{
+                <td><label><input type="checkbox" aria-label={'Actualizar precios de '+product.name} checked={Boolean(priceSelections[product.id])} disabled={receiving} onChange={event=>{
                   const checked=event.target.checked;
                   setPriceSelections(current=>({...current,[product.id]:checked}));
                 }}/> Aplicar</label></td>
-              </>:<td colSpan={3}>{product.priceIncludesTax?'Revisa el precio con ISV incluido en Inventario.':'Ingresa un costo mayor que cero para sugerir precios.'}</td>}
+              </>:<td colSpan={3}>{product.priceIncludesTax?'Revisa el precio con ISV incluido en Inventario.':'Revisa el precio de venta en Inventario.'}</td>}
             </tr>;
           })}</tbody>
         </table>
       </div>
-    </section>}
-    <div className="purchase-invoice-summary"><span>Factura proveedor</span><strong>{invoiceNumber.trim()||'Sin número registrado'}</strong><small>{invoiceDate?new Date(invoiceDate+'T12:00:00').toLocaleDateString('es-HN'):'Fecha no indicada'}</small></div><div className="summary-line"><span>Subtotal de productos</span><strong>{money(itemsTotal)}</strong></div><div className="summary-line"><span>ISV</span><strong>{money(purchaseTaxTotal)}</strong></div><div className="summary-line"><span>Términos de pago</span><strong>{paymentTerms}</strong></div>{creditTerm&&<div className="summary-line"><span>Fecha de crédito</span><strong>{dueDate?new Date(dueDate+'T12:00:00').toLocaleDateString('es-HN'):'—'}</strong></div>}<div className="summary-line"><span>Unidades mínimas</span><strong>{cart.reduce((s,i)=>s+i.qty*(i.baseUnitsPerPurchase??1),0)}</strong></div><div className="grand"><span>Total factura</span><strong>{money(total)}</strong></div>{invalidExpiry.length>0&&<p className="form-error" role="alert">No se puede recibir la compra: {invalidExpiry.length} producto(s) sin fecha válida o con menos de 6 meses restantes.</p>}{invalidLot.length>0&&<p className="form-error" role="alert">Completa el número de lote de {invalidLot.length} producto(s) con control FEFO antes de recibir la mercancía.</p>}{error&&<p className="form-error" role="alert">{error}</p>}<button className="primary checkout-btn" disabled={receiving||!cart.length||!supplier.trim()||invalidExpiry.length>0||invalidLot.length>0} onClick={async()=>{if(receivingRef.current)return;setError('');if(invoiceNumber.trim()&&purchases.some(p=>p.supplier.trim().toLocaleLowerCase()===supplier.trim().toLocaleLowerCase()&&String(p.invoiceNumber??'').trim().toLocaleLowerCase()===invoiceNumber.trim().toLocaleLowerCase())){setError('Esta factura ya fue registrada para este proveedor. Verifica el historial de compras antes de continuar.');return;}if(cart.some(i=>!Number.isFinite(i.qty)||i.qty<=0||!Number.isFinite(i.unitCost)||i.unitCost<0)){setError('Revisa las cantidades y los costos de la compra.');return;}receivingRef.current=true;setReceiving(true);try{if(await onReceive(cart,paymentMethod,dueDate,invoiceNumber.trim(),invoiceDate,purchaseNotes.trim(),total,paymentTerms,undefined,priceProposals.filter(shouldApplyPrice).map(proposal=>proposal.product.id))){setCart([]);setPriceSelections({});setSupplier('');setPaymentMethod('Efectivo');setPaymentTerms('Contado - Efectivo');setInvoiceNumber('');setInvoiceDate(localDateKey(new Date()));setPurchaseNotes('');}else{setError('No se confirmó la compra. Conserva el carrito y verifica el historial y la sincronización antes de repetir.');}}catch{setError('No se confirmó el guardado. Verifica el historial antes de repetir.');}finally{receivingRef.current=false;setReceiving(false);}}}>{receiving?'Confirmando guardado…':'Recibir mercancía'}</button><small className="helper">La recepción está bloqueada si falta una fecha de vencimiento o quedan menos de seis meses. El sistema actualiza stock y costo promedio.</small><div className="card expiry-policy" id="purchase-policy"><CalendarClock size={19}/><div><strong>Política de vencimiento: mínimo 6 meses</strong><p>No se puede recibir un producto cuya fecha de vencimiento sea anterior al <b>{minExpiry}</b>. Registra la fecha impresa en el envase de la mercancía que llega.</p></div></div></aside></div>
-  <label className="purchase-notes-label purchase-detail-notes purchase-page-notes">
-    Observaciones de la compra
-    <textarea value={purchaseNotes} {...spanishTextProps(value=>setPurchaseNotes(value))} rows={2} placeholder="Observaciones opcionales..."/>
-  </label></div>
+    {error&&priceReviewOpen&&<p className="form-error" role="alert">{error}</p>}
+    <div className="modal-actions">
+      <button type="button" className="secondary" disabled={receiving} onClick={closePriceReview}>Cancelar</button>
+      <button type="button" className="primary" disabled={receiving} onClick={()=>{
+        const selected=priceProposals.filter(proposal=>proposal.prices&&priceSelections[proposal.product.id]).map(proposal=>proposal.product.id);
+        void confirmReceipt(selected);
+      }}>{receiving?'Confirmando guardado…':'Confirmar recepción'}</button>
+    </div>
+  </dialog>
   {showSupplierReturnsModal&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowSupplierReturnsModal(false);}}><section className="modal supplier-returns-modal" role="dialog" aria-modal="true" aria-labelledby="purchase-supplier-returns-title"><div className="modal-head"><div><h2 id="purchase-supplier-returns-title">Cambios y devoluciones de productos</h2><p>Control de devoluciones a proveedores e historial.</p></div><button className="icon-btn" type="button" onClick={()=>setShowSupplierReturnsModal(false)} aria-label="Cerrar panel">×</button></div><SupplierReturns products={products} suppliers={suppliers} purchases={purchases} costHistory={costHistory} records={records} setRecords={setRecords} onDispatch={onDispatch} onResolve={onResolve}/></section></div>}
   {showNewSupplierModal&&<div className="modal-backdrop purchase-new-supplier-backdrop" style={{zIndex:30}} onMouseDown={e=>{if(e.target===e.currentTarget)setShowNewSupplierModal(false);}}><section className="modal purchase-new-supplier-modal" role="dialog" aria-modal="true" aria-labelledby="purchase-new-supplier-title"><div className="modal-head"><div><h2 id="purchase-new-supplier-title">Crear proveedor</h2><p>Registra el proveedor y quedará seleccionado en la compra.</p></div><button type="button" className="icon-btn" onClick={()=>setShowNewSupplierModal(false)} aria-label="Cerrar">×</button></div><div className="purchase-new-supplier-form"><label>Nombre del proveedor *<input autoFocus value={newSupplierForm.name} onChange={e=>setNewSupplierForm({...newSupplierForm,name:e.target.value})} placeholder="Nombre comercial"/></label><label>Persona de contacto<input value={newSupplierForm.contact} onChange={e=>setNewSupplierForm({...newSupplierForm,contact:e.target.value})} placeholder="Nombre del contacto"/></label><label>Teléfono<input type="tel" value={newSupplierForm.phone} onChange={e=>setNewSupplierForm({...newSupplierForm,phone:e.target.value})} placeholder="Teléfono o WhatsApp"/></label><label>Correo electrónico<input type="email" value={newSupplierForm.email} onChange={e=>setNewSupplierForm({...newSupplierForm,email:e.target.value})} placeholder="correo@empresa.com"/></label><label>RTN<input value={newSupplierForm.rtn} onChange={e=>setNewSupplierForm({...newSupplierForm,rtn:e.target.value})} placeholder="RTN"/></label><label>Condiciones de pago<select value={newSupplierForm.paymentTerms} onChange={e=>setNewSupplierForm({...newSupplierForm,paymentTerms:e.target.value})}><option value="Contado">Contado</option><option value="Crédito a 7 días">Crédito a 7 días</option><option value="Crédito a 15 días">Crédito a 15 días</option><option value="Crédito a 30 días">Crédito a 30 días</option><option value="Crédito a 45 días">Crédito a 45 días</option><option value="Crédito a 60 días">Crédito a 60 días</option></select></label><label className="purchase-new-supplier-address">Dirección<input value={newSupplierForm.address} onChange={e=>setNewSupplierForm({...newSupplierForm,address:e.target.value})} placeholder="Dirección del proveedor"/></label></div>{supplierFormError&&<p className="form-error" role="alert">{supplierFormError}</p>}<div className="modal-actions"><button type="button" className="secondary" onClick={()=>setShowNewSupplierModal(false)}>Cancelar</button><button type="button" className="primary" onClick={saveNewSupplierFromPurchase}>Guardar proveedor</button></div></section></div>}
   </div>;
