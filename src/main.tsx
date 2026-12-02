@@ -4,6 +4,7 @@ import './styles.css';
 import App from './App';
 import { AuthGate } from './components/AuthGate';
 import './ui-system.css';
+import './business-design.css';
 
 type BoundaryState = { error: string | null };
 

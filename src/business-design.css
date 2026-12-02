@@ -1,0 +1,152 @@
+/* FARMI Business — enterprise screen design.
+   Shared visual layer; transaction geometry, user accent/background, print,
+   accessibility, navigation, and data flows remain owned by existing modules. */
+@media screen {
+  :root {
+    --farmi-pro-nav:color-mix(in srgb,var(--farmi-ui-primary,#16856b) 12%,#10382f);
+    --farmi-pro-nav-hover:color-mix(in srgb,var(--farmi-ui-primary,#16856b) 32%,#123f35);
+    --farmi-pro-nav-active:color-mix(in srgb,var(--farmi-ui-primary,#16856b) 60%,#123f35);
+    --farmi-pro-soft:color-mix(in srgb,var(--farmi-ui-primary,#16856b) 5%,var(--farmi-ui-paper));
+    --farmi-pro-head:color-mix(in srgb,var(--farmi-ui-primary,#16856b) 7%,var(--farmi-ui-paper));
+    --farmi-pro-focus:color-mix(in srgb,var(--farmi-ui-primary,#16856b) 22%,transparent);
+    --farmi-card-radius:10px;
+    --farmi-control-radius:7px;
+    --farmi-modal-radius:12px;
+    --farmi-ui-shadow:0 1px 2px rgba(19,45,36,.035);
+  }
+  :root[data-theme="dark"] {
+    --farmi-pro-nav:#102f28;
+    --farmi-pro-nav-hover:#1b4338;
+    --farmi-pro-nav-active:color-mix(in srgb,var(--farmi-ui-primary,#16856b) 52%,#123f35);
+    --farmi-pro-soft:#1a2a25;
+    --farmi-pro-head:#20332c;
+    --farmi-ui-shadow:none;
+  }
+  #root .app {font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-feature-settings:"tnum" 1}
+  /* Slim navigation, stable collapse geometry, and a clear active rail. */
+  #root .app .sidebar {
+    background:var(--farmi-pro-nav) !important;
+    border-inline-end:1px solid #ffffff12;
+    gap:4px;
+    color:#e2f2eb;
+  }
+  @media(min-width:901px) {
+    #root .app .sidebar {width:232px;min-width:232px;flex-basis:232px;padding:16px 12px}
+    #root .app.sidebar-collapsed .sidebar {margin-inline-start:-232px}
+  }
+  #root .app .sidebar .brand {
+    align-items:flex-start;gap:4px;padding:10px 11px 15px;
+    margin:0 0 4px;border-bottom:1px solid #ffffff20;
+  }
+  #root .app .brand-wordmark {font-size:29px;letter-spacing:-1.6px;font-weight:800;color:#fff}
+  #root .app .brand-wordmark>span {color:#72dfb1}
+  #root .app .brand-caption {font-size:11px !important;color:#b6d8cd;letter-spacing:.01em;margin-top:2px}
+  #root .app .sidebar .section-label {font-size:10px !important;font-weight:700;letter-spacing:.12em;color:#a6c8bd;padding:7px 11px 5px}
+  #root .app .sidebar .nav {
+    position:relative;min-height:38px;padding:9px 11px;gap:10px;
+    color:#d2e7df;border:1px solid transparent;border-radius:8px;
+    font-weight:500;line-height:1.25;transition:background-color .15s ease,color .15s ease;
+  }
+  #root .app .sidebar .nav>svg {width:17px;height:17px;flex:0 0 17px}
+  #root .app .sidebar .nav:is(:hover,:focus-visible),#root .app .sidebar .nav-submenu button:is(:hover,:focus-visible) {background:var(--farmi-pro-nav-hover);color:white}
+  #root .app .sidebar .nav.active,#root .app .sidebar .nav-submenu button.active {
+    background:var(--farmi-pro-nav-active) !important;color:#fff !important;
+    border-color:#ffffff20;font-weight:650;
+  }
+  #root .app .sidebar .nav.active::before {content:"";position:absolute;inset-block:8px;inset-inline-start:0;width:3px;border-radius:3px;background:#86e6bc;pointer-events:none}
+  #root .app .sidebar .nav-submenu {
+    border-inline-start:1px solid #ffffff26;
+    margin:3px 0 4px 19px;padding:2px 0 2px 8px;gap:3px;
+  }
+  #root .app .sidebar .nav-submenu button {min-height:32px;padding:7px 9px;text-align:start;border-radius:6px;color:#c8e0d7;font-size:12px !important;line-height:1.3}
+  #root .app .sidebar-footer {color:#b4d0c5;border-top:1px solid #ffffff20;padding:10px 8px;font-size:11px !important}
+  @media(min-width:761px) and (max-width:900px){
+    #root .app .sidebar .nav {padding:9px 6px;justify-content:center}
+    #root .app .sidebar .nav.active::before {inset-inline-start:0}
+    #root .app .sidebar .nav-submenu {margin-inline-start:0;padding-inline-start:0;border:0}
+  }
+  @media(max-width:760px){
+    #root .app .sidebar .nav {min-height:44px;justify-content:flex-start}
+    #root .app .sidebar .nav-submenu button {min-height:42px}
+  }
+  /* Header: one calm surface with the current page as the focal point. */
+  #root .app .topbar {border-bottom-color:var(--farmi-ui-line) !important;box-shadow:0 1px 3px #102e2010;gap:12px}
+  #root .app .topbar-title h1 {font-size:20px !important;font-weight:720;letter-spacing:-.025em;margin:0;line-height:1.25}
+  #root .app .topbar-title .eyebrow {font-size:10px !important;text-transform:uppercase;letter-spacing:.085em;font-weight:650;color:var(--farmi-ui-caption);margin:0 0 3px}
+  #root .app .topbar .signout {border:1px solid var(--farmi-ui-line);border-radius:7px;font-size:12px !important;font-weight:600}
+  @media(min-width:761px){#root .app .topbar {min-height:64px;height:64px;padding:9px 16px}#root .app .topbar .sidebar-toggle {margin-inline-end:0}}
+  @media(max-width:560px){#root .app .topbar-title h1 {font-size:16px !important}#root .app .topbar-title .eyebrow {font-size:10px !important}}
+  /* Every module uses the same headings, control silhouette and table rhythm. */
+  #root .app :is(.card-title,.page-head,.section-heading,.modal-head,.hr-panel-heading,.accounting-section-head,.receivables-ledger-head) {
+    text-align:start;
+  }
+  #root .app :is(.card-title,.page-head,.section-heading,.modal-head,.hr-panel-heading,.accounting-section-head,.receivables-ledger-head) :is(h2,h3,p) {text-align:start}
+  #root .app :is(.card-title,.section-heading,.modal-head,.hr-panel-heading,.accounting-section-head) h3 {font-size:15px !important;font-weight:700;letter-spacing:-.01em}
+  #root .app :is(.card-title,.section-heading,.modal-head) p {color:var(--farmi-ui-caption);font-size:12px !important}
+  #root .app :is(.card,.modal) {border-color:var(--farmi-ui-line) !important}
+  #root .app .card {box-shadow:var(--farmi-ui-shadow)}
+  #root .app .modal {border-radius:var(--farmi-modal-radius) !important}
+  #root .app button:is(.primary,.secondary,.outline,.checkout-btn):not(.type):not(.inventory-tab):not(.icon-btn):not(.icon-button) {font-weight:650;border-radius:var(--farmi-control-radius) !important;box-shadow:none}
+  #root .app button:is(.secondary,.outline):not(.danger):not(.remove):not([aria-label^="Eliminar"]):not([style*="b91c1c"]) {
+    background-color:var(--farmi-ui-paper) !important;color:var(--farmi-ui-secondary-ink) !important;border-color:var(--farmi-ui-line) !important;
+  }
+  #root .app button:is(.secondary,.outline):not(.danger):not(.remove):not([aria-label^="Eliminar"]):not([style*="b91c1c"]):hover:not(:disabled) {background-color:var(--farmi-pro-head) !important}
+  #root .app button:is(.icon-btn,.icon-button):not(.danger-icon):not(.hr-delete-btn):not(.hr-reject-btn):not([aria-label^="Eliminar"]):not([title^="Eliminar"]) {
+    background-color:var(--farmi-pro-soft) !important;border-color:var(--farmi-ui-line) !important;
+  }
+  #root .app :is(.form-grid,.settings-form-grid,.accounting-form-grid,.hr-form-grid,.customer-form-grid,.receivables-payment-fields) label {text-align:start}
+  #root .app :is(.form-grid,.settings-form-grid,.accounting-form-grid,.hr-form-grid,.customer-form-grid,.receivables-payment-fields) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),select,textarea) {
+    border-color:var(--farmi-ui-line);border-radius:var(--farmi-control-radius);
+    text-align:start;
+  }
+  #root .app :is(.search,.search-pos,.invoice-search,.social-search,.customer-search-toolbar .search) {border-radius:var(--farmi-control-radius) !important;border-color:var(--farmi-ui-line) !important}
+  #root .app :is(.search,.search-pos,.invoice-search,.social-search):focus-within {border-color:var(--farmi-ui-primary,#16856b) !important;box-shadow:0 0 0 2px var(--farmi-pro-focus)}
+  #root .app :is(.table-wrap,.finance-table,.hr-table-wrap,.inventory-products-scroll) thead th {
+    background:var(--farmi-pro-head) !important;color:var(--farmi-ui-caption) !important;
+    border-bottom:1px solid var(--farmi-ui-line);font-size:12px !important;font-weight:700;
+  }
+  #root .app :is(.table-wrap,.finance-table,.hr-table-wrap,.inventory-products-scroll) tbody td {border-bottom-color:var(--farmi-ui-line);vertical-align:middle}
+  #root .app :is(.table-wrap,.finance-table,.hr-table-wrap,.inventory-products-scroll) tbody tr:hover>td {background-color:var(--farmi-pro-soft)}
+  #root .app :is(.modal-actions,.customer-form-footer,.payment-modal-actions) {border-top-color:var(--farmi-ui-line)}
+  /* Dashboard: use actual figures, a restrained summary header and aligned
+     metric typography. No fabricated trends or altered calculations. */
+  #root .app .dashboard-content > section {margin-block:0 !important}
+  #root .app .dashboard-content .dashboard-hero {
+    padding:14px 16px;gap:12px;justify-content:space-between;text-align:start;
+    border-radius:10px;background:var(--farmi-pro-nav) !important;color:#f0faf5;
+  }
+  #root .app .dashboard-content .dashboard-hero>div:first-child {min-width:0;text-align:start}
+  #root .app .dashboard-content .dashboard-hero h2 {font-size:20px !important;color:#fff;letter-spacing:-.025em;margin:4px 0}
+  #root .app .dashboard-content .dashboard-hero p {font-size:12px !important;color:#cbe4d9 !important;max-width:640px;margin:0;line-height:1.45}
+  #root .app .dashboard-content .dashboard-hero .pill {font-size:10px !important;color:#daf7e7 !important;background:#ffffff14 !important;border-color:#ffffff28 !important;letter-spacing:.06em}
+  #root .app .dashboard-content .dashboard-hero .hero-goal {
+    background:#ffffff0d !important;border:1px solid #ffffff28 !important;
+    color:#fff !important;border-radius:8px;padding:10px 12px;text-align:start;
+  }
+  #root .app .dashboard-content .dashboard-hero .hero-goal :is(span,small) {text-align:start;color:#d7eee2 !important;font-size:12px !important}
+  #root .app .dashboard-content .dashboard-hero .hero-goal strong {color:white !important;font-size:22px !important}
+  #root .app .dashboard-kpis .metric {position:relative;border-top:3px solid var(--farmi-ui-primary,#16856b) !important;padding:12px !important;min-height:108px}
+  #root .app .dashboard-kpis .metric-top {align-items:center;min-height:28px}
+  #root .app .dashboard-kpis .metric-top span {font-size:12px !important;font-weight:600;color:var(--farmi-ui-caption)}
+  #root .app .dashboard-kpis .metric-top svg {box-sizing:content-box;width:17px;height:17px;padding:6px;background:var(--farmi-pro-head);border-radius:7px;color:var(--farmi-ui-secondary-ink)}
+  #root .app .dashboard-kpis .metric>strong {font-size:clamp(18px,1.65vw,24px) !important;margin:7px 0 4px;min-height:27px;letter-spacing:-.025em}
+  #root .app .dashboard-kpis .metric>small {font-size:11px !important;min-height:0;line-height:1.4;color:var(--farmi-ui-caption)}
+  #root .app .dashboard-goals .metric {background:var(--farmi-pro-soft);border-color:var(--farmi-ui-line) !important}
+  #root .app .dashboard-goals .metric>strong {margin:6px 0 4px;min-height:26px}
+  #root .app .dashboard-content .progress-track {height:8px;margin-top:10px}
+  #root .app .dashboard-content .finance-summary>div,#root .app .dashboard-content .alert {padding-block:8px;border-color:var(--farmi-ui-line)}
+  /* Fix legacy white shortcuts in dark mode, including actual order/quote
+     headers rather than only the standard invoice shortcut wrapper. */
+  #root .app[data-theme="dark"] :is(.orders-page,.quotes-page,.standard-invoice) .orders-pending-shortcut {
+    background:var(--farmi-ui-secondary-bg) !important;border-color:var(--farmi-ui-line) !important;color:var(--farmi-ui-ink) !important;
+  }
+  #root .app[data-theme="dark"] .orders-pending-shortcut :is(.orders-pending-shortcut-copy strong,.orders-pending-shortcut-count) {color:var(--farmi-ui-ink) !important}
+  #root .app[data-theme="dark"] .orders-pending-shortcut .orders-pending-shortcut-copy small {color:var(--farmi-ui-caption) !important}
+  @media(max-width:560px){
+    #root .app .dashboard-content .dashboard-hero {padding:12px;align-items:stretch}
+    #root .app .dashboard-content .dashboard-hero h2 {font-size:18px !important}
+    #root .app .dashboard-kpis .metric {min-height:102px;padding:10px !important}
+    #root .app .dashboard-kpis .metric>strong {font-size:18px !important}
+  }
+  @media(prefers-reduced-motion:reduce){#root .app .sidebar .nav {transition:none}}
+}
