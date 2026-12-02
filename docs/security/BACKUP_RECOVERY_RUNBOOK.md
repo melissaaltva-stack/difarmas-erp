@@ -7,7 +7,7 @@ Fecha de revisión: 2026-12-02. Alcance: rama feat/orders-page-multidrafts y Far
 - Farmi-testing ACTIVE_HEALTHY, 2 cuentas, 2 snapshots ERP, 1 inventario compartido, 1755 productos, 2 eventos de inventario; 0 borradores en nube, registros de correlativos, recibos intercuentas, eventos comerciales y registros RRHH. Consulta de solo lectura; no se extrajo información personal ni comercial.
 - La vista previa del commit apunta a Farmi-testing, no a producción. Existen cuentas Administrador y Ventas previamente autenticadas; pruebas de aceptación real pendientes.
 - El conector disponible no permite verificar fecha/retención de los backups de base de datos ni descargar o restaurar una copia comercial independiente. No se ha certificado un backup comercial.
-- La comparación de CI se amplía para incluir tablas RRHH, definiciones de funciones FARMI, triggers y permisos; nueva comprobación pendiente de CI. No es prueba de restauración completa de Supabase Auth o Storage.
+- La comparación de CI se amplía para incluir tablas RRHH, definiciones de funciones FARMI, triggers y permisos; nueva comprobación aprobada en CI (f30c98f). No es prueba de restauración completa de Supabase Auth o Storage.
 
 ## Procedimiento para el operador (antes de liberar)
 1. Confirmar proyecto y entorno; identificar versión exacta de frontend, migraciones y fecha/hora de recuperación. Registrar la última copia exitosa y retención en el panel de Supabase (Database → Backups). No asumir que PITR está habilitado.
@@ -23,7 +23,7 @@ Fecha de revisión: 2026-12-02. Alcance: rama feat/orders-page-multidrafts y Far
 - Prohibido reactivar clientes antiguos que escriban inventario separado. Un rollback de Vercel no revierte la base de datos.
 
 ## Criterios de cierre
-- [x] Restauración lógica sintética en CI, versión 88fbd1f.
+- [x] Restauración lógica sintética ampliada en CI, versión f30c98f.
 - [ ] Fecha y retención comprobadas de copia comercial.
 - [ ] Restauración comercial independiente y conciliación.
 - [ ] Auth/Storage, pruebas de dispositivos y caja real.

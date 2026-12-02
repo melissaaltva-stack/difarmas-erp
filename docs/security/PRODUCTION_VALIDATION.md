@@ -1,5 +1,7 @@
 # Farmi: release gate for database and commercial integrity
 
+> Historical planning document. For verified implementation status and open release gates as of 2026-12-02, see [FINAL_AUDIT_REPORT.md](FINAL_AUDIT_REPORT.md). The architecture notes below describe earlier pilot conditions, not the current verified implementation.
+
 ## Preconditions
 - Production remains unchanged until an approved maintenance window and a verified backup exist.
 - Farmi-testing is an isolated project used for SQL verification; confirm it is active and that the preview points to it before any test. Never use commercial credentials in the pilot.
