@@ -2,8 +2,8 @@ import {test,expect} from '@playwright/test';
 const product={id:1,code:'AUDIT-001',name:'Producto de auditoría',category:'Medicamentos',laboratory:'Prueba',presentation:'Unidad',cost:10,retail:20,wholesale:15,stock:5,minStock:1,lot:'AUDIT',expiry:'2099-12-31',supplier:'Prueba'};
 const empty={customers:[],products:[product],sales:[],purchases:[],expenses:[],receivables:[],payables:[],inventoryMovements:[],monthlyGoal:100000,fixedExpenses:25000};
 const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
-async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture=empty}={}){
- let commits=0;const patches=[];let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
+async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false}={}){
+ let commits=0;const patches=[];const workspaceReads=[],workspaceWrites=[],workspaceSaved=[];const workspaceRows=new Map();let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
  const user={id:'11111111-1111-4111-8111-111111111111',aud:'authenticated',role:'authenticated',email:'audit@farmi.invalid',app_metadata:{farmi_active:true,farmi_role:hr?'RRHH':readOnly?'Solo lectura':'Administrador',farmi_permissions:hr?['rrhh']:['dashboard','ventas','inventario','facturacion_estandar']},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
  const token=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:user.id,aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600,app_metadata:user.app_metadata})+'.test';
  const session={access_token:token,refresh_token:'test-refresh-token',token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user};
@@ -32,10 +32,22 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
   if(url.pathname==='/rest/v1/farmi_account_workspaces'){
    const scope=(url.searchParams.get('scope')||'').replace('eq.','');
    if(route.request().method()==='GET'){
-    await new Promise(resolve=>setTimeout(resolve,450));
-    return json({user_id:user.id,scope,revision:'audit-workspace-1',payload:scope==='order_drafts'?{drafts:[{id:'audit-draft',customer:'',customerRtn:'',items:[]}],titles:{}}:{leads:[],links:{whatsapp:'',instagram:'',facebook:'',tiktok:''}}});
+    workspaceReads.push(scope);
+    await new Promise(resolve=>setTimeout(resolve,workspaceDelay));
+    if(workspaceRows.has(scope))return json(workspaceRows.get(scope));
+    if(workspaceMissing)return json(null);
+    const row={user_id:user.id,scope,revision:'audit-workspace-1',payload:scope==='order_drafts'?{drafts:[{id:'audit-draft',orderNumber:'PED-AUDIT-1',customer:'',customerRtn:'',items:[]}],titles:{}}:{leads:[],links:{whatsapp:'',instagram:'',facebook:'',tiktok:''}}};
+    workspaceRows.set(scope,row);return json(row);
    }
-   return json({revision:route.request().postDataJSON()?.revision});
+   const body=route.request().postDataJSON(),writeScope=scope||body.scope;
+   workspaceWrites.push({scope:writeScope,body,expected:url.searchParams.get('revision')});
+   await new Promise(resolve=>setTimeout(resolve,workspaceWriteDelay));
+   if(workspaceDeny)return json({code:'23505',message:'Revision conflict'},409);
+   const previous=workspaceRows.get(writeScope);
+   if(route.request().method()==='PATCH'&&url.searchParams.get('revision')!=='eq.'+previous?.revision)return json(null);
+   workspaceRows.set(writeScope,{user_id:user.id,scope:writeScope,payload:body.payload,revision:body.revision});
+   workspaceSaved.push({scope:writeScope,body});
+   return json({revision:body.revision});
   }
   if(url.pathname==='/rest/v1/rpc/farmi_shared_inventory_read')return json({state:fixture,inventory_revision:'audit-rev-1',personal_revision:null});
   if(url.pathname==='/rest/v1/rpc/farmi_next_invoice_number')return json({number:'FAC-00000001',sequence:1,kind:'pos'});
@@ -46,7 +58,7 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
   }
   return json(null);
  });
- return {commits:()=>commits,patches,release:()=>{if(!released){released=true;resolveCommit();}}};
+ return {commits:()=>commits,patches,workspaceReads,workspaceWrites,workspaceSaved,release:()=>{if(!released){released=true;resolveCommit();}}};
 }
 async function openPos(page){
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -464,4 +476,54 @@ test('inventory product actions never cover expiry and FEFO tables stay within t
   }
  }
  expect(backend.commits()).toBe(0);
+});
+
+
+test('authorized workspaces preload once, preserve pending edits and reopen without new reads',async({page})=>{
+ const backend=await setup(page,{workspaceDelay:750,workspaceWriteDelay:600});backend.release();
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ await expect.poll(()=>backend.workspaceReads.slice().sort()).toEqual(['order_drafts','social_sales']);
+ await page.waitForTimeout(850);
+ expect(backend.workspaceWrites).toHaveLength(0);
+ await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
+ const title=page.getByRole('textbox',{name:'Nombre de la pestaña del pedido',exact:true}).first();
+ await expect(title).toBeVisible();
+ await title.fill('Borrador conservado');
+ await expect.poll(()=>backend.workspaceWrites.some(w=>w.scope==='order_drafts'&&w.body.payload.drafts[0].tabTitle==='Borrador conservado')).toBeTruthy();
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ await expect.poll(()=>backend.workspaceSaved.some(w=>w.scope==='order_drafts'&&w.body.payload.drafts[0].tabTitle==='Borrador conservado')).toBeTruthy();
+ await visualNavigate(page,'Facturación','Redes sociales','Redes sociales / Ventas',false);
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
+ await expect(title).toHaveValue('Borrador conservado');
+ await visualNavigate(page,'Facturación','Redes sociales','Redes sociales / Ventas',false);
+ expect(backend.workspaceReads.slice().sort()).toEqual(['order_drafts','social_sales']);
+ expect(backend.workspaceWrites.filter(w=>w.scope==='order_drafts').every(w=>w.expected?.startsWith('eq.'))).toBeTruthy();
+});
+test('workspace prefetch is read only, including missing remote records',async({page})=>{
+ const backend=await setup(page,{workspaceMissing:true,workspaceDelay:100});backend.release();
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ await expect.poll(()=>backend.workspaceReads.length).toBe(2);
+ await page.waitForTimeout(400);
+ expect(backend.workspaceWrites).toHaveLength(0);
+});
+test('HR cannot prefetch unauthorized workspaces',async({page})=>{
+ const backend=await setup(page,{hr:true,workspaceDelay:100});backend.release();
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ await page.waitForTimeout(600);
+ expect(backend.workspaceReads).toEqual([]);
+ expect(backend.workspaceWrites).toEqual([]);
+});
+test('workspace conflict remains visible after navigating away',async({page})=>{
+ const backend=await setup(page,{workspaceDelay:100,workspaceWriteDelay:600,workspaceDeny:true});backend.release();
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
+ await page.getByRole('textbox',{name:'Nombre de la pestaña del pedido',exact:true}).first().fill('Conflicto de auditoría');
+ await expect.poll(()=>backend.workspaceWrites.length).toBeGreaterThan(0);
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ await expect(page.getByRole('alert').filter({hasText:'Otra sesión modificó el espacio de trabajo'})).toBeVisible();
+ expect(backend.workspaceSaved).toHaveLength(0);
+ await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
+ await expect(page.getByRole('textbox',{name:'Nombre de la pestaña del pedido',exact:true}).first()).toHaveValue('Conflicto de auditoría');
+ expect(backend.workspaceReads.filter(s=>s==='order_drafts')).toHaveLength(1);
 });
