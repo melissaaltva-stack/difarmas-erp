@@ -1,7 +1,8 @@
 import type {Product,InventoryLot,SaleRecord,SaleAdjustmentRecord,InventoryMovement} from '../domain/types';
 import {isValidDateOnly,localDateKey,dateKey} from '../utils/dates';
 export type PriorityReason={kind:'expiry'|'manual'|'excess'|'rotation'|'promotion';text:string;rank:number};
-export type SalesPriority={product:Product;available:number;reasons:PriorityReason[];rank:number;daysRemaining:number;expiringUnits:number;campaignUnits?:number};
+export type ExpiringLot={key:string;lotCode:string;expiry:string;daysRemaining:number;quantity:number;source:'fefo'|'product'};
+export type SalesPriority={expiringLots:ExpiringLot[];product:Product;available:number;reasons:PriorityReason[];rank:number;daysRemaining:number;expiringUnits:number;campaignUnits?:number};
 const days=(a:string,b:string)=>(Date.parse(a+'T00:00:00Z')-Date.parse(b+'T00:00:00Z'))/86400000;
 const valid=(s:unknown):s is string=>typeof s==='string'&&isValidDateOnly(s);
 const positive=(n:number)=>Number.isFinite(n)&&n>0;
@@ -23,15 +24,16 @@ export function buildSalesPriorities({products,lots,fefoProductIds,sales,adjustm
  const out:SalesPriority[]=[];
  for(const product of products){
   if(product.itemType==='Servicio'||product.itemType==='Insumo'||!positive(product.stock))continue;
-  let available=product.stock,expiry=product.expiry,expiringUnits=0;
+  let available=product.stock,expiry=product.expiry,expiringUnits=0;let expiringLots:ExpiringLot[]=[];
   if(managed.has(product.id)||byProduct.has(product.id)){
    const group=byProduct.get(product.id)??[];
    if(!managed.has(product.id)||!group.length||group.some(l=>!Number.isFinite(l.quantityRemaining)||l.quantityRemaining<0||(l.quantityRemaining>0&&!valid(l.expiry)))||Math.abs(group.reduce((n,l)=>n+l.quantityRemaining,0)-product.stock)>1e-8)continue;
    const eligible=group.filter(l=>positive(l.quantityRemaining)&&l.expiry>today&&!['Bloqueado','Vencido','Agotado'].includes(String((l as InventoryLot&{status?:string}).status??'')));
    available=eligible.reduce((n,l)=>n+l.quantityRemaining,0);if(!positive(available))continue;
    expiry=eligible.reduce((earliest,l)=>!earliest||l.expiry<earliest?l.expiry:earliest,'');
-   expiringUnits=eligible.filter(l=>days(l.expiry,today)<=90).reduce((n,l)=>n+l.quantityRemaining,0);
-  }else{if(!valid(expiry)||expiry<=today)continue;if(days(expiry,today)<=90)expiringUnits=available;}
+   expiringLots=eligible.filter(l=>days(l.expiry,today)<=90).map(l=>({key:'lot:'+l.id,lotCode:l.lotCode,expiry:l.expiry,daysRemaining:days(l.expiry,today),quantity:l.quantityRemaining,source:'fefo'}));
+   expiringUnits=expiringLots.reduce((n,l)=>n+l.quantity,0);
+  }else{if(!valid(expiry)||expiry<=today)continue;if(days(expiry,today)<=90){expiringUnits=available;expiringLots=[{key:'product:'+product.id,lotCode:product.lot,expiry,daysRemaining:days(expiry,today),quantity:available,source:'product'}];}}
   const remaining=days(expiry,today),reasons:PriorityReason[]=[];
   if(remaining<=90)reasons.push({kind:'expiry',rank:remaining<=30?1:2,text:'Vence en '+remaining+' d · '+expiringUnits+' unidades por vencer'});
   const manual=product.salesPriority,history=activity.get(product.id);let campaignUnits:number|undefined;
@@ -42,7 +44,7 @@ export function buildSalesPriorities({products,lots,fefoProductIds,sales,adjustm
   }
   if(positive(product.minStock)&&available>=Math.max(3*product.minStock,product.minStock+5))reasons.push({kind:'excess',rank:4,text:'Existencia ≥3 veces el mínimo'});
   if(product.promotion?.active&&active(product.promotion.startsAt,product.promotion.endsAt,today))reasons.push({kind:'promotion',rank:5,text:'Promoción registrada vigente'});
-  if(reasons.length)out.push({product,available,reasons,rank:Math.min(...reasons.map(r=>r.rank)),daysRemaining:remaining,expiringUnits,campaignUnits});
+  if(reasons.length)out.push({product,available,reasons,rank:Math.min(...reasons.map(r=>r.rank)),daysRemaining:remaining,expiringUnits,expiringLots,campaignUnits});
  }
  return out.sort((a,b)=>a.rank-b.rank||a.daysRemaining-b.daysRemaining||b.available-a.available||a.product.id-b.product.id);
 }

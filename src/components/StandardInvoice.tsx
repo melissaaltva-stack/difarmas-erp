@@ -1,4 +1,3 @@
-import {SalesPriorityReminder} from './SalesPriority';
 import {DocumentProductSearch,DocumentProductResult,DocumentLinesHeading,DocumentLineColumns,DocumentTotals,DocumentActions,DocumentProductLine,DocumentNotes} from './SalesDocumentLayout';
 import { sharedInventoryEnabled } from '../services/remoteErpState';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -122,7 +121,7 @@ export function StandardInvoice({products,customers,sales,settings,payment,setPa
   setInvoiceNumber(nextInvoiceNumber([...sales.filter(s=>s.type==='factura_estandar').map(s=>s.invoiceNumber??''),record.invoiceNumber??number]));setNotes('');setIncludeNotes(true);
   if(shouldPrintAfterSave)printInvoice(record);
  };
- return <div className="content standard-invoice sales-document-page"><SalesPriorityReminder/>
+ return <div className="content standard-invoice sales-document-page">
  <div className="page-intro standard-invoice-shortcuts sales-document-shortcuts">
   <button type="button" className="orders-pending-shortcut" onClick={()=>setAiModalOpen(true)} aria-haspopup="dialog" aria-expanded={aiModalOpen}><span className="orders-pending-shortcut-icon"><BrainCircuit size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Asistente IA</strong><small>Consultar al asistente farmacéutico</small></span></button>
   <button type="button" className="orders-pending-shortcut" onClick={()=>{setShowHistory(true);setNotice('');}} aria-haspopup="dialog" aria-expanded={showHistory}><span className="orders-pending-shortcut-icon"><ClipboardList size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Historial de facturas</strong><small>Consultar y reimprimir facturas</small></span></button>

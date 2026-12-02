@@ -537,11 +537,22 @@ test('sales priorities appear in four selling modules and exclude unsafe invento
  await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
  for(const [parent,child,title] of visualRoutes.slice(1,5)){
   await visualNavigate(page,parent,child,title,false);
-  const reminder=page.getByRole('region',{name:'Impulso de ventas'});
+  const trigger=page.getByRole('button',{name:/^Por vencer/});
+  await expect(trigger).toBeVisible();
+  await trigger.click();
+  const reminder=page.getByRole('dialog',{name:'Productos próximos a vencer'});
   await expect(reminder).toBeVisible();
-  await reminder.getByRole('button',{name:/Productos prioritarios/}).click();
   await expect(reminder.getByText(priority.name,{exact:true})).toBeVisible();
   await expect(reminder.getByText(expired.name,{exact:true})).toHaveCount(0);
+  await reminder.getByRole('button',{name:/31–60 días/}).click();
+  await expect(reminder.getByText(priority.name,{exact:true})).toHaveCount(0);
+  await reminder.getByRole('button',{name:'Ver todos',exact:true}).click();
+  await reminder.getByRole('button',{name:'Buscar '+priority.name,exact:true}).click();
+  await expect(reminder).not.toBeVisible();
+  const search=page.getByRole('textbox',{name:title==='Ventas / POS'?'Buscar o escanear código de producto':'Buscar producto',exact:true});
+  await expect(search).toHaveValue(priority.code);
+  await expect(page.locator('.sales-priority-mark').filter({hasText:'Vence en 15 d'}).first()).toBeVisible();
+  await expect(page.locator('.sales-document-line')).toHaveCount(0);
   expect(backend.commits()).toBe(0);
  }
  await visualNavigate(page,'Inventario',null,'Inventario',false);

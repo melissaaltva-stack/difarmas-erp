@@ -1,4 +1,3 @@
-import {SalesPriorityReminder} from './SalesPriority';
 import {DocumentProductSearch,DocumentProductResult,DocumentLinesHeading,DocumentLineColumns,DocumentTotals,DocumentActions,DocumentProductLine,DocumentNotes} from './SalesDocumentLayout';
 import {draftKey,tabTitleKey,type OrderDraft,type useOrderWorkspace} from '../hooks/useSessionWorkspaces';
 import {WorkspaceStatus} from './WorkspaceStatus';
@@ -141,7 +140,7 @@ function OrdersEditor({orders,onDelete,onInvoice,userId,products,customers,onSav
  };
  const activeNew=newDrafts.find(draft=>'new:'+draft.id===activeTab);
  const activeSaved=orders.find(order=>'saved:'+order.id===activeTab&&editingIds.includes(order.id));
- return <div className="content standard-invoice orders-page sales-document-page"><SalesPriorityReminder/>
+ return <div className="content standard-invoice orders-page sales-document-page">
   <div className="page-intro standard-invoice-shortcuts sales-document-shortcuts orders-heading"><button type="button" className="orders-pending-shortcut" onClick={()=>setPendingModalOpen(true)} aria-haspopup="dialog" aria-expanded={pendingModalOpen}><span className="orders-pending-shortcut-icon"><ClipboardList size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Pedidos pendientes</strong><small>Consultar pedidos por facturar</small></span><span className="orders-pending-shortcut-count">{pending.length}</span></button></div>
   <section className="card orders-workspace sales-document-workspace">
    <div className="orders-tabs-bar" role="tablist" aria-label="Pedidos abiertos">

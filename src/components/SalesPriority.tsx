@@ -1,5 +1,5 @@
-import {createContext,useContext,useMemo,useState,type ReactNode} from 'react';
-import {Flag,ChevronDown,Search,Pencil} from 'lucide-react';
+import {createContext,useContext,useId,useMemo,useRef,useState,type ReactNode} from 'react';
+import {Flag,Search,Pencil,BellRing,CalendarClock,X} from 'lucide-react';
 import type {Product} from '../domain/types';
 import type {SalesPriority} from '../services/salesPriorityService';
 const PriorityContext=createContext<ReadonlyMap<number,SalesPriority>>(new Map());
@@ -7,19 +7,37 @@ export function SalesPriorityProvider({items,children}:{items:SalesPriority[];ch
  const index=useMemo(()=>new Map(items.map(p=>[p.product.id,p])),[items]);
  return <PriorityContext.Provider value={index}>{children}</PriorityContext.Provider>;
 }
-const label=(p:SalesPriority)=>p.rank===1?'Vence pronto':p.rank===2?'Por vencer':p.rank===3?'Prioridad comercial':p.rank===4?'Rotación / stock':'Promoción';
+const label=(p:SalesPriority)=>p.rank<=2?'Vence en '+p.daysRemaining+' d':p.rank===3?'Prioridad comercial':p.rank===4?'Rotación / stock':'Promoción';
 export function SalesPriorityMark({productId}:{productId:number}){
  const p=useContext(PriorityContext).get(productId);
  return p?<span className={'sales-priority-mark priority-'+p.rank} title={p.reasons.map(r=>r.text).join(' · ')}><Flag size={12} aria-hidden="true"/>{label(p)}</span>:null;
 }
-export function SalesPriorityReminder(){
- const index=useContext(PriorityContext),[open,setOpen]=useState(false),[all,setAll]=useState(false);
- const items=Array.from(index.values());
- if(!items.length)return null;
- return <section className="sales-priority-reminder" aria-label="Impulso de ventas">
-  <button type="button" className="sales-priority-toggle" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><Flag size={16}/><strong>Productos prioritarios</strong><span className="sales-priority-count">{items.length}</span>{items.some(p=>p.rank===1)&&<span className="sales-priority-urgent">{items.filter(p=>p.rank===1).length} por vencer pronto</span>}<ChevronDown size={16} className={open?'is-open':''}/></button>
-  {open&&<div className="sales-priority-body"><div className="sales-priority-items">{items.slice(0,all?50:5).map(p=><div className="sales-priority-item" key={p.product.id}><div><strong>{p.product.name}</strong><small>{p.product.code} · Disponible: {p.available} · {p.reasons[0].text}</small></div><SalesPriorityMark productId={p.product.id}/></div>)}</div>{items.length>5&&<button type="button" className="secondary" onClick={()=>setAll(v=>!v)}>{all?'Ver menos':'Ver más prioridades (hasta 50)'}</button>}<small className="sales-priority-disclaimer">Recordatorio interno: confirma necesidad, indicación, cantidad y vigencia del lote. No sustituye el criterio clínico ni autoriza descuentos.</small></div>}
- </section>;
+export function SalesExpiryReminder({onSearch}:{onSearch:(value:string)=>void}){
+ const index=useContext(PriorityContext);
+ const ref=useRef<HTMLDialogElement>(null),id=useId();
+ const [range,setRange]=useState<'all'|'30'|'60'|'90'>('all'),[query,setQuery]=useState('');
+ const rows=useMemo(()=>Array.from(index.values()).flatMap(p=>p.expiringLots.map(lot=>({product:p.product,lot}))).sort((a,b)=>a.lot.daysRemaining-b.lot.daysRemaining||a.product.name.localeCompare(b.product.name,'es')||a.lot.key.localeCompare(b.lot.key)),[index]);
+ const counts=[rows.filter(r=>r.lot.daysRemaining<=30).length,rows.filter(r=>r.lot.daysRemaining>30&&r.lot.daysRemaining<=60).length,rows.filter(r=>r.lot.daysRemaining>60).length];
+ const productCount=new Set(rows.map(r=>r.product.id)).size;
+ const shown=rows.filter(({product,lot})=>(range==='all'||(range==='30'?lot.daysRemaining<=30:range==='60'?lot.daysRemaining>30&&lot.daysRemaining<=60:lot.daysRemaining>60))&&[product.name,product.code,lot.lotCode].join(' ').toLocaleLowerCase('es').includes(query.trim().toLocaleLowerCase('es')));
+ const close=()=>ref.current?.close();
+ const open=()=>{setRange('all');setQuery('');ref.current?.showModal();};
+ return <div className="sales-expiry-control">
+  <button type="button" className={'sales-expiry-trigger'+(counts[0]?' has-urgent':'')} aria-haspopup="dialog" onClick={open} title={productCount+' productos próximos a vencer'}><BellRing size={16} aria-hidden="true"/><span>Por vencer</span><span className="sales-expiry-count">{productCount}</span></button>
+  <dialog ref={ref} className="sales-expiry-dialog" aria-labelledby={id} onClick={e=>{if(e.target===e.currentTarget)close();}}>
+   <header className="sales-expiry-header"><div><CalendarClock size={20} aria-hidden="true"/><h3 id={id}>Productos próximos a vencer</h3></div><button type="button" className="icon-button" aria-label="Cerrar recordatorio" onClick={close}><X size={18}/></button></header>
+   <div className="sales-expiry-ranges" aria-label="Filtrar por vencimiento">
+    {([{key:'30',text:'1–30 días',count:counts[0]},{key:'60',text:'31–60 días',count:counts[1]},{key:'90',text:'61–90 días',count:counts[2]}] as const).map(r=><button type="button" key={r.key} className={'sales-expiry-range range-'+r.key} aria-pressed={range===r.key} onClick={()=>setRange(v=>v===r.key?'all':r.key)}><span>{r.text}</span><strong>{r.count}</strong><small>lotes</small></button>)}
+   </div>
+   <div className="sales-expiry-filter"><Search size={16} aria-hidden="true"/><input aria-label="Buscar en próximos a vencer" placeholder="Buscar producto, código o lote" value={query} onChange={e=>setQuery(e.target.value)}/><button type="button" className="secondary" onClick={()=>{setRange('all');setQuery('');}}>Ver todos</button></div>
+   <div className="sales-expiry-summary">{productCount} productos · {rows.length} registros de vencimiento</div>
+   <div className="sales-expiry-list">
+    {shown.map(({product,lot})=><div className="sales-expiry-item" key={product.id+':'+lot.key}><div><strong>{product.name}</strong><small>{product.code} · {lot.lotCode?'Lote: '+lot.lotCode:'Sin lote registrado'} · {lot.quantity} unidades disponibles</small><small className={'sales-expiry-days'+(lot.daysRemaining<=30?' urgent':'')}>Vence en {lot.daysRemaining} {lot.daysRemaining===1?'día':'días'} · {lot.expiry.split('-').reverse().join('/')}{lot.source==='product'?' · Ficha de producto':''}</small></div><button type="button" className="icon-button" aria-label={'Buscar '+product.name} title="Localizar producto" onClick={()=>{onSearch(product.code||product.name);close();}}><Search size={17}/></button></div>)}
+    {!shown.length&&<p className="muted">No hay productos próximos a vencer para este filtro.</p>}
+   </div>
+   <p className="sales-priority-disclaimer">Solo existencias vigentes verificables. Antes de dispensar, confirma el lote y que su vigencia cubra el tratamiento o uso previsto. No es una recomendación clínica.</p>
+  </dialog>
+ </div>;
 }
 export function SalesPriorityManager({products,canManage,onEdit}:{products:Product[];canManage:boolean;onEdit:(p:Product)=>void}){
  const index=useContext(PriorityContext),[query,setQuery]=useState(''),[onlyPriority,setOnlyPriority]=useState(false),[page,setPage]=useState(0);

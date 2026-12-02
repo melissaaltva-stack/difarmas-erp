@@ -1,12 +1,12 @@
 import {useId,useState,type ReactNode} from 'react';
 import {Search,Plus,ChevronDown,Trash2} from 'lucide-react';
 import type {Product} from '../domain/types';
-import {SalesPriorityMark} from './SalesPriority';
+import {SalesPriorityMark,SalesExpiryReminder} from './SalesPriority';
 
 export function DocumentProductSearch({value,onChange,children}:{value:string;onChange:(value:string)=>void;children:ReactNode}){
  return <section className="card invoice-products-card">
   <div className="section-heading"><div><h3>Detalle de productos</h3></div></div>
-  <div className="invoice-search"><Search size={17}/><input aria-label="Buscar producto" value={value} onChange={e=>onChange(e.target.value)} placeholder="Buscar producto o escanear código"/></div>
+  <div className="sales-expiry-search-row"><div className="invoice-search"><Search size={17}/><input aria-label="Buscar producto" value={value} onChange={e=>onChange(e.target.value)} placeholder="Buscar producto o escanear código"/></div><SalesExpiryReminder onSearch={onChange}/></div>
   {value.trim()&&<div className="invoice-product-results">{children}</div>}
  </section>;
 }
