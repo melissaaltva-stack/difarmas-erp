@@ -17,9 +17,9 @@ export function printStyleCss(style:PrintDesignStyle,root:string,header:string,l
  const align=style.headerAlign==='left'||style.headerAlign==='right'?style.headerAlign:'center';
  return root+'{font-family:'+font+',sans-serif!important;font-size:'+size+'pt!important}'+root+' :is(p,small,td,th,.detail,.item-name,.item-lab,.item-meta,.item-total,.total-row,.payment,.notes){font-size:'+size+'pt!important}'+header+'{text-align:'+align+'!important}'+logo+'{display:block;margin-left:'+(align==='left'?'0':'auto')+'!important;margin-right:'+(align==='right'?'0':'auto')+'!important}';
 }
-export function printSheetHtml(html:string):Promise<void>{
+export function printSheetHtml(html:string,frameTitle='Impresión de factura'):Promise<void>{
  return new Promise((resolve,reject)=>{
-  const frame=document.createElement('iframe');frame.title='Impresión de factura';frame.style.cssText='position:fixed;left:-10000px;top:0;width:816px;height:1056px;border:0';
+  const frame=document.createElement('iframe');frame.title=frameTitle;frame.style.cssText='position:fixed;left:-10000px;top:0;width:816px;height:1056px;border:0';
   let finished=false;
   const cleanup=()=>{frame.remove();};
   const fail=()=>{if(finished)return;finished=true;cleanup();reject(new Error('No se pudo abrir la impresión de la factura.'));};

@@ -1,5 +1,5 @@
 import { logoImageSource } from './companyLogo';
-import type {DocumentLayout,LayoutField,PrintDesignKey,ErpSettings,SaleRecord} from '../domain/types';
+import type {DocumentLayout,LayoutField,PrintDesignKey,ErpSettings,OrderRecord,SaleRecord} from '../domain/types';
 import {designStyle,standardDefaults,invoiceDefaults,quoteDefaults} from './documentDesign';
 export type LayoutData={values:Record<string,string>;rows:Record<string,string>[];logo?:string;fiscal:boolean;title:string};
 const clamp=(v:unknown,min:number,max:number,fallback:number)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):fallback;
@@ -20,9 +20,9 @@ const baseFields=():LayoutField[]=>[
  field('logo','',{align:'center'}),field('business','',{align:'center',size:13,bold:true}),field('rtn','RTN: ',{align:'center'}),field('address','',{align:'center'}),field('contact','',{align:'center'}),field('title','',{align:'center',size:12,bold:true}),field('subtitle','',{align:'center'}),field('number','N.º: ',{bold:true}),field('date','Fecha: '),field('customer','Cliente: '),field('customerRtn','RTN: '),field('customerPhone','Tel.: '),field('customerAddress','Dirección: '),field('seller','Vendedor: '),field('due','Vence: '),field('items',''),field('subtotal','Subtotal: ',{align:'right'}),field('discount','Descuento: ',{align:'right'}),field('tax','ISV: ',{align:'right'}),field('total','TOTAL: ',{align:'right',bold:true,size:12}),field('payment','Forma de pago: '),field('terms','Condición: '),field('received','Recibido: '),field('change','Cambio: '),field('notes','Notas: '),field('footer','',{align:'center'}),field('signatures','',{text:'Firma autorizada',align:'center',visible:false}),field('legend','',{align:'center'})
 ];
 export function layoutFor(settings:ErpSettings,key:PrintDesignKey):DocumentLayout{
- const pos=key==='pos-ticket'||key==='pos-letter',standard=key==='standard',quote=key==='quote';
+ const pos=key==='pos-ticket'||key==='pos-letter',standard=key==='standard',quote=key==='quote',order=key==='order';
  const f=standard?{...standardDefaults,...settings.standardPrintFormat}:pos?{...invoiceDefaults[key==='pos-ticket'?'ticket':'carta'],...settings.invoicePrintFormats?.[key==='pos-ticket'?'ticket':'carta']}:quote?{...quoteDefaults,...settings.quotePrintFormat}:settings.templates.find(t=>t.id===key);
- const paper=standard?(settings.standardPrintFormat?.paperSize??'ticket'):pos?(key==='pos-ticket'?'ticket':'carta'):quote?(settings.quotePrintFormat?.paperSize??'A4'):(settings.templates.find(t=>t.id===key)?.paperSize??'A4');
+ const paper=order?'carta':standard?(settings.standardPrintFormat?.paperSize??'ticket'):pos?(key==='pos-ticket'?'ticket':'carta'):quote?(settings.quotePrintFormat?.paperSize??'A4'):(settings.templates.find(t=>t.id===key)?.paperSize??'A4');
  const style=designStyle(settings,key,paper==='ticket');
  const fields=baseFields().map(x=>({...x,size:x.size===9?style.fontSizePt:x.size,align:['business','logo','title','subtitle','address','rtn','contact'].includes(x.binding)?style.headerAlign:x.align}));
  const show=(id:string,visible:boolean)=>{const x=fields.find(x=>x.binding===id);if(x)x.visible=visible};
@@ -30,6 +30,10 @@ export function layoutFor(settings:ErpSettings,key:PrintDesignKey):DocumentLayou
  if(f){show('logo',f.showLogo);content('title',f.title);content('subtitle',f.subtitle);content('footer',f.footer);if('showSignatures'in f)show('signatures',f.showSignatures);}
  if(pos){const p=settings.invoicePrintFormats?.[key==='pos-ticket'?'ticket':'carta']??invoiceDefaults[key==='pos-ticket'?'ticket':'carta'];['customer','customerRtn','customerPhone','customerAddress'].forEach(k=>show(k,p.showCustomer));['payment','terms','received','change'].forEach(k=>show(k,p.showPaymentDetails));show('subtotal',false);show('discount',false);show('tax',false);}
  if(quote){const q=settings.quotePrintFormat??quoteDefaults;['rtn','address','contact'].forEach(k=>show(k,q.showBusinessData));['customer','seller','due','payment','customerRtn','customerPhone','customerAddress'].forEach(k=>show(k,q.showClientData));show('notes',q.showNotes);show('discount',q.showDiscount);show('received',false);show('change',false);}
+ if(order){
+  content('title','PEDIDO DE VENTA');
+  ['discount','terms','received','change','legend'].forEach(binding=>show(binding,false));
+ }
  if(isAccountNote(key)){
   const selectedFields=new Set(['logo','business','rtn','address','contact','title','subtitle','number','date','customer','total','notes','signatures','footer']);
   const noteFields=fields.filter(f=>selectedFields.has(f.binding));
@@ -37,8 +41,8 @@ export function layoutFor(settings:ErpSettings,key:PrintDesignKey):DocumentLayou
   noteFields.splice(insertAt,0,field('reference','Factura relacionada: '),field('balanceBefore','Saldo anterior: '),field('balanceAfter','Saldo resultante: '));
   fields.splice(0,fields.length,...noteFields);
  }
- if(!standard&&!pos&&!quote){for(const name of settings.templates.find(t=>t.id===key)?.customFields??[])fields.push(field('custom','',{id:'custom-'+fields.length,text:name+': __________________'}));}
- const base:DocumentLayout={fields,paper,margin:'marginsMm'in (f??{})?Number((f as {marginsMm:number}).marginsMm):paper==='ticket'?4:10,font:style.font,orientation:'portrait',logoWidth:30,columns:Object.fromEntries(columns.map(k=>[k,{label:columnLabels[k],width:k==='name'?38:k==='total'?22:12,visible:k==='name'||k==='qty'||k==='price'||k==='total'||(standard&&['unit','discount','tax','lab'].includes(k))||(quote&&k==='code'&&(settings.quotePrintFormat?.showProductCodes??true))||(quote&&k==='tax')||(quote&&k==='discount'&&(settings.quotePrintFormat?.showDiscount??true)),align:k==='name'||k==='lab'?'left':'right'}]))};
+ if(!standard&&!pos&&!quote&&!order){for(const name of settings.templates.find(t=>t.id===key)?.customFields??[])fields.push(field('custom','',{id:'custom-'+fields.length,text:name+': __________________'}));}
+ const base:DocumentLayout={fields,paper,columnOrder:order?['code','name','qty','unit','price','discount','tax','total','lab']:undefined,margin:order?14:'marginsMm'in (f??{})?Number((f as {marginsMm:number}).marginsMm):paper==='ticket'?4:10,font:style.font,orientation:'portrait',logoWidth:30,columns:Object.fromEntries(columns.map(k=>[k,{label:columnLabels[k],width:k==='name'?38:k==='total'?22:12,visible:k==='name'||k==='qty'||k==='price'||k==='total'||(standard&&['unit','discount','tax','lab'].includes(k))||(order&&['code','unit'].includes(k))||(quote&&k==='code'&&(settings.quotePrintFormat?.showProductCodes??true))||(quote&&k==='tax')||(quote&&k==='discount'&&(settings.quotePrintFormat?.showDiscount??true)),align:k==='name'||k==='lab'||(order&&k==='code')?'left':'right'}]))};
  if(pos&&(f as {showPrices?:boolean}|undefined)?.showPrices===false)base.columns.price.visible=false;
  return normalizeLayout(settings.documentLayouts?.[key],base,key);
 }
@@ -64,8 +68,56 @@ export function businessValues(settings:ErpSettings){return {business:settings.b
 export function standardData(invoice:SaleRecord,settings:ErpSettings):LayoutData{
  return {title:'Factura '+(invoice.invoiceNumber??''),fiscal:true,logo:settings.logoDataUrl,values:{...businessValues(settings),number:invoice.invoiceNumber??'—',date:invoice.invoiceDate||invoice.date,customer:invoice.customer||'Consumidor Final',customerRtn:invoice.customerRtn??'',customerPhone:invoice.customerPhone??'',customerAddress:invoice.customerAddress??'',seller:invoice.seller??'General',due:invoice.terms==='Crédito'?invoice.maxDate??'':'',subtotal:money(invoice.total+(invoice.discountTotal??0)-(invoice.taxTotal??0)),discount:money(invoice.discountTotal??0),tax:money(invoice.taxTotal??0),total:money(invoice.total),payment:invoice.payment,terms:invoice.terms??'',notes:invoice.notes??''},rows:(invoice.items??[]).map(i=>({name:i.productName,lab:i.laboratory,qty:String(i.qty),unit:i.unit??'Unidad',price:money(i.baseUnitPrice??i.unitPrice),discount:String(i.discountPercent??0),tax:String(i.taxPercent??0),total:money(i.lineTotal??i.revenue)}))};
 }
+export type OrderPrintInput = Pick<OrderRecord,'number'|'date'|'customer'|'customerRtn'|'items'|'total'> & {
+ subtotal: number;
+ taxTotal: number;
+ notes?: string;
+ seller?: string;
+ payment?: string;
+ due?: string;
+ customerPhone?: string;
+ customerAddress?: string;
+};
+
+export function orderData(order:OrderPrintInput,settings:ErpSettings):LayoutData{
+ const date=new Date(/^\d{4}-\d{2}-\d{2}$/.test(order.date)?order.date+'T12:00:00':order.date);
+ return {
+  title:'Pedido '+order.number,
+  fiscal:false,
+  logo:settings.logoDataUrl,
+  values:{
+   ...businessValues(settings),
+   legend:'',
+   number:order.number||'—',
+   date:Number.isNaN(date.getTime())?'—':date.toLocaleDateString('es-HN'),
+   customer:order.customer||'Consumidor final',
+   customerRtn:order.customerRtn??'',
+   customerPhone:order.customerPhone??'',
+   customerAddress:order.customerAddress??'',
+   seller:order.seller??'',
+   payment:order.payment??'',
+   due:order.due??'',
+   subtotal:money(order.subtotal),
+   tax:money(order.taxTotal),
+   total:money(order.total),
+   notes:order.notes??'',
+  },
+  rows:order.items.map(item=>({
+   code:item.code,
+   name:item.name,
+   qty:String(item.qty),
+   unit:item.saleUnit||item.baseUnitName||item.presentation||'Unidad',
+   price:money(item.price),
+   discount:String(item.effectiveDiscountPercent??0),
+   tax:String(item.taxEnabled?item.taxRate??15:0),
+   total:money(item.price*item.qty),
+   lab:item.laboratory,
+  })),
+ };
+}
+
 export function exampleData(settings:ErpSettings,key:PrintDesignKey):LayoutData{
- return {title:'Vista previa',fiscal:['standard','pos-ticket','pos-letter','factura'].includes(key),logo:settings.logoDataUrl,values:{...businessValues(settings),number:'EJEMPLO-001',date:'02/12/2026',customer:'Cliente de ejemplo',customerRtn:'00000000000000',customerPhone:'0000-0000',customerAddress:'Dirección de ejemplo',seller:'Vendedor de ejemplo',due:'15/12/2026',subtotal:'L 130.00',discount:'L 0.00',tax:'L 0.00',total:'L 130.00',payment:'Efectivo',terms:'Contado',received:'L 150.00',change:'L 20.00',notes:'Observaciones de ejemplo',reference:'Factura #1001',balanceBefore:'L 250.00',balanceAfter:key==='nota_debito'?'L 380.00':'L 120.00'},rows:isAccountNote(key)?[]:[{qty:'2',name:'Producto de ejemplo',code:'COD-001',unit:'Unidad',price:'L 50.00',discount:'0',tax:'0',total:'L 100.00',lab:'Laboratorio'},{qty:'1',name:'Producto de ejemplo 2',code:'COD-002',unit:'Unidad',price:'L 30.00',discount:'0',tax:'0',total:'L 30.00',lab:'Laboratorio'}]};
+ return {title:'Vista previa',fiscal:['standard','pos-ticket','pos-letter','factura'].includes(key),logo:settings.logoDataUrl,values:{...businessValues(settings),number:key==='order'?'PED-EJEMPLO-001':'EJEMPLO-001',date:'02/12/2026',customer:'Cliente de ejemplo',customerRtn:'00000000000000',customerPhone:'0000-0000',customerAddress:'Dirección de ejemplo',seller:'Vendedor de ejemplo',due:'15/12/2026',subtotal:'L 130.00',discount:'L 0.00',tax:'L 0.00',total:'L 130.00',payment:'Efectivo',terms:'Contado',received:'L 150.00',change:'L 20.00',notes:'Observaciones de ejemplo',reference:'Factura #1001',balanceBefore:'L 250.00',balanceAfter:key==='nota_debito'?'L 380.00':'L 120.00'},rows:isAccountNote(key)?[]:[{qty:'2',name:'Producto de ejemplo',code:'COD-001',unit:'Unidad',price:'L 50.00',discount:'0',tax:'0',total:'L 100.00',lab:'Laboratorio'},{qty:'1',name:'Producto de ejemplo 2',code:'COD-002',unit:'Unidad',price:'L 30.00',discount:'0',tax:'0',total:'L 30.00',lab:'Laboratorio'}]};
 }
 export function renderLayoutBody(layout:DocumentLayout,data:LayoutData,editing=false):string{
  const cols=(layout.columnOrder??columns).filter(key=>layout.columns[key]?.visible).map(key=>[key,layout.columns[key]] as const);

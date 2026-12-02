@@ -8,7 +8,7 @@ import {designStyle,designMargins,standardDefaults,invoiceDefaults,quoteDefaults
 import './document-designer.css';
 
 const choices:{key:PrintDesignKey;label:string;connected:boolean}[]=[
- {key:'standard',label:'Factura estándar',connected:true},{key:'pos-ticket',label:'Ticket POS · 80 mm',connected:true},{key:'pos-letter',label:'Factura POS · carta',connected:true},{key:'quote',label:'Cotización',connected:true},
+ {key:'standard',label:'Factura estándar',connected:true},{key:'pos-ticket',label:'Ticket POS · 80 mm',connected:true},{key:'pos-letter',label:'Factura POS · carta',connected:true},{key:'quote',label:'Cotización',connected:true},{key:'order',label:'Pedido de venta',connected:true},
  {key:'factura',label:'Plantilla base de factura',connected:false},{key:'orden_compra',label:'Orden de compra',connected:false},{key:'nota_debito',label:'Nota de débito',connected:true},{key:'nota_credito',label:'Nota de crédito',connected:true},{key:'orden_entrega',label:'Orden de entrega',connected:false}
 ];
 type Draft={title:string;subtitle:string;footer:string;paperSize:'ticket'|'carta'|'A4'|'A5';marginsMm:number;showLogo:boolean;showSignatures:boolean;showCustomer:boolean;showPrices:boolean;showPaymentDetails:boolean;showFiscalData:boolean;showBusinessData:boolean;showProductCodes:boolean;showDiscount:boolean;showNotes:boolean;showTaxLines:boolean;customFields:string[];name:string;style:PrintDesignStyle};

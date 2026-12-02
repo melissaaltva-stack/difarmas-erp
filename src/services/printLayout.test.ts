@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
-import type {ErpSettings,SaleRecord} from '../domain/types';
-import {layoutFor,saveLayout,renderLayoutHtml,exampleData,standardData,paperDimensions} from './printLayout';
+import type {CartItem,ErpSettings,SaleRecord} from '../domain/types';
+import {layoutFor,saveLayout,renderLayoutHtml,exampleData,standardData,orderData,paperDimensions} from './printLayout';
 const settings:ErpSettings={businessName:'Prueba',businessSubtitle:'',rtn:'',phone:'',email:'',address:'',primaryColor:'#168568',currency:'HNL',templates:[],users:[]};
 describe('Editable print layout',()=>{
  it('generates a complete preview and escapes custom text',()=>{const l=layoutFor(settings,'standard');l.fields.find(f=>f.binding==='title')!.text='<script>test</script>';const html=renderLayoutHtml(l,exampleData(settings,'standard'),true);expect(html).toContain('EJEMPLO-001');expect(html).toContain('L 130.00');expect(html).toContain('&lt;script&gt;');expect(html).not.toContain('<script>');});
@@ -49,5 +49,21 @@ describe('Editable print layout',()=>{
   expect(renderLayoutHtml(layoutFor(saved,'pos-ticket'),data)).toContain(company.logoDataUrl);
   printLayout.fields.find(field=>field.binding==='logo')!.visible=false;
   expect(renderLayoutHtml(printLayout,data)).not.toContain(override);
+ });
+ it('saves a separate order layout and renders the stored order number and total',()=>{
+  const layout=layoutFor(settings,'order');
+  expect(layout.paper).toBe('carta');
+  expect(layout.columns.code.visible).toBe(true);
+  layout.fields.find(field=>field.binding==='title')!.text='Pedido personalizado';
+  const saved=saveLayout(settings,'order',{...layout,paper:'A5'});
+  expect(layoutFor(saved,'orden_entrega').paper).toBe('A4');
+  const items=[{code:'PRD-001',name:'Producto de pedido',qty:2,price:20}] as CartItem[];
+  const data=orderData({number:'PED-REAL-230',date:'2026-12-02',customer:'Cliente de pedido',items,subtotal:40,taxTotal:6,total:46},saved);
+  const html=renderLayoutHtml(layoutFor(saved,'order'),data);
+  expect(html).toContain('Pedido personalizado');
+  expect(html).toContain('PED-REAL-230');
+  expect(html).toContain('PRD-001');
+  expect(html).toContain(data.values.total);
+  expect(html).not.toContain('PED-EJEMPLO-001');
  });
 });

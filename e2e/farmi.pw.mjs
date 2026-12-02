@@ -959,3 +959,61 @@ test('pending orders reprint the selected saved order without opening it for edi
  await expect(page.getByRole('textbox',{name:'Nombre de la pestaña del pedido PED-PRUEBA-42',exact:true})).toHaveCount(0);
  expect(backend.commits()).toBe(0);
 });
+
+test('the saved order format is used to print drafts and reprint pending orders',async({page})=>{
+ const fixture={...empty,orders:[{
+  id:43,number:'PED-FORMATO-43',customer:'Cliente de prueba',date:'2026-12-01',updatedAt:'2026-12-01',
+  status:'Pendiente',total:51,items:[{...product,name:'Producto del pedido guardado',price:17,qty:3}],
+ }]};
+ const backend=await setup(page,{fixture});backend.release();
+ await page.addInitScript(()=>{
+  const descriptor=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,'contentWindow');
+  Object.defineProperty(HTMLIFrameElement.prototype,'contentWindow',{...descriptor,get(){
+   const win=descriptor.get.call(this);
+   if(win&&this.title==='Impresión de pedido'){
+    win.focus=()=>{};
+    win.print=()=>{this.dataset.printCalled='yes';};
+   }
+   return win;
+  }});
+ });
+ await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,'Configuración',null,'Configuración',false);
+ const designer=page.locator('.full-designer');
+ await designer.getByRole('button',{name:/^Pedido de venta/}).click();
+ await designer.getByRole('textbox',{name:'Texto',exact:true}).fill('Pedido personalizado');
+ await designer.getByRole('combobox',{name:'Papel',exact:true}).selectOption('A5');
+ await designer.getByRole('button',{name:'Vista previa',exact:true}).click();
+ const preview=page.frameLocator('iframe[title="Vista previa de impresión"]').locator('.receipt');
+ await expect(preview).toContainText('Pedido personalizado');
+ await expect(preview).toContainText('PED-EJEMPLO-001');
+ await designer.getByRole('button',{name:'Guardar formato',exact:true}).click();
+ await expect.poll(()=>backend.patches.some(patch=>patch.settings?.documentLayouts?.order?.paper==='A5')).toBe(true);
+
+ await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
+ await page.getByRole('button',{name:/Pedidos pendientes/}).click();
+ const pending=page.getByRole('dialog',{name:'Pedidos pendientes',exact:true});
+ await pending.getByRole('button',{name:'Reimprimir pedido PED-FORMATO-43',exact:true}).click();
+ const frames=page.locator('iframe[data-print-called="yes"]');
+ const savedPrint=frames.first().contentFrame();
+ await expect(savedPrint.locator('.receipt')).toContainText('Pedido personalizado');
+ await expect(savedPrint.locator('.receipt')).toContainText('PED-FORMATO-43');
+ await expect(savedPrint.locator('.receipt')).toContainText('Producto del pedido guardado');
+ await expect(savedPrint.locator('.receipt')).toContainText('51.00');
+ expect(await savedPrint.locator('style').textContent()).toContain('@page{size:A5 portrait');
+ await expect(pending).toBeVisible();
+ await pending.getByRole('button',{name:'Cerrar pedidos pendientes',exact:true}).click();
+
+ const editor=page.locator('.order-editor:visible');
+ await editor.getByRole('textbox',{name:'Buscar producto',exact:true}).fill(product.code);
+ await editor.locator('.invoice-product-add:visible').first().click();
+ await editor.getByRole('textbox',{name:'Notas del pedido',exact:true}).fill('Observación del borrador');
+ await editor.getByRole('button',{name:'Imprimir pedido',exact:true}).click();
+ const draftPrint=frames.last().contentFrame();
+ await expect(frames).toHaveCount(2);
+ await expect(draftPrint.locator('.receipt')).toContainText('Pedido personalizado');
+ await expect(draftPrint.locator('.receipt')).toContainText(product.name);
+ await expect(draftPrint.locator('.receipt')).toContainText('Observación del borrador');
+ expect(backend.commits()).toBe(1);
+});
