@@ -6,6 +6,7 @@ import { AuthGate } from './components/AuthGate';
 import './ui-system.css';
 import './business-design.css';
 import './sales-priority.css';
+import './sales-document.css';
 
 type BoundaryState = { error: string | null };
 
