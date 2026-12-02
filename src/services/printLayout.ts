@@ -1,7 +1,7 @@
 import { logoImageSource } from './companyLogo';
 import type {DocumentLayout,LayoutField,PrintDesignKey,ErpSettings,OrderRecord,Product,SaleRecord} from '../domain/types';
 import {designMargins,designStyle,standardDefaults,invoiceDefaults,quoteDefaults,printSheetHtml} from './documentDesign';
-export type LayoutData={values:Record<string,string>;rows:Record<string,string>[];logo?:string;fiscal:boolean;title:string};
+export type LayoutData={values:Record<string,string>;rows:Record<string,string>[];logo?:string;fiscal:boolean;title:string;keepEmptyFields?:boolean};
 const clamp=(v:unknown,min:number,max:number,fallback:number)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):fallback;
 const string=(v:unknown,max=500)=>typeof v==='string'?v.slice(0,max):'';
 const esc=(v:unknown)=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]??ch));
@@ -116,6 +116,7 @@ export type OrderPrintInput = Pick<OrderRecord,'number'|'date'|'customer'|'custo
 export function orderData(order:OrderPrintInput,settings:ErpSettings):LayoutData{
  return {
   title:'Pedido '+order.number,
+  keepEmptyFields:true,
   fiscal:false,
   logo:settings.logoDataUrl,
   values:{
@@ -123,8 +124,8 @@ export function orderData(order:OrderPrintInput,settings:ErpSettings):LayoutData
    legend:'',
    number:order.number||'—',
    date:printDate(order.date)||'—',
-   customer:order.customer||'Consumidor final',
-   customerRtn:order.customerRtn??'',
+   customer:order.customer?.trim()||'Consumidor final',
+   customerRtn:order.customerRtn?.trim()??'',
    customerPhone:order.customerPhone??'',
    customerAddress:order.customerAddress??'',
    seller:order.seller??'',
@@ -150,7 +151,7 @@ export function orderData(order:OrderPrintInput,settings:ErpSettings):LayoutData
 }
 
 export function exampleData(settings:ErpSettings,key:PrintDesignKey):LayoutData{
- return {title:'Vista previa',fiscal:['standard','pos-ticket','pos-letter','factura'].includes(key),logo:settings.logoDataUrl,values:{...businessValues(settings),number:key==='order'||key==='orden_entrega'?'PED-EJEMPLO-001':key==='orden_compra'?'Borrador':'EJEMPLO-001',date:'02/12/2026',customer:'Cliente de ejemplo',customerRtn:'00000000000000',customerPhone:'0000-0000',customerAddress:'Dirección de ejemplo',seller:'Vendedor de ejemplo',due:'15/12/2026',subtotal:'L 130.00',discount:'L 0.00',tax:'L 0.00',total:'L 130.00',payment:'Efectivo',terms:'Contado',received:'L 150.00',change:'L 20.00',notes:'Observaciones de ejemplo',reference:'Factura #1001',balanceBefore:'L 250.00',balanceAfter:key==='nota_debito'?'L 380.00':'L 120.00'},rows:isAccountNote(key)?[]:[{qty:'2',name:'Producto de ejemplo',code:'COD-001',unit:'Unidad',price:'L 50.00',discount:'0%',tax:'0%',total:'L 100.00',lab:'Laboratorio'},{qty:'1',name:'Producto de ejemplo 2',code:'COD-002',unit:'Unidad',price:'L 30.00',discount:'0%',tax:'0%',total:'L 30.00',lab:'Laboratorio'}]};
+ return {title:'Vista previa',keepEmptyFields:key==='order',fiscal:['standard','pos-ticket','pos-letter','factura'].includes(key),logo:settings.logoDataUrl,values:{...businessValues(settings),number:key==='order'||key==='orden_entrega'?'PED-EJEMPLO-001':key==='orden_compra'?'Borrador':'EJEMPLO-001',date:'02/12/2026',customer:'Cliente de ejemplo',customerRtn:'00000000000000',customerPhone:'0000-0000',customerAddress:'Dirección de ejemplo',seller:'Vendedor de ejemplo',due:'15/12/2026',subtotal:'L 130.00',discount:'L 0.00',tax:'L 0.00',total:'L 130.00',payment:'Efectivo',terms:'Contado',received:'L 150.00',change:'L 20.00',notes:'Observaciones de ejemplo',reference:'Factura #1001',balanceBefore:'L 250.00',balanceAfter:key==='nota_debito'?'L 380.00':'L 120.00'},rows:isAccountNote(key)?[]:[{qty:'2',name:'Producto de ejemplo',code:'COD-001',unit:'Unidad',price:'L 50.00',discount:'0%',tax:'0%',total:'L 100.00',lab:'Laboratorio'},{qty:'1',name:'Producto de ejemplo 2',code:'COD-002',unit:'Unidad',price:'L 30.00',discount:'0%',tax:'0%',total:'L 30.00',lab:'Laboratorio'}]};
 }
 export function renderLayoutBody(layout:DocumentLayout,data:LayoutData,editing=false):string{
  const cols=(layout.columnOrder??columns).filter(key=>layout.columns[key]?.visible).map(key=>[key,layout.columns[key]] as const);
@@ -167,9 +168,12 @@ export function renderLayoutBody(layout:DocumentLayout,data:LayoutData,editing=f
   else if(b==='signatures')value='<span>______________________'+(f.text?'<br>'+esc(f.text):'')+'</span>';
   else if(['custom','title','subtitle','footer'].includes(b))value=esc(f.text);
   else value=esc(data.values[b]??'');
-  if(!value&&!editing)return '';
-  if(!value)value='<span class="fl-empty">'+esc(fieldLabels[b]??b)+'</span>';
-  return '<div data-layout-id="'+esc(f.id)+'" class="fl-field'+(b==='items'?' fl-items':'')+(f.visible?'':' fl-hidden')+'" style="width:'+f.width+'%;font-size:'+f.size+'pt;text-align:'+f.align+';font-weight:'+(f.bold?700:400)+';padding-bottom:'+f.space+'mm">'+(b==='items'||b==='logo'||b==='line'?'':esc(f.label))+value+'</div>';
+  const empty=!value&&!editing;
+  const keepsSpace=data.keepEmptyFields&&b!=='items'&&b!=='logo'&&!editableTextBindings.has(b);
+  if(empty&&!keepsSpace)return '';
+  if(!value)value=empty?'&nbsp;':'<span class="fl-empty">'+esc(fieldLabels[b]??b)+'</span>';
+  const label=empty||b==='items'||b==='logo'||b==='line'?'':esc(f.label);
+  return '<div data-layout-id="'+esc(f.id)+'" class="fl-field'+(b==='items'?' fl-items':'')+(f.visible?'':' fl-hidden')+'" style="width:'+f.width+'%;font-size:'+f.size+'pt;text-align:'+f.align+';font-weight:'+(f.bold?700:400)+';padding-bottom:'+f.space+'mm">'+label+value+'</div>';
  }).join('')+(data.fiscal?'<div class="fl-disclaimer">Documento comercial interno. No constituye una factura fiscal autorizada por el SAR.</div>':'')+'</main>';
 }
 export function layoutCss(layout:DocumentLayout,editing=false){

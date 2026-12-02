@@ -993,7 +993,7 @@ test('the saved order format is used to print drafts and reprint pending orders'
   id:43,number:'PED-FORMATO-43',customer:'Cliente de prueba',date:'2026-12-01',updatedAt:'2026-12-01',
   status:'Pendiente',total:51,items:[{...product,name:'Producto del pedido guardado',price:17,qty:3}],
  }]};
- const backend=await setup(page,{fixture});backend.release();
+ const backend=await setup(page,{fixture});
  await page.goto('/');
  await expect(page.locator('.topbar')).toBeVisible();
  await visualNavigate(page,'Configuración',null,'Configuración',false);
@@ -1005,8 +1005,15 @@ test('the saved order format is used to print drafts and reprint pending orders'
  const preview=page.frameLocator('iframe[title="Vista previa de impresión"]').locator('.receipt');
  await expect(preview).toContainText('Pedido personalizado');
  await expect(preview).toContainText('PED-EJEMPLO-001');
+ const formatFields=receipt=>receipt.locator('[data-layout-id]').evaluateAll(fields=>fields.map(field=>[field.dataset.layoutId,field.getAttribute('style')]));
+ const previewFields=await formatFields(preview);
  await designer.getByRole('button',{name:'Guardar formato',exact:true}).click();
- await expect.poll(()=>backend.patches.some(patch=>patch.settings?.documentLayouts?.order?.paper==='A5')).toBe(true);
+ try{
+  await expect.poll(()=>backend.patches.some(patch=>patch.settings?.documentLayouts?.order?.paper==='A5')).toBe(true);
+  await expect(designer.getByRole('button',{name:'Guardando formato…',exact:true})).toBeDisabled();
+  await expect(page.getByText('Formato guardado.',{exact:true})).toHaveCount(0);
+ }finally{backend.release();}
+ await expect(page.getByText('Formato guardado.',{exact:true})).toBeVisible();
 
  await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
  await page.getByRole('button',{name:/Pedidos pendientes/}).click();
@@ -1018,6 +1025,7 @@ test('the saved order format is used to print drafts and reprint pending orders'
  await expect(savedPrint.locator('.receipt')).toContainText('PED-FORMATO-43');
  await expect(savedPrint.locator('.receipt')).toContainText('Producto del pedido guardado');
  await expect(savedPrint.locator('.receipt')).toContainText('51.00');
+ expect(await formatFields(savedPrint.locator('.receipt'))).toEqual(previewFields);
  expect(await savedPrint.locator('style').textContent()).toContain('@page{size:A5 portrait');
  await expect(pending).toBeVisible();
  await pending.getByRole('button',{name:'Cerrar pedidos pendientes',exact:true}).click();
@@ -1033,6 +1041,29 @@ test('the saved order format is used to print drafts and reprint pending orders'
  await expect(draftPrint.locator('.receipt')).toContainText(product.name);
  await expect(draftPrint.locator('.receipt')).toContainText('Observación del borrador');
  expect(backend.commits()).toBe(1);
+
+ await page.getByRole('button',{name:'Nuevo',exact:true}).click();
+ await editor.getByRole('textbox',{name:'Buscar producto',exact:true}).fill(product.code);
+ await editor.locator('.invoice-product-add:visible').first().click();
+ await editor.getByRole('textbox',{name:'Notas del pedido',exact:true}).fill('Entregar en recepción');
+ await editor.locator('.invoice-payment-inline select').selectOption('Transferencia');
+ await editor.locator('.invoice-field-max-date input').fill('2099-12-30');
+ const number=await editor.locator('.invoice-field-number input').inputValue();
+ await editor.getByRole('button',{name:'Imprimir pedido',exact:true}).click();
+ await expect(frames).toHaveCount(3);
+ const beforeSaving=await frames.last().contentFrame().locator('.receipt').innerHTML();
+
+ await editor.getByRole('button',{name:'Guardar pedido',exact:true}).click();
+ await expect.poll(()=>backend.patches.flatMap(patch=>patch.orders??[]).find(order=>order.number===number)?.printDetails).toMatchObject({
+  payment:'Transferencia',due:'2099-12-30',notes:'Entregar en recepción',includeNotes:true,
+ });
+ await page.getByRole('button',{name:/Pedidos pendientes/}).click();
+ await pending.getByRole('button',{name:'Reimprimir pedido '+number,exact:true}).click();
+ await expect(frames).toHaveCount(4);
+ const reprinted=frames.last().contentFrame().locator('.receipt');
+ await expect(reprinted).toContainText('Entregar en recepción');
+ await expect(reprinted).toContainText('Transferencia');
+ expect(await reprinted.innerHTML()).toBe(beforeSaving);
 });
 
 test('the base invoice, purchase order, delivery order and quote use their saved formats',async({page})=>{

@@ -34,7 +34,17 @@ export type InventoryLot = { id:string; productId:number; lotCode:string; expiry
 export type InventoryTransfer = { id:string; number:string; origin:string; destination:string; productId:number; productName:string; quantity:number; lotAllocations:Array<{lotId:string;quantity:number}>; note:string; status:'En tránsito'|'Recibido'; createdAt:string; receivedAt?:string };
 export type LotAllocation = { lotId:string; lotCode:string; expiry:string; quantity:number; unitCost:number };
 export type LotKardexMovement = { id:string; lotId:string; productId:number; productName:string; lotCode:string; expiry:string; type:'Apertura'|'Compra'|'Venta'|'Reserva'|'Liberación'|'Ajuste'|'Devolución'|'Devolución a proveedor'; quantity:number; stockBefore:number; stockAfter:number; unitCost:number; reference:string; date:string; note?:string };
-export type OrderRecord = { id:number; number:string; date:string; updatedAt:string; status:'Pendiente'|'Facturado'; customer?:string; customerRtn?:string; total:number; items:CartItem[]; invoiceId?:number; lotAllocations?:LotAllocation[] };
+export type OrderPrintDetails = {
+ date:string;
+ due:string;
+ seller:string;
+ payment:string;
+ notes:string;
+ includeNotes:boolean;
+ customerPhone?:string;
+ customerAddress?:string;
+};
+export type OrderRecord = { printDetails?:OrderPrintDetails; id:number; number:string; date:string; updatedAt:string; status:'Pendiente'|'Facturado'; customer?:string; customerRtn?:string; total:number; items:CartItem[]; invoiceId?:number; lotAllocations?:LotAllocation[] };
 export type SaleRecord = { id:number; total:number; cost:number; profit:number; payment:string; type:string; date:string; invoiceNumber?:string; customer?:string; customerRtn?:string; dueDate?:string; lotAllocations?:LotAllocation[]; items?:SaleLine[]; customerAddress?:string; customerPhone?:string; terms?:string; priceList?:string; seller?:string; invoiceDate?:string; maxDate?:string; notes?:string; discountTotal?:number; taxTotal?:number };
 export type SupplierReturnItem = { productId:number; productName:string; code:string; quantity:number; unitCost:number; reason:string };
 export type SupplierReturnRecord = { id:number; supplier:string; purchaseReference:string; date:string; status:'Pendiente'|'Enviado al proveedor'|'Cambio recibido'|'Nota de crédito recibida'|'Rechazado'; items:SupplierReturnItem[]; totalCost:number; reason:string; notes:string };

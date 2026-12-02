@@ -30,10 +30,11 @@ export function writeDocumentDesign(settings:ErpSettings,key:PrintDesignKey,d:Dr
  return {...next,templates:settings.templates.map(t=>t.id===key?{...t,...common,name:d.name||t.name,paperSize:d.paperSize==='carta'?'A4':d.paperSize,showTaxLines:d.showTaxLines,showSignatures:d.showSignatures,customFields:d.customFields}:t)};
 }
 const allBindings=Object.keys(fieldLabels);
-export function DocumentDesigner({settings,onSave}:{settings:ErpSettings;onSave:(settings:ErpSettings)=>void}){
+export function DocumentDesigner({settings,onSave}:{settings:ErpSettings;onSave:(settings:ErpSettings)=>Promise<boolean>}){
  const [key,setKey]=useState<PrintDesignKey>('standard'),[layout,setLayout]=useState(()=>layoutFor(settings,'standard')),[dirty,setDirty]=useState(false),[selected,setSelected]=useState('title'),[preview,setPreview]=useState(false),[newBinding,setNewBinding]=useState('custom'),[drag,setDrag]=useState<string|null>(null),[zoom,setZoom]=useState(0);
  const [logoLoading,setLogoLoading]=useState(false);
  const [logoError,setLogoError]=useState('');
+ const [saving,setSaving]=useState(false);
  const [viewportWidth,setViewportWidth]=useState(0);
  const viewport=useRef<HTMLDivElement>(null);
  useEffect(()=>{
@@ -74,13 +75,22 @@ export function DocumentDesigner({settings,onSave}:{settings:ErpSettings;onSave:
  const insert=()=>{const id='field-'+Date.now()+'-'+Math.random().toString(36).slice(2,6);change({fields:[...layout.fields,{id,binding:newBinding,label:['custom','line','logo','items','title','subtitle','footer','signatures'].includes(newBinding)?'':fieldLabels[newBinding]+': ',text:newBinding==='custom'?'Texto nuevo':newBinding==='signatures'?'Firma autorizada':'',visible:true,width:100,size:9,align:'left',bold:false,space:1}]});setSelected(id);setPreview(false)};
  const reset=()=>{if(!window.confirm('¿Restablecer el diseño?'))return;setLogoError('');setLayout(layoutFor({...settings,documentLayouts:{...settings.documentLayouts,[key]:undefined}},key));setSelected('title');setDirty(true)};
  const selectField=(id:string)=>{setSelected(id);setPreview(false)};
+ const saveFormat=async()=>{
+  if(saving||logoLoading)return;
+  setSaving(true);
+  try{
+   if(await onSave(saveLayout(settings,key,layout)))setDirty(false);
+  }finally{
+   setSaving(false);
+  }
+ };
  const paper=paperDimensions(layout);
  const fit=Math.min(1,viewportWidth/(paper.width*96/25.4));
  const scale=zoom?zoom/100:fit||1;
  const paperStyle={width:paper.width+'mm',zoom:scale};
  return <section className="card document-designer full-designer">
- <div className="designer-toolbar"><div><h3>Diseñador de documentos</h3><small>{dirty?'Cambios sin guardar':'Configuración del formato'}</small></div><div className="designer-tools"><button type="button" className="secondary" disabled={logoLoading} onClick={()=>setPreview(v=>!v)}><Eye size={16}/>{preview?'Volver al diseño':'Vista previa'}</button><button type="button" className="secondary" disabled={logoLoading} onClick={reset}><RotateCcw size={16}/>Restablecer</button><button type="button" className="primary" disabled={logoLoading} onClick={()=>{onSave(saveLayout(settings,key,layout));setDirty(false)}}><Save size={16}/>Guardar formato</button></div></div>
- <div className={'designer-layout '+(preview?'designer-preview-mode':'')}>
+ <div className="designer-toolbar"><div><h3>Diseñador de documentos</h3><small>{dirty?'Cambios sin guardar':'Configuración del formato'}</small></div><div className="designer-tools"><button type="button" className="secondary" disabled={logoLoading} onClick={()=>setPreview(v=>!v)}><Eye size={16}/>{preview?'Volver al diseño':'Vista previa'}</button><button type="button" className="secondary" disabled={logoLoading||saving} onClick={reset}><RotateCcw size={16}/>Restablecer</button><button type="button" className="primary" disabled={logoLoading||saving} onClick={()=>void saveFormat()}><Save size={16}/>{saving?'Guardando formato…':'Guardar formato'}</button></div></div>
+ <div className={'designer-layout '+(preview?'designer-preview-mode':'')} inert={saving}>
  <aside className="designer-sidebar"><h4>Documentos</h4>{choices.map(c=><button type="button" key={c.key} className={key===c.key?'selected':''} disabled={logoLoading} onClick={()=>pick(c.key)}><FileText size={15}/><span>{c.label}</span></button>)}{!preview&&<><h4>Elementos de la hoja</h4><div className="designer-fields">{layout.fields.map(f=><button type="button" draggable key={f.id} className={selected===f.id?'selected':''} onDragStart={e=>{setDrag(f.id);e.dataTransfer.setData('text/plain',f.id)}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();reorder(drag||e.dataTransfer.getData('text/plain'),f.id);setDrag(null)}} onClick={()=>selectField(f.id)}><span>☷ {fieldLabels[f.binding]||f.binding}{!f.visible?' (oculto)':''}</span></button>)}</div><label>Agregar elemento<select value={newBinding} onChange={e=>setNewBinding(e.target.value)}>{allBindings.map(k=><option value={k} key={k}>{fieldLabels[k]}</option>)}</select></label><button type="button" className="secondary" onClick={insert}>+ Agregar a la hoja</button></>}</aside>
  <div className="designer-workspace"><div className="designer-canvas-title"><strong>{choice.label}</strong><label>Zoom <select value={zoom} onChange={e=>setZoom(Number(e.target.value))}><option value={0}>Ajustar al ancho</option><option value={75}>75%</option><option value={100}>100%</option><option value={125}>125%</option></select></label><small>Datos ficticios</small></div>
  <div className="designer-paper-scroll" ref={viewport}>
