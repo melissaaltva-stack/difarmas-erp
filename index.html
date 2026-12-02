@@ -7,14 +7,18 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/farmi-icon.svg" />
     <title>DIFARMÁS ERP</title>
+    <style>
+      .farmi-loading-indicator { animation: farmi-loading-rotate .9s linear infinite; }
+      @keyframes farmi-loading-rotate { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .farmi-loading-indicator { animation: none; } }
+    </style>
   </head>
   <body>
     <div id="root" style="min-height:100vh;display:grid;place-items:center;padding:24px;font-family:system-ui,sans-serif;color:#17252a;background:#f4f7f7;text-align:center">
-      <main style="max-width:560px;background:white;border:1px solid #e2ebe9;border-radius:16px;padding:24px">
-        <h1>DIFARMÁS ERP</h1>
-        <p>Iniciando el sistema…</p>
-        <p>Si este mensaje no cambia, la aplicación no terminó de cargar. Recarga con Ctrl + F5.</p>
-      </main>
+      <div role="status" aria-label="Iniciando el sistema" aria-busy="true">
+        <svg class="farmi-loading-indicator" aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-9-9"/></svg>
+      </div>
+      <noscript>Farmi requiere JavaScript para funcionar.</noscript>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

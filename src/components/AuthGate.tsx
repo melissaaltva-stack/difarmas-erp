@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type CSSProperties } from 'react';
 import type { User } from '@supabase/supabase-js';
-import { LogIn, Mail, KeyRound, ShieldAlert, ImagePlus, RotateCcw, Settings, Palette, Check, FlaskConical, Save } from 'lucide-react';
+import { LogIn, LoaderCircle, Mail, KeyRound, ShieldAlert, ImagePlus, RotateCcw, Settings, Palette, Check, FlaskConical, Save } from 'lucide-react';
 import './AuthGate.css';
 import { requireSupabase, supabase, supabaseConfigured } from '../services/supabaseClient';
 
@@ -258,7 +258,7 @@ export function AuthGate({ children }: Props) {
   }
 
   if (checking) {
-    return <div className="auth-page"><section className="auth-card"><div className="auth-logo">D</div><p>Comprobando sesión segura…</p></section></div>;
+    return <div className="auth-page"><section className="auth-card"><div className="auth-logo">D</div><div role="status" aria-label="Comprobando sesión segura" aria-busy="true"><LoaderCircle className="farmi-loading-indicator" size={22} aria-hidden="true"/></div></section></div>;
   }
 
   if (user?.app_metadata?.farmi_active === false) {
