@@ -61,3 +61,10 @@
  #root .app .sales-document-page .invoice-cart .invoice-actions button {flex:1 1 135px;min-height:40px!important;height:auto!important;white-space:normal}
  }
 }
+
+@media screen {
+ /* The legacy module-wide card padding rule has several :not() terms.
+    Match it explicitly so the workspace cannot introduce a second inset. */
+ #root .app .sales-document-page > .sales-document-workspace.card:not(.table-wrap):not(.inventory-toolbar):not(.metric){padding:0!important}
+ #root .app .sales-document-page .invoice-layout>.card.invoice-products-card .invoice-search {max-width:none!important;width:100%!important;height:34px!important;min-height:34px!important}
+}
