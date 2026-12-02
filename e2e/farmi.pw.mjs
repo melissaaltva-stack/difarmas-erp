@@ -168,3 +168,88 @@ for(const deny of [false,true]){
   }finally{backend.release();}
  });
 }
+
+
+// Visual review uses the same isolated synthetic backend as the smoke suite.
+// Capture screenshots and actual computed layout; never access commercial accounts.
+const visualRoutes=[
+ ['Dashboard',null,'Panel de control'],
+ ['Ventas / POS',null,'Ventas / POS'],
+ ['Facturación','Facturación estándar','Facturación estándar'],
+ ['Facturación','Pedidos','Pedidos guardados'],
+ ['Facturación','Cotizaciones','Cotizaciones'],
+ ['Facturación','Redes sociales','Redes sociales / Ventas'],
+ ['Inventario',null,'Inventario'],
+ ['Clientes','Registro de nuevo cliente','Clientes'],
+ ['Compras','Nueva compra','Nueva compra'],
+ ['Compras','Proveedores','Proveedores'],
+ ['Finanzas','Resumen financiero','Resumen financiero'],
+ ['Finanzas','Cuentas por cobrar','Cuentas por cobrar'],
+ ['Finanzas','Cuentas por pagar','Cuentas por pagar'],
+ ['Contabilidad',null,'Contabilidad'],
+ ['Reportes e impresión',null,'Reportes e impresión'],
+ ['Recursos Humanos',null,'Recursos Humanos'],
+ ['Configuración',null,'Configuración'],
+];
+async function visualNavigate(page, parent, child, expected, mobile){
+ if(mobile)await page.getByRole('button',{name:'Abrir menú',exact:true}).click();
+ const nav=page.locator('.sidebar');
+ const parentButton=nav.getByRole('button',{name:parent,exact:true});
+ if(child){
+  if(await parentButton.getAttribute('aria-expanded')!=='true')await parentButton.click();
+  const submenuId=await parentButton.getAttribute('aria-controls');
+  await page.locator('#'+submenuId).getByRole('button',{name:child,exact:true}).click();
+ }else await parentButton.click();
+ await expect(page.locator('.topbar h1')).toHaveText(expected);
+ await expect(page.getByText('Cargando módulo…',{exact:true})).toHaveCount(0);
+ await expect(page.locator('.main .content').first()).toBeVisible();
+ await page.evaluate(()=>window.scrollTo(0,0));
+ await page.waitForTimeout(100);
+}
+async function visualCapture(page,testInfo,slug,{emit=false}={}){
+ const data=await page.evaluate(()=>{
+  const visible=e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0&&getComputedStyle(e).visibility!=='hidden';
+  const measure=selector=>Array.from(document.querySelectorAll(selector)).filter(visible).slice(0,30).map(e=>{
+   const s=getComputedStyle(e),r=e.getBoundingClientRect();return {size:s.fontSize,height:Math.round(r.height),width:Math.round(r.width),radius:s.borderTopLeftRadius,bg:s.backgroundColor,fg:s.color,gap:s.gap};
+  });
+  return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,
+    mainWidth:document.querySelector('.main')?.getBoundingClientRect().width,
+    content:measure('.main .content'),cards:measure('.main .content .card'),buttons:measure('.main .content button.primary,.main .content button.secondary'),icons:measure('.main .content button.icon-btn,.main .content button.icon-button'),dialogs:measure('.app .modal')};
+ });
+ console.log('FARMI_VISUAL_METRICS '+slug+' '+JSON.stringify(data));
+ // Screen captures are fixture-only and may be inspected in CI artifacts.
+ const shot=await page.screenshot({path:testInfo.outputPath(slug+'.jpg'),type:'jpeg',quality:45,animations:'disabled'});
+ if(emit){
+  const encoded=shot.toString('base64');
+  for(let i=0;i<encoded.length;i+=6000)console.log('FARMI_VISUAL_CAPTURE '+slug+' '+(i/6000)+' '+encoded.slice(i,i+6000));
+ }
+ expect(data.documentWidth,slug+' document horizontal overflow').toBeLessThanOrEqual(data.viewport+4);
+ return data;
+}
+for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name:'desktop-dark',width:1440,height:900,dark:true},{name:'mobile-light',width:390,height:844,dark:false}]){
+ test('visual system '+mode.name,async({page},testInfo)=>{
+  test.setTimeout(150000);
+  const backend=await setup(page);backend.release();
+  await page.setViewportSize({width:mode.width,height:mode.height});
+  await page.goto('/');
+  await expect(page.locator('.topbar')).toBeVisible();
+  await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+  if(mode.dark){
+   await page.getByRole('switch').click();
+   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  }
+  const mobile=mode.width<600;
+  for(let i=0;i<visualRoutes.length;i++){
+   const [parent,child,title]=visualRoutes[i];
+   await visualNavigate(page,parent,child,title,mobile);
+   await visualCapture(page,testInfo,mode.name+'-'+String(i).padStart(2,'0'),{emit:(mode.name==='desktop-light'&&[2,6,8].includes(i))||(mode.name==='desktop-dark'&&[6,10].includes(i))||(mode.name==='mobile-light'&&i===6)});
+   if(i===6){
+    await page.getByRole('button',{name:'Nuevo producto',exact:true}).click();
+    await expect(page.locator('.product-edit-modal')).toBeVisible();
+    const modal=await visualCapture(page,testInfo,mode.name+'-product-modal',{emit:mode.name==='desktop-dark'});
+    expect(modal.dialogs[0].width).toBeLessThanOrEqual(mode.width);
+    await page.locator('.product-edit-modal').getByRole('button',{name:'Cancelar',exact:true}).click();
+   }
+  }
+ });
+}

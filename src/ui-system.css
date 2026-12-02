@@ -1,0 +1,239 @@
+/* FARMI shared visual primitives — screen only.
+   Preserve module-specific geometry, configured accent/background and all print layouts.
+   Legacy styles remain for specialized controls; this file is the common contract. */
+@media screen {
+  :root {
+    --farmi-ui-font: 14px;
+    --farmi-ui-heading: 18px;
+    --farmi-ui-section: 16px;
+    --farmi-ui-meta: 12px;
+    --farmi-space-1: 4px;
+    --farmi-space-2: 8px;
+    --farmi-space-3: 12px;
+    --farmi-space-4: 16px;
+    --farmi-space-5: 20px;
+    --farmi-card-radius: 12px;
+    --farmi-control-radius: 8px;
+    --farmi-modal-radius: 14px;
+    --farmi-control-height: 36px;
+    --farmi-icon-height: 34px;
+    --farmi-ui-paper: #fff;
+    --farmi-ui-ink: #263b33;
+    --farmi-ui-caption: #576d64;
+    --farmi-ui-line: var(--farmi-ui-border,#dce7e1);
+    --farmi-ui-field: #fff;
+    --farmi-ui-secondary-bg: var(--farmi-ui-primary-soft,#edf5f1);
+    --farmi-ui-secondary-ink: var(--farmi-ui-primary-dark,#17664f);
+    --farmi-ui-hover: color-mix(in srgb,var(--farmi-ui-primary,#16856b) 12%,white);
+    --farmi-ui-action: color-mix(in srgb,var(--farmi-ui-primary,#16856b) 75%,#12362c);
+    --farmi-ui-action-hover: color-mix(in srgb,var(--farmi-ui-primary,#16856b) 62%,#12362c);
+    --farmi-ui-danger-bg: #fcecec;
+    --farmi-ui-danger-ink: #a82626;
+    --farmi-ui-shadow: 0 2px 8px rgba(20,50,40,.055);
+    --farmi-ui-dialog-shadow: 0 18px 56px rgba(10,30,25,.22);
+  }
+  :root[data-theme="dark"] {
+    --farmi-ui-paper: #15211f;
+    --farmi-ui-ink: #e2ece7;
+    --farmi-ui-caption: #b3c4bd;
+    --farmi-ui-line: #344840;
+    --farmi-ui-field: #101b19;
+    --farmi-ui-secondary-bg: #233832;
+    --farmi-ui-secondary-ink: #d3e6dc;
+    --farmi-ui-hover: #30483e;
+    --farmi-ui-danger-bg: #452b2b;
+    --farmi-ui-danger-ink: #ffb8b8;
+    --farmi-ui-shadow: none;
+    --farmi-ui-dialog-shadow: 0 18px 56px rgba(0,0,0,.45);
+  }
+
+  /* Keep the same base text across every module. Reserve hierarchy for headings,
+     figures and secondary metadata; do not shrink dense tables to 9–10px. */
+  #root .app {
+    font-size: var(--farmi-ui-font);
+    line-height: 1.45;
+  }
+  #root .app :is(.topbar h1,.page-head h2,.page-intro h2,.modal-head h2,.modal>header h2) {
+    font-size: var(--farmi-ui-heading) !important;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: -.015em;
+  }
+  #root .app :is(.card-title h3,.hr-panel-heading h3,.accounting-section-head h3) {
+    font-size: var(--farmi-ui-section) !important;
+    line-height: 1.35;
+    font-weight: 650;
+  }
+  #root .app :is(.helper,.muted,.card-title p,.page-head p,.modal-head p,.eyebrow,.count,td small) {
+    font-size: var(--farmi-ui-meta) !important;
+    line-height: 1.45;
+  }
+  #root .app :is(.metric>strong,.hero-goal>strong,.grand>strong) {
+    font-size: 22px !important;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.25;
+  }
+  #root .app :is(.card,.modal,.table-wrap,.finance-table,.inventory-tab-panel) {
+    min-width: 0;
+  }
+  #root .app .content {
+    padding: var(--farmi-space-4) var(--farmi-space-5) 28px !important;
+    box-sizing: border-box;
+    min-width: 0;
+  }
+  #root .app .content + .content {
+    padding-top: 0 !important;
+  }
+  #root .app :is(.card,.modal) {
+    border-radius: var(--farmi-card-radius) !important;
+    border-color: var(--farmi-ui-line) !important;
+  }
+  #root .app .card {
+    box-shadow: var(--farmi-ui-shadow);
+  }
+  #root .app .card:not(.table-wrap):not(.search-pos):not(.inventory-toolbar):not(.invoice-header-card):not(.purchase-head):not(.metric):not(.hr-metric) {
+    padding: var(--farmi-space-4);
+  }
+  #root .app :is(.two-col,.finance-grid,.dashboard-grid,.form-grid,.settings-form-grid,.accounting-form-grid,.hr-form-grid) {
+    gap: var(--farmi-space-3);
+  }
+  #root .app :is(.card-title,.page-head,.modal-head) {
+    gap: var(--farmi-space-3);
+  }
+  #root .app .modal-head {
+    margin-bottom: var(--farmi-space-4);
+  }
+  #root .app .modal-actions {
+    margin-top: var(--farmi-space-4);
+    gap: var(--farmi-space-2);
+    flex-wrap: wrap;
+  }
+  #root .app :is(.table-wrap,.finance-table,.hr-table-wrap,.pricing-table-scroll) {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  #root .app :is(.table-wrap,.finance-table,.hr-table-wrap) :is(th,td) {
+    font-size: var(--farmi-ui-font) !important;
+    line-height: 1.35;
+    padding-block: 9px;
+  }
+  #root .app :is(.table-wrap,.finance-table,.hr-table-wrap) th {
+    font-size: var(--farmi-ui-meta) !important;
+    font-weight: 650;
+    letter-spacing: .025em;
+  }
+  /* Standard action sizes. Explicit compact module controls (32px invoice fields,
+     quantity steppers, etc.) retain their widths and alignment. */
+  #root .app button:is(.primary,.secondary,.outline,.checkout-btn):not(.type):not(.inventory-tab):not(.icon-btn):not(.icon-button) {
+    font-family: inherit;
+    font-size: var(--farmi-ui-font) !important;
+    font-weight: 650;
+    line-height: 1.25;
+    min-height: var(--farmi-control-height);
+    border-radius: var(--farmi-control-radius) !important;
+    gap: 6px;
+  }
+  :root[data-farmi-theme] #root .app button:is(.primary,.checkout-btn):not(.danger):not(.remove) {
+    background-color: var(--farmi-ui-action) !important;
+    border-color: var(--farmi-ui-action) !important;
+    color: #fff !important;
+  }
+  :root[data-farmi-theme] #root .app button:is(.primary,.checkout-btn):not(.danger):not(.remove):hover:not(:disabled) {
+    background-color: var(--farmi-ui-action-hover) !important;
+    border-color: var(--farmi-ui-action-hover) !important;
+  }
+  :root[data-farmi-theme] #root .app button:is(.secondary,.outline,.icon-btn,.icon-button):not(.danger):not(.danger-icon):not(.hr-delete-btn):not(.hr-reject-btn):not([aria-label^="Eliminar"]) {
+    background-color: var(--farmi-ui-secondary-bg) !important;
+    border-color: var(--farmi-ui-line) !important;
+    color: var(--farmi-ui-secondary-ink) !important;
+  }
+  :root[data-farmi-theme] #root .app button:is(.secondary,.outline,.icon-btn,.icon-button):not(.danger):not(.danger-icon):not(.hr-delete-btn):not(.hr-reject-btn):not([aria-label^="Eliminar"]):hover:not(:disabled) {
+    background-color: var(--farmi-ui-hover) !important;
+  }
+  #root .app button:is(.icon-btn,.icon-button):not(.sidebar-toggle):not(.mobile-menu-toggle) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--farmi-icon-height);
+    min-width: var(--farmi-icon-height);
+    height: var(--farmi-icon-height);
+    min-height: var(--farmi-icon-height);
+    padding: 0;
+    flex-shrink: 0;
+    border-radius: var(--farmi-control-radius) !important;
+  }
+  #root .app button:is(.primary,.secondary,.outline,.icon-btn,.icon-button)>svg {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+  }
+  #root .app button:is(.danger-icon,.hr-delete-btn,.hr-reject-btn),
+  #root .app button:is(.icon-btn,.icon-button)[aria-label^="Eliminar"] {
+    color: var(--farmi-ui-danger-ink) !important;
+    background-color: var(--farmi-ui-danger-bg) !important;
+    border-color: var(--farmi-ui-danger-ink) !important;
+  }
+  #root .app button:is(.primary,.secondary,.outline,.icon-btn,.icon-button):disabled {
+    opacity: .5;
+    cursor: not-allowed;
+  }
+  #root .app :is(button,input,select,textarea,a):focus-visible {
+    outline: 2px solid var(--farmi-ui-primary,#16856b);
+    outline-offset: 2px;
+  }
+  #root .app :is(.form-grid,.settings-form-grid,.accounting-form-grid,.hr-form-grid) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),select,textarea) {
+    border-radius: var(--farmi-control-radius);
+    font-size: var(--farmi-ui-font) !important;
+    max-width: 100%;
+    min-width: 0;
+  }
+  /* One visible search outline: inner input is transparent, not a second box. */
+  #root .app :is(.search,.search-pos,.invoice-search) > input:not([type="checkbox"]):not([type="radio"]) {
+    min-width: 0;
+    box-shadow: none !important;
+    border: 0 !important;
+    background: transparent !important;
+  }
+  #root .app .modal-backdrop {
+    padding: 16px;
+  }
+  #root .app .modal {
+    border-radius: var(--farmi-modal-radius) !important;
+    box-shadow: var(--farmi-ui-dialog-shadow);
+    max-width: calc(100vw - 32px);
+    max-height: calc(100dvh - 32px);
+  }
+  /* Do not fix every dialog to the same width: simple forms and transaction
+     tables require different sizes. Existing explicit widths remain intact. */
+  #root .app .modal:not([class*="invoice"]):not([class*="receivables"]):not([class*="payables"]):not([class*="cash-"]):not([class*="orders-"]):not([class*="product-edit"]):not([style*="padding"]) {
+    padding: var(--farmi-space-4);
+  }
+  #root .app[data-theme="dark"] :is(.card,.modal,.table-wrap,.finance-table,.hr-table-wrap) {
+    background-color: var(--farmi-ui-paper);
+    color: var(--farmi-ui-ink);
+    border-color: var(--farmi-ui-line) !important;
+  }
+  #root .app[data-theme="dark"] :is(.helper,.muted,.card-title p,.page-head p,.modal-head p,td small,.count) {
+    color: var(--farmi-ui-caption) !important;
+  }
+  #root .app[data-theme="dark"] :is(.form-grid,.settings-form-grid,.accounting-form-grid,.hr-form-grid) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),select,textarea) {
+    background-color: var(--farmi-ui-field);
+    color: var(--farmi-ui-ink);
+    border-color: var(--farmi-ui-line);
+  }
+  @media(max-width: 760px) {
+    #root .app .content { padding: 12px 12px 24px !important; }
+    #root .app .content + .content { padding-top: 0 !important; }
+    #root .app .modal-backdrop { padding: 8px; }
+    #root .app .modal { max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
+  }
+  @media(max-width: 560px) {
+    #root .app .content { padding: 12px 10px calc(28px + env(safe-area-inset-bottom)) !important; }
+    #root .app .content + .content { padding-top: 0 !important; }
+    #root .app :is(.topbar h1,.page-head h2,.page-intro h2,.modal-head h2,.modal>header h2) { font-size: 16px !important; }
+    #root .app .card:not(.table-wrap):not(.search-pos):not(.inventory-toolbar):not(.invoice-header-card):not(.purchase-head) { padding: 12px; }
+    #root .app button:is(.primary,.secondary,.outline,.checkout-btn) { min-height: 40px; }
+    #root .app .modal-actions button { min-height: 44px; }
+    #root .app :is(.form-grid,.settings-form-grid,.accounting-form-grid,.hr-form-grid) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),select,textarea) { font-size: 16px !important; }
+  }
+}

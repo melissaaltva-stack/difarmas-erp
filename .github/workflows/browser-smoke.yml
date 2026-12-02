@@ -32,3 +32,11 @@ jobs:
         if: failure()
         run: |
           find test-results -name error-context.md -print -exec head -c 4000 {} +
+      - name: Save synthetic visual review screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: farmi-visual-review
+          path: test-results/**/*.jpg
+          if-no-files-found: warn
+          retention-days: 7

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './styles.css';
 import App from './App';
 import { AuthGate } from './components/AuthGate';
+import './ui-system.css';
 
 type BoundaryState = { error: string | null };
 
