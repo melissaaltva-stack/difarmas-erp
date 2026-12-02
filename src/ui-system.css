@@ -729,3 +729,48 @@
     #root .app .farmi-list-pagination > div {justify-content:center}
   }
 }
+
+
+/* Final dialog sizing overrides the generic role=dialog viewport contract. */
+@media screen {
+  #root .app .modal.returns-modal-shell[role="dialog"] {
+    height:auto !important;
+    min-height:0 !important;
+    max-height:min(760px,calc(100dvh - 32px)) !important;
+    align-self:center;
+  }
+  #root .app .modal.returns-modal-shell[role="dialog"] > .sales-return-panel {
+    flex:0 1 auto;
+    min-height:0 !important;
+    height:auto !important;
+  }
+  #root .app .pos-cash-closure-content > .content {
+    padding:0 !important;
+    background:transparent !important;
+  }
+  #root .app[data-theme="dark"] :is(.cash-closing-metric,.cash-closing-date,.cash-closing-breakdown,.cash-closing-section-head) {
+    background-color:var(--farmi-ui-paper) !important;
+    border-color:var(--farmi-ui-line) !important;
+    color:var(--farmi-ui-ink) !important;
+  }
+  #root .app[data-theme="dark"] :is(.cash-closing-metric,.cash-closing-date) :is(span,small) {
+    color:var(--farmi-ui-caption) !important;
+  }
+  #root .app[data-theme="dark"] .cash-closing-metric strong {color:var(--farmi-ui-ink) !important}
+  #root .app[data-theme="dark"] .cash-closing-metric.positive strong {color:#8bd5b4 !important}
+  #root .app[data-theme="dark"] .cash-closing-metric.negative strong {color:#ffb8b8 !important}
+  #root .app[data-theme="dark"] .cash-closing-metric.expected strong {color:#8bd5b4 !important}
+  /* The separate POS receivable backdrop has a legacy inline layer of 1200;
+     keep the floating assistant behind the transaction windows. */
+  #root .app .farmi-floating-assistant {z-index:1000 !important}
+  @media(max-width:760px) {
+    #root .app .modal.returns-modal-shell[role="dialog"] {
+      max-height:calc(100dvh - 16px) !important;
+    }
+  }
+  @media(max-width:560px) {
+    #root .app .pos-receivables-modal .grid.metrics > :last-child:nth-child(odd) {
+      grid-column:1 / -1;
+    }
+  }
+}

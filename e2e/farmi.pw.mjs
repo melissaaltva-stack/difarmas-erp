@@ -289,6 +289,7 @@ async function inspectDialog(page,testInfo,mode,slug,selector,closeName){
  expect(bounds.bottom).toBeLessThanOrEqual(mode.height+1);
  if(mode.dark)expect(bounds.bg).not.toBe('rgb(255, 255, 255)');
  if(slug==='devolucion-venta'&&mode.width>760)expect(bounds.height).toBeLessThanOrEqual(760);
+ if(slug==='cierre')await expect(dialog.locator('.cash-closing-metrics')).toBeVisible();
  const footer=dialog.locator('.customer-form-footer, .modal-actions').last();
  if(await footer.count()&&await footer.isVisible()){
   await footer.scrollIntoViewIfNeeded();

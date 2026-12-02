@@ -23,3 +23,6 @@ CI 5d506a5: 10/10 tests (7 functional + 3 visual route runs), 54 screenshots/mea
 
 ## Tablas, buscadores y ventanas móviles
 fa944b8: compilación y PostgreSQL aprobados; 11/12 browser. Nueve ventanas de escritorio oscuro abiertas/cerradas, 2 medidas en móvil. Fallo real: la cabecera interceptaba clic de cierre de proveedor en móvil. Capturas mostraron devolución vacía demasiado alta, texto centrado/negrita en campos y tarjetas CxC pegadas. Se ajustó capa de modales, altura de devolución, alineación de campos, buscadores, filtros, paginación y acciones. La captura de cierre de caja anterior fue de Suspense, no de formulario cargado: se añade espera de contenido real y selección de cliente ficticio CxC. Revalidación pendiente.
+
+## Revalidación 7d2dd82
+11/12 browser, compilación y PostgreSQL aprobados. Las 9 ventanas móviles completaron apertura/cierre sin escrituras; el cierre de proveedor ya no queda bajo la cabecera. La prueba de escritorio oscuro se detuvo en devolución: altura 868 px frente a objetivo 760 px por mayor especificidad del selector genérico de diálogos. Se corrige especificidad, se añade comprobación del contenido de cierre y se ajusta contraste de métricas de caja, capa de asistente flotante y métrica impar CxC móvil. Nueva validación pendiente.
