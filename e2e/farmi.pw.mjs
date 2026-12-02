@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 const product={id:1,code:'AUDIT-001',name:'Producto de auditoría',category:'Medicamentos',laboratory:'Prueba',presentation:'Unidad',cost:10,retail:20,wholesale:15,stock:5,minStock:1,lot:'AUDIT',expiry:'2099-12-31',supplier:'Prueba'};
 const empty={customers:[],products:[product],sales:[],purchases:[],expenses:[],receivables:[],payables:[],inventoryMovements:[],monthlyGoal:100000,fixedExpenses:25000};
 const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
-async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false}={}){
+async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,companyAccountingFixture=false}={}){
  let commits=0;const patches=[];const workspaceReads=[],workspaceWrites=[],workspaceSaved=[];const workspaceRows=new Map();let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
  const user={id:'11111111-1111-4111-8111-111111111111',aud:'authenticated',role:'authenticated',email:'audit@farmi.invalid',app_metadata:{farmi_active:true,farmi_role:hr?'RRHH':readOnly?'Solo lectura':'Administrador',farmi_permissions:hr?['rrhh']:['dashboard','ventas','inventario','facturacion_estandar']},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
  const token=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:user.id,aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600,app_metadata:user.app_metadata})+'.test';
@@ -48,6 +48,10 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
    workspaceRows.set(writeScope,{user_id:user.id,scope:writeScope,payload:body.payload,revision:body.revision});
    workspaceSaved.push({scope:writeScope,body});
    return json({revision:body.revision});
+  }
+  if(url.pathname==='/rest/v1/rpc/farmi_company_accounting'&&companyAccountingFixture){
+   const body=route.request().postDataJSON();
+   return json({scope:'company-accounting',from:body.p_from,to:body.p_to,code:body.p_code,offset:body.p_offset,workspaces:2,issues:[],accounts:[{code:'1101',name:'Caja prueba',type:'Activo',nature:'Deudora',active:true,openingDebit:5,openingCredit:0,debit:20,credit:0,closingDebit:25,closingCredit:0}],rows:[{ownerId:'fixture',ownerLabel:'Cuenta prueba',entryId:'ASI-EMPRESA',date:body.p_from,description:'Movimiento consolidado',reference:'REF',code:'1101',lineDescription:'',debit:20,credit:0,ordinal:1,runningDebit:25,runningCredit:0}],totals:{debit:20,credit:20,opening_debit:5,opening_credit:0,closing_debit:25,closing_credit:0,income:20,costs:0,expenses:0,result:20,entries:1},lineCount:101});
   }
   if(url.pathname==='/rest/v1/rpc/farmi_shared_inventory_read')return json({state:fixture,inventory_revision:'audit-rev-1',personal_revision:null});
   if(url.pathname==='/rest/v1/rpc/farmi_next_invoice_number')return json({number:'FAC-00000001',sequence:1,kind:'pos'});
@@ -661,6 +665,43 @@ test('urgent expiry ticker stays visible without urgent products and retains ful
   const reminder=page.getByRole('dialog',{name:'Productos próximos a vencer'});
   await expect(reminder.getByText('Producto a 45 días',{exact:true})).toBeVisible();
   await reminder.getByRole('button',{name:'Cerrar recordatorio'}).click();
+ }
+ expect(backend.commits()).toBe(0);
+});
+
+test('accounting prints every general tab and consolidated report without writes',async({page})=>{
+ const date=new Date(),day=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+ const accountingAccounts=[{id:'1101',code:'1101',name:'Caja prueba',type:'Activo',nature:'Deudora',active:true},{id:'4101',code:'4101',name:'Ingresos prueba',type:'Ingreso',nature:'Acreedora',active:true}];
+ const accountingEntries=Array.from({length:35},(_,i)=>({id:'ASI-PRUEBA-'+String(i).padStart(2,'0'),date:day,description:'Concepto prueba '+i,reference:'REF-'+i,lines:[{accountId:'1101',description:'Caja',debit:20,credit:0},{accountId:'4101',description:'Ingreso',debit:0,credit:20}],status:'Contabilizado',createdAt:new Date().toISOString()}));
+ const backend=await setup(page,{fixture:{...empty,accountingAccounts,accountingEntries},companyAccountingFixture:true});backend.release();
+ await page.addInitScript(()=>{
+  const descriptor=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,'contentWindow');
+  Object.defineProperty(HTMLIFrameElement.prototype,'contentWindow',{...descriptor,get(){const w=descriptor.get.call(this);if(w&&this.hasAttribute('data-farmi-accounting-print')){w.focus=()=>{};w.print=()=>{this.dataset.printCalled='yes'};}return w;}});
+ });
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,'Contabilidad',null,'Contabilidad',false);
+ const root=page.locator('.accounting-page'),tabs=root.locator(':scope > .accounting-tabs');
+ const printFrame=page.locator('iframe[data-farmi-accounting-print]');
+ const printDoc=page.frameLocator('iframe[data-farmi-accounting-print]');
+ for(const [tab,heading] of [['Resumen','Resumen contable'],['Nuevo asiento','Nuevo asiento · Borrador no contabilizado'],['Libro diario','Libro diario'],['Libro mayor','Libro mayor'],['Balance de comprobación','Balance de comprobación'],['Estado de resultados','Estado de resultados'],['Catálogo de cuentas','Catálogo de cuentas']]){
+  await tabs.getByRole('button',{name:tab,exact:true}).click();
+  await root.getByRole('button',{name:tab==='Nuevo asiento'?'Imprimir borrador':'Imprimir informe',exact:true}).click();
+  await expect(printFrame).toHaveAttribute('data-print-called','yes');
+  await expect(printDoc.locator('h1')).toHaveText(heading);
+  await expect(printDoc.locator('button,input,select')).toHaveCount(0);
+  if(tab==='Libro diario'){await expect(printDoc.locator('tbody tr')).toHaveCount(70);await expect(printDoc.locator('body')).toContainText('ASI-PRUEBA-34');}
+  if(tab==='Libro mayor')await expect(printDoc.locator('tbody tr')).toHaveCount(35);
+  if(tab==='Nuevo asiento')await expect(printDoc.locator('body')).toContainText('BORRADOR NO CONTABILIZADO');
+ }
+ const company=root.getByRole('region',{name:'Contabilidad empresarial consolidada'});
+ for(const [tab,title] of [['Balance de comprobación','Balance de comprobación empresarial'],['Libro diario','Libro diario empresarial'],['Libro mayor','Libro mayor empresarial']]){
+  await company.getByRole('button',{name:tab,exact:true}).click();
+  await company.getByRole('button',{name:'Consultar contabilidad',exact:true}).click();
+  await company.getByRole('button',{name:tab==='Balance de comprobación'?'Imprimir balance empresarial':'Imprimir página empresarial',exact:true}).click();
+  await expect(printFrame).toHaveAttribute('data-print-called','yes');
+  await expect(printDoc.locator('h1')).toHaveText(title);
+  await expect(printDoc.locator('body')).toContainText('2 espacios incluidos');
+  if(tab!=='Balance de comprobación')await expect(printDoc.locator('body')).toContainText('Página 1 de 2');
  }
  expect(backend.commits()).toBe(0);
 });
