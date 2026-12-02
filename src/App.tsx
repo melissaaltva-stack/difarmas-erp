@@ -180,7 +180,7 @@ function ActiveApp({ userId, userEmail, userAppMetadata, signOut }: { userId: st
   useEffect(()=>{const timer=window.setInterval(()=>setPriorityDate(localDateKey()),60000);return()=>window.clearInterval(timer);},[]);
   const priorityAccess=canSee('inventario')||canSee('ventas')||canSee('facturacion_estandar')||canSee('pedidos')||canSee('cotizaciones');
   const salesPriorities=useMemo(()=>remoteReady&&priorityAccess?buildSalesPriorities({products,lots:inventoryLots,fefoProductIds,sales,adjustments:saleAdjustments,movements:inventoryMovements,now:new Date(priorityDate+'T12:00:00')}):[],[remoteReady,priorityAccess,products,inventoryLots,fefoProductIds,sales,saleAdjustments,inventoryMovements,priorityDate]);
-  return <SalesPriorityProvider items={salesPriorities}><div className={`app${mobileMenuOpen?" mobile-menu-open":""}${sidebarCollapsed?" sidebar-collapsed":""}`} data-theme={theme}>
+  return <SalesPriorityProvider items={salesPriorities} ready={remoteReady&&priorityAccess}><div className={`app${mobileMenuOpen?" mobile-menu-open":""}${sidebarCollapsed?" sidebar-collapsed":""}`} data-theme={theme}>
     {mobileMenuOpen&&<button type="button" className="mobile-menu-backdrop" aria-label="Cerrar menú" onClick={()=>setMobileMenuOpen(false)}/>}
     <aside className="sidebar">
       <button type="button" className="mobile-menu-close" aria-label="Cerrar menú" onClick={()=>setMobileMenuOpen(false)}><X size={21}/></button>

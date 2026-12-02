@@ -85,3 +85,9 @@
 @media(max-width:560px){#root .app .sales-expiry-ticker{gap:4px;padding:0 4px}#root .app .sales-expiry-ticker-label{gap:3px;padding-right:4px}#root .app .sales-expiry-ticker-product{gap:4px}}
 }
 @media print{.sales-expiry-ticker{display:none!important}}
+
+@media screen {
+#root .app .sales-expiry-ticker.is-empty{background:var(--farmi-ui-paper);border-color:var(--farmi-ui-line);color:var(--farmi-ui-caption)}
+#root .app .sales-expiry-ticker.is-empty .sales-expiry-ticker-label{border-color:var(--farmi-ui-line)}
+#root .app .sales-expiry-ticker-empty{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px!important}
+}

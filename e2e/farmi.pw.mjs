@@ -645,3 +645,22 @@ test('urgent expiry ticker rotates, pauses and only searches products',async({pa
  await expect(ticker).toBeVisible();
  const box=await ticker.boundingBox();expect(box.height).toBe(28);expect(box.x+box.width).toBeLessThanOrEqual(391);
 });
+
+test('urgent expiry ticker stays visible without urgent products and retains full reminder',async({page})=>{
+ const d=new Date();d.setDate(d.getDate()+45);const expiry=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+ const backend=await setup(page,{fixture:{...empty,products:[{...product,expiry,name:'Producto a 45 días'}]}});backend.release();
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ for(const [parent,child,title] of visualRoutes.slice(1,5)){
+  await visualNavigate(page,parent,child,title,false);
+  const ticker=page.getByRole('region',{name:'Vencimientos urgentes'});
+  await expect(ticker).toBeVisible();
+  await expect(ticker).toContainText('Sin vencimientos urgentes (1–30 días)');
+  await expect(ticker).not.toContainText('Producto a 45 días');
+  await expect(ticker.locator('button')).toHaveCount(0);
+  await page.getByRole('button',{name:/^Por vencer/}).click();
+  const reminder=page.getByRole('dialog',{name:'Productos próximos a vencer'});
+  await expect(reminder.getByText('Producto a 45 días',{exact:true})).toBeVisible();
+  await reminder.getByRole('button',{name:'Cerrar recordatorio'}).click();
+ }
+ expect(backend.commits()).toBe(0);
+});

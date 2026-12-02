@@ -3,9 +3,10 @@ import {Flag,Search,Pencil,BellRing,CalendarClock,X,Clock,Pause,Play,ChevronRigh
 import type {Product} from '../domain/types';
 import {selectUrgentExpiryProducts,type SalesPriority} from '../services/salesPriorityService';
 const PriorityContext=createContext<ReadonlyMap<number,SalesPriority>>(new Map());
-export function SalesPriorityProvider({items,children}:{items:SalesPriority[];children:ReactNode}){
+const PriorityReadyContext=createContext(false);
+export function SalesPriorityProvider({items,ready,children}:{items:SalesPriority[];ready:boolean;children:ReactNode}){
  const index=useMemo(()=>new Map(items.map(p=>[p.product.id,p])),[items]);
- return <PriorityContext.Provider value={index}>{children}</PriorityContext.Provider>;
+ return <PriorityReadyContext.Provider value={ready}><PriorityContext.Provider value={index}>{children}</PriorityContext.Provider></PriorityReadyContext.Provider>;
 }
 const label=(p:SalesPriority)=>p.rank<=2?'Vence en '+p.daysRemaining+' d':p.rank===3?'Prioridad comercial':p.rank===4?'Rotación / stock':'Promoción';
 export function SalesPriorityMark({productId}:{productId:number}){
@@ -13,7 +14,7 @@ export function SalesPriorityMark({productId}:{productId:number}){
  return p?<span className={'sales-priority-mark priority-'+p.rank} title={p.reasons.map(r=>r.text).join(' · ')}><Flag size={12} aria-hidden="true"/>{label(p)}</span>:null;
 }
 export function SalesExpiryTicker({onSearch}:{onSearch:(value:string)=>void}){
- const index=useContext(PriorityContext);
+ const index=useContext(PriorityContext),ready=useContext(PriorityReadyContext);
  const items=useMemo(()=>selectUrgentExpiryProducts(index.values()),[index]);
  const identity=items.map(item=>item.product.id).join(',');
  const [step,setStep]=useState(0),[paused,setPaused]=useState(false),[hovered,setHovered]=useState(false),[focused,setFocused]=useState(false);
@@ -25,7 +26,11 @@ export function SalesExpiryTicker({onSearch}:{onSearch:(value:string)=>void}){
   return ()=>window.clearInterval(timer);
  },[identity,count,paused,hovered,focused]);
  const current=items[step%Math.max(1,count)];
- if(!current)return null;
+ if(!current){
+  const later=Array.from(index.values()).filter(p=>p.expiringLots.some(l=>l.daysRemaining>30&&l.daysRemaining<=90&&l.quantity>0)).length;
+  const message=!ready?'Verificando vencimientos…':later?'Sin vencimientos urgentes (1–30 días) · '+later+' producto'+(later===1?'':'s')+' entre 31 y 90 días':'Sin vencimientos verificables en los próximos 30 días';
+  return <div className="sales-expiry-ticker is-empty" role="region" aria-label="Vencimientos urgentes"><span className="sales-expiry-ticker-label"><Clock size={13} aria-hidden="true"/><span>Vence pronto</span></span><span className="sales-expiry-ticker-empty" title={message}>{message}</span></div>;
+ }
  const name=current.product.name,days=current.daysRemaining;
  return <div className="sales-expiry-ticker" role="region" aria-label="Vencimientos urgentes" onMouseEnter={()=>setHovered(true)} onMouseLeave={()=>setHovered(false)} onFocus={()=>setFocused(true)} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setFocused(false);}}>
   <span className="sales-expiry-ticker-label"><Clock size={13} aria-hidden="true"/><span>Vence pronto</span></span>
