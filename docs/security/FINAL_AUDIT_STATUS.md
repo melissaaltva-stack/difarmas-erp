@@ -11,11 +11,16 @@ Rama: feat/orders-page-multidrafts. No se autoriza producción ni se repite la i
 - Documentos actuales son internos. Ver docs/FISCAL_READINESS_HN.md para bloqueantes SAR.
 - El piloto es una empresa con inventario compartido e historiales por usuario; no equivale a un modelo multiempresa con membresías explícitas.
 
-## Nuevas pruebas pendientes de CI
+## Pruebas de concurrencia aprobadas en CI — 9fcb290
 - Dos sesiones PostgreSQL independientes compiten por una última unidad de un producto de prueba.
 - Dos cobros de 70 sobre una deuda de 100 compiten con la misma revisión de origen.
 - Dos reintentos simultáneos de la misma solicitud de cobro en efectivo devuelven el mismo recibo sin duplicar la entrada.
 - Cada prueba exige observar la segunda conexión esperando un bloqueo; no basta con ejecutar las operaciones en secuencia. Se usa una copia desechable de la base CI, no Farmi-testing.
+
+Evidencia: 143/143 pruebas unitarias, 7/7 pruebas Chromium simuladas, 3/3 pruebas concurrentes PostgreSQL, restauración sintética correcta; npm audit informó 0 vulnerabilidades conocidas. [Resultados PostgreSQL](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/46880902811/job/143459361899).
+
+## Revisión adicional de permisos
+En Farmi-testing se comprobó que las seis políticas de RRHH y espacios de trabajo todavía evaluaban claims del JWT. Se añadió una migración (pendiente de CI y de instalación) para validar la cuenta vigente y su permiso en auth.users, incluyendo bloqueo por baja o suspensión. Se revoca DELETE directo a authenticated en RRHH para preservar el historial; la baja lógica continúa disponible.
 
 ## Criterios de liberación todavía abiertos
 - [ ] Pruebas reales de Auth y permisos por cada rol, desactivación de sesión y acceso a módulos (incluidos RRHH y borradores).
