@@ -8,9 +8,12 @@ begin
  if has_function_privilege('anon','public.farmi_company_refund(uuid,uuid,bigint,text,timestamptz,numeric,text)','EXECUTE') or has_function_privilege('anon','public.farmi_company_refund_lookup(text,bigint)','EXECUTE') then raise exception 'Unsafe refund privileges';end if;
  begin
  -- Seed historical obligation markers, not a new sale or return; earlier tests cover issuance.
- sale:=jsonb_build_object('id',marker,'invoiceNumber','AUDIT-CROSS-REFUND','payment','Transferencia','total',100,'profit',40,'date',stamp,'customer','Audit customer');
- adj:=jsonb_build_object('id',marker+1,'saleId',marker,'invoiceNumber','AUDIT-CROSS-REFUND','paymentMethod','Transferencia','type','Devolución total','reason','Audit','date',stamp,'amount',100,'netAmount',100,'taxAmount',0,'debtReduction',0,'cashRefund',0,'refundPending',100,'items','[]'::jsonb);
- update public.erp_state set state=state||jsonb_build_object('sales',coalesce(state->'sales','[]')||jsonb_build_array(sale),'saleAdjustments',coalesce(state->'saleAdjustments','[]')||jsonb_build_array(adj)) where user_id=b;
+ sale:=jsonb_build_object('id',marker,'invoiceNumber','AUDIT-CROSS-REFUND','payment','Transferencia','total',100,'profit',40,'date',stamp,'customer','Audit customer','items',jsonb_build_array(jsonb_build_object('productId',99491003,'qty',1,'unitPrice',100,'unitCost',60,'baseUnitsPerSale',1,'revenue',100,'cost',60,'lineTotal',100,'taxAmount',0,'taxPercent',0)));
+ adj:=jsonb_build_object('id',marker+1,'saleId',marker,'invoiceNumber','AUDIT-CROSS-REFUND','paymentMethod','Transferencia','type','Devolución total','reason','Audit','date',stamp,'amount',100,'netAmount',100,'taxAmount',0,'debtReduction',0,'cashRefund',0,'refundPending',100,'items',jsonb_build_array(jsonb_build_object('productId',99491003,'quantity',1,'unitPrice',100,'unitCost',60,'baseUnitsPerSale',1,'returnToStock',false,'netAmount',100,'taxAmount',0)));
+ update public.erp_state set state=state||jsonb_build_object('sales',coalesce(state->'sales','[]')||jsonb_build_array(sale)) where user_id=b;
+ if not found then raise exception 'Missing test workspace';end if;
+ -- Install the original invoice first: the return guard resolves against OLD.state.
+ update public.erp_state set state=state||jsonb_build_object('saleAdjustments',coalesce(state->'saleAdjustments','[]')||jsonb_build_array(adj)) where user_id=b;
  if not found then raise exception 'Missing test workspace';end if;
  update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Ventas","farmi_permissions":["ventas"]}' where id=b;
  select state,updated_at into owner_before,rev from public.erp_state where user_id=b;
