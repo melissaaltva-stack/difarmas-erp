@@ -1279,3 +1279,46 @@
     #root .app .customers-page .customer-search-actions-row > .count {white-space:normal;text-align:left}
   }
 }
+
+/* Export tools sit on their own compact row, aligned with the listing. */
+@media screen {
+  #root .app .card-title:has(> .list-export-actions),
+  #root .app .page-head:has(> .report-actions) {
+    display:flex !important;
+    flex-wrap:wrap !important;
+    justify-content:flex-start !important;
+    align-items:center !important;
+  }
+  #root .app :is(.card-title:has(> .list-export-actions),.page-head:has(> .report-actions)) > div:first-child {
+    flex:1 1 100%;
+    min-width:0;
+  }
+  #root .app :is(.list-export-actions,.report-actions) {
+    display:flex !important;
+    flex-direction:row !important;
+    flex-wrap:wrap !important;
+    justify-content:flex-start !important;
+    align-items:center !important;
+    gap:8px !important;
+    width:100% !important;
+    max-width:100%;
+    min-width:0;
+    flex:0 0 100%;
+    margin-inline:0 !important;
+    align-self:flex-start;
+    justify-self:start;
+  }
+  #root .app .customer-list-export {
+    width:100%;
+    justify-content:flex-start !important;
+    margin-inline:0 !important;
+  }
+  #root .app :is(.list-export-actions,.report-actions) > button {
+    flex:0 0 auto !important;
+    margin-inline:0 !important;
+    max-width:100%;
+  }
+}
+@media print {
+  .list-export-actions,.report-actions {display:none!important}
+}
