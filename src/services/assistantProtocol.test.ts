@@ -9,7 +9,7 @@ describe('assistant protocol',()=>{
  it('bounds history in complete pairs and preserves latest question',()=>{
   const history=Array.from({length:10},(_,i)=>({role:i%2?'assistant' as const:'user' as const,content:'á'.repeat(i%2?3000:1800)}));
   const next=nextConversation(history,'Nueva pregunta');
-  expect(next.at(-1)?.content).toBe('Nueva pregunta');expect(next.length%2).toBe(1);expect(jsonBytes(next)).toBeLessThanOrEqual(7500);expect(prepareConversation(next)).toEqual(next);
+  expect(next[next.length-1]?.content).toBe('Nueva pregunta');expect(next.length%2).toBe(1);expect(jsonBytes(next)).toBeLessThanOrEqual(7500);expect(prepareConversation(next)).toEqual(next);
  });
  it('keeps references and unverified history outside system instructions',()=>{
   const input=untrustedInput('BASE',[question,{role:'assistant',content:'UNTRUSTED_ANSWER'},question],{catalog:'UNTRUSTED_CATALOG'});
