@@ -1,3 +1,5 @@
+import { printSheetHtml } from '../services/documentDesign';
+import { businessValues, layoutFor, renderLayoutHtml } from '../services/printLayout';
 import { refundBalance, refundPaid } from '../services/refundPaymentService';
 import { businessDateKey, salesEvents, summarizeSales, csvCell, inventoryValuation, taxAdjustmentWarnings } from '../services/reportingService';
 import { type SaveFinance, validMoney } from '../services/financeService';
@@ -14,7 +16,7 @@ const balanceOf=(x:{total:number;paid:number;creditNotes?:number;debitNotes?:num
 const validAmount=(v:number,b:number)=>validMoney(v)&&v>0&&v<=b;
 const escapeHtml=(value:unknown)=>String(value??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 
-export function ReceivablesModule({receivables,setReceivables,transactions,setTransactions,saveFinance,remoteReady,syncStatus}:{receivables:Receivable[];setReceivables:Dispatch<SetStateAction<Receivable[]>>;transactions:PaymentTransaction[];setTransactions:Dispatch<SetStateAction<PaymentTransaction[]>>;saveFinance:SaveFinance;remoteReady:boolean;syncStatus:'loading'|'saving'|'synced'|'error'}) {
+export function ReceivablesModule({receivables,setReceivables,transactions,setTransactions,saveFinance,remoteReady,syncStatus,settings}:{receivables:Receivable[];setReceivables:Dispatch<SetStateAction<Receivable[]>>;transactions:PaymentTransaction[];setTransactions:Dispatch<SetStateAction<PaymentTransaction[]>>;saveFinance:SaveFinance;remoteReady:boolean;syncStatus:'loading'|'saving'|'synced'|'error';settings:ErpSettings}) {
   const canWrite=canWriteFinance(remoteReady,syncStatus);
   const [search,setSearch]=useState(''); const [status,setStatus]=useState('pendiente'); const [amounts,setAmounts]=useState<Record<number,string>>({}); const [methods,setMethods]=useState<Record<number,'Efectivo'|'Transferencia'>>({}); const [references,setReferences]=useState<Record<number,string>>({}); const [notice,setNotice]=useState(''); const [lastReceiptId,setLastReceiptId]=useState<number|null>(null); const [historyOpen,setHistoryOpen]=useState(false); const processing=useRef<Set<number>>(new Set()); useEffect(()=>{processing.current.clear();},[receivables,transactions]);
   const normalizeSearch=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es-HN').trim();
@@ -49,6 +51,25 @@ export function ReceivablesModule({receivables,setReceivables,transactions,setTr
     const dateLabel=new Date(note.date).toLocaleString('es-HN');
     const balanceBefore=note.balanceBefore??0;
     const balanceAfter=note.balanceAfter??(isCredit?Math.max(0,balanceBefore-note.amount):balanceBefore+note.amount);
+    const layoutKey=isCredit?'nota_credito':'nota_debito';
+    if(settings.documentLayouts?.[layoutKey]){
+      const title=(isCredit?'Nota de crédito ':'Nota de débito ')+number;
+      const values={
+        ...businessValues(settings),
+        number,
+        date:dateLabel,
+        customer:note.party,
+        reference:account?'#'+account.saleId:'Cuenta #'+note.accountId,
+        total:money(note.amount),
+        balanceBefore:money(balanceBefore),
+        balanceAfter:money(balanceAfter),
+        notes:note.reference||'Ajuste de cuenta por cobrar',
+      };
+      const html=renderLayoutHtml(layoutFor(settings,layoutKey),{title,values,rows:[],logo:settings.logoDataUrl,fiscal:false});
+      void printSheetHtml(html).catch(()=>setNotice('No se pudo abrir la impresión de la nota.'));
+      return;
+    }
+
     const body=`<main class="document"><header class="brand"><div class="brand-mark">D</div><div><h1>DIFARMÁS</h1><p>Documento de ajuste de cuenta por cobrar</p></div></header><h2 class="doc-title">${isCredit?'NOTA DE CRÉDITO':'NOTA DE DÉBITO'}</h2><div class="meta"><div><span>N.º de documento</span><strong>${escapeHtml(number)}</strong></div><div><span>Fecha y hora</span><strong>${escapeHtml(dateLabel)}</strong></div><div><span>Cliente</span><strong>${escapeHtml(note.party)}</strong></div><div><span>Factura relacionada</span><strong>${account?'#'+escapeHtml(account.saleId):'Cuenta #'+escapeHtml(note.accountId)}</strong></div><div><span>Tipo de documento</span><strong>${isCredit?'Crédito':'Débito'}</strong></div><div><span>Referencia / concepto</span><strong>${escapeHtml(note.reference||'Ajuste de cuenta por cobrar')}</strong></div></div><section class="amount-panel"><span>Importe de la ${isCredit?'nota de crédito':'nota de débito'}</span><strong>${escapeHtml(money(note.amount))}</strong></section><div class="meta"><div><span>Saldo antes del documento</span><strong>${escapeHtml(money(balanceBefore))}</strong></div><div><span>Saldo después del documento</span><strong>${escapeHtml(money(balanceAfter))}</strong></div></div><p class="notice">Este documento deja constancia de la aplicación de una ${isCredit?'nota de crédito que disminuye':'nota de débito que incrementa'} el saldo de la cuenta por cobrar indicada. No representa recepción ni entrega de efectivo.</p><div class="signatures"><div class="signature">Firma y sello de DIFARMÁS</div><div class="signature">Firma de conformidad del cliente</div></div><footer class="foot">DIFARMÁS · Comprobante de ajuste para el cliente</footer></main>`;
     openPrintDocument((isCredit?'Nota de crédito ':'Nota de débito ')+number,body);
   };

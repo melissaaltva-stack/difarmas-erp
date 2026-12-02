@@ -740,8 +740,69 @@ test('document designer previews edited fields and restores design mode',async({
  await expect(frame.locator('body')).toContainText('L 130.00');
  await designer.getByRole('button',{name:'Volver al diseño',exact:true}).click();
  await designer.locator('[data-layout-id="title"]').click();
- await designer.getByLabel('Texto',{exact:true}).fill('Factura personalizada');
+ await designer.getByRole('textbox',{name:'Texto',exact:true}).fill('Factura personalizada');
  await designer.getByRole('button',{name:'Vista previa',exact:true}).click();
  await expect(frame.locator('body')).toContainText('Factura personalizada');
+ await expect(frame.locator('tbody tr')).toHaveCount(2);
+ await designer.getByRole('button',{name:'Volver al diseño',exact:true}).click();
+ const canvas=designer.locator('.designer-edit-paper');
+ const initialTitleHeight=await canvas.locator('[data-layout-id="title"]').evaluate(el=>el.getBoundingClientRect().height);
+ await designer.getByLabel('Zoom').selectOption('125');
+ await expect.poll(()=>canvas.locator('[data-layout-id="title"]').evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThan(initialTitleHeight);
+ await designer.getByLabel('Zoom').selectOption('0');
+ await designer.getByRole('combobox',{name:'Papel',exact:true}).selectOption('carta');
+ await designer.getByRole('combobox',{name:'Orientación',exact:true}).selectOption('landscape');
+ await page.setViewportSize({width:390,height:844});
+ await designer.getByRole('button',{name:'Vista previa',exact:true}).click();
+ const preview=designer.locator('iframe[title="Vista previa de impresión"]');
+ await expect(frame.locator('.receipt')).toContainText('Factura personalizada');
+ await expect.poll(()=>preview.evaluate(el=>{
+  const viewport=el.parentElement;
+  return el.getBoundingClientRect().width<=viewport.clientWidth;
+ })).toBe(true);
+ expect(backend.commits()).toBe(0);
+});
+
+test('receivables prints a saved credit note design with the recorded balances',async({page})=>{
+ const customer='Cliente de nota';
+ const date='2026-12-02T15:00:00Z';
+ const fields=['title','number','date','customer','reference','balanceBefore','balanceAfter','total'].map(binding=>({
+  id:binding,binding,label:binding==='balanceAfter'?'Saldo actualizado: ':'',text:binding==='title'?'NOTA PERSONALIZADA':'',
+  visible:true,width:100,size:10,align:'left',bold:false,space:1,
+ }));
+ const snapshot={
+  ...empty,
+  settings:{
+   businessName:'Empresa de prueba',businessSubtitle:'',rtn:'',phone:'',address:'',email:'',primaryColor:'#168568',currency:'HNL',templates:[],users:[],
+   documentLayouts:{nota_credito:{fields,paper:'A4',margin:10,font:'Arial',orientation:'portrait',logoWidth:30,columns:{}}},
+  },
+  receivables:[{id:10,saleId:77,customer,total:100,paid:0,creditNotes:30,date,dueDate:'2026-12-31'}],
+  paymentTransactions:[{id:20,accountId:10,type:'Nota de crédito',party:customer,amount:30,date,reference:'NC-TEST-20',balanceBefore:100,balanceAfter:70}],
+ };
+ const backend=await setup(page,{fixture:snapshot});backend.release();
+ await page.addInitScript(()=>{
+  const descriptor=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,'contentWindow');
+  Object.defineProperty(HTMLIFrameElement.prototype,'contentWindow',{...descriptor,get(){
+   const win=descriptor.get.call(this);
+   if(win&&this.title==='Impresión de factura'){
+    win.focus=()=>{};
+    win.print=()=>{this.dataset.printCalled='yes';};
+   }
+   return win;
+  }});
+ });
+ await openPos(page);
+ await page.getByRole('button',{name:'Abrir cuentas por cobrar',exact:true}).click();
+ const receivables=page.getByRole('dialog',{name:'Cuentas por cobrar'});
+ await receivables.getByRole('textbox',{name:'Cliente',exact:true}).fill(customer);
+ await receivables.getByRole('button',{name:new RegExp(customer)}).click();
+ await receivables.getByRole('button',{name:'Imprimir nota',exact:true}).click();
+ const printSelector='iframe[data-print-called="yes"]';
+ await expect(page.locator(printSelector)).toBeAttached();
+ const receipt=page.frameLocator(printSelector).locator('.receipt');
+ await expect(receipt).toContainText('NOTA PERSONALIZADA');
+ await expect(receipt).toContainText('NC-TEST-20');
+ await expect(receipt).toContainText('#77');
+ await expect(receipt).toContainText(/Saldo actualizado:.*70\.00/);
  expect(backend.commits()).toBe(0);
 });
