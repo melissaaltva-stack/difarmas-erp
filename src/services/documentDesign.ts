@@ -15,7 +15,7 @@ export function printStyleCss(style:PrintDesignStyle,root:string,header:string,l
  const font=style.font==='Georgia'||style.font==='Verdana'?style.font:'Arial';
  const size=Number.isFinite(style.fontSizePt)?Math.min(14,Math.max(7,style.fontSizePt)):10;
  const align=style.headerAlign==='left'||style.headerAlign==='right'?style.headerAlign:'center';
- return root+'{font-family:'+font+',sans-serif!important;font-size:'+size+'pt!important}'+root+' :is(p,small,td,th,.detail,.item-name,.item-lab,.item-meta,.item-total,.total-row,.payment,.notes){font-size:'+size+'pt!important}'+header+'{text-align:'+align+'!important}'+logo+'{margin-left:'+(align==='left'?'0':'auto')+'!important;margin-right:'+(align==='right'?'0':'auto')+'!important}';
+ return root+'{font-family:'+font+',sans-serif!important;font-size:'+size+'pt!important}'+root+' :is(p,small,td,th,.detail,.item-name,.item-lab,.item-meta,.item-total,.total-row,.payment,.notes){font-size:'+size+'pt!important}'+header+'{text-align:'+align+'!important}'+logo+'{display:block;margin-left:'+(align==='left'?'0':'auto')+'!important;margin-right:'+(align==='right'?'0':'auto')+'!important}';
 }
 export function printSheetHtml(html:string):Promise<void>{
  return new Promise((resolve,reject)=>{

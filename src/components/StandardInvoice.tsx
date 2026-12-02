@@ -11,7 +11,7 @@ import {standardDefaults,designStyle,designMargins,printStyleCss,printSheetHtml}
 
 const money=(value:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL',maximumFractionDigits:2}).format(value);
 const escapePrintHtml=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]??char));
-const buildInvoicePrintHtml=(invoice:SaleRecord,settings:ErpSettings)=>{
+export const buildInvoicePrintHtml=(invoice:SaleRecord,settings:ErpSettings)=>{
  const dateText=(value?:string)=>{if(!value)return '—';const raw=value.slice(0,10);const parsed=/^\d{4}-\d{2}-\d{2}$/.test(raw)?new Date(raw+'T12:00:00'):new Date(value);return Number.isNaN(parsed.getTime())?'—':parsed.toLocaleDateString('es-HN');};
  const subtotal=invoice.total+(invoice.discountTotal??0)-(invoice.taxTotal??0);
  const rows=(invoice.items??[]).map(item=>{
@@ -51,7 +51,7 @@ const buildInvoicePrintHtml=(invoice:SaleRecord,settings:ErpSettings)=>{
  ].join('');
  if(!config)return html;
  const sheet=config.paperSize==='carta';const margin=designMargins(config.marginsMm,sheet?25:12);const width=80-2*margin;
- const css=printStyleCss(designStyle(settings,'standard',!sheet),'.receipt','.receipt header','.receipt .logo')+(sheet?'@page{size:letter portrait;margin:'+margin+'mm}@media screen,print{html,body{width:100%!important}.receipt{width:100%!important;max-width:100%!important;padding:0!important}.detail span{flex-basis:35mm}.item-meta span:last-child{white-space:normal}}':'@media screen,print{.receipt{width:'+width+'mm!important;max-width:'+width+'mm!important;padding:3mm 0 4mm!important}}');
+ const css=printStyleCss(designStyle(settings,'standard',!sheet),'.receipt','.receipt header','.receipt .logo')+(sheet?'@page{size:letter portrait;margin:'+margin+'mm}@media screen,print{html,body{width:100%!important}.receipt{width:100%!important;max-width:100%!important;padding:0!important}.detail span{flex-basis:35mm}.item-meta span:last-child{white-space:normal}}':'@media screen,print{.receipt{width:'+width+'mm!important;max-width:'+width+'mm!important;padding:'+margin+'mm 0!important}}');
  return (sheet?html.replace('@page{size:80mm 200mm;margin:0}',''):html).replace('</style>',css+'</style>');
 };
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
