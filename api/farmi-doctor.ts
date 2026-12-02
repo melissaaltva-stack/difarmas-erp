@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import {clinicalGate,hasIdentifiablePattern,screenClinicalAnswer} from '../src/services/clinicalSafety.ts';
 import {prepareConversation,jsonBytes,REQUEST_BYTES,boundedCatalog,untrustedInput,completedAnswer,providerLimit,type ProviderResult} from '../src/services/assistantProtocol.ts';
 
 type Req={method?:string;headers:Record<string,string|string[]|undefined>;body?:unknown};
@@ -22,6 +23,7 @@ const SYSTEM_PROMPT=[
   'Para síntomas persistentes, progresivos, recurrentes o preocupantes, recomienda valoración por un profesional de salud. Si faltan datos o existe incertidumbre, dilo claramente y elige la opción más segura.',
   'Responde de forma breve y estructurada: orientación general, señales de alarma relevantes, siguiente paso seguro y una pregunta concreta si hace falta. No alarmes ni prometas resultados.',
   'No solicites ni analices fotografías de lesiones íntimas o material que identifique a una persona. No compartas información personal ni afirmes que la conversación crea una relación médico-paciente.'
+  ,'No afirmes que ausencia de señales de alarma descarta una urgencia. No uses el historial del cliente como indicación clínica verificada. No solicites ni repitas datos identificables. En embarazo, lactancia, menores de edad, adultos mayores, enfermedad renal o hepática, posibles interacciones o duplicidad de principios activos, solicita revisión profesional antes de orientar una dispensación. Nunca sugieras un producto por stock, promociones o vencimiento. No des garantías de seguridad. Si se menciona presión arterial muy elevada, considera cualquiera de las dos cifras por separado (sistólica de 180 o más, diastólica de 120 o más), síntomas y embarazo/posparto; no recomiendes ajustes de medicación.'
 ].join('\n');
 
 export default async function handler(req:Req,res:Res){
@@ -43,7 +45,6 @@ export default async function handler(req:Req,res:Res){
   const key=process.env.SUPABASE_ANON_KEY??process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
   const openAiKey=process.env.OPENAI_API_KEY?.trim();
   if(!url||!key)return reply(res,503,{error:'Falta configurar la autenticación segura del servidor.'});
-  if(!openAiKey)return reply(res,503,{error:'Farmi aún no está habilitado. El administrador debe configurar OPENAI_API_KEY en Vercel.'});
 
   try{
     const authClient=createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}});
@@ -54,6 +55,9 @@ export default async function handler(req:Req,res:Res){
     const permissions=Array.isArray(metadata.farmi_permissions)?metadata.farmi_permissions:[];
     if(metadata.farmi_active!==true||!(role==='Administrador'||permissions.includes('asistente_ia')))return reply(res,403,{error:'Tu cuenta no está activa o no tiene permiso para usar Farmi.'});
 
+    const safety=clinicalGate(messages);
+    if(safety)return reply(res,200,safety);
+  if(!openAiKey)return reply(res,503,{error:'Farmi aún no está habilitado. El administrador debe configurar OPENAI_API_KEY en Vercel.'});
     const input=untrustedInput(SYSTEM_PROMPT,messages);
     const response=await fetch('https://api.openai.com/v1/responses',{
       method:'POST',signal:AbortSignal.timeout(20000),
@@ -75,7 +79,7 @@ export default async function handler(req:Req,res:Res){
     }
     const answer=completedAnswer(result);
     if(!answer)return reply(res,502,{error:'La respuesta de IA no fue completa o no pudo validarse. Intenta nuevamente. Si es urgente, busca atención profesional sin esperar.',code:'AI_INCOMPLETE'});
-    return reply(res,200,{answer});
+    return reply(res,200,{answer:screenClinicalAnswer(answer)});
   }catch(error){
     console.error('[farmi-doctor] request_failed',{name:error instanceof Error?error.name:'UnknownError'});
     return reply(res,502,{error:'No se pudo conectar con el servicio de IA. Intenta nuevamente.'});
