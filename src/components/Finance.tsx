@@ -8,10 +8,10 @@ import { ListExportActions } from './ListExportActions';
 import { useEffect, useRef, useState } from 'react';
 import { Activity, AlertTriangle, DollarSign, ShoppingCart, TrendingUp, Wallet, Search, Plus, Pencil, Package, History, Target, BrainCircuit, Scale, SlidersHorizontal, ShieldCheck, CheckCircle2, Clock3, ListChecks, ReceiptText, WalletCards, ArrowUpDown, Brain, LineChart, BarChart3, Megaphone, ShoppingBag, Award, Boxes, Users, X, Calculator, LayoutDashboard, Printer } from 'lucide-react';
 import type { SaleRecord, SaleAdjustmentRecord, Expense, Receivable, Payable, PurchaseRecord, CashClosure, CashMovement, CashOpeningBalance, PaymentTransaction } from '../domain/types';
-import { dateKey, localDateKey } from '../utils/dates';
+// Caja utiliza la fecha empresarial de Honduras, igual que PostgreSQL.
 const validPayment = (value:number, balance:number) => validMoney(value) && value > 0 && value <= balance;
-const currentMonthKey = (d = new Date()) => localDateKey(d).slice(0,7);
-const isCurrentMonth = (date:string) => dateKey(date).slice(0,7) === currentMonthKey();
+const currentMonthKey = (d = new Date()) => businessDateKey(d).slice(0,7);
+const isCurrentMonth = (date:string) => businessDateKey(date).slice(0,7) === currentMonthKey();
 
 import { canWriteFinance, sumSales, sumProfit, sumExpenses, cashExpenses, cashMovementTotals, pendingReceivables, pendingPayables, cashSales, collectedReceivables, supplierPayments, calculateExpectedCash, createCashClosure, addCashMovement } from '../services/financeService';
 
@@ -31,7 +31,7 @@ export function Finance({section='resumen',hideSectionHeading=false,sales,saleAd
   const nextFinanceId=(kind:keyof typeof lastFinanceIds.current,rows:{id:number}[])=>{const highest=rows.reduce((max,row)=>Math.max(max,Number(row.id)||0),0);const next=Math.max(Date.now(),highest,lastFinanceIds.current[kind])+1;lastFinanceIds.current[kind]=next;return next;};
   useEffect(()=>{paymentLocks.current.clear();},[receivables,payables,paymentTransactions]);
   useEffect(()=>{closingRef.current=false;setIsClosing(false);},[closures]);
-  const today=localDateKey();
+  const today=businessDateKey(new Date());
   const todayOpening=openingBalances.find(item=>item.date===today);
   const openingSaved=Boolean(todayOpening&&todayOpening.amount===opening);
   useEffect(()=>{
@@ -47,43 +47,43 @@ export function Finance({section='resumen',hideSectionHeading=false,sales,saleAd
   const cashCollections=receivables.reduce((sum,r)=>{
     const transactions=paymentTransactions.filter(t=>t.type==='Cobro'&&t.accountId===r.id);
     const recorded=transactions.reduce((total,t)=>total+t.amount,0);
-    const cash=transactions.filter(t=>(t.paymentMethod??'Efectivo')==='Efectivo').reduce((total,t)=>total+t.amount,0);
+    const cash=transactions.filter(t=>(t.paymentMethod??'Efectivo')==='Efectivo'&&!t.cashCollectorId).reduce((total,t)=>total+t.amount,0);
     return sum+Math.max(0,r.paid-recorded)+cash;
   },0);
   const cashSupplierPayments=payables.reduce((sum,r)=>{
     const transactions=paymentTransactions.filter(t=>t.type==='Pago proveedor'&&t.accountId===r.id);
     const recorded=transactions.reduce((total,t)=>total+t.amount,0);
-    const cash=transactions.filter(t=>(t.paymentMethod??'Efectivo')==='Efectivo').reduce((total,t)=>total+t.amount,0);
+    const cash=transactions.filter(t=>(t.paymentMethod??'Efectivo')==='Efectivo'&&!t.cashCollectorId).reduce((total,t)=>total+t.amount,0);
     return sum+Math.max(0,r.paid-recorded)+cash;
   },0);
   const { incoming: cashMovementIn, outgoing: cashMovementOut } = cashMovementTotals(movements);
   const cashFlow=cashSalesTotal+cashCollections+cashMovementIn-cashExpenseTotal-cashSupplierPayments-purchases.filter(p=>p.paymentMethod==='Efectivo').reduce((sum,p)=>sum+p.total,0)-cashMovementOut;
-  const todayClosure=closures.find(closure=>dateKey(closure.date)===today);
+  const todayClosure=closures.find(closure=>businessDateKey(closure.date)===today);
   const alreadyClosedToday=Boolean(todayClosure);
   const saveOpening=async()=>{if(!canWrite||alreadyClosedToday||!validMoney(opening))return;await persist({cashOpenings:[...openingBalances.filter(item=>item.date!==today),{date:today,amount:opening,updatedAt:new Date().toISOString()}]});};
-  const dayMovementIn=movements.filter(m=>m.category!=='Banco'&&dateKey(m.date)===today&&m.type==='Entrada').reduce((a,m)=>a+m.amount,0); const dayMovementOut=movements.filter(m=>m.category!=='Banco'&&dateKey(m.date)===today&&m.type==='Salida').reduce((a,m)=>a+m.amount,0);
-  const daySales=sales.filter(s=>dateKey(s.date)===today&&s.payment==='Efectivo').reduce((a,s)=>a+s.total,0);
+  const dayMovementIn=movements.filter(m=>m.category!=='Banco'&&businessDateKey(m.date)===today&&m.type==='Entrada').reduce((a,m)=>a+m.amount,0); const dayMovementOut=movements.filter(m=>m.category!=='Banco'&&businessDateKey(m.date)===today&&m.type==='Salida').reduce((a,m)=>a+m.amount,0);
+  const daySales=sales.filter(s=>businessDateKey(s.date)===today&&s.payment==='Efectivo').reduce((a,s)=>a+s.total,0);
   const dayCollections=receivables.reduce((sum,r)=>{
     const accountTransactions=paymentTransactions.filter(t=>t.type==='Cobro'&&t.accountId===r.id);
     if(accountTransactions.length>0) {
       const recorded=accountTransactions.reduce((total,t)=>total+t.amount,0);
       const legacyUnrecorded=Math.max(0,r.paid-recorded);
-      const todayRecorded=accountTransactions.filter(t=>dateKey(t.date)===today&&(t.paymentMethod??'Efectivo')==='Efectivo').reduce((a,t)=>a+t.amount,0);
-      return sum+todayRecorded+(r.lastPaymentDate&&dateKey(r.lastPaymentDate)===today?legacyUnrecorded:0);
+      const todayRecorded=accountTransactions.filter(t=>businessDateKey(t.date)===today&&(t.paymentMethod??'Efectivo')==='Efectivo'&&!t.cashCollectorId).reduce((a,t)=>a+t.amount,0);
+      return sum+todayRecorded+(r.lastPaymentDate&&businessDateKey(r.lastPaymentDate)===today?legacyUnrecorded:0);
     }
-    return sum+(r.lastPaymentDate&&dateKey(r.lastPaymentDate)===today?Math.min(r.paid,r.total):0);
+    return sum+(r.lastPaymentDate&&businessDateKey(r.lastPaymentDate)===today?Math.min(r.paid,r.total):0);
   },0);
-  const dayExpenses=expenses.filter(e=>dateKey(e.date)===today&&(e.paymentMethod??'Efectivo')==='Efectivo').reduce((a,e)=>a+e.amount,0);
-  const dayCashPurchases=purchases.filter(p=>dateKey(p.date)===today&&p.paymentMethod==='Efectivo').reduce((a,p)=>a+p.total,0);
+  const dayExpenses=expenses.filter(e=>businessDateKey(e.date)===today&&(e.paymentMethod??'Efectivo')==='Efectivo').reduce((a,e)=>a+e.amount,0);
+  const dayCashPurchases=purchases.filter(p=>businessDateKey(p.date)===today&&p.paymentMethod==='Efectivo').reduce((a,p)=>a+p.total,0);
   const daySupplierPayments=payables.reduce((sum,r)=>{
     const accountTransactions=paymentTransactions.filter(t=>t.type==='Pago proveedor'&&t.accountId===r.id);
     if(accountTransactions.length>0) {
       const recorded=accountTransactions.reduce((total,t)=>total+t.amount,0);
       const legacyUnrecorded=Math.max(0,r.paid-recorded);
-      const todayRecorded=accountTransactions.filter(t=>dateKey(t.date)===today&&(t.paymentMethod??'Efectivo')==='Efectivo').reduce((a,t)=>a+t.amount,0);
-      return sum+todayRecorded+(r.lastPaymentDate&&dateKey(r.lastPaymentDate)===today?legacyUnrecorded:0);
+      const todayRecorded=accountTransactions.filter(t=>businessDateKey(t.date)===today&&(t.paymentMethod??'Efectivo')==='Efectivo'&&!t.cashCollectorId).reduce((a,t)=>a+t.amount,0);
+      return sum+todayRecorded+(r.lastPaymentDate&&businessDateKey(r.lastPaymentDate)===today?legacyUnrecorded:0);
     }
-    return sum+(r.lastPaymentDate&&dateKey(r.lastPaymentDate)===today?Math.min(r.paid,r.total):0);
+    return sum+(r.lastPaymentDate&&businessDateKey(r.lastPaymentDate)===today?Math.min(r.paid,r.total):0);
   },0);
   const expected=calculateExpectedCash(opening,daySales,dayCollections,dayMovementIn,dayExpenses+dayCashPurchases,daySupplierPayments,dayMovementOut);
   const printClosure=todayClosure??{id:0,date:new Date().toISOString(),opening,cashSales:daySales,collections:dayCollections,expenses:dayExpenses,supplierPayments:daySupplierPayments,purchasesCash:dayCashPurchases,expected,counted,difference:counted-expected,note};
@@ -122,7 +122,7 @@ export function Finance({section='resumen',hideSectionHeading=false,sales,saleAd
   {section === 'compras_recibidas' && (<section className="card"><div className="card-title"><div><h3>Compras recibidas</h3><p>Historial de compras y forma de pago.</p></div><ShoppingCart size={20}/></div>{purchases.length===0?<div className="cart-empty">Todavía no hay compras recibidas.</div>:purchasePage.rows.map(p=><div className="expense-row" key={p.id}><div><strong>{p.supplier}</strong><small>{new Date(p.date).toLocaleString('es-HN')} · {p.paymentMethod}</small></div><strong>{money(p.total)}</strong></div>)}<ListPagination {...purchasePage}/></section>)}
   {section === 'cobrar' && <div className="finance-grid"><section className="card"><div className="card-title"><div><h3>Cuentas por cobrar</h3><p>Registra abonos de clientes.</p></div><ListExportActions title="Cuentas por cobrar" rows={receivables.slice().reverse()} columns={[{title:"Cliente",value:r=>r.customer},{title:"Total",value:r=>r.total},{title:"Abonado",value:r=>r.paid},{title:"Saldo",value:r=>Math.max(0,r.total-r.paid)},{title:"Vencimiento",value:r=>r.dueDate}]}/></div>{receivables.length===0?<div className="cart-empty">No hay cuentas por cobrar.</div>:receivablePage.rows.map(r=>{const balance=Math.max(0,r.total-r.paid);return <div className="expense-row" key={r.id}><div><strong>{r.customer}</strong><small>Saldo {money(balance)} · Vence {new Date(r.dueDate+'T00:00:00').toLocaleDateString('es-HN')}</small></div>{balance>0&&<div className="qty"><input type="number" min="0" max={balance} value={paymentAmount[r.id]||''} onChange={e=>setPaymentAmount({...paymentAmount,[r.id]:Number(e.target.value)})}/><select aria-label={'Forma de cobro de '+r.customer} value={collectionPaymentMethod} onChange={e=>setCollectionPaymentMethod(e.target.value as 'Efectivo'|'Transferencia')}><option>Efectivo</option><option>Transferencia</option></select><button onClick={()=>collect(r)} disabled={!canWrite}>Cobrar</button></div>}</div>})}<ListPagination {...receivablePage}/></section></div>}
   {section === 'pagar' && (<section className="card"><div className="card-title"><div><h3>Cuentas por pagar</h3><p>Registra pagos a proveedores.</p></div><ListExportActions title="Cuentas por pagar" rows={payables.slice().reverse()} columns={[{title:"Proveedor",value:r=>r.supplier},{title:"Total",value:r=>r.total},{title:"Pagado",value:r=>r.paid},{title:"Saldo",value:r=>Math.max(0,r.total-r.paid)},{title:"Vencimiento",value:r=>r.dueDate}]}/></div>{payables.length===0?<div className="cart-empty">No hay cuentas por pagar.</div>:payablePage.rows.map(r=>{const balance=Math.max(0,r.total-r.paid);return <div className="expense-row" key={r.id}><div><strong>{r.supplier}</strong><small>Saldo {money(balance)} · Vence {new Date(r.dueDate+'T00:00:00').toLocaleDateString('es-HN')}</small></div>{balance>0&&<div className="qty"><input type="number" min="0" max={balance} value={paymentAmount[r.id]||''} onChange={e=>setPaymentAmount({...paymentAmount,[r.id]:Number(e.target.value)})}/><select aria-label={'Forma de pago a '+r.supplier} value={supplierPaymentMethod} onChange={e=>setSupplierPaymentMethod(e.target.value as 'Efectivo'|'Transferencia')}><option>Efectivo</option><option>Transferencia</option></select><button onClick={()=>paySupplier(r)} disabled={!canWrite}>Pagar</button></div>}</div>})}<ListPagination {...payablePage}/></section>)}
-  {section === 'historial_pagos' && (<section className="card"><div className="card-title"><div><h3>Historial de cobros y pagos</h3><p>Abonos individuales registrados para evitar sumar saldos acumulados como si fueran efectivo del día.</p></div><ListExportActions title="Historial de cobros y pagos" rows={paymentTransactions} columns={[{title:"Persona / empresa",value:t=>t.party},{title:"Tipo",value:t=>t.type},{title:"Forma de pago",value:t=>t.paymentMethod},{title:"Fecha",value:t=>new Date(t.date).toLocaleString("es-HN")},{title:"Monto",value:t=>t.amount}]}/><Activity size={20}/></div>{paymentTransactions.length===0?<div className="cart-empty">Todavía no hay cobros o pagos individuales registrados.</div>:paymentPage.rows.map(t=><div className="expense-row" key={t.id}><div><strong>{t.party}</strong><small>{t.type}{t.paymentMethod?' · '+t.paymentMethod:''} · {new Date(t.date).toLocaleString('es-HN')}</small></div><strong>{t.type==='Cobro'?'+':'−'}{money(t.amount)}</strong></div>)}<ListPagination {...paymentPage}/></section>)}
+  {section === 'historial_pagos' && (<section className="card"><div className="card-title"><div><h3>Historial de cobros y pagos</h3><p>Abonos individuales registrados para evitar sumar saldos acumulados como si fueran efectivo del día.</p></div><ListExportActions title="Historial de cobros y pagos" rows={paymentTransactions} columns={[{title:"Persona / empresa",value:t=>t.party},{title:"Tipo",value:t=>t.type},{title:"Forma de pago",value:t=>t.paymentMethod},{title:"Fecha",value:t=>new Date(t.date).toLocaleString("es-HN")},{title:"Monto",value:t=>t.amount}]}/><Activity size={20}/></div>{paymentTransactions.length===0?<div className="cart-empty">Todavía no hay cobros o pagos individuales registrados.</div>:paymentPage.rows.map(t=><div className="expense-row" key={t.id}><div><strong>{t.party}</strong><small>{t.type}{t.paymentMethod?' · '+t.paymentMethod:''}{t.cashCollectorId?' · Recibido en otra caja':''} · {new Date(t.date).toLocaleString('es-HN')}</small></div><strong>{t.type==='Cobro'?'+':'−'}{money(t.amount)}</strong></div>)}<ListPagination {...paymentPage}/></section>)}
   {section === 'movimientos' && (<section className="card">{!hideSectionHeading&&<div className="card-title"><div><h3>Movimientos de caja</h3></div><Activity size={20}/></div>}<div className="expense-form"><select id="cashType"><option>Entrada</option><option>Salida</option></select><input id="cashDesc" placeholder="Descripción"/><input id="cashAmount" type="number" min="0" placeholder="Monto"/><select id="cashCat"><option>Otros</option><option>Aporte</option><option>Retiro</option><option>Préstamo</option><option>Devolución</option><option>Banco</option></select><button className="primary" disabled={!canWrite} onClick={async()=>{const t=(document.getElementById('cashType') as HTMLSelectElement).value as 'Entrada'|'Salida';const d=(document.getElementById('cashDesc') as HTMLInputElement).value.trim();const a=Number((document.getElementById('cashAmount') as HTMLInputElement).value);const cat=(document.getElementById('cashCat') as HTMLSelectElement).value;if(!canWrite||!d||!validMoney(a)||a<=0)return;await persist({cashMovements:[addCashMovement(t,d,a,cat,new Date(),nextFinanceId('movement',movements)),...movements]});}}>Registrar</button></div>{movementPage.rows.map(m=><div className="expense-row" key={m.id}><div><strong>{m.description}</strong><small>{m.type} · {m.category} · {new Date(m.date).toLocaleDateString('es-HN')}</small></div><strong>{m.type==='Entrada'?'+':'-'}{money(m.amount)}</strong></div>)}<ListPagination {...movementPage}/></section>)}
   {section === 'cierre' && (<div className="cash-closing-page">
     <div className="cash-closing-intro"><div className="cash-closing-date"><span>Fecha de cierre</span><strong>{new Date().toLocaleDateString('es-HN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'})}</strong></div><div className="cash-closing-actions no-print"><button type="button" className="secondary cash-print-button" disabled={!todayClosure} onClick={()=>{if(todayClosure)window.print()}}><Printer size={16}/> Imprimir cierre</button></div></div>
@@ -138,7 +138,7 @@ export function Finance({section='resumen',hideSectionHeading=false,sales,saleAd
         <div className="cash-closing-group"><h4><span className="cash-flow-dot in"/> Entradas de efectivo</h4>
           <div className="cash-closing-line"><span>Ventas de contado</span><strong>{money(daySales)}</strong></div>
           <div className="cash-closing-line"><span>Cobros a clientes</span><strong>{money(dayCollections)}</strong></div>
-          <div className="cash-closing-line"><span>Otras entradas de caja</span><strong>{money(dayMovementIn)}</strong></div>
+          <div className="cash-closing-line"><span>Otras entradas (incl. cobros externos)</span><strong>{money(dayMovementIn)}</strong></div>
           <div className="cash-closing-subtotal"><span>Total de entradas</span><strong>{money(daySales+dayCollections+dayMovementIn)}</strong></div>
         </div>
         <div className="cash-closing-group"><h4><span className="cash-flow-dot out"/> Salidas de efectivo</h4>
