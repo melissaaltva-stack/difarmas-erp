@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CartItem, Product, PurchaseItem } from '../domain/types';
-import { applyPurchaseToInventory, applySaleToInventory } from './inventoryService';
+import { applyPurchaseToInventory, applySaleToInventory, purchaseItemsInBaseUnits, purchasePriceProposals } from './inventoryService';
 
 const product: Product = {
   id: 1, code: 'P-1', name: 'Producto prueba', category: 'Medicamentos',
@@ -69,6 +69,49 @@ describe('inventoryService', () => {
 
   it('rejects purchase items that are not in inventory', () => {
     expect(() => applyPurchaseToInventory([product], [{ ...purchaseItem(1, 10), id: 99 }], 'Proveedor')).toThrow(/No se encontró/);
+  });
+
+  it('shows and applies the weighted prices only when approved', () => {
+    const existing = { ...product, stock: 20, cost: 50, retail: 84, wholesale: 63 };
+    const batch = [purchaseItem(10, 57), purchaseItem(20, 61.5)];
+    const [proposal] = purchasePriceProposals([existing], batch);
+    expect(proposal).toMatchObject({
+      receivedUnits: 30, newStock: 50, averageCost: 56, incomingCost: 60,
+      prices: { retail: 93.34, wholesale: 70 },
+    });
+    expect(applyPurchaseToInventory([existing], batch, 'Proveedor B', new Set())[0])
+      .toMatchObject({ stock: 50, cost: 56, retail: 84, wholesale: 63 });
+    expect(applyPurchaseToInventory([existing], batch, 'Proveedor B', new Set([1]))[0])
+      .toMatchObject({ stock: 50, cost: 56, retail: 93.34, wholesale: 70 });
+  });
+
+  it('normalizes boxes to base units and updates every presentation after approval', () => {
+    const existing: Product = {
+      ...product, stock: 20, cost: 50, unitInventoryEnabled: true,
+      unitPresentations: [{ id: 'box', name: 'Caja', unitsPerPresentation: 10, retailPrice: 780, wholesalePrice: 570 }],
+    };
+    const boxes = [{ ...purchaseItem(3, 600), baseUnitsPerPurchase: 10 }];
+    const [proposal] = purchasePriceProposals([existing], boxes);
+    expect(proposal).toMatchObject({ receivedUnits: 30, averageCost: 56, incomingCost: 60 });
+    const inBaseUnits = purchaseItemsInBaseUnits(boxes);
+    const result = applyPurchaseToInventory([existing], inBaseUnits, 'Proveedor B', new Set([1]))[0];
+    expect(result).toMatchObject({ ...proposal.prices, unitPresentations: [
+      { unitsPerPresentation: 10, retailPrice: 933.4, wholesalePrice: 700 },
+    ] });
+    expect(proposal.presentations).toEqual(result.unitPresentations);
+    expect(applyPurchaseToInventory([existing], inBaseUnits, 'Proveedor B', new Set())[0].unitPresentations)
+      .toEqual(existing.unitPresentations);
+  });
+
+  it('accepts an opt-out for an automatic product and skips repricing tax-inclusive products', () => {
+    const auto = { ...product, stock: 0, autoUpdatePurchasePrices: true };
+    const batch = [purchaseItem(3, 60)];
+    expect(applyPurchaseToInventory([auto], batch, 'Proveedor B')[0])
+      .toMatchObject({ stock: 3, cost: 60, retail: 100, wholesale: 75 });
+    expect(applyPurchaseToInventory([auto], batch, 'Proveedor B', new Set())[0].retail).toBe(15);
+    const taxInclusive = { ...auto, priceIncludesTax: true };
+    expect(purchasePriceProposals([taxInclusive], batch)[0].prices).toBeUndefined();
+    expect(applyPurchaseToInventory([taxInclusive], batch, 'Proveedor B', new Set([1]))[0].retail).toBe(15);
   });
 
   it('rejects purchases when existing inventory cost is invalid', () => {

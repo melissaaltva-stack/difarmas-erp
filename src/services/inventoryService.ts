@@ -1,4 +1,4 @@
-import type { CartItem, Product, PurchaseItem } from '../domain/types';
+import type { CartItem, Product, ProductUnitPresentation, PurchaseItem } from '../domain/types';
 import { isExpiryAtLeastSixMonths } from './expiryService';
 
 export function applySaleToInventory(products: Product[], sold: CartItem[]): Product[] {
@@ -21,47 +21,142 @@ export function applySaleToInventory(products: Product[], sold: CartItem[]): Pro
   return products.map(product => { const quantity=requestedByProduct.get(product.id)??0; return quantity>0 ? { ...product, stock: product.stock - quantity } : product; });
 }
 
-export function applyPurchaseToInventory(products: Product[], items: PurchaseItem[], supplier: string): Product[] {
+export function purchaseItemsInBaseUnits(items: PurchaseItem[]): PurchaseItem[] {
+  return items.map(item => {
+    const units = item.baseUnitsPerPurchase ?? 1;
+    if (!Number.isInteger(units) || units < 1 || units > 1000000) {
+      throw new Error('La presentación de compra debe tener una cantidad válida de unidades.');
+    }
+    return {
+      ...item,
+      qty: item.qty * units,
+      unitCost: item.unitCost / units,
+      purchaseUnit: undefined,
+      baseUnitsPerPurchase: 1,
+    };
+  });
+}
+
+type ReceivedStock = { quantity: number; value: number; earliestExpiry?: string };
+type PurchasePrices = Pick<Product, 'retail' | 'wholesale'>;
+export const purchasePriceMargins = { retail: 40, wholesale: 20 } as const;
+export type PurchasePriceProposal = {
+  product: Product;
+  receivedUnits: number;
+  newStock: number;
+  averageCost: number;
+  incomingCost: number;
+  prices?: PurchasePrices;
+  presentations?: ProductUnitPresentation[];
+};
+
+function receivedStockByProduct(items: PurchaseItem[]): Map<number, ReceivedStock> {
+  const received = new Map<number, ReceivedStock>();
+  for (const item of items) {
+    if (!Number.isFinite(item.qty) || item.qty <= 0 || !Number.isFinite(item.unitCost) ||
+        item.unitCost < 0 || !Number.isFinite(item.qty * item.unitCost)) {
+      throw new Error('Cantidad y costo de compra deben ser válidos.');
+    }
+    const summary = received.get(item.id) ?? { quantity: 0, value: 0 };
+    summary.quantity += item.qty;
+    summary.value += item.unitCost * item.qty;
+    if (item.expiry && (!summary.earliestExpiry || item.expiry < summary.earliestExpiry)) {
+      summary.earliestExpiry = item.expiry;
+    }
+    received.set(item.id, summary);
+  }
+  return received;
+}
+
+function averagePurchaseCost(product: Product, received: ReceivedStock) {
+  const newStock = product.stock + received.quantity;
+  const inventoryValue = product.stock * product.cost;
+  const average = (inventoryValue + received.value) / newStock;
+  if (!Number.isFinite(newStock) || newStock <= 0 || !Number.isFinite(inventoryValue) ||
+      !Number.isFinite(received.value) || !Number.isFinite(average)) {
+    throw new Error('La compra produciría una existencia o costo fuera de rango. Verifica los datos.');
+  }
+  return { newStock, averageCost: Number(average.toFixed(2)) };
+}
+
+function suggestedPurchasePrices(product: Product, cost: number): PurchasePrices | undefined {
+  if (product.itemType === 'Servicio' || product.priceIncludesTax === true || cost <= 0) return;
+  const roundUp = (raw: number) => Math.ceil(raw * 100 - 1e-9) / 100;
+  const retail = roundUp(cost / (1 - purchasePriceMargins.retail / 100));
+  const wholesale = roundUp(cost / (1 - purchasePriceMargins.wholesale / 100));
+  if (Number.isFinite(retail) && Number.isFinite(wholesale)) return { retail, wholesale };
+}
+
+export function purchasePriceProposals(products: Product[], items: PurchaseItem[]): PurchasePriceProposal[] {
+  const received = receivedStockByProduct(purchaseItemsInBaseUnits(items));
+  return products.flatMap(product => {
+    const summary = received.get(product.id);
+    if (!summary || product.itemType === 'Servicio') return [];
+    const { newStock, averageCost } = averagePurchaseCost(product, summary);
+    const prices = suggestedPurchasePrices(product, averageCost);
+    return [{
+      product,
+      receivedUnits: summary.quantity,
+      newStock,
+      averageCost,
+      incomingCost: summary.value / summary.quantity,
+      prices,
+      presentations: prices && product.unitInventoryEnabled ? withPurchasePrices(product, prices).unitPresentations : undefined,
+    }];
+  });
+}
+
+function withPurchasePrices(product: Product, prices: PurchasePrices): Product {
+  if (!product.unitInventoryEnabled) return { ...product, ...prices };
+  const unitPresentations = (product.unitPresentations ?? []).map(option => ({
+    ...option,
+    retailPrice: Number((prices.retail * option.unitsPerPresentation).toFixed(2)),
+    wholesalePrice: Number((prices.wholesale * option.unitsPerPresentation).toFixed(2)),
+  }));
+  return { ...product, ...prices, unitPresentations };
+}
+
+export function applyPurchaseToInventory(
+  products: Product[],
+  items: PurchaseItem[],
+  supplier: string,
+  confirmedPriceUpdates?: ReadonlySet<number>,
+): Product[] {
   if (!items.length) throw new Error('La compra debe contener al menos un producto.');
   if (items.some(item => !products.some(product => product.id === item.id))) throw new Error('No se encontró un producto de la compra en el inventario.');
-  const invalid = items.find(item => !Number.isFinite(item.qty) || item.qty <= 0 || !Number.isFinite(item.unitCost) || item.unitCost < 0 || !Number.isFinite(item.qty * item.unitCost));
-  if (invalid) throw new Error('Cantidad y costo de compra deben ser válidos.');
+  const received = receivedStockByProduct(items);
   const invalidExpiry = items.find(item => !isExpiryAtLeastSixMonths(item.expiry));
   if (invalidExpiry) throw new Error(`No se puede recibir “${invalidExpiry.name}”: el vencimiento debe ser de al menos seis meses desde hoy.`);
   purchaseTotal(items);
   if (products.some(product => !Number.isFinite(product.stock) || product.stock < 0 || !Number.isFinite(product.cost) || product.cost < 0)) throw new Error('El inventario contiene una existencia o costo inválido.');
-  const receivedByProduct = new Map<number,{quantity:number;value:number;expiries:string[]}>();
-  items.forEach(item => {
-    const current=receivedByProduct.get(item.id)??{quantity:0,value:0,expiries:[]};
-    current.quantity+=item.qty;
-    current.value+=item.unitCost*item.qty;
-    if(item.expiry)current.expiries.push(item.expiry);
-    receivedByProduct.set(item.id,current);
-  });
+
   return products.map(product => {
-    const received=receivedByProduct.get(product.id);
-    if (!received) return product;
-    const newStock = product.stock + received.quantity;
-    const previousInventoryValue = product.cost * product.stock;
-    const purchaseValue = received.value;
-    const averageCost = (previousInventoryValue + purchaseValue) / newStock;
-    if (!Number.isFinite(newStock) || newStock <= 0 || !Number.isFinite(previousInventoryValue) || !Number.isFinite(purchaseValue) || !Number.isFinite(averageCost)) throw new Error('La compra produciría una existencia o costo fuera de rango. Verifica los datos.');
-    const roundedCost = Number(averageCost.toFixed(2));
-    if (!Number.isFinite(roundedCost)) throw new Error('El costo promedio calculado no es válido.');
-    const earliestReceivedExpiry=received.expiries.sort()[0];
-    const expiry=product.expiry&&product.stock>0&&earliestReceivedExpiry
-      ? (product.expiry<earliestReceivedExpiry?product.expiry:earliestReceivedExpiry)
-      : earliestReceivedExpiry||product.expiry;
-    if(product.unitInventoryEnabled){
-      const marginFor=(price:number,previousCost:number,fallback:number)=>price>previousCost&&price>0?Math.min(0.999,Math.max(0,(price-previousCost)/price)):fallback;
-      const retailMargin=marginFor(product.retail,product.cost,0.4);
-      const wholesaleMargin=marginFor(product.wholesale,product.cost,0.2);
-      const retail=Number((roundedCost/(1-retailMargin)).toFixed(2));
-      const wholesale=Number((roundedCost/(1-wholesaleMargin)).toFixed(2));
-      const unitPresentations=(product.unitPresentations??[]).map(option=>({...option,retailPrice:Number((retail*option.unitsPerPresentation).toFixed(2)),wholesalePrice:Number((wholesale*option.unitsPerPresentation).toFixed(2))}));
-      return { ...product, stock: newStock, cost: roundedCost, retail, wholesale, unitPresentations, expiry, supplier: supplier.trim() || product.supplier };
+    const summary = received.get(product.id);
+    if (!summary) return product;
+    const { newStock, averageCost } = averagePurchaseCost(product, summary);
+    const receivedExpiry = summary.earliestExpiry;
+    const expiry = product.expiry && product.stock > 0 && receivedExpiry
+      ? (product.expiry < receivedExpiry ? product.expiry : receivedExpiry)
+      : receivedExpiry || product.expiry;
+    const updated = { ...product, stock: newStock, cost: averageCost, expiry, supplier: supplier.trim() || product.supplier };
+
+    const reprice = confirmedPriceUpdates?.has(product.id) ??
+      (product.autoUpdatePurchasePrices === true && averageCost !== product.cost);
+    if (reprice) {
+      const prices = suggestedPurchasePrices(product, averageCost);
+      if (prices) return withPurchasePrices(updated, prices);
+      return updated;
     }
-    return { ...product, stock: newStock, cost: roundedCost, expiry, supplier: supplier.trim() || product.supplier };
+    // Preserve the existing logistics receipt behavior for legacy unitized products.
+    if (!confirmedPriceUpdates && product.autoUpdatePurchasePrices === undefined && product.unitInventoryEnabled) {
+      const marginFor = (price: number, fallback: number) =>
+        price > product.cost ? Math.min(0.999, (price - product.cost) / price) : fallback;
+      return withPurchasePrices(updated, {
+        retail: Number((averageCost / (1 - marginFor(product.retail, 0.4))).toFixed(2)),
+        wholesale: Number((averageCost / (1 - marginFor(product.wholesale, 0.2))).toFixed(2)),
+      });
+    }
+    return updated;
   });
 }
 

@@ -1,0 +1,41 @@
+.purchase-pricing {
+  margin: 12px 0;
+}
+
+.purchase-pricing h4 {
+  margin: 0 0 8px;
+}
+
+.purchase-pricing-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.purchase-pricing table {
+  width: 100%;
+  min-width: 650px;
+  border-collapse: collapse;
+}
+
+.purchase-pricing th,
+.purchase-pricing td {
+  text-align: left;
+  vertical-align: top;
+  padding: 8px;
+}
+
+.purchase-pricing td strong,
+.purchase-pricing td label {
+  white-space: nowrap;
+}
+
+.purchase-pricing small {
+  display: block;
+  margin-top: 4px;
+}
+
+.product-purchase-price-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

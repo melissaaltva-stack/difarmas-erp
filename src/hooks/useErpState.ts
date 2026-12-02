@@ -3,7 +3,7 @@ import type { FinancePatch } from '../services/financeService';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CartItem, CashClosure, CashMovement, CashOpeningBalance, Customer, ErpSettings, Expense, InventoryMovement, Module, Payable, PaymentTransaction, Product, PurchaseCostHistoryEntry, PurchaseItem, PurchaseRecord, PurchaseLogisticsRecord, Receivable, SaleRecord, OrderRecord, Supplier, MissingProductRequest, SupplierReturnRecord, SaleAdjustmentRecord, QuoteRecord, StandardInvoiceDetails, AccountingAccount, AccountingEntry, HrEmployee, HrAttendanceRecord, HrLeaveRequest, InventoryLot, LotKardexMovement, LotAllocation, InventoryTransfer } from '../domain/types';
 import { loadJson as loadStoredJson, saveJson as saveStoredJson, loadNumber as loadStoredNumber, saveNumber as saveStoredNumber } from '../utils/storage';
-import { applyPurchaseToInventory, applySaleToInventory } from '../services/inventoryService';
+import { applyPurchaseToInventory, applySaleToInventory, purchaseItemsInBaseUnits } from '../services/inventoryService';
 import { fractionPlan } from '../services/fractionService';
 import { buildSaleRecord, createReceivableFromSale } from '../services/salesService';
 import { createPayableFromPurchase } from '../services/purchaseService';
@@ -927,7 +927,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     return ok;
   };
 
-  const receivePurchase=async(items:PurchaseItem[],paymentMethod:string,dueDate:string,invoiceNumber='',invoiceDate='',notes='',enteredTotal?:number,paymentTerms='Contado - Efectivo',supplierOverride?:string):Promise<boolean>=>{
+  const receivePurchase=async(items:PurchaseItem[],paymentMethod:string,dueDate:string,invoiceNumber='',invoiceDate='',notes='',enteredTotal?:number,paymentTerms='Contado - Efectivo',supplierOverride?:string,priceUpdateIds:readonly number[]=[]):Promise<boolean>=>{
     if (!canWriteSnapshotNow() || purchaseInProgress.current) return false;
     const receivingSupplier=(supplierOverride??purchaseSupplier).trim();
     if(!receivingSupplier)return false;
@@ -935,10 +935,14 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     const supplierKey=receivingSupplier.toLocaleLowerCase();
     const invoiceKey=invoiceNumber.trim().toLocaleLowerCase();
     if(invoiceKey && purchases.some(p=>p.supplier.trim().toLocaleLowerCase()===supplierKey && String(p.invoiceNumber??'').trim().toLocaleLowerCase()===invoiceKey)) return false;
-    if(items.some(item=>!Number.isInteger(item.baseUnitsPerPurchase??1)||(item.baseUnitsPerPurchase??1)<1||(item.baseUnitsPerPurchase??1)>1000000))return false;
-    const inventoryItems:PurchaseItem[]=items.map(item=>{const units=item.baseUnitsPerPurchase??1;return {...item,qty:item.qty*units,unitCost:item.unitCost/units,purchaseUnit:undefined,baseUnitsPerPurchase:1};});
+    let inventoryItems: PurchaseItem[];
     let updated: Product[];
-    try { updated = applyPurchaseToInventory(products,inventoryItems,receivingSupplier); } catch { return false; }
+    try {
+      inventoryItems = purchaseItemsInBaseUnits(items);
+      updated = applyPurchaseToInventory(products,inventoryItems,receivingSupplier,new Set(priceUpdateIds));
+    } catch {
+      return false;
+    }
     const receivedAt=new Date().toISOString();const newLots:InventoryLot[]=[];const newLotMovements:LotKardexMovement[]=[];
     for(const item of inventoryItems){if(!fefoProductIds.includes(item.id))continue;if(!item.lot?.trim()||!item.expiry||!/^\d{4}-\d{2}-\d{2}$/.test(item.expiry))return false;const lotId=crypto.randomUUID();const lot:InventoryLot={id:lotId,productId:item.id,lotCode:item.lot.trim(),expiry:item.expiry,receivedAt,supplier:receivingSupplier,unitCost:item.unitCost,quantityReceived:item.qty,quantityRemaining:item.qty,sourceReference:invoiceNumber||'COMPRA',opening:false};newLots.push(lot);newLotMovements.push({id:crypto.randomUUID(),lotId,productId:item.id,productName:item.name,lotCode:lot.lotCode,expiry:lot.expiry,type:'Compra',quantity:item.qty,stockBefore:0,stockAfter:item.qty,unitCost:item.unitCost,reference:invoiceNumber||'COMPRA',date:receivedAt});}
     const referenceId = nextPurchaseId();
@@ -998,14 +1002,18 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       if((batchByLine.get(key)??0)+(receivedByLine.get(key)??0)>ordered.qty+0.000001)return false;
       if(!item.expiry||!/^\d{4}-\d{2}-\d{2}$/.test(item.expiry))return false;
       if(fefoProductIds.includes(item.id)&&!item.lot?.trim())return false;
-      if(!Number.isInteger(item.baseUnitsPerPurchase??1)||(item.baseUnitsPerPurchase??1)<1||(item.baseUnitsPerPurchase??1)>1000000)return false;
     }
     const supplierKey=order.supplier.trim().toLocaleLowerCase();
     const invoiceKey=order.invoiceNumber.trim().toLocaleLowerCase();
     if(!order.purchaseRegistered&&invoiceKey&&purchases.some(p=>p.supplier.trim().toLocaleLowerCase()===supplierKey&&String(p.invoiceNumber??'').trim().toLocaleLowerCase()===invoiceKey))return false;
-    const inventoryItems:PurchaseItem[]=items.map(item=>{const units=item.baseUnitsPerPurchase??1;return {...item,qty:item.qty*units,unitCost:item.unitCost/units,purchaseUnit:undefined,baseUnitsPerPurchase:1};});
-    let updatedProducts:Product[];
-    try{updatedProducts=applyPurchaseToInventory(products,inventoryItems,order.supplier);}catch{return false;}
+    let inventoryItems: PurchaseItem[];
+    let updatedProducts: Product[];
+    try {
+      inventoryItems = purchaseItemsInBaseUnits(items);
+      updatedProducts = applyPurchaseToInventory(products,inventoryItems,order.supplier);
+    } catch {
+      return false;
+    }
     const receivedAt=new Date().toISOString();
     const newLots:InventoryLot[]=[];const lotMovements:LotKardexMovement[]=[];
     for(const item of inventoryItems){

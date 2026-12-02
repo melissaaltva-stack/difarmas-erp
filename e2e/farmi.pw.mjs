@@ -118,7 +118,7 @@ test('rejected simulated POS keeps cart and does not print',async({page})=>{
  }finally{backend.release();}
 });
 
-async function enterPurchase(page){
+async function enterPurchase(page,{submit=true}={}){
  await page.goto('/');
  await expect(page.locator('.topbar')).toBeVisible();
  await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
@@ -132,7 +132,7 @@ async function enterPurchase(page){
  await page.getByLabel('Fecha de vencimiento de Producto de auditoría',{exact:true}).fill('2099-12-31');
  await page.getByLabel('Número de lote de Producto de auditoría',{exact:true}).fill('AUDIT-LOTE');
  await expect(page.getByRole('button',{name:'Recibir mercancía',exact:true})).toBeEnabled();
- await page.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
+ if(submit)await page.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
 }
 for(const deny of [false,true]){
  test(deny?'rejected purchase retains invoice and cart':'purchase waits for server and saves stock and payable together',async({page})=>{
@@ -854,4 +854,39 @@ test('company logo is reused in the sidebar and formats, which can override it i
  await designer.getByRole('button',{name:'Usar logotipo de la empresa',exact:true}).click();
  await showPreview();
  await expect(preview).toHaveAttribute('src',source(company));
+});
+
+
+test('purchase suggests weighted prices and applies only the approved products',async({page})=>{
+ const regular={...product,cost:50,stock:1,retail:84,wholesale:63};
+ const automatic={...regular,id:2,code:'AUDIT-AUTO',name:'Producto automático',autoUpdatePurchasePrices:true};
+ const backend=await setup(page,{fixture:{...empty,products:[regular,automatic]}});
+ backend.release();
+ await enterPurchase(page,{submit:false});
+ await page.getByRole('spinbutton',{name:'Costo unitario de Producto de auditoría',exact:true}).fill('60');
+ await page.getByPlaceholder('Buscar producto para agregar...').fill('AUDIT-AUTO');
+ await page.getByRole('button',{name:'Agregar Producto automático a la compra',exact:true}).click();
+ await page.getByLabel('Fecha de vencimiento de Producto automático',{exact:true}).fill('2099-12-31');
+ await page.getByRole('spinbutton',{name:'Costo unitario de Producto automático',exact:true}).fill('60');
+
+ const review=page.getByRole('region',{name:'Precios sugeridos',exact:true});
+ const regularRow=review.getByRole('row',{name:/Producto de auditoría/});
+ const manual=regularRow.getByRole('checkbox',{name:'Actualizar precios de Producto de auditoría',exact:true});
+ const auto=review.getByRole('checkbox',{name:'Actualizar precios de Producto automático',exact:true});
+ await expect(regularRow).toContainText('55.00 ponderado');
+ await expect(regularRow).toContainText('60.00 de reposición');
+ await expect(regularRow).toContainText('91.67');
+ await expect(regularRow).toContainText('68.75');
+ await expect(manual).not.toBeChecked();
+ await expect(auto).toBeChecked();
+ await manual.check();
+ await auto.uncheck();
+
+ await page.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
+ await expect.poll(backend.commits).toBe(1);
+ const [patch]=backend.patches;
+ expect(patch.products.find(entry=>entry.id===1)).toMatchObject({stock:2,cost:55,retail:91.67,wholesale:68.75});
+ expect(patch.products.find(entry=>entry.id===2)).toMatchObject({stock:2,cost:55,retail:84,wholesale:63});
+ expect(patch.purchaseCostHistory.map(entry=>entry.unitCost)).toEqual([60,60]);
+ await expect(page.getByPlaceholder('N.º de factura',{exact:true})).toHaveValue('');
 });
