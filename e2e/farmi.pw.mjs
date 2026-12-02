@@ -727,3 +727,21 @@ test('Excel and PDF export actions align to the right of their listing',async({p
  }
  expect(backend.commits()).toBe(0);
 });
+
+test('document designer previews edited fields and restores design mode',async({page})=>{
+ const backend=await setup(page);backend.release();
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,...visualRoutes[16],false);
+ const designer=page.locator('.full-designer');
+ await expect(designer).toBeVisible();
+ await designer.getByRole('button',{name:'Vista previa',exact:true}).click();
+ const frame=page.frameLocator('iframe[title="Vista previa de impresión"]');
+ await expect(frame.locator('body')).toContainText('EJEMPLO-001');
+ await expect(frame.locator('body')).toContainText('L 130.00');
+ await designer.getByRole('button',{name:'Volver al diseño',exact:true}).click();
+ await designer.locator('[data-layout-id="title"]').click();
+ await designer.getByLabel('Texto',{exact:true}).fill('Factura personalizada');
+ await designer.getByRole('button',{name:'Vista previa',exact:true}).click();
+ await expect(frame.locator('body')).toContainText('Factura personalizada');
+ expect(backend.commits()).toBe(0);
+});
