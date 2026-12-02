@@ -27,4 +27,27 @@ describe('Editable print layout',()=>{
   expect(stored.columnOrder?.slice(0,3)).toEqual(['name','qty','code']);
   expect(renderLayoutHtml(stored,exampleData(settings,'standard'),true)).toMatch(/<thead>.*Descripción.*Cant\./);
  });
+ it('inherits the current company logo without copying it into a saved format',()=>{
+  const first={...settings,logoDataUrl:'data:image/png;base64,AAAA'};
+  const saved=saveLayout(first,'standard',layoutFor(first,'standard'));
+  const updated={...saved,logoDataUrl:'data:image/svg+xml;base64,BBBB'};
+  const html=renderLayoutHtml(layoutFor(updated,'standard'),exampleData(updated,'standard'));
+  expect(html).toContain(updated.logoDataUrl);
+  expect(html).not.toContain(first.logoDataUrl);
+ });
+ it('prints a logo override only in the format that saved it and honors the logo visibility',()=>{
+  const company={...settings,logoDataUrl:'data:image/png;base64,AAAA'};
+  const override='data:image/webp;base64,BBBB';
+  const layout={...layoutFor(company,'standard'),logoDataUrl:override,logoWidth:40,logoHeight:20};
+  const saved=saveLayout(company,'standard',layout);
+  const data=exampleData(saved,'standard');
+  const printLayout=layoutFor(saved,'standard');
+  const printed=renderLayoutHtml(printLayout,data);
+  expect(printed).toContain(override);
+  expect(printed).toContain('max-height:20mm');
+  expect(printed).not.toContain(company.logoDataUrl);
+  expect(renderLayoutHtml(layoutFor(saved,'pos-ticket'),data)).toContain(company.logoDataUrl);
+  printLayout.fields.find(field=>field.binding==='logo')!.visible=false;
+  expect(renderLayoutHtml(printLayout,data)).not.toContain(override);
+ });
 });

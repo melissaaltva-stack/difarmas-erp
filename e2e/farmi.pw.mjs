@@ -806,3 +806,52 @@ test('receivables prints a saved credit note design with the recorded balances',
  await expect(receipt).toContainText(/Saldo actualizado:.*70\.00/);
  expect(backend.commits()).toBe(0);
 });
+
+test('company logo is reused in the sidebar and formats, which can override it independently',async({page})=>{
+ const backend=await setup(page);backend.release();
+ const image=(name,color)=>({
+  name,mimeType:'image/svg+xml',
+  buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="'+color+'"/></svg>'),
+ });
+ const company=image('empresa.svg','#168568'),custom=image('formato.svg','#4169e1');
+ const source=file=>'data:image/svg+xml;base64,'+file.buffer.toString('base64');
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,...visualRoutes[16],false);
+ await page.getByRole('button',{name:'Datos de empresa',exact:true}).click();
+ await page.getByLabel('Seleccionar logotipo de la empresa',{exact:true}).setInputFiles(company);
+ await expect(page.getByRole('img',{name:'Vista previa del logotipo de la empresa'})).toHaveAttribute('src',source(company));
+ await page.getByRole('button',{name:'Guardar datos',exact:true}).click();
+ await expect(page.locator('.sidebar .brand-company-logo')).toHaveAttribute('src',source(company));
+ await expect.poll(()=>backend.patches.some(p=>p.settings?.logoDataUrl===source(company))).toBe(true);
+
+ await page.getByRole('button',{name:'Formatos de documentos',exact:true}).click();
+ const designer=page.locator('.full-designer');
+ const preview=page.frameLocator('iframe[title="Vista previa de impresión"]').getByRole('img',{name:'Logotipo',exact:true});
+ const showPreview=()=>designer.getByRole('button',{name:'Vista previa',exact:true}).click();
+ const edit=()=>designer.getByRole('button',{name:'Volver al diseño',exact:true}).click();
+ const selectLogo=()=>designer.locator('.designer-fields').getByRole('button',{name:/Logotipo/}).click();
+ await showPreview();
+ await expect(preview).toHaveAttribute('src',source(company));
+ await expect.poll(()=>preview.evaluate(img=>img.naturalWidth)).toBe(40);
+ await edit();
+ await selectLogo();
+ await designer.getByLabel('Cambiar imagen en este formato',{exact:true}).setInputFiles(custom);
+ await expect(designer.getByRole('button',{name:'Usar logotipo de la empresa',exact:true})).toBeVisible();
+ await designer.getByRole('spinbutton',{name:'Ancho del logotipo (mm)',exact:true}).fill('42');
+ await designer.getByRole('spinbutton',{name:'Altura máxima del logotipo (mm)',exact:true}).fill('18');
+ await showPreview();
+ await expect(preview).toHaveAttribute('src',source(custom));
+ await expect(preview).toHaveAttribute('style',/width:42mm;.*max-height:18mm/);
+ await designer.getByRole('button',{name:'Guardar formato',exact:true}).click();
+ await expect.poll(()=>backend.patches.some(p=>p.settings?.documentLayouts?.standard?.logoDataUrl===source(custom))).toBe(true);
+ await expect(page.locator('.sidebar .brand-company-logo')).toHaveAttribute('src',source(company));
+
+ await designer.getByRole('button',{name:/Ticket POS/}).click();
+ await showPreview();
+ await expect(preview).toHaveAttribute('src',source(company));
+ await designer.getByRole('button',{name:/Factura estándar/}).click();
+ await selectLogo();
+ await designer.getByRole('button',{name:'Usar logotipo de la empresa',exact:true}).click();
+ await showPreview();
+ await expect(preview).toHaveAttribute('src',source(company));
+});

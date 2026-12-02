@@ -1,3 +1,4 @@
+import { logoImageSource } from './companyLogo';
 import type {DocumentLayout,LayoutField,PrintDesignKey,ErpSettings,SaleRecord} from '../domain/types';
 import {designStyle,standardDefaults,invoiceDefaults,quoteDefaults} from './documentDesign';
 export type LayoutData={values:Record<string,string>;rows:Record<string,string>[];logo?:string;fiscal:boolean;title:string};
@@ -49,7 +50,7 @@ export function normalizeLayout(raw:DocumentLayout|undefined,base:DocumentLayout
  const paper=key==='pos-ticket'?'ticket':key==='pos-letter'?'carta':key==='standard'?(raw.paper==='carta'?'carta':'ticket'):['ticket','carta','A4','A5'].includes(raw.paper)?raw.paper:base.paper;
  const storedColumns=Array.isArray(raw.columnOrder)?raw.columnOrder.filter(key=>columns.includes(key)):[];
  const columnOrder=[...new Set([...storedColumns,...columns])];
- return {fields,paper,columnOrder,margin:clamp(raw.margin,0,paper==='ticket'?12:25,base.margin),font:raw.font==='Georgia'||raw.font==='Verdana'?raw.font:'Arial',orientation:paper!=='ticket'&&raw.orientation==='landscape'?'landscape':'portrait',logoWidth:clamp(raw.logoWidth,8,65,30),columns:Object.fromEntries(columns.map(k=>{const c=raw.columns?.[k],b=base.columns[k];return [k,{label:typeof c?.label==='string'?string(c.label,50):b.label,width:clamp(c?.width,5,100,b.width),visible:k==='name'||k==='qty'||k==='total'||(c?.visible??b.visible),align:align(c?.align??b.align)}]}))};
+ return {fields,paper,columnOrder,margin:clamp(raw.margin,0,paper==='ticket'?12:25,base.margin),font:raw.font==='Georgia'||raw.font==='Verdana'?raw.font:'Arial',orientation:paper!=='ticket'&&raw.orientation==='landscape'?'landscape':'portrait',logoWidth:clamp(raw.logoWidth,8,65,30),logoHeight:clamp(raw.logoHeight,8,60,25),logoDataUrl:logoImageSource(raw.logoDataUrl),columns:Object.fromEntries(columns.map(k=>{const c=raw.columns?.[k],b=base.columns[k];return [k,{label:typeof c?.label==='string'?string(c.label,50):b.label,width:clamp(c?.width,5,100,b.width),visible:k==='name'||k==='qty'||k==='total'||(c?.visible??b.visible),align:align(c?.align??b.align)}]}))};
 }
 export function saveLayout(settings:ErpSettings,key:PrintDesignKey,layout:DocumentLayout):ErpSettings{
  const cleaned=normalizeLayout(layout,layoutFor(settings,key),key);
@@ -66,7 +67,6 @@ export function standardData(invoice:SaleRecord,settings:ErpSettings):LayoutData
 export function exampleData(settings:ErpSettings,key:PrintDesignKey):LayoutData{
  return {title:'Vista previa',fiscal:['standard','pos-ticket','pos-letter','factura'].includes(key),logo:settings.logoDataUrl,values:{...businessValues(settings),number:'EJEMPLO-001',date:'02/12/2026',customer:'Cliente de ejemplo',customerRtn:'00000000000000',customerPhone:'0000-0000',customerAddress:'Dirección de ejemplo',seller:'Vendedor de ejemplo',due:'15/12/2026',subtotal:'L 130.00',discount:'L 0.00',tax:'L 0.00',total:'L 130.00',payment:'Efectivo',terms:'Contado',received:'L 150.00',change:'L 20.00',notes:'Observaciones de ejemplo',reference:'Factura #1001',balanceBefore:'L 250.00',balanceAfter:key==='nota_debito'?'L 380.00':'L 120.00'},rows:isAccountNote(key)?[]:[{qty:'2',name:'Producto de ejemplo',code:'COD-001',unit:'Unidad',price:'L 50.00',discount:'0',tax:'0',total:'L 100.00',lab:'Laboratorio'},{qty:'1',name:'Producto de ejemplo 2',code:'COD-002',unit:'Unidad',price:'L 30.00',discount:'0',tax:'0',total:'L 30.00',lab:'Laboratorio'}]};
 }
-const safeLogo=(v?:string)=>v&&/^data:image\/(?:png|jpe?g|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(v)?v:'';
 export function renderLayoutBody(layout:DocumentLayout,data:LayoutData,editing=false):string{
  const cols=(layout.columnOrder??columns).filter(key=>layout.columns[key]?.visible).map(key=>[key,layout.columns[key]] as const);
  const totalColumnWidth=cols.reduce((sum,[,column])=>sum+column.width,0);
@@ -74,7 +74,10 @@ export function renderLayoutBody(layout:DocumentLayout,data:LayoutData,editing=f
  return '<main class="receipt fl-paper">'+layout.fields.filter(f=>editing||f.visible).map(f=>{
   let value='';const b=f.binding;
   if(b==='items')value=data.rows.length||editing?table:'';
-  else if(b==='logo'){const logo=safeLogo(data.logo);value=logo?'<img alt="Logotipo" style="width:'+layout.logoWidth+'mm;max-width:100%;max-height:25mm;object-fit:contain" src="'+esc(logo)+'">':editing?'<span>Logotipo (sin imagen)</span>':'';}
+  else if(b==='logo'){
+   const logo=logoImageSource(layout.logoDataUrl)??logoImageSource(data.logo);
+   value=logo?'<img alt="Logotipo" style="width:'+layout.logoWidth+'mm;max-width:100%;max-height:'+(layout.logoHeight??25)+'mm;object-fit:contain" src="'+esc(logo)+'">':editing?'<span>Logotipo (sin imagen)</span>':'';
+  }
   else if(b==='line')value='<hr>';
   else if(b==='signatures')value='<span>______________________'+(f.text?'<br>'+esc(f.text):'')+'</span>';
   else if(['custom','title','subtitle','footer'].includes(b))value=esc(f.text);

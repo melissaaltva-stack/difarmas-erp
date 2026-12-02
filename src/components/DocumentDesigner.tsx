@@ -1,3 +1,4 @@
+import { logoFileAccept, readCompanyLogo } from '../services/companyLogo';
 import type {DocumentLayout,LayoutField} from '../domain/types';
 import {layoutFor,saveLayout,fieldLabels,columnLabels,exampleData,renderLayoutHtml,renderLayoutBody,layoutCss,paperDimensions,editableTextBindings,isRequiredField} from '../services/printLayout';
 import {useEffect,useRef,useState} from 'react';
@@ -29,6 +30,8 @@ export function writeDocumentDesign(settings:ErpSettings,key:PrintDesignKey,d:Dr
 const allBindings=Object.keys(fieldLabels);
 export function DocumentDesigner({settings,onSave}:{settings:ErpSettings;onSave:(settings:ErpSettings)=>void}){
  const [key,setKey]=useState<PrintDesignKey>('standard'),[layout,setLayout]=useState(()=>layoutFor(settings,'standard')),[dirty,setDirty]=useState(false),[selected,setSelected]=useState('title'),[preview,setPreview]=useState(false),[newBinding,setNewBinding]=useState('custom'),[drag,setDrag]=useState<string|null>(null),[zoom,setZoom]=useState(0);
+ const [logoLoading,setLogoLoading]=useState(false);
+ const [logoError,setLogoError]=useState('');
  const [viewportWidth,setViewportWidth]=useState(0);
  const viewport=useRef<HTMLDivElement>(null);
  useEffect(()=>{
@@ -43,7 +46,20 @@ export function DocumentDesigner({settings,onSave}:{settings:ErpSettings;onSave:
  const current=layout.fields.find(f=>f.id===selected),choice=choices.find(c=>c.key===key)!;
  const data=exampleData(settings,key),ticket=layout.paper==='ticket',locked=isRequiredField(current?.binding??'',key);
  const update=(p:Partial<LayoutField>)=>change({fields:layout.fields.map(f=>f.id===selected?{...f,...p}:f)});
- const pick=(k:PrintDesignKey)=>{if(k===key)return;if(dirty&&!window.confirm('¿Descartar cambios sin guardar?'))return;setKey(k);setLayout(layoutFor(settings,k));setSelected('title');setDirty(false);setPreview(false)};
+ const uploadLogo=async(file?:File)=>{
+  if(!file||logoLoading)return;
+  setLogoLoading(true);
+  setLogoError('');
+  try{
+   const logoDataUrl=await readCompanyLogo(file);
+   change({logoDataUrl});
+  }catch(error){
+   setLogoError(error instanceof Error?error.message:'No se pudo cargar el logotipo.');
+  }finally{
+   setLogoLoading(false);
+  }
+ };
+ const pick=(k:PrintDesignKey)=>{if(k===key||logoLoading)return;if(dirty&&!window.confirm('¿Descartar cambios sin guardar?'))return;setLogoError('');setKey(k);setLayout(layoutFor(settings,k));setSelected('title');setDirty(false);setPreview(false)};
  const reorder=(from:string,to:string)=>{const fields=[...layout.fields],a=fields.findIndex(f=>f.id===from),b=fields.findIndex(f=>f.id===to);if(a<0||b<0||a===b)return;const [f]=fields.splice(a,1);fields.splice(b,0,f);change({fields});setSelected(from)};
  const columnOrder=layout.columnOrder??Object.keys(layout.columns);
  const moveColumn=(index:number,direction:number)=>{
@@ -54,16 +70,16 @@ export function DocumentDesigner({settings,onSave}:{settings:ErpSettings;onSave:
  };
  const move=(delta:number)=>{const i=layout.fields.findIndex(f=>f.id===selected);const to=layout.fields[i+delta];if(to)reorder(selected,to.id)};
  const insert=()=>{const id='field-'+Date.now()+'-'+Math.random().toString(36).slice(2,6);change({fields:[...layout.fields,{id,binding:newBinding,label:['custom','line','logo','items','title','subtitle','footer','signatures'].includes(newBinding)?'':fieldLabels[newBinding]+': ',text:newBinding==='custom'?'Texto nuevo':newBinding==='signatures'?'Firma autorizada':'',visible:true,width:100,size:9,align:'left',bold:false,space:1}]});setSelected(id);setPreview(false)};
- const reset=()=>{if(!window.confirm('¿Restablecer el diseño?'))return;setLayout(layoutFor({...settings,documentLayouts:{...settings.documentLayouts,[key]:undefined}},key));setSelected('title');setDirty(true)};
+ const reset=()=>{if(!window.confirm('¿Restablecer el diseño?'))return;setLogoError('');setLayout(layoutFor({...settings,documentLayouts:{...settings.documentLayouts,[key]:undefined}},key));setSelected('title');setDirty(true)};
  const selectField=(id:string)=>{setSelected(id);setPreview(false)};
  const paper=paperDimensions(layout);
  const fit=Math.min(1,viewportWidth/(paper.width*96/25.4));
  const scale=zoom?zoom/100:fit||1;
  const paperStyle={width:paper.width+'mm',zoom:scale};
  return <section className="card document-designer full-designer">
- <div className="designer-toolbar"><div><h3>Diseñador de documentos</h3><small>{dirty?'Cambios sin guardar':'Configuración del formato'}</small></div><div className="designer-tools"><button type="button" className="secondary" onClick={()=>setPreview(v=>!v)}><Eye size={16}/>{preview?'Volver al diseño':'Vista previa'}</button><button type="button" className="secondary" onClick={reset}><RotateCcw size={16}/>Restablecer</button><button type="button" className="primary" onClick={()=>{onSave(saveLayout(settings,key,layout));setDirty(false)}}><Save size={16}/>Guardar formato</button></div></div>
+ <div className="designer-toolbar"><div><h3>Diseñador de documentos</h3><small>{dirty?'Cambios sin guardar':'Configuración del formato'}</small></div><div className="designer-tools"><button type="button" className="secondary" disabled={logoLoading} onClick={()=>setPreview(v=>!v)}><Eye size={16}/>{preview?'Volver al diseño':'Vista previa'}</button><button type="button" className="secondary" disabled={logoLoading} onClick={reset}><RotateCcw size={16}/>Restablecer</button><button type="button" className="primary" disabled={logoLoading} onClick={()=>{onSave(saveLayout(settings,key,layout));setDirty(false)}}><Save size={16}/>Guardar formato</button></div></div>
  <div className={'designer-layout '+(preview?'designer-preview-mode':'')}>
- <aside className="designer-sidebar"><h4>Documentos</h4>{choices.map(c=><button type="button" key={c.key} className={key===c.key?'selected':''} onClick={()=>pick(c.key)}><FileText size={15}/><span>{c.label}<small>{c.connected?'Formato disponible':'Plantilla sin emisión vinculada'}</small></span></button>)}{!preview&&<><h4>Elementos de la hoja</h4><div className="designer-fields">{layout.fields.map(f=><button type="button" draggable key={f.id} className={selected===f.id?'selected':''} onDragStart={e=>{setDrag(f.id);e.dataTransfer.setData('text/plain',f.id)}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();reorder(drag||e.dataTransfer.getData('text/plain'),f.id);setDrag(null)}} onClick={()=>selectField(f.id)}><span>☷ {fieldLabels[f.binding]||f.binding}{!f.visible?' (oculto)':''}</span></button>)}</div><label>Agregar elemento<select value={newBinding} onChange={e=>setNewBinding(e.target.value)}>{allBindings.map(k=><option value={k} key={k}>{fieldLabels[k]}</option>)}</select></label><button type="button" className="secondary" onClick={insert}>+ Agregar a la hoja</button></>}</aside>
+ <aside className="designer-sidebar"><h4>Documentos</h4>{choices.map(c=><button type="button" key={c.key} className={key===c.key?'selected':''} disabled={logoLoading} onClick={()=>pick(c.key)}><FileText size={15}/><span>{c.label}<small>{c.connected?'Formato disponible':'Plantilla sin emisión vinculada'}</small></span></button>)}{!preview&&<><h4>Elementos de la hoja</h4><div className="designer-fields">{layout.fields.map(f=><button type="button" draggable key={f.id} className={selected===f.id?'selected':''} onDragStart={e=>{setDrag(f.id);e.dataTransfer.setData('text/plain',f.id)}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();reorder(drag||e.dataTransfer.getData('text/plain'),f.id);setDrag(null)}} onClick={()=>selectField(f.id)}><span>☷ {fieldLabels[f.binding]||f.binding}{!f.visible?' (oculto)':''}</span></button>)}</div><label>Agregar elemento<select value={newBinding} onChange={e=>setNewBinding(e.target.value)}>{allBindings.map(k=><option value={k} key={k}>{fieldLabels[k]}</option>)}</select></label><button type="button" className="secondary" onClick={insert}>+ Agregar a la hoja</button></>}</aside>
  <div className="designer-workspace"><div className="designer-canvas-title"><strong>{choice.label}</strong><label>Zoom <select value={zoom} onChange={e=>setZoom(Number(e.target.value))}><option value={0}>Ajustar al ancho</option><option value={75}>75%</option><option value={100}>100%</option><option value={125}>125%</option></select></label><small>Datos ficticios</small></div>
  <div className="designer-paper-scroll" ref={viewport}>
  {preview?<iframe title="Vista previa de impresión" className="designer-print-frame" style={{...paperStyle,height:Math.max(paper.height*96/25.4,520)}} sandbox="" srcDoc={renderLayoutHtml(layout,data,true)}/>:<div className="designer-edit-paper" style={{...paperStyle,minHeight:ticket?undefined:paper.height+'mm',padding:layout.margin+'mm'}} onClick={e=>{const el=(e.target as HTMLElement).closest<HTMLElement>('[data-layout-id]');if(el?.dataset.layoutId)selectField(el.dataset.layoutId)}}><style>{layoutCss(layout,true)+'.designer-edit-paper [data-layout-id="'+selected.replace(/[^a-zA-Z0-9_-]/g,'')+'"]{outline:2px solid #168568;background:#e8f7f0}'}</style><div dangerouslySetInnerHTML={{__html:renderLayoutBody(layout,data,true)}}/></div>}
@@ -71,7 +87,24 @@ export function DocumentDesigner({settings,onSave}:{settings:ErpSettings;onSave:
  </div>
  {!preview&&<aside className="designer-properties"><h4><Settings2 size={15}/> Propiedades de página</h4><label>Papel<select value={layout.paper} disabled={key==='pos-ticket'||key==='pos-letter'} onChange={e=>change({paper:e.target.value as DocumentLayout['paper'],margin:e.target.value==='ticket'?4:10,orientation:'portrait'})}>{(key==='standard'?['ticket','carta']:key==='pos-ticket'||key==='pos-letter'?[layout.paper]:['A4','A5','carta','ticket']).map(p=><option value={p} key={p}>{p==='ticket'?'Térmico 80 mm':p==='carta'?'Carta':p}</option>)}</select></label><label>Márgenes (mm)<input type="number" min={0} max={ticket?12:25} value={layout.margin} onChange={e=>change({margin:designMargins(Number(e.target.value),ticket?12:25)})}/></label><label>Fuente<select value={layout.font} onChange={e=>change({font:e.target.value as DocumentLayout['font']})}>{['Arial','Verdana','Georgia'].map(f=><option key={f}>{f}</option>)}</select></label>{!ticket&&<label>Orientación<select value={layout.orientation} onChange={e=>change({orientation:e.target.value as DocumentLayout['orientation']})}><option value="portrait">Vertical</option><option value="landscape">Horizontal</option></select></label>}
  {current&&<><hr/><h4>{fieldLabels[current.binding]}</h4><div className="designer-tools"><button type="button" className="secondary" onClick={()=>move(-1)}>↑ Subir</button><button type="button" className="secondary" onClick={()=>move(1)}>↓ Bajar</button></div><label className="designer-check"><input type="checkbox" disabled={locked} checked={current.visible} onChange={e=>update({visible:e.target.checked})}/> Visible</label>{editableTextBindings.has(current.binding)?<label>Texto<textarea rows={3} value={current.text} maxLength={500} onChange={e=>update({text:e.target.value})}/></label>:!['items','logo','line','signatures'].includes(current.binding)&&<label>Etiqueta<input value={current.label} maxLength={120} onChange={e=>update({label:e.target.value})}/></label>}
- <label>Ancho (%)<input type="number" min={10} max={100} value={current.width} onChange={e=>update({width:Math.max(10,Math.min(100,Number(e.target.value)||10))})}/></label><label>Tamaño de letra (pt)<input type="number" min={6} max={24} step={.5} value={current.size} onChange={e=>update({size:Math.max(6,Math.min(24,Number(e.target.value)||6))})}/></label><label>Alineación<select value={current.align} onChange={e=>update({align:e.target.value as LayoutField['align']})}><option value="left">Izquierda</option><option value="center">Centro</option><option value="right">Derecha</option></select></label><label>Espacio inferior (mm)<input type="number" min={0} max={15} value={current.space} onChange={e=>update({space:Math.max(0,Math.min(15,Number(e.target.value)||0))})}/></label><label className="designer-check"><input type="checkbox" checked={current.bold} onChange={e=>update({bold:e.target.checked})}/> Negrita</label>{current.binding==='logo'&&<label>Ancho del logotipo (mm)<input type="number" min={8} max={65} value={layout.logoWidth} onChange={e=>change({logoWidth:Math.max(8,Math.min(65,Number(e.target.value)||8))})}/></label>}
+ <label>Ancho (%)<input type="number" min={10} max={100} value={current.width} onChange={e=>update({width:Math.max(10,Math.min(100,Number(e.target.value)||10))})}/></label><label>Tamaño de letra (pt)<input type="number" min={6} max={24} step={.5} value={current.size} onChange={e=>update({size:Math.max(6,Math.min(24,Number(e.target.value)||6))})}/></label><label>Alineación<select value={current.align} onChange={e=>update({align:e.target.value as LayoutField['align']})}><option value="left">Izquierda</option><option value="center">Centro</option><option value="right">Derecha</option></select></label><label>Espacio inferior (mm)<input type="number" min={0} max={15} value={current.space} onChange={e=>update({space:Math.max(0,Math.min(15,Number(e.target.value)||0))})}/></label><label className="designer-check"><input type="checkbox" checked={current.bold} onChange={e=>update({bold:e.target.checked})}/> Negrita</label>{current.binding==='logo'&&<>
+  <p className="designer-logo-source">{layout.logoDataUrl?'Logotipo de este formato':'Logotipo de la empresa'}</p>
+  <label className="secondary business-logo-upload">
+   {logoLoading?'Cargando imagen…':'Cambiar imagen en este formato'}
+   <input type="file" aria-label="Cambiar imagen en este formato" accept={logoFileAccept} disabled={logoLoading} onChange={event=>{
+    const file=event.currentTarget.files?.[0];
+    event.currentTarget.value='';
+    void uploadLogo(file);
+   }}/>
+  </label>
+  {layout.logoDataUrl&&<button type="button" className="secondary" disabled={logoLoading} onClick={()=>{
+   setLogoError('');
+   change({logoDataUrl:undefined});
+  }}>Usar logotipo de la empresa</button>}
+  {logoError&&<p className="error-text" role="alert">{logoError}</p>}
+  <label>Ancho del logotipo (mm)<input type="number" min={8} max={65} value={layout.logoWidth} onChange={e=>change({logoWidth:Math.max(8,Math.min(65,Number(e.target.value)||8))})}/></label>
+  <label>Altura máxima del logotipo (mm)<input type="number" min={8} max={60} value={layout.logoHeight??25} onChange={e=>change({logoHeight:Math.max(8,Math.min(60,Number(e.target.value)||8))})}/></label>
+ </>}
  {current.binding==='items'&&<><h4>Columnas de productos</h4>{columnOrder.map((k,index)=>{const c=layout.columns[k];return <div className="designer-column" key={k}><label className="designer-check"><input type="checkbox" disabled={['qty','name','total'].includes(k)} checked={c.visible} onChange={e=>change({columns:{...layout.columns,[k]:{...c,visible:e.target.checked}}})}/>{columnLabels[k]}</label><label>Encabezado<input value={c.label} maxLength={50} onChange={e=>change({columns:{...layout.columns,[k]:{...c,label:e.target.value}}})}/></label><label>Ancho relativo<input type="number" min={5} max={100} value={c.width} onChange={e=>change({columns:{...layout.columns,[k]:{...c,width:Math.max(5,Math.min(100,Number(e.target.value)||5))}}})}/></label><label>Alineación<select value={c.align} onChange={e=>change({columns:{...layout.columns,[k]:{...c,align:e.target.value as LayoutField['align']}}})}><option value="left">Izq.</option><option value="center">Centro</option><option value="right">Der.</option></select></label><div className="designer-tools">
   <button type="button" className="secondary" aria-label={'Mover '+columnLabels[k]+' a la izquierda'} disabled={index===0} onClick={()=>moveColumn(index,-1)}>←</button>
   <button type="button" className="secondary" aria-label={'Mover '+columnLabels[k]+' a la derecha'} disabled={index===columnOrder.length-1} onClick={()=>moveColumn(index,1)}>→</button>
