@@ -44,7 +44,7 @@ const buildInvoicePrintHtml=(invoice:SaleRecord,settings:ErpSettings)=>{
  '</section><hr class="rule"/><section><p class="section-title">Detalle de productos</p>',rows,'</section>',
  '<section class="totals"><div class="total-row"><span>Subtotal</span><strong>',escapePrintHtml(money(subtotal)),'</strong></div><div class="total-row"><span>Descuento</span><strong>',escapePrintHtml(money(invoice.discountTotal??0)),'</strong></div><div class="total-row"><span>ISV</span><strong>',escapePrintHtml(money(invoice.taxTotal??0)),'</strong></div><div class="total-row grand"><span>TOTAL</span><strong>',escapePrintHtml(money(invoice.total)),'</strong></div></section>',
  '<hr class="rule"/><section><p class="section-title">Pago</p><p class="payment">Forma de pago: <strong>',escapePrintHtml(invoice.payment||'—'),'</strong></p>',invoice.terms?'<p class="payment">Condición: '+escapePrintHtml(invoice.terms)+'</p>':'',invoice.notes?'<p class="notes"><strong>Notas:</strong> '+escapePrintHtml(invoice.notes)+'</p>':'','</section>',
- '<footer class="footer"><div>',escapePrintHtml(settings.billingInfo?.fiscalLegend||'Documento comercial interno. No constituye una factura fiscal autorizada por el SAR.'),'</div><strong>¡Gracias por su preferencia!</strong><span>DIFARMÁS</span></footer></main></body></html>'
+ '<footer class="footer"><div>',escapePrintHtml('Documento comercial interno. No constituye una factura fiscal autorizada por el SAR.'),'</div><strong>¡Gracias por su preferencia!</strong><span>DIFARMÁS</span></footer></main></body></html>'
  ].join('');
  return html;
 };
@@ -223,7 +223,7 @@ export function StandardInvoice({products,customers,sales,settings,payment,setPa
      <div className="invoice-print-payment"><small>FORMA DE PAGO</small><strong>{printed.payment}</strong>{printed.terms&&<p>Condición: {printed.terms}</p>}{printed.notes&&<p><b>Notas:</b> {printed.notes}</p>}</div>
      <div className="invoice-print-totals"><p><span>Subtotal</span><strong>{money(subtotal)}</strong></p><p><span>Descuento</span><strong>{money(printed.discountTotal??0)}</strong></p><p><span>ISV</span><strong>{money(printed.taxTotal??0)}</strong></p><p className="invoice-print-grand-total"><span>TOTAL</span><strong>{money(printed.total)}</strong></p></div>
    </section>
-   <footer className="invoice-print-footer"><p>{settings.billingInfo?.fiscalLegend||'Documento comercial interno. No constituye una factura fiscal autorizada por el SAR.'}</p><strong>Gracias por su preferencia · DIFARMÁS</strong></footer>
+   <footer className="invoice-print-footer"><p>Documento comercial interno. No constituye una factura fiscal autorizada por el SAR.</p><strong>Gracias por su preferencia · DIFARMÁS</strong></footer>
  </article>;})()}
  {aiModalOpen&&<div className="invoice-ai-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setAiModalOpen(false);}}>
   <section className="invoice-ai-modal" role="dialog" aria-modal="true" aria-labelledby="invoice-ai-title">

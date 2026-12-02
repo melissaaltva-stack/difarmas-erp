@@ -1,3 +1,5 @@
+import { businessDateKey } from './reportingService';
+import { isValidDateOnly } from '../utils/dates';
 import type { FiscalBillingInfo } from '../domain/types';
 
 /**
@@ -11,8 +13,16 @@ export function normalizeFiscalCode(value: string | undefined): string {
 export function validateFiscalAuthorization(
   fiscal: FiscalBillingInfo | undefined,
   invoiceSequence: number,
+  issuerRtn: string = '',
+  businessDay: string = businessDateKey(new Date()),
 ): string | null {
+  // A blank CAI permits only internal commercial documents, never fiscal authorization.
   if (!fiscal?.cai?.trim()) return null;
+  if (!/^[A-Z0-9]{6}(?:-[A-Z0-9]{6}){4}-[A-Z0-9]{2}$/i.test(fiscal.cai.trim())) return 'Revisa el formato del CAI registrado (37 caracteres con separadores).';
+  if (!/^\d{14}$/.test(issuerRtn.trim())) return 'El RTN del emisor debe contener 14 dígitos.';
+  const expiry=fiscal.authorizationExpiry??'';
+  if (!isValidDateOnly(expiry)||!isValidDateOnly(businessDay)) return 'Ingresa una fecha límite de emisión válida del SAR.';
+  if (businessDay>expiry) return 'El CAI está vencido para la fecha empresarial de Honduras.';
 
   const invoiceSeries = (fiscal.invoiceSeries ?? '').trim();
   const rangeStartDigits = normalizeFiscalCode(fiscal.authorizedRangeStart);
@@ -32,7 +42,7 @@ export function validateFiscalAuthorization(
 
   const rangeStart = Number(rangeStartDigits);
   const rangeEnd = Number(rangeEndDigits);
-  if (!Number.isSafeInteger(rangeStart) || !Number.isSafeInteger(rangeEnd) || rangeStart > rangeEnd) {
+  if (!Number.isSafeInteger(rangeStart) || !Number.isSafeInteger(rangeEnd) || rangeStart < 1 || rangeStart > rangeEnd) {
     return 'Revisa el rango autorizado: el inicio no puede ser mayor que el final.';
   }
 

@@ -3,7 +3,8 @@ import type { FiscalBillingInfo } from '../domain/types';
 import { normalizeFiscalCode, validateFiscalAuthorization } from './fiscalService';
 
 const validFiscal: FiscalBillingInfo = {
-  cai: 'TEST-CAI',
+  cai: 'ABCDEF-123456-ABCDEF-123456-ABCDEF-12',
+  authorizationExpiry: '2026-12-31',
   invoiceSeries: '001-001-01',
   authorizedRangeStart: '00002156',
   authorizedRangeEnd: '00003000',
@@ -11,38 +12,50 @@ const validFiscal: FiscalBillingInfo = {
   fiscalLegend: '',
 };
 
+const validate=(fiscal:FiscalBillingInfo|undefined,sequence:number,rtn='00000000000000',day='2026-12-01')=>validateFiscalAuthorization(fiscal,sequence,rtn,day);
+
 describe('validateFiscalAuthorization', () => {
   it('accepts a valid correlativo at the start of the authorized range', () => {
-    expect(validateFiscalAuthorization(validFiscal, 2156)).toBeNull();
+    expect(validate(validFiscal, 2156)).toBeNull();
   });
 
   it('accepts a valid correlativo at the end of the authorized range', () => {
-    expect(validateFiscalAuthorization(validFiscal, 3000)).toBeNull();
+    expect(validate(validFiscal, 3000)).toBeNull();
   });
 
   it('does not require fiscal settings when no CAI is configured', () => {
-    expect(validateFiscalAuthorization({ ...validFiscal, cai: '' }, 1)).toBeNull();
+    expect(validate({ ...validFiscal, cai: '' }, 1)).toBeNull();
   });
 
-  it('requires only the CAI, invoice series and authorized range', () => {
-    expect(validateFiscalAuthorization({ ...validFiscal, invoiceSeries: '' }, 2156)).toMatch(/serie de facturación/);
-    expect(validateFiscalAuthorization({ ...validFiscal, authorizedRangeStart: '' }, 2156)).toMatch(/rangos desde\/hasta/);
-    expect(validateFiscalAuthorization({ ...validFiscal, authorizedRangeEnd: '' }, 2156)).toMatch(/rangos desde\/hasta/);
+  it('requires the CAI, invoice series and authorized range', () => {
+    expect(validate({ ...validFiscal, invoiceSeries: '' }, 2156)).toMatch(/serie de facturación/);
+    expect(validate({ ...validFiscal, authorizedRangeStart: '' }, 2156)).toMatch(/rangos desde\/hasta/);
+    expect(validate({ ...validFiscal, authorizedRangeEnd: '' }, 2156)).toMatch(/rangos desde\/hasta/);
   });
 
+  it('rejects an absent, impossible or expired deadline', () => {
+    expect(validate({...validFiscal,authorizationExpiry:undefined},2156)).toMatch(/fecha límite/);
+    expect(validate({...validFiscal,authorizationExpiry:'2026-02-31'},2156)).toMatch(/fecha límite/);
+    expect(validate({...validFiscal,authorizationExpiry:'2026-11-30'},2156)).toMatch(/vencido/);
+    expect(validate(validFiscal,2156,'00000000000000','2026-12-31')).toBeNull();
+  });
+  it('rejects malformed CAI and issuer RTN', () => {
+    expect(validate({...validFiscal,cai:'TEST'},2156)).toMatch(/formato del CAI/);
+    expect(validate(validFiscal,2156,'123')).toMatch(/14 dígitos/);
+  });
   it('rejects a malformed invoice series', () => {
-    expect(validateFiscalAuthorization({ ...validFiscal, invoiceSeries: '001-01-01' }, 2156)).toMatch(/formato 000-000-00/);
+    expect(validate({ ...validFiscal, invoiceSeries: '001-01-01' }, 2156)).toMatch(/formato 000-000-00/);
   });
 
   it('normalizes separators and spaces in range values', () => {
     const formatted = { ...validFiscal, authorizedRangeStart: '00 00-2156', authorizedRangeEnd: '0000-3000' };
     expect(normalizeFiscalCode(formatted.authorizedRangeStart)).toBe('00002156');
-    expect(validateFiscalAuthorization(formatted, 2156)).toBeNull();
+    expect(validate(formatted, 2156)).toBeNull();
   });
 
   it('rejects malformed ranges and out-of-range correlativos', () => {
-    expect(validateFiscalAuthorization({ ...validFiscal, authorizedRangeStart: 'bad' }, 2156)).toMatch(/exactamente 8 dígitos/);
-    expect(validateFiscalAuthorization(validFiscal, 3001)).toMatch(/fuera del rango/);
-    expect(validateFiscalAuthorization({ ...validFiscal, authorizedRangeStart: '00003001' }, 3001)).toMatch(/inicio no puede ser mayor/);
+    expect(validate({ ...validFiscal, authorizedRangeStart: 'bad' }, 2156)).toMatch(/exactamente 8 dígitos/);
+    expect(validate(validFiscal, 3001)).toMatch(/fuera del rango/);
+    expect(validate({ ...validFiscal, authorizedRangeStart: '00003001' }, 3001)).toMatch(/inicio no puede ser mayor/);
   });
 });
