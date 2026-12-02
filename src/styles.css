@@ -4533,3 +4533,63 @@ button.icon-btn:focus-visible svg,
   #purchases-panel .purchase-tools-row .cost-comparison-button,
   #purchases-panel .purchase-tools-row .purchase-history-button{width:100%;white-space:normal}
 }
+
+
+/* FARMI production appearance — presentation only; no business logic changes. */
+@media screen {
+  :root {
+    --farmi-live-field-gap:8px;
+    --farmi-live-section-gap:12px;
+    --farmi-live-card-padding:12px;
+    --farmi-live-page-padding:16px;
+  }
+  #root .app .content {padding:12px var(--farmi-live-page-padding) 20px !important;min-width:0;box-sizing:border-box}
+  #root .app :is(.card,.modal,.table-wrap) {min-width:0}
+  #root .app .card:not(.table-wrap):not(.checkout):not(.search-pos):not(.inventory-toolbar):not(.purchase-head):not(.invoice-header-card):not(.metric) {padding:var(--farmi-live-card-padding)}
+  #root .app :is(.grid,.two-col,.finance-grid,.dashboard-grid,.purchase-grid,.pos-grid,.social-workspace,.customer-form-layout) {gap:var(--farmi-live-section-gap)}
+  #root .app :is(.form-grid,.settings-form-grid,.customer-form-grid,.expense-form,.receivables-payment-fields) {gap:var(--farmi-live-field-gap)}
+  #root .app :is(.form-grid,.settings-form-grid) > label > :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea) {margin-top:4px}
+  #root .app :is(.page-head,.card-title,.section-heading,.modal-head,.purchase-page-heading,.settings-section-head,.receivables-ledger-head) {gap:8px;margin-bottom:8px}
+  #root .app :is(.page-head,.card-title,.section-heading,.modal-head,.purchase-page-heading,.settings-section-head) :is(h2,h3) {margin-block:0}
+  #root .app :is(.page-head,.card-title,.section-heading,.modal-head,.purchase-page-heading,.settings-section-head) p {margin:4px 0 0}
+  #root .app :is(.page-head:not(.quote-page-head-compact),.purchase-page-heading,.settings-section-head,.receivables-ledger-head,.card-title:has(> button)) {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;text-align:left;min-width:0}
+  #root .app :is(.page-head:not(.quote-page-head-compact),.purchase-page-heading,.settings-section-head,.card-title:has(> button)) > button:last-child {margin-inline-start:auto;max-width:100%;white-space:normal}
+  #root .app :is(.inventory-actions,.report-actions,.receivables-ledger-actions) {display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;min-width:0;max-width:100%}
+  #root .app .inventory-page-head-compact {justify-content:flex-end;align-items:center}
+  #root .app .inventory-page .inventory-toolbar {display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+  #root .app .inventory-page .inventory-toolbar > .search {flex:1 1 240px;min-width:0;max-width:none}
+  #root .app :is(.modal-actions,.invoice-actions,.customer-form-footer,.payment-modal-actions,.social-message-actions,.cash-closing-actions) {justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+  #root .app :is(.modal-actions,.invoice-actions,.customer-form-footer,.payment-modal-actions) > button {max-width:100%;white-space:normal}
+  #root .app button:is(.primary,.secondary,.outline) {display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center}
+  #root .app button.icon-btn {display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+  #root .app :is(.customer-actions,.invoice-history-actions,.quote-row-actions,.supplier-actions) {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;max-width:100%}
+  #root .app :is(.customer-actions,.invoice-history-actions,.quote-row-actions,.supplier-actions) > button {max-width:100%;white-space:normal}
+  #root .app .inventory-products-card {min-width:0;max-width:100%;overflow:hidden}
+  #root .app .inventory-products-scroll {width:100%;min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+  #root .app .inventory-products-table {width:100%;min-width:1080px;table-layout:auto;border-spacing:0}
+  #root .app .inventory-products-table :is(th,td) {position:static !important;inset:auto !important;vertical-align:middle;padding:8px;white-space:normal}
+  #root .app .inventory-products-table .product-cell {min-width:0}
+  #root .app .inventory-products-table .product-cell strong {white-space:normal;overflow-wrap:anywhere}
+  #root .app .inventory-products-table .inventory-expiry-cell {min-width:120px;text-align:center}
+  #root .app .inventory-products-table .inventory-actions-cell {min-width:64px;width:64px;text-align:center}
+  #root .app .inventory-products-table .inventory-actions-cell > button {width:34px;height:34px;min-width:34px;min-height:34px;padding:0}
+  #root .app #purchases-panel .purchase-head {gap:8px !important;padding:12px !important}
+  #root .app #purchases-panel .purchase-inline-header-form {gap:8px !important}
+  #root .app #purchases-panel .purchase-inline-header {gap:8px}
+  #root .app .standard-invoice :is(.invoice-header-grid,.invoice-layout) {gap:8px}
+  #root .app .topbar .status:not(.status-error):not(.status-pending) {font-size:0;gap:0}
+  .farmi-live-loading {display:inline-block;width:20px;height:20px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:farmi-live-rotate .85s linear infinite;vertical-align:middle;color:#167b61}
+  .farmi-live-loading-frame {display:flex;align-items:center;justify-content:center;min-height:40px;padding:8px}
+  @keyframes farmi-live-rotate {to{transform:rotate(360deg)}}
+  @media(prefers-reduced-motion:reduce){.farmi-live-loading{animation:none}}
+  @media(max-width:760px) {
+    :root {--farmi-live-page-padding:12px;--farmi-live-section-gap:8px}
+    #root .app .inventory-page .inventory-toolbar > .search {flex-basis:100%}
+    #root .app :is(.page-head,.purchase-page-heading,.receivables-ledger-head) {align-items:center}
+  }
+  @media(max-width:560px) {
+    :root {--farmi-live-page-padding:10px;--farmi-live-card-padding:10px}
+    #root .app .content {padding:8px var(--farmi-live-page-padding) calc(20px + env(safe-area-inset-bottom)) !important}
+    #root .app :is(.inventory-actions,.report-actions,.receivables-ledger-actions,.modal-actions,.customer-form-footer,.payment-modal-actions) > button {flex:1 1 120px;min-width:0;min-height:44px}
+  }
+}

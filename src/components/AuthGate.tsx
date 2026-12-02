@@ -117,7 +117,7 @@ export function AuthGate({ children }: Props) {
   }
 
   if (checking) {
-    return <div className="auth-page"><section className="auth-card"><div className="auth-logo">D</div><p>Comprobando sesión segura…</p></section></div>;
+    return <div className="auth-page"><section className="auth-card"><div className="auth-logo">D</div><div className="farmi-live-loading-frame" role="status" aria-label="Comprobando sesión segura" aria-busy="true"><span className="farmi-live-loading" aria-hidden="true"/></div></section></div>;
   }
 
   if (user?.app_metadata?.farmi_active === false) {

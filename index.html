@@ -8,11 +8,11 @@
   </head>
   <body>
     <div id="root" style="min-height:100vh;display:grid;place-items:center;padding:24px;font-family:system-ui,sans-serif;color:#17252a;background:#f4f7f7;text-align:center">
-      <main style="max-width:560px;background:white;border:1px solid #e2ebe9;border-radius:16px;padding:24px">
-        <h1>DIFARMÁS ERP</h1>
-        <p>Iniciando el sistema…</p>
-        <p>Si este mensaje no cambia, la aplicación no terminó de cargar. Recarga con Ctrl + F5.</p>
-      </main>
+      <div role="status" aria-label="Iniciando el sistema" aria-busy="true">
+        <span style="display:block;width:24px;height:24px;border:2px solid #167b61;border-right-color:transparent;border-radius:50%;animation:farmi-live-rotate .85s linear infinite" aria-hidden="true"></span>
+      </div>
+      <noscript>Farmi requiere JavaScript para funcionar.</noscript>
+      <style>@keyframes farmi-live-rotate{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){[aria-busy="true"] span{animation:none!important}}</style>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
