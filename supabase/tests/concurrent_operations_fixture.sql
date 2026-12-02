@@ -39,7 +39,7 @@ begin
  execute 'reset role';
  select jsonb_agg(case when x->'id'='99501003'::jsonb then jsonb_set(x,'{stock}','0') else x end order by n) into p from jsonb_array_elements(r->'state'->'products') with ordinality z(x,n);
  m:=coalesce(r->'state'->'inventoryMovements','[]')||jsonb_build_array(jsonb_build_object('id',sid+100,'productId',99501003,'type','Venta','quantity',1,'stockBefore',1,'stockAfter',0,'unitCost',10,'referenceId',sid,'date',stamp));
- s:=jsonb_build_object('id',sid,'type','factura_estandar','invoiceNumber',c->>'number','payment','Efectivo','customer','Audit race','date',stamp,'total',20,'cost',10,'profit',10,'taxTotal',0,'items',jsonb_build_array(jsonb_build_object('productId',99501003,'qty',1,'baseUnitsPerSale',1,'unitPrice',20,'unitCost',10,'revenue',20,'cost',10,'taxAmount',0,'taxPercent',0,'lineTotal',20)));
+ s:=jsonb_build_object('id',sid,'type','factura_estandar','invoiceNumber',c->>'number','payment','Efectivo','customer','Audit race','date',stamp,'total',20,'cost',10,'profit',10,'priceList','Precio de venta 1','taxTotal',0,'discountTotal',0,'items',jsonb_build_array(jsonb_build_object('productId',99501003,'qty',1,'baseUnitsPerSale',1,'unitPrice',20,'baseUnitPrice',20,'unitCost',10,'revenue',20,'cost',10,'profit',10,'discountPercent',0,'discountAmount',0,'taxAmount',0,'taxPercent',0,'lineTotal',20)));
  insert into public.audit_race_sale_inputs values(actor,(r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,jsonb_build_object('sales',coalesce(r->'state'->'sales','[]')||jsonb_build_array(s),'products',p,'inventoryMovements',m));
  end loop;
 end $$;

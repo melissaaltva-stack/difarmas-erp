@@ -79,7 +79,7 @@ export function POS({products,fefoProductIds=[],customers,cart,setCart,saleType,
   const invoiceDiscountPercent=Math.max(0,Math.min(100,Number(invoiceDiscount)||0));
   const lineDiscountPercent=(item:CartItem,index:number)=>Math.max(0,Math.min(100,Number(lineDiscounts[cartLineKey(item,index)]??0)||0));
   const lineSubtotal=(item:CartItem,index:number)=>item.price*item.qty*(1-lineDiscountPercent(item,index)/100);
-  const discountedCart=cart.map((item,index)=>({...item,price:item.price*(1-lineDiscountPercent(item,index)/100)*(1-invoiceDiscountPercent/100)}));
+  const discountedCart=cart.map((item,index)=>({...item,originalUnitPrice:item.price,effectiveDiscountPercent:100*(1-(1-lineDiscountPercent(item,index)/100)*(1-invoiceDiscountPercent/100)),price:item.price*(1-lineDiscountPercent(item,index)/100)*(1-invoiceDiscountPercent/100)}));
   const total=discountedCart.reduce((sum,i)=>sum+i.price*i.qty,0);
   const productDiscountTotal=cart.reduce((sum,item,index)=>sum+item.price*item.qty*lineDiscountPercent(item,index)/100,0);
   const invoiceDiscountAmount=(subtotal-productDiscountTotal)*invoiceDiscountPercent/100;
@@ -266,6 +266,7 @@ export function POS({products,fefoProductIds=[],customers,cart,setCart,saleType,
     if(checkoutBusy.current)return;
     setError('');
     if(!cart.length)return;
+    if(cart.some(item=>{const current=products.find(p=>p.id===item.id);return current?.taxEnabled===true||current?.priceIncludesTax===true;})){setError('El POS no calcula ISV. Usa facturación estándar para productos gravados; los precios con impuesto incluido requieren revisión.');return;}
     if(isCredit&&(!customer.trim()||customer.trim().toLocaleLowerCase()==='consumidor final')){setError('Indica el cliente para registrar una venta al crédito.');return;}
     if(!isCredit&&(!amountReceived.trim()||!Number.isFinite(received)||received<total)){setError('Ingresa un monto recibido igual o mayor al total de la venta.');return;}
     const requestedByProduct=new Map<number,number>();cart.forEach(item=>requestedByProduct.set(item.id,(requestedByProduct.get(item.id)??0)+item.qty*(item.baseUnitsPerSale??1)));

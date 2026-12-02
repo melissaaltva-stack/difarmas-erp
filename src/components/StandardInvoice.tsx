@@ -102,6 +102,7 @@ export function StandardInvoice({products,customers,sales,settings,payment,setPa
   if(!invoiceOrderId&&orderEditId===null&&cart.some(p=>p.qty*(p.baseUnitsPerSale??1)>(products.find(x=>x.id===p.id)?.stock??0))){setError('El inventario cambió. Revisa las cantidades antes de guardar.');return;}
   const sold:CartItem[]=cart.map(p=>({...p}));
   const effectiveTerms=credit?'Crédito':'Contado';
+  if(cart.some(item=>products.find(p=>p.id===item.id)?.priceIncludesTax===true)){setError('Los precios con ISV incluido requieren revisión antes de facturar.');return;}
   const details:StandardInvoiceDetails={invoiceDate,maxDate,terms:effectiveTerms,priceList,seller,customerAddress,customerPhone,notes,discountTotal,taxTotal,orderId:invoiceOrderId??undefined,lines:calculatedLines.map(line=>({productId:line.product.id,unit:line.unit,baseUnitsPerSale:line.product.baseUnitsPerSale??1,discountPercent:line.discountPercent,taxPercent:line.taxPercent,discountAmount:line.discountAmount,taxAmount:line.taxAmount,lineTotal:line.lineTotal,netTotal:line.netTotal}))};
   const number=invoiceNumber.trim()||nextInvoiceNumber(sales.filter(s=>s.type==='factura_estandar').map(s=>s.invoiceNumber??''));
   if(!sharedInventoryEnabled()&&!editingInvoice&&sales.some(s=>s.type==='factura_estandar'&&(s.invoiceNumber??'').trim().toLocaleLowerCase()===number.toLocaleLowerCase())){setError('Ese número de factura ya está registrado. Verifica el correlativo antes de continuar.');return;}

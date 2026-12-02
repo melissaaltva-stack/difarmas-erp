@@ -597,8 +597,8 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       invoiceDate:invoiceDetails?.invoiceDate||undefined,
       maxDate:invoiceDetails?.maxDate||undefined,
       notes:invoiceDetails?.notes||undefined,
-      discountTotal:invoiceDetails?.discountTotal,
-      taxTotal:invoiceDetails?.taxTotal,
+      discountTotal:invoiceDetails?.discountTotal??base.discountTotal,
+      taxTotal:invoiceDetails?.taxTotal??base.taxTotal,
       dueDate:payment==='Crédito'||((settings.paymentMethods??[]).find(method=>method.name===payment)?.kind==='credit')?dueDate:undefined
     };
     const nextProducts=sourceOrder?products:updated;

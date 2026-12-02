@@ -42,6 +42,12 @@ describe('salesService', () => {
     expect(sale.dueDate).toBeUndefined();
   });
 
+  it('preserves POS base price and combined discount without adding tax',()=>{
+    const sale=buildSaleRecord([item({price:10.8,originalUnitPrice:15,effectiveDiscountPercent:28})],'Efectivo','minorista');
+    expect(sale.total).toBeCloseTo(21.6);expect(sale.discountTotal).toBeCloseTo(8.4);expect(sale.taxTotal).toBe(0);
+    expect(sale.items?.[0]).toMatchObject({baseUnitPrice:15,discountPercent:28,taxAmount:0,lineTotal:21.6});
+  });
+
   it('stores customer and due date for credit sales only', () => {
     const credit = buildSaleRecord([item()], 'Crédito', 'mayorista', 'Cliente A', '2026-11-15', new Date('2026-10-16T12:00:00.000Z'));
     const cash = buildSaleRecord([item()], 'Efectivo', 'minorista', 'Cliente ignorado', '2026-11-15', new Date('2026-10-16T12:00:00.000Z'));

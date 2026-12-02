@@ -24,6 +24,7 @@ export function buildSaleRecord(
     revenue: item.price * item.qty,
     cost: item.cost * item.qty,
     profit: (item.price - item.cost) * item.qty,
+    ...(item.originalUnitPrice!==undefined?{baseUnitPrice:item.originalUnitPrice,discountPercent:item.effectiveDiscountPercent??0,discountAmount:(item.originalUnitPrice-item.price)*item.qty,taxPercent:0,taxAmount:0,lineTotal:item.price*item.qty}:{}),
   }));
 
   return {
@@ -37,6 +38,7 @@ export function buildSaleRecord(
     customer: payment === 'Crédito' ? customer : undefined,
     dueDate: payment === 'Crédito' ? dueDate : undefined,
     items,
+    ...(sold.every(item=>item.originalUnitPrice!==undefined)?{discountTotal:items.reduce((sum,line)=>sum+(line.discountAmount??0),0),taxTotal:0}:{}),
   };
 }
 
