@@ -288,7 +288,7 @@ async function inspectDialog(page,testInfo,mode,slug,selector,closeName){
  expect(bounds.top).toBeGreaterThanOrEqual(-1);
  expect(bounds.bottom).toBeLessThanOrEqual(mode.height+1);
  if(mode.dark)expect(bounds.bg).not.toBe('rgb(255, 255, 255)');
- if(slug==='devolucion-venta'&&mode.width>760)expect(bounds.height).toBeLessThanOrEqual(760);
+ if(slug==='devolucion-venta'&&mode.width>760)expect(bounds.height).toBeLessThanOrEqual(400);
  if(slug==='cierre')await expect(dialog.locator('.cash-closing-metrics')).toBeVisible();
  const footer=dialog.locator('.customer-form-footer, .modal-actions').last();
  if(await footer.count()&&await footer.isVisible()){
@@ -322,6 +322,13 @@ for(const mode of [{name:'desktop-dark',width:1440,height:900,dark:true},{name:'
   await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',mobile);
   await page.getByRole('button',{name:'Abrir devoluciones',exact:true}).click();
   await inspectDialog(page,testInfo,mode,'devolucion-venta','.returns-modal-shell','Cerrar devoluciones y anulaciones');
+  await page.getByRole('button',{name:'Abrir devoluciones',exact:true}).click();
+  const returnDialog=page.locator('.returns-modal-shell');
+  await returnDialog.locator('#invoice-return-search').fill('AUDIT-VISUAL-92');
+  await returnDialog.getByRole('button',{name:/AUDIT-VISUAL-92/}).click();
+  await expect(returnDialog.locator('.sales-return-detail')).toBeVisible();
+  await expect(returnDialog.getByRole('button',{name:'Registrar operación',exact:true})).toBeVisible();
+  await inspectDialog(page,testInfo,mode,'devolucion-detalle','.returns-modal-shell','Cerrar devoluciones y anulaciones');
   await page.getByRole('button',{name:'Abrir cuentas por cobrar',exact:true}).click();
   await expect(page.locator('.pos-receivables-modal #receivables-search')).toBeVisible();
   await page.locator('.pos-receivables-modal #receivables-search').fill('Cliente de prueba visual');

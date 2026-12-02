@@ -737,7 +737,8 @@
     height:auto !important;
     min-height:0 !important;
     max-height:min(760px,calc(100dvh - 32px)) !important;
-    align-self:center;
+    align-self:center !important;
+    justify-self:center !important;
   }
   #root .app .modal.returns-modal-shell[role="dialog"] > .sales-return-panel {
     flex:0 1 auto;
@@ -772,5 +773,34 @@
     #root .app .pos-receivables-modal .grid.metrics > :last-child:nth-child(odd) {
       grid-column:1 / -1;
     }
+  }
+}
+
+/* Keep return search compact until an invoice is selected. The original
+   stretch declaration was important, so override it explicitly. */
+@media screen {
+  #root .app .returns-modal-backdrop {
+    place-items:center !important;
+  }
+  #root .app .modal.returns-modal-shell[role="dialog"] > .sales-return-panel {
+    align-self:auto !important;
+    overflow:auto;
+  }
+  #root .app .cash-closing-section-head > div,
+  #root .app .cash-closing-section-head h3,
+  #root .app .cash-closing-section-head p,
+  #root .app .receivables-ledger-head > div:first-child {
+    text-align:left !important;
+  }
+  #root .app .cash-closing-metric > strong {
+    font-size:22px !important;
+    line-height:1.25;
+    font-variant-numeric:tabular-nums;
+  }
+  #root .app[data-theme="dark"] .cash-closing-breakdown :is(.summary-line,small,p) {
+    color:var(--farmi-ui-caption);
+  }
+  @media(max-width:560px) {
+    #root .app .cash-closing-metric > strong {font-size:18px !important}
   }
 }
