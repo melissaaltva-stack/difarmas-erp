@@ -1,4 +1,4 @@
-import {useState,type ReactNode} from 'react';
+import {useId,useState,type ReactNode} from 'react';
 import {Search,Plus,ChevronDown,Trash2} from 'lucide-react';
 import type {Product} from '../domain/types';
 import {SalesPriorityMark} from './SalesPriority';
@@ -42,4 +42,17 @@ export function DocumentProductLine({product,unit,quantity,price,discount,tax,to
   <td><strong>{total}</strong><small className="invoice-code">Neto {net}</small></td>
   <td><button type="button" className="icon-button" disabled={removeDisabled} aria-label={'Quitar '+product.name} onClick={onRemove}><Trash2 size={16}/></button></td>
  </tr>;
+}
+
+export function DocumentNotes({documentLabel,notes,onChange,includeNotes,onIncludeChange}:{documentLabel:'la factura'|'la cotización'|'el pedido';notes:string;onChange:(value:string)=>void;includeNotes:boolean;onIncludeChange:(value:boolean)=>void}){
+ const id=useId();
+ const title=documentLabel==='el pedido'?'Notas del pedido':documentLabel==='la factura'?'Notas de la factura':'Notas de la cotización';
+ return <section className="card invoice-header-card invoice-notes-card sales-document-notes">
+  <div className="invoice-field">
+   <label className="field-label" htmlFor={id}>{title}</label>
+   <textarea id={id} rows={2} value={notes} onChange={e=>onChange(e.target.value)} maxLength={500} placeholder="Ingresar notas u observaciones (opcional)" aria-describedby={id+'-count'}/>
+  </div>
+  <label className="document-notes-switch"><input type="checkbox" role="switch" checked={includeNotes} onChange={e=>onIncludeChange(e.target.checked)}/><span>Incluir notas en {documentLabel}</span></label>
+  <div id={id+'-count'} className="invoice-code document-notes-count">{notes.length}/500</div>
+ </section>;
 }

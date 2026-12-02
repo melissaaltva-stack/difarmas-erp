@@ -1,5 +1,5 @@
 import {SalesPriorityReminder} from './SalesPriority';
-import {DocumentProductSearch,DocumentProductResult,DocumentLinesHeading,DocumentLineColumns,DocumentTotals,DocumentActions,DocumentProductLine} from './SalesDocumentLayout';
+import {DocumentProductSearch,DocumentProductResult,DocumentLinesHeading,DocumentLineColumns,DocumentTotals,DocumentActions,DocumentProductLine,DocumentNotes} from './SalesDocumentLayout';
 import {ListPagination,useListPagination} from './ListPagination';
 import { useEffect, useRef, useState } from 'react';
 import { ListExportActions } from './ListExportActions';
@@ -95,52 +95,6 @@ return <div className="content standard-invoice quotes-page sales-document-page"
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-.quotes-page .quote-notes-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 10px;
-  font-weight: 500;
-  cursor: pointer;
-  user-select: none;
-}
-.quotes-page .quote-notes-switch input[type="checkbox"] {
-  appearance: none;
-  -webkit-appearance: none;
-  position: relative;
-  display: inline-block;
-  flex: 0 0 42px;
-  width: 42px !important;
-  min-width: 42px;
-  height: 24px !important;
-  min-height: 24px !important;
-  margin: 0 !important;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: #cbd5e1;
-  cursor: pointer;
-  box-sizing: border-box;
-  transition: background .18s ease;
-}
-.quotes-page .quote-notes-switch input[type="checkbox"]::before {
-  content: "";
-  position: absolute;
-  left: 3px;
-  top: 3px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 3px rgba(15,23,42,.25);
-  transition: transform .18s ease;
-}
-.quotes-page .quote-notes-switch input[type="checkbox"]:checked { background: #0f766e; }
-.quotes-page .quote-notes-switch input[type="checkbox"]:checked::before { transform: translateX(18px); }
-.quotes-page .quote-notes-switch input[type="checkbox"]:focus-visible {
-  outline: 2px solid #0f766e;
-  outline-offset: 3px;
 }
 .quotes-page .invoice-layout > .card:first-child .invoice-customer-field .invoice-customer-select-row {
   display: grid !important;
@@ -358,17 +312,7 @@ return <div className="content standard-invoice quotes-page sales-document-page"
    </button>
   </DocumentActions>
  </section>
- <section className="card invoice-header-card invoice-notes-card">
-  <div className="invoice-field">
-   <label className="field-label" htmlFor="quote-notes">Notas de la cotización</label>
-   <textarea id="quote-notes" rows={2} value={notes} onChange={e=>setNotes(e.target.value)} maxLength={500} placeholder="Ingresar notas u observaciones (opcional)"/>
-  </div>
-  <label className="quote-notes-switch">
-   <input type="checkbox" role="switch" checked={includeNotes} onChange={e=>setIncludeNotes(e.target.checked)}/>
-   <span>Incluir notas en la cotización</span>
-  </label>
-  <div className="invoice-code" style={{textAlign:"right"}}>{notes.length}/500</div>
- </section>
+ <DocumentNotes documentLabel="la cotización" notes={notes} onChange={setNotes} includeNotes={includeNotes} onIncludeChange={setIncludeNotes}/>
  
 
 </>:null}</div></section>}

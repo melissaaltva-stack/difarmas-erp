@@ -578,10 +578,22 @@ for(const mode of [{name:'desktop',width:1440,height:900,dark:false},{name:'mobi
    await expect(row.locator('.invoice-product-extra-details')).toContainText(product.category);
    await row.getByRole('button',{name:'Ocultar detalles de '+product.name,exact:true}).click();
    await expect(row.locator('.invoice-product-extra-details')).toHaveCount(0);
+   const notesCard=editor.locator('.sales-document-notes:visible').first();
+   const textarea=notesCard.locator('textarea');
+   await expect(textarea).toHaveAttribute('maxlength','500');
+   await textarea.fill('Notas de prueba');
+   await expect(notesCard.locator('.document-notes-count')).toHaveText('15/500');
+   const include=notesCard.getByRole('switch');
+   await expect(include).toBeChecked();await include.click();await expect(include).not.toBeChecked();
+   await expect(textarea).toHaveValue('Notas de prueba');
+   if(title==='Pedidos guardados')await expect(editor.locator('.order-print-notes')).toHaveCount(0);
+   await include.click();await expect(include).toBeChecked();
+   if(title==='Pedidos guardados')await expect(editor.locator('.order-print-notes')).toContainText('Notas de prueba');
+   await textarea.fill('');
    const measured=await editor.evaluate(root=>{
     const pick=s=>[...root.querySelectorAll(s)].find(e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0);
     const dims=s=>{const e=pick(s);if(!e)throw Error('Missing '+s);const r=e.getBoundingClientRect();return [Math.round(r.left),Math.round(r.width),Math.round(r.height)];};
-    return {header:dims('.invoice-layout>.invoice-header-card'),search:dims('.invoice-search'),cart:dims('.invoice-cart'),number:dims('.invoice-field-number input'),seller:dims('.invoice-field-seller select'),date:dims('.invoice-field-date input'),payment:dims('.invoice-payment-inline select'),price:dims('.invoice-field-price select'),address:dims('.invoice-field-address input'),phone:dims('.invoice-field-phone input'),rtn:dims('.invoice-field-rtn input'),summary:dims('.invoice-cart .invoice-summary'),total:dims('.invoice-cart .invoice-total'),qty:dims('.standard-invoice-lines .invoice-qty'),row:dims('.sales-document-line'),description:dims('.sales-document-line .invoice-product-detail'),metadata:dims('.sales-document-line .invoice-product-meta-secondary'),priceInput:dims('.sales-document-line .invoice-line-price'),net:dims('.sales-document-line .invoice-code'),remove:dims('.sales-document-line .icon-button'),columns:[...pick('.standard-invoice-lines').querySelectorAll('th')].map(e=>[e.textContent.trim(),Math.round(e.getBoundingClientRect().width)])};
+    return {header:dims('.invoice-layout>.invoice-header-card'),search:dims('.invoice-search'),cart:dims('.invoice-cart'),number:dims('.invoice-field-number input'),seller:dims('.invoice-field-seller select'),date:dims('.invoice-field-date input'),payment:dims('.invoice-payment-inline select'),price:dims('.invoice-field-price select'),address:dims('.invoice-field-address input'),phone:dims('.invoice-field-phone input'),rtn:dims('.invoice-field-rtn input'),summary:dims('.invoice-cart .invoice-summary'),total:dims('.invoice-cart .invoice-total'),notes:dims('.sales-document-notes textarea'),notesSwitch:dims('.sales-document-notes .document-notes-switch input'),qty:dims('.standard-invoice-lines .invoice-qty'),row:dims('.sales-document-line'),description:dims('.sales-document-line .invoice-product-detail'),metadata:dims('.sales-document-line .invoice-product-meta-secondary'),priceInput:dims('.sales-document-line .invoice-line-price'),net:dims('.sales-document-line .invoice-code'),remove:dims('.sales-document-line .icon-button'),columns:[...pick('.standard-invoice-lines').querySelectorAll('th')].map(e=>[e.textContent.trim(),Math.round(e.getBoundingClientRect().width)])};
    });
    console.log('FARMI_DOCUMENT_GEOMETRY '+mode.name+' '+title+' '+JSON.stringify(measured));
    if(base){

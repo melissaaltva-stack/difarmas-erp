@@ -79,3 +79,15 @@
  #root .app[data-theme="dark"] .sales-document-page .sales-document-line .invoice-product-detail-name{color:var(--farmi-ui-ink)!important}
  #root .app[data-theme="dark"] .sales-document-page .sales-document-line .invoice-product-meta{color:var(--farmi-ui-caption)!important}
 }
+
+@media screen {
+ #root .app .sales-document-page .sales-document-notes {display:block!important}
+ #root .app .sales-document-page .sales-document-notes .document-notes-switch {display:inline-flex;align-items:center;gap:10px;margin-top:10px;font-weight:500;cursor:pointer;user-select:none;color:var(--farmi-ui-ink)}
+ #root .app .sales-document-page .sales-document-notes .document-notes-switch input[type="checkbox"] {appearance:none;-webkit-appearance:none;position:relative;display:inline-block;flex:0 0 42px;width:42px!important;min-width:42px!important;height:24px!important;min-height:24px!important;margin:0!important;padding:0!important;border:0!important;border-radius:999px!important;background:#cbd5e1!important;cursor:pointer;box-sizing:border-box;transition:background .18s ease}
+ #root .app .sales-document-page .sales-document-notes .document-notes-switch input[type="checkbox"]::before {content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.25);transition:transform .18s ease}
+ #root .app .sales-document-page .sales-document-notes .document-notes-switch input[type="checkbox"]:checked {background:#0f766e!important}
+ #root .app .sales-document-page .sales-document-notes .document-notes-switch input[type="checkbox"]:checked::before {transform:translateX(18px)}
+ #root .app .sales-document-page .sales-document-notes .document-notes-switch input[type="checkbox"]:focus-visible {outline:2px solid #0f766e;outline-offset:3px}
+ #root .app .sales-document-page .sales-document-notes .document-notes-count {text-align:right}
+ #root .app[data-theme="dark"] .sales-document-page .sales-document-notes .document-notes-switch input[type="checkbox"]:not(:checked){background:#52635b!important}
+}
