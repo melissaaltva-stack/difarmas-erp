@@ -1011,9 +1011,9 @@ test('the saved order format is used to print drafts and reprint pending orders'
  try{
   await expect.poll(()=>backend.patches.some(patch=>patch.settings?.documentLayouts?.order?.paper==='A5')).toBe(true);
   await expect(designer.getByRole('button',{name:'Guardando formato…',exact:true})).toBeDisabled();
-  await expect(page.getByText('Formato guardado.',{exact:true})).toHaveCount(0);
+  await expect(page.getByRole('status').filter({hasText:'Formato guardado.'})).toHaveCount(0);
  }finally{backend.release();}
- await expect(page.getByText('Formato guardado.',{exact:true})).toBeVisible();
+ await expect(page.getByRole('status').filter({hasText:'Formato guardado.'})).toBeVisible();
 
  await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
  await page.getByRole('button',{name:/Pedidos pendientes/}).click();
