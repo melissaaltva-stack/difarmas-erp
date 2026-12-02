@@ -6,6 +6,8 @@ select md5(jsonb_build_object(
  'inventory',(select coalesce(jsonb_agg(to_jsonb(t) order by singleton),'[]') from private.farmi_shared_inventory t),
  'audit',(select coalesce(jsonb_agg(to_jsonb(t) order by id),'[]') from private.farmi_inventory_audit t),
  'company_receipts',(select coalesce(jsonb_agg(to_jsonb(t) order by request_id),'[]') from private.farmi_company_collection_receipts t),
+ 'company_accounting_access',has_function_privilege('authenticated','public.farmi_company_accounting(text,text,text,integer)','EXECUTE'),
+ 'company_accounting_anon',has_function_privilege('anon','public.farmi_company_accounting(text,text,text,integer)','EXECUTE'),
  'company_receipts_access',has_table_privilege('authenticated','private.farmi_company_collection_receipts','SELECT'),
  'commercial_audit',(select coalesce(jsonb_agg(to_jsonb(t) order by id),'[]') from private.farmi_commercial_audit t),
  'commercial_audit_access',has_table_privilege('authenticated','private.farmi_commercial_audit','SELECT'),
