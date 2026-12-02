@@ -1,6 +1,5 @@
 import { logoImageSource } from '../services/companyLogo';
-import { printSheetHtml } from '../services/documentDesign';
-import { businessValues, layoutFor, renderLayoutHtml } from '../services/printLayout';
+import { businessValues, printDocument } from '../services/printLayout';
 import { refundBalance, refundPaid } from '../services/refundPaymentService';
 import { businessDateKey, salesEvents, summarizeSales, csvCell, inventoryValuation, taxAdjustmentWarnings } from '../services/reportingService';
 import { type SaveFinance, validMoney } from '../services/financeService';
@@ -55,26 +54,20 @@ export function ReceivablesModule({receivables,setReceivables,transactions,setTr
     const balanceBefore=note.balanceBefore??0;
     const balanceAfter=note.balanceAfter??(isCredit?Math.max(0,balanceBefore-note.amount):balanceBefore+note.amount);
     const layoutKey=isCredit?'nota_credito':'nota_debito';
-    if(settings.documentLayouts?.[layoutKey]){
-      const title=(isCredit?'Nota de crédito ':'Nota de débito ')+number;
-      const values={
-        ...businessValues(settings),
-        number,
-        date:dateLabel,
-        customer:note.party,
-        reference:account?'#'+account.saleId:'Cuenta #'+note.accountId,
-        total:money(note.amount),
-        balanceBefore:money(balanceBefore),
-        balanceAfter:money(balanceAfter),
-        notes:note.reference||'Ajuste de cuenta por cobrar',
-      };
-      const html=renderLayoutHtml(layoutFor(settings,layoutKey),{title,values,rows:[],logo:settings.logoDataUrl,fiscal:false});
-      void printSheetHtml(html).catch(()=>setNotice('No se pudo abrir la impresión de la nota.'));
-      return;
-    }
-
-    const body=`<main class="document">${businessHeader('Documento de ajuste de cuenta por cobrar')}<h2 class="doc-title">${isCredit?'NOTA DE CRÉDITO':'NOTA DE DÉBITO'}</h2><div class="meta"><div><span>N.º de documento</span><strong>${escapeHtml(number)}</strong></div><div><span>Fecha y hora</span><strong>${escapeHtml(dateLabel)}</strong></div><div><span>Cliente</span><strong>${escapeHtml(note.party)}</strong></div><div><span>Factura relacionada</span><strong>${account?'#'+escapeHtml(account.saleId):'Cuenta #'+escapeHtml(note.accountId)}</strong></div><div><span>Tipo de documento</span><strong>${isCredit?'Crédito':'Débito'}</strong></div><div><span>Referencia / concepto</span><strong>${escapeHtml(note.reference||'Ajuste de cuenta por cobrar')}</strong></div></div><section class="amount-panel"><span>Importe de la ${isCredit?'nota de crédito':'nota de débito'}</span><strong>${escapeHtml(money(note.amount))}</strong></section><div class="meta"><div><span>Saldo antes del documento</span><strong>${escapeHtml(money(balanceBefore))}</strong></div><div><span>Saldo después del documento</span><strong>${escapeHtml(money(balanceAfter))}</strong></div></div><p class="notice">Este documento deja constancia de la aplicación de una ${isCredit?'nota de crédito que disminuye':'nota de débito que incrementa'} el saldo de la cuenta por cobrar indicada. No representa recepción ni entrega de efectivo.</p><div class="signatures"><div class="signature">Firma y sello de DIFARMÁS</div><div class="signature">Firma de conformidad del cliente</div></div><footer class="foot">DIFARMÁS · Comprobante de ajuste para el cliente</footer></main>`;
-    openPrintDocument((isCredit?'Nota de crédito ':'Nota de débito ')+number,body);
+    const title=(isCredit?'Nota de crédito ':'Nota de débito ')+number;
+    const values={
+      ...businessValues(settings),
+      number,
+      date:dateLabel,
+      customer:note.party,
+      reference:account?'#'+account.saleId:'Cuenta #'+note.accountId,
+      total:money(note.amount),
+      balanceBefore:money(balanceBefore),
+      balanceAfter:money(balanceAfter),
+      notes:note.reference||'Ajuste de cuenta por cobrar',
+    };
+    void printDocument(settings,layoutKey,{title,values,rows:[],logo:settings.logoDataUrl,fiscal:false})
+      .catch(()=>setNotice('No se pudo abrir la impresión de la nota.'));
   };
   const printCustomerStatement=(customerName:string)=>{
     const key=normalizeSearch(customerName);

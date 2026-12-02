@@ -19,12 +19,12 @@ export function printStyleCss(style:PrintDesignStyle,root:string,header:string,l
 }
 export function printSheetHtml(html:string,frameTitle='Impresión de factura'):Promise<void>{
  return new Promise((resolve,reject)=>{
-  const frame=document.createElement('iframe');frame.title=frameTitle;frame.style.cssText='position:fixed;left:-10000px;top:0;width:816px;height:1056px;border:0';
+  const frame=document.createElement('iframe');frame.title=frameTitle;frame.setAttribute('data-farmi-document-print','');frame.style.cssText='position:fixed;left:-10000px;top:0;width:1123px;height:1123px;border:0';
   let finished=false;
   const cleanup=()=>{frame.remove();};
-  const fail=()=>{if(finished)return;finished=true;cleanup();reject(new Error('No se pudo abrir la impresión de la factura.'));};
+  const fail=()=>{if(finished)return;finished=true;cleanup();reject(new Error('No se pudo abrir la impresión del documento.'));};
   const timeout=window.setTimeout(fail,15000);
-  frame.onload=()=>{if(finished)return;finished=true;window.clearTimeout(timeout);try{const win=frame.contentWindow;if(!win)throw Error();win.addEventListener('afterprint',cleanup,{once:true});win.focus();win.print();window.setTimeout(cleanup,60000);resolve();}catch{cleanup();reject(new Error('No se pudo abrir la impresión de la factura.'));}};
+  frame.onload=()=>{if(finished)return;finished=true;window.clearTimeout(timeout);try{const win=frame.contentWindow;if(!win)throw Error();win.addEventListener('afterprint',cleanup,{once:true});win.focus();win.print();window.setTimeout(cleanup,60000);resolve();}catch{cleanup();reject(new Error('No se pudo abrir la impresión del documento.'));}};
   frame.srcdoc=html;document.body.appendChild(frame);
  });
 }

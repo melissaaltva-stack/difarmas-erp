@@ -1,6 +1,14 @@
 import {test,expect} from '@playwright/test';
 const product={id:1,code:'AUDIT-001',name:'Producto de auditoría',category:'Medicamentos',laboratory:'Prueba',presentation:'Unidad',cost:10,retail:20,wholesale:15,stock:5,minStock:1,lot:'AUDIT',expiry:'2099-12-31',supplier:'Prueba'};
 const empty={customers:[],products:[product],sales:[],purchases:[],expenses:[],receivables:[],payables:[],inventoryMovements:[],monthlyGoal:100000,fixedExpenses:25000};
+const printSettings={
+ businessName:'Empresa de formatos',businessSubtitle:'',rtn:'',phone:'',address:'',email:'',
+ primaryColor:'#168568',currency:'HNL',templates:[],users:[],
+};
+const printFormatFixture=(title,paper='A5')=>({
+ fields:[{id:'title',binding:'title',label:'',text:title,visible:true,width:100,size:14,align:'center',bold:true,space:2}],
+ paper,margin:paper==='ticket'?4:13,font:'Georgia',orientation:'landscape',logoWidth:30,columns:{},
+});
 const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
 async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,companyAccountingFixture=false}={}){
  let commits=0;const patches=[];const workspaceReads=[],workspaceWrites=[],workspaceSaved=[];const workspaceRows=new Map();let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
@@ -9,6 +17,15 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
  const session={access_token:token,refresh_token:'test-refresh-token',token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user};
  await page.addInitScript(({demo,session})=>{
   window.__auditPrints=0;window.print=()=>{window.__auditPrints++};
+  const descriptor=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,'contentWindow');
+  Object.defineProperty(HTMLIFrameElement.prototype,'contentWindow',{...descriptor,get(){
+   const win=descriptor.get.call(this);
+   if(win&&this.hasAttribute('data-farmi-document-print')){
+    win.focus=()=>{};
+    win.print=()=>{this.dataset.printCalled='yes';window.__auditPrints++;};
+   }
+   return win;
+  }});
   if(!sessionStorage.getItem('audit-init')){
    sessionStorage.setItem('audit-init','yes');
    if(demo)localStorage.setItem('farmi_demo_session','active');
@@ -95,7 +112,12 @@ test('desktop light/dark and mobile demo navigation',async({page})=>{
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
 });
 test('authenticated simulated POS waits for confirmation before printing',async({page})=>{
- const backend=await setup(page);
+ const backend=await setup(page,{fixture:{
+  ...empty,settings:{...printSettings,documentLayouts:{
+   'pos-ticket':printFormatFixture('Ticket de caja personalizado','ticket'),
+   'pos-letter':printFormatFixture('Factura POS en carta','carta'),
+  }},
+ }});
  try{
  await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  await checkout(page);await expect.poll(backend.commits).toBe(1);
@@ -104,6 +126,19 @@ test('authenticated simulated POS waits for confirmation before printing',async(
  backend.release();
  await expect(page.getByRole('heading',{name:'Factura lista'})).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>window.__auditPrints)).toBe(1);
+ const printed=page.locator('iframe[data-print-called="yes"]');
+ const ticket=printed.first().contentFrame();
+ await expect(ticket.locator('.receipt')).toContainText('Ticket de caja personalizado');
+ await expect(ticket.locator('.receipt')).toContainText(product.name);
+ expect(await ticket.locator('style').textContent()).toContain('@page{size:80mm 200mm');
+ const dialog=page.getByRole('dialog',{name:'Cobro y emisión de factura'});
+ await dialog.getByLabel('Formato de factura').selectOption('carta');
+ await dialog.getByRole('button',{name:'Imprimir factura',exact:true}).click();
+ await expect(printed).toHaveCount(2);
+ const letter=printed.last().contentFrame();
+ await expect(letter.locator('.receipt')).toContainText('Factura POS en carta');
+ expect(await letter.locator('style').textContent()).toContain('@page{size:letter landscape;margin:13mm}');
+ expect(backend.commits()).toBe(1);
  }finally{backend.release();}
 });
 test('rejected simulated POS keeps cart and does not print',async({page})=>{
@@ -604,9 +639,18 @@ for(const mode of [{name:'desktop',width:1440,height:900,dark:false},{name:'mobi
    const include=notesCard.getByRole('switch');
    await expect(include).toBeChecked();await include.click();await expect(include).not.toBeChecked();
    await expect(textarea).toHaveValue('Notas de prueba');
-   if(title==='Pedidos guardados')await expect(editor.locator('.order-print-notes')).toHaveCount(0);
+   if(title==='Pedidos guardados'){
+    await editor.getByRole('button',{name:'Imprimir pedido',exact:true}).click();
+    const printed=page.locator('iframe[data-print-called="yes"]').last().contentFrame();
+    await expect(printed.locator('.receipt')).not.toContainText('Notas de prueba');
+   }
    await include.click();await expect(include).toBeChecked();
-   if(title==='Pedidos guardados')await expect(editor.locator('.order-print-notes')).toContainText('Notas de prueba');
+   if(title==='Pedidos guardados'){
+    await editor.getByRole('button',{name:'Imprimir pedido',exact:true}).click();
+    await expect(page.locator('iframe[data-print-called="yes"]')).toHaveCount(2);
+    const printed=page.locator('iframe[data-print-called="yes"]').last().contentFrame();
+    await expect(printed.locator('.receipt')).toContainText('Notas de prueba');
+   }
    await textarea.fill('');
    const measured=await editor.evaluate(root=>{
     const pick=s=>[...root.querySelectorAll(s)].find(e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0);
@@ -780,17 +824,6 @@ test('receivables prints a saved credit note design with the recorded balances',
   paymentTransactions:[{id:20,accountId:10,type:'Nota de crédito',party:customer,amount:30,date,reference:'NC-TEST-20',balanceBefore:100,balanceAfter:70}],
  };
  const backend=await setup(page,{fixture:snapshot});backend.release();
- await page.addInitScript(()=>{
-  const descriptor=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,'contentWindow');
-  Object.defineProperty(HTMLIFrameElement.prototype,'contentWindow',{...descriptor,get(){
-   const win=descriptor.get.call(this);
-   if(win&&this.title==='Impresión de factura'){
-    win.focus=()=>{};
-    win.print=()=>{this.dataset.printCalled='yes';};
-   }
-   return win;
-  }});
- });
  await openPos(page);
  await page.getByRole('button',{name:'Abrir cuentas por cobrar',exact:true}).click();
  const receivables=page.getByRole('dialog',{name:'Cuentas por cobrar'});
@@ -938,23 +971,18 @@ test('pending orders reprint the selected saved order without opening it for edi
  const pending=page.getByRole('dialog',{name:'Pedidos pendientes',exact:true});
  await expect(pending).toBeVisible();
 
- await page.evaluate(()=>{
-  window.__reprintedOrders=[];
-  window.print=()=>{
-   const sheet=document.querySelector('.reprinting-pending-order > .order-print-sheet');
-   window.__reprintedOrders.push(sheet?.textContent??'');
-  };
- });
  await pending.getByRole('button',{name:'Reimprimir pedido PED-PRUEBA-42',exact:true}).click();
  await pending.getByRole('button',{name:'Reimprimir pedido PED-PRUEBA-41',exact:true}).click();
- const [second,first]=await page.evaluate(()=>window.__reprintedOrders);
+ const frames=page.locator('iframe[data-print-called="yes"]');
+ await expect(frames).toHaveCount(2);
+ const second=await frames.first().contentFrame().locator('.receipt').textContent();
+ const first=await frames.last().contentFrame().locator('.receipt').textContent();
  for(const value of ['PED-PRUEBA-42','Cliente dos','Producto dos','34.00','08019999000123','17/10/2026']){
   expect(second).toContain(value);
  }
  expect(second).not.toContain('PED-PRUEBA-41');
  expect(second).not.toContain('PED-AUDIT-1');
  expect(first).toContain('PED-PRUEBA-41');
- await expect(page.locator('.reprinting-pending-order')).toHaveCount(0);
  await expect(pending).toBeVisible();
  await expect(page.getByRole('textbox',{name:'Nombre de la pestaña del pedido PED-PRUEBA-42',exact:true})).toHaveCount(0);
  expect(backend.commits()).toBe(0);
@@ -966,17 +994,6 @@ test('the saved order format is used to print drafts and reprint pending orders'
   status:'Pendiente',total:51,items:[{...product,name:'Producto del pedido guardado',price:17,qty:3}],
  }]};
  const backend=await setup(page,{fixture});backend.release();
- await page.addInitScript(()=>{
-  const descriptor=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,'contentWindow');
-  Object.defineProperty(HTMLIFrameElement.prototype,'contentWindow',{...descriptor,get(){
-   const win=descriptor.get.call(this);
-   if(win&&this.title==='Impresión de pedido'){
-    win.focus=()=>{};
-    win.print=()=>{this.dataset.printCalled='yes';};
-   }
-   return win;
-  }});
- });
  await page.goto('/');
  await expect(page.locator('.topbar')).toBeVisible();
  await visualNavigate(page,'Configuración',null,'Configuración',false);
@@ -1016,4 +1033,64 @@ test('the saved order format is used to print drafts and reprint pending orders'
  await expect(draftPrint.locator('.receipt')).toContainText(product.name);
  await expect(draftPrint.locator('.receipt')).toContainText('Observación del borrador');
  expect(backend.commits()).toBe(1);
+});
+
+test('the base invoice, purchase order, delivery order and quote use their saved formats',async({page})=>{
+ const date=new Date().toISOString();
+ const fixture={
+  ...empty,
+  settings:{...printSettings,documentLayouts:{
+   standard:printFormatFixture('Factura estándar personalizada','carta'),
+   factura:printFormatFixture('Plantilla base personalizada'),
+   orden_compra:printFormatFixture('Orden de compra personalizada'),
+   orden_entrega:printFormatFixture('Orden de entrega personalizada'),
+   quote:printFormatFixture('Cotización personalizada'),
+  }},
+  orders:[{id:40,number:'PED-ENTREGA-40',customer:'Cliente de entrega',date,updatedAt:date,status:'Pendiente',total:20,items:[{...product,qty:1,price:20}]}],
+  sales:[{
+   id:41,type:'factura_estandar',invoiceNumber:'EST-FORMATO-41',date,total:20,cost:10,profit:10,payment:'Efectivo',
+   customer:'Cliente de factura',items:[{productId:1,productName:product.name,category:'Medicamentos',laboratory:'Prueba',qty:1,unitCost:10,unitPrice:20,revenue:20}],
+  }],
+ };
+ const backend=await setup(page,{fixture});backend.release();
+ await enterPurchase(page,{submit:false});
+ const printed=page.locator('iframe[data-print-called="yes"]');
+ async function assertPrint(count,title,value,css){
+  await expect(printed).toHaveCount(count);
+  const document=printed.last().contentFrame();
+  const receipt=document.locator('.receipt');
+  await expect(receipt).toContainText(title);
+  await expect(receipt).toContainText(value);
+  await expect(receipt).toContainText(product.name);
+  expect(await document.locator('style').textContent()).toContain(css);
+ }
+ await page.getByRole('button',{name:'Imprimir orden de compra',exact:true}).click();
+ await assertPrint(1,'Orden de compra personalizada','Borrador','@page{size:A5 landscape;margin:13mm}');
+
+ await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',false);
+ await page.getByRole('button',{name:/Historial de facturas/}).click();
+ await page.getByRole('button',{name:'Todo el historial',exact:true}).click();
+ await page.getByRole('button',{name:'Reimprimir',exact:true}).click();
+ await assertPrint(2,'Factura estándar personalizada','EST-FORMATO-41','@page{size:letter landscape;margin:13mm}');
+
+ await page.getByRole('button',{name:'Ver detalle',exact:true}).click();
+ await page.getByRole('button',{name:'Imprimir con plantilla base',exact:true}).click();
+ await assertPrint(3,'Plantilla base personalizada','EST-FORMATO-41','@page{size:A5 landscape;margin:13mm}');
+ await page.getByRole('button',{name:'Cerrar detalle',exact:true}).click();
+ await page.getByRole('button',{name:'Cerrar historial de facturas',exact:true}).click();
+
+ await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
+ await page.getByRole('button',{name:/Pedidos pendientes/}).click();
+ await page.getByRole('button',{name:'Ver PED-ENTREGA-40',exact:true}).click();
+ await page.getByRole('button',{name:'Imprimir orden de entrega',exact:true}).click();
+ await assertPrint(4,'Orden de entrega personalizada','PED-ENTREGA-40','@page{size:A5 landscape;margin:13mm}');
+ await expect(printed.last().contentFrame().locator('thead')).not.toContainText('Precio');
+ await page.getByRole('button',{name:'Cerrar detalle',exact:true}).click();
+ await page.getByRole('button',{name:'Cerrar pedidos pendientes',exact:true}).click();
+ await visualNavigate(page,'Facturación','Cotizaciones','Cotizaciones',false);
+ await page.getByRole('textbox',{name:'Buscar producto',exact:true}).fill(product.code);
+ await page.locator('.invoice-product-add:visible').first().click();
+ await page.getByRole('button',{name:'Imprimir cotización',exact:true}).click();
+ await assertPrint(5,'Cotización personalizada','Descripción','@page{size:A5 landscape;margin:13mm}');
+ expect(backend.commits()).toBe(0);
 });
