@@ -915,13 +915,16 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     if(transfer.lotAllocations.length){setInventoryLots(updatedLots);setLotKardex(current=>[...current,...lotMovements]);}
     setInventoryTransfers(current=>current.map(item=>item.id===transferId?{...item,status:'Recibido',receivedAt}:item));return true;
   };
-  const deleteProduct=(id:number)=>{
-    if (!canWriteSnapshotNow()) {window.alert('No se puede eliminar mientras el sistema no esté sincronizado.');return;}
+  const deleteProduct=async(id:number):Promise<boolean>=>{
+    if (!canWriteSnapshotNow()) {window.alert('No se puede eliminar mientras el sistema no esté sincronizado.');return false;}
     const product=products.find(p=>p.id===id);
-    if(!product)return;
+    if(!product)return false;
     const referenced=product.stock!==0||inventoryMovements.some(m=>m.productId===id)||inventoryLots.some(l=>l.productId===id)||lotKardex.some(m=>m.productId===id)||inventoryTransfers.some(t=>t.productId===id)||purchaseCostHistory.some(h=>h.productId===id)||sales.some(s=>s.items?.some(i=>i.productId===id))||orders.some(o=>o.items.some(i=>i.id===id))||quotes.some(q=>q.lines.some(l=>l.id===id))||supplierReturns.some(r=>r.items.some(i=>i.productId===id));
-    if(referenced){window.alert('No se puede eliminar un producto con existencias o historial asociado. Conserva su registro para mantener la trazabilidad.');return;}
-    setProducts(current=>current.filter(p=>p.id!==id));
+    if(referenced){window.alert('No se puede eliminar un producto con existencias o historial asociado. Conserva su registro para mantener la trazabilidad.');return false;}
+    const nextProducts=products.filter(p=>p.id!==id);
+    const ok=await confirmSaleSnapshot({...snapshot,products:nextProducts},()=>setProducts(nextProducts));
+    if(!ok)window.alert('No se confirmó la eliminación. El servidor puede haber encontrado historial en otra cuenta. Recarga FARMI y verifica el registro antes de repetir.');
+    return ok;
   };
 
   const receivePurchase=async(items:PurchaseItem[],paymentMethod:string,dueDate:string,invoiceNumber='',invoiceDate='',notes='',enteredTotal?:number,paymentTerms='Contado - Efectivo',supplierOverride?:string):Promise<boolean>=>{

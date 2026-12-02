@@ -34,3 +34,6 @@ En Farmi-testing se comprobó que las seis políticas de RRHH y espacios de trab
 - [ ] Aprobación explícita de ventana y despliegue. No aplicar migraciones o cutover en producción automáticamente.
 
 La lista es una puerta de salida, no una declaración de cumplimiento. Una prueba aprobada en CI no sustituye la aceptación operativa.
+
+## Integridad de maestros (pendiente de CI)
+La eliminación de productos se valida contra existencias y referencias de los historiales compartidos y de todos los espacios de trabajo ERP; la interfaz espera confirmación antes de cerrar. Clientes y proveedores conservan su identidad y se desactivan en vez de eliminarse. No se modifican datos actuales. Las referencias heredadas por nombre y los borradores externos a erp_state requieren revisión adicional; no se ha establecido un modelo relacional completo de maestros.
