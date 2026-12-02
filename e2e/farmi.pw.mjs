@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 const product={id:1,code:'AUDIT-001',name:'Producto de auditoría',category:'Medicamentos',laboratory:'Prueba',presentation:'Unidad',cost:10,retail:20,wholesale:15,stock:5,minStock:1,lot:'AUDIT',expiry:'2099-12-31',supplier:'Prueba'};
 const empty={customers:[],products:[product],sales:[],purchases:[],expenses:[],receivables:[],payables:[],inventoryMovements:[],monthlyGoal:100000,fixedExpenses:25000};
 const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
-async function setup(page,{demo=false,deny=false,readOnly=false,hr=false}={}){
+async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture=empty}={}){
  let commits=0;const patches=[];let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
  const user={id:'11111111-1111-4111-8111-111111111111',aud:'authenticated',role:'authenticated',email:'audit@farmi.invalid',app_metadata:{farmi_active:true,farmi_role:hr?'RRHH':readOnly?'Solo lectura':'Administrador',farmi_permissions:hr?['rrhh']:['dashboard','ventas','inventario','facturacion_estandar']},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
  const token=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:user.id,aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600,app_metadata:user.app_metadata})+'.test';
@@ -29,7 +29,7 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false}={}){
    if(deny)return json({code:'42501',message:'Denied',details:null,hint:null},403);
    return json({id:route.request().postDataJSON().id});
   }
-  if(url.pathname==='/rest/v1/rpc/farmi_shared_inventory_read')return json({state:empty,inventory_revision:'audit-rev-1',personal_revision:null});
+  if(url.pathname==='/rest/v1/rpc/farmi_shared_inventory_read')return json({state:fixture,inventory_revision:'audit-rev-1',personal_revision:null});
   if(url.pathname==='/rest/v1/rpc/farmi_next_invoice_number')return json({number:'FAC-00000001',sequence:1,kind:'pos'});
   if(url.pathname==='/rest/v1/rpc/farmi_shared_inventory_commit'){
    commits++;patches.push(route.request().postDataJSON().p_patch);await gate;
@@ -267,5 +267,69 @@ for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name
     await page.locator('.product-edit-modal').getByRole('button',{name:'Cancelar',exact:true}).click();
    }
   }
+ });
+}
+
+
+// Secondary dialogs: use a synthetic credit balance and only open/close forms.
+const visualFixture={...empty,customers:[{id:90,name:'Cliente de prueba visual',phone:'00000000',creditLimit:200,active:true,notes:''}],receivables:[{id:91,saleId:92,customer:'Cliente de prueba visual',total:100,paid:0,dueDate:'2099-12-31',date:'2026-12-01'}],sales:[{id:92,invoiceNumber:'AUDIT-VISUAL-92',total:100,cost:50,profit:50,payment:'Crédito',type:'minorista',date:'2026-12-01',customer:'Cliente de prueba visual',items:[{productId:1,name:product.name,qty:5,unitPrice:20,unitCost:10,revenue:100,cost:50,profit:50}]}]};
+async function inspectDialog(page,testInfo,mode,slug,selector,closeName){
+ const dialog=page.locator(selector);
+ await expect(dialog).toBeVisible();
+ const bounds=await dialog.evaluate(el=>{
+  const r=el.getBoundingClientRect(),style=getComputedStyle(el);
+  return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,radius:style.borderTopLeftRadius,bg:style.backgroundColor,scrollHeight:el.scrollHeight,clientHeight:el.clientHeight};
+ });
+ console.log('FARMI_DIALOG_METRICS '+mode.name+'-'+slug+' '+JSON.stringify(bounds));
+ expect(bounds.left).toBeGreaterThanOrEqual(-1);
+ expect(bounds.right).toBeLessThanOrEqual(mode.width+1);
+ expect(bounds.top).toBeGreaterThanOrEqual(-1);
+ expect(bounds.bottom).toBeLessThanOrEqual(mode.height+1);
+ if(mode.dark)expect(bounds.bg).not.toBe('rgb(255, 255, 255)');
+ const footer=dialog.locator('.customer-form-footer, .modal-actions').last();
+ if(await footer.count()&&await footer.isVisible()){
+  await footer.scrollIntoViewIfNeeded();
+  const visibleFooter=await footer.boundingBox();
+  expect(visibleFooter.y+visibleFooter.height).toBeLessThanOrEqual(mode.height+2);
+ }
+ await visualCapture(page,testInfo,mode.name+'-dialog-'+slug,{emit:mode.name==='desktop-dark'||(mode.name==='mobile-light'&&['cliente','cxc','cierre'].includes(slug))});
+ await dialog.getByRole('button',{name:closeName,exact:true}).click();
+ await expect(dialog).toHaveCount(0);
+}
+for(const mode of [{name:'desktop-dark',width:1440,height:900,dark:true},{name:'mobile-light',width:390,height:844,dark:false}]){
+ test('secondary windows '+mode.name,async({page},testInfo)=>{
+  test.setTimeout(150000);
+  const backend=await setup(page,{fixture:visualFixture});backend.release();
+  await page.setViewportSize({width:mode.width,height:mode.height});
+  await page.goto('/');
+  await expect(page.locator('.topbar')).toBeVisible();
+  await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+  if(mode.dark)await page.getByRole('switch').click();
+  const mobile=mode.width<600;
+  await visualNavigate(page,'Clientes','Registro de nuevo cliente','Clientes',mobile);
+  await page.getByRole('button',{name:'Nuevo cliente',exact:true}).click();
+  await inspectDialog(page,testInfo,mode,'cliente','.customer-form-modal','Cancelar');
+  await visualNavigate(page,'Compras','Proveedores','Proveedores',mobile);
+  await page.getByRole('button',{name:'Nuevo proveedor',exact:true}).click();
+  await inspectDialog(page,testInfo,mode,'proveedor','[aria-labelledby="supplier-modal-title"]','Cerrar');
+  await visualNavigate(page,'Compras','Nueva compra','Nueva compra',mobile);
+  await page.getByRole('button',{name:'Cambios y devoluciones',exact:true}).click();
+  await inspectDialog(page,testInfo,mode,'devolucion-proveedor','.supplier-returns-modal','Cerrar panel');
+  await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',mobile);
+  await page.getByRole('button',{name:'Abrir devoluciones',exact:true}).click();
+  await inspectDialog(page,testInfo,mode,'devolucion-venta','.returns-modal-shell','Cerrar devoluciones y anulaciones');
+  await page.getByRole('button',{name:'Abrir cuentas por cobrar',exact:true}).click();
+  await inspectDialog(page,testInfo,mode,'cxc','.pos-receivables-modal','Cerrar cuentas por cobrar');
+  await page.getByRole('button',{name:'Abrir cierre diario de caja',exact:true}).click();
+  await inspectDialog(page,testInfo,mode,'cierre','.pos-cash-closure-modal','Cerrar cierre diario');
+  await page.getByRole('button',{name:'Abrir movimiento de caja',exact:true}).click();
+  await inspectDialog(page,testInfo,mode,'movimiento','.pos-cash-movement-modal','Cerrar movimiento de caja');
+  await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',mobile);
+  await page.getByRole('button',{name:/Historial de facturas/}).click();
+  await inspectDialog(page,testInfo,mode,'historial','.invoice-history-modal','Cerrar historial de facturas');
+  await visualNavigate(page,'Recursos Humanos',null,'Recursos Humanos',mobile);
+  await page.getByRole('button',{name:'Nuevo colaborador',exact:true}).click();
+  await inspectDialog(page,testInfo,mode,'colaborador','.hr-employee-modal','Cerrar');
+  expect(backend.commits()).toBe(0);
  });
 }
