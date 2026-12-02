@@ -204,6 +204,7 @@ async function visualNavigate(page, parent, child, expected, mobile){
  await expect(page.locator('.topbar h1')).toHaveText(expected);
  await expect(page.getByText('Cargando módulo…',{exact:true})).toHaveCount(0);
  await expect(page.locator('.main .content').first()).toBeVisible();
+ await expect(page.getByText('Espacio de trabajo sincronizado con Supabase.',{exact:true})).toHaveCount(0);
  await page.evaluate(()=>window.scrollTo(0,0));
  await page.waitForTimeout(100);
  if(mobile){
