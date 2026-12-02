@@ -7,6 +7,7 @@ import { RegisterCustomerModal } from './Customers';
 import { CustomerSearchInput } from './CustomerSearchInput';
 import { PharmacyAssistant } from './PharmacyAssistant';
 import { printThermalReceipt } from '../services/thermalPrinter';
+import {standardDefaults,designStyle,designMargins,printStyleCss,printSheetHtml} from '../services/documentDesign';
 
 const money=(value:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL',maximumFractionDigits:2}).format(value);
 const escapePrintHtml=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]??char));
@@ -22,7 +23,8 @@ const buildInvoicePrintHtml=(invoice:SaleRecord,settings:ErpSettings)=>{
   const lineTotal=money(item.lineTotal??item.revenue);
   return '<article class="item"><div class="item-name">'+escapePrintHtml(item.productName)+'</div>'+(item.laboratory?'<div class="item-lab">'+escapePrintHtml(item.laboratory)+'</div>':'')+'<div class="item-meta"><span>'+quantity+' '+unit+' × '+escapePrintHtml(unitPrice)+'</span><span>Desc. '+escapePrintHtml(discount)+'% · ISV '+escapePrintHtml(tax)+'%</span></div><div class="item-total">'+escapePrintHtml(lineTotal)+'</div></article>';
  }).join('');
- const logo=settings.logoDataUrl?'<img class="logo" src="'+escapePrintHtml(settings.logoDataUrl)+'" alt="Logotipo"/>':'';
+ const config=settings.standardPrintFormat;
+ const logo=(config?.showLogo!==false)&&settings.logoDataUrl?'<img class="logo" src="'+escapePrintHtml(settings.logoDataUrl)+'" alt="Logotipo"/>':'';
  const contact=[settings.phone,settings.email].filter(Boolean).map(escapePrintHtml).join(' · ');
  const detail=(label:string,value:unknown)=>value?'<div class="detail"><span>'+label+'</span><strong>'+escapePrintHtml(value)+'</strong></div>':'';
  const html=[
@@ -34,7 +36,7 @@ const buildInvoicePrintHtml=(invoice:SaleRecord,settings:ErpSettings)=>{
  settings.address?'<p class="business-info">'+escapePrintHtml(settings.address)+'</p>':'',
  contact?'<p class="business-info">'+contact+'</p>':'',
  settings.rtn?'<p class="business-info">RTN: '+escapePrintHtml(settings.rtn)+'</p>':'',
- '<hr class="rule"/><p class="document-title">FACTURA</p><p class="invoice-number">',escapePrintHtml(invoice.invoiceNumber||'—'),'</p><p class="document-meta">Fecha: ',escapePrintHtml(dateText(invoice.invoiceDate||invoice.date)),'</p></header>',
+ '<hr class="rule"/><p class="document-title">',escapePrintHtml(config?.title||'FACTURA'),'</p>',config?.subtitle?'<p class="document-meta">'+escapePrintHtml(config.subtitle)+'</p>':'','<p class="invoice-number">',escapePrintHtml(invoice.invoiceNumber||'—'),'</p><p class="document-meta">Fecha: ',escapePrintHtml(dateText(invoice.invoiceDate||invoice.date)),'</p></header>',
  '<hr class="rule"/><section><p class="section-title">Datos del cliente</p>',
  detail('Cliente',invoice.customer||'Consumidor Final'),
  detail('RTN',invoice.customerRtn),
@@ -45,9 +47,12 @@ const buildInvoicePrintHtml=(invoice:SaleRecord,settings:ErpSettings)=>{
  '</section><hr class="rule"/><section><p class="section-title">Detalle de productos</p>',rows,'</section>',
  '<section class="totals"><div class="total-row"><span>Subtotal</span><strong>',escapePrintHtml(money(subtotal)),'</strong></div><div class="total-row"><span>Descuento</span><strong>',escapePrintHtml(money(invoice.discountTotal??0)),'</strong></div><div class="total-row"><span>ISV</span><strong>',escapePrintHtml(money(invoice.taxTotal??0)),'</strong></div><div class="total-row grand"><span>TOTAL</span><strong>',escapePrintHtml(money(invoice.total)),'</strong></div></section>',
  '<hr class="rule"/><section><p class="section-title">Pago</p><p class="payment">Forma de pago: <strong>',escapePrintHtml(invoice.payment||'—'),'</strong></p>',invoice.terms?'<p class="payment">Condición: '+escapePrintHtml(invoice.terms)+'</p>':'',invoice.notes?'<p class="notes"><strong>Notas:</strong> '+escapePrintHtml(invoice.notes)+'</p>':'','</section>',
- '<footer class="footer"><div>',escapePrintHtml('Documento comercial interno. No constituye una factura fiscal autorizada por el SAR.'),'</div><strong>¡Gracias por su preferencia!</strong><span>DIFARMÁS</span></footer></main></body></html>'
+ '<footer class="footer"><div>',escapePrintHtml('Documento comercial interno. No constituye una factura fiscal autorizada por el SAR.'),'</div><strong>',escapePrintHtml(config?.footer??'¡Gracias por su preferencia!'),'</strong>',config?.showSignatures?'<p>____________________<br/>Firma autorizada</p>':'','<span>',escapePrintHtml(settings.businessName||'DIFARMÁS'),'</span></footer></main></body></html>'
  ].join('');
- return html;
+ if(!config)return html;
+ const sheet=config.paperSize==='carta';const margin=designMargins(config.marginsMm,sheet?25:12);const width=80-2*margin;
+ const css=printStyleCss(designStyle(settings,'standard',!sheet),'.receipt','.receipt header','.receipt .logo')+(sheet?'@page{size:letter portrait;margin:'+margin+'mm}@media screen,print{html,body{width:100%!important}.receipt{width:100%!important;max-width:100%!important;padding:0!important}.detail span{flex-basis:35mm}.item-meta span:last-child{white-space:normal}}':'@media screen,print{.receipt{width:'+width+'mm!important;max-width:'+width+'mm!important;padding:3mm 0 4mm!important}}');
+ return (sheet?html.replace('@page{size:80mm 200mm;margin:0}',''):html).replace('</style>',css+'</style>');
 };
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
 const normalize=(v:string)=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().trim();
@@ -81,6 +86,7 @@ export function StandardInvoice({products,customers,sales,settings,payment,setPa
   setSelectedInvoice(null);
   setLastInvoice(invoice);
   setError('');
+  if(settings.standardPrintFormat?.paperSize==='carta'){void printSheetHtml(buildInvoicePrintHtml(invoice,settings)).then(()=>setNotice('Factura preparada para impresión en papel carta.')).catch(cause=>setError(cause instanceof Error?cause.message:'No se pudo abrir la impresión.'));return;}
   void printThermalReceipt(buildInvoicePrintHtml(invoice,settings),invoice.invoiceNumber??'',settings.thermalPrinterName).then(({printer,signed})=>{
    setNotice(`Factura ${invoice.invoiceNumber||''} enviada a ${printer}.${signed?'':' QZ Tray puede solicitar autorización hasta configurar el certificado de impresión silenciosa.'}`);
   }).catch(cause=>{
