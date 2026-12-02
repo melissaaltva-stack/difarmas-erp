@@ -289,6 +289,15 @@ for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name
     const layout=await page.locator('.company-dashboard-grid').evaluate(el=>({gap:getComputedStyle(el).gap,cardCount:el.children.length,first:el.getBoundingClientRect().left}));
     expect(layout.gap).toBe(mode.width<=760?'8px':'12px');expect(layout.cardCount).toBe(7);
    }
+   if(mode.dark&&(i===3||i===4)){
+    const surfaces=await page.locator('.orders-tabs-bar, .orders-tab, .orders-tab-add').evaluateAll(nodes=>nodes.map(el=>({cls:el.className,bg:getComputedStyle(el).backgroundColor,fg:getComputedStyle(el).color})));
+    expect(surfaces.length).toBeGreaterThanOrEqual(3);
+    for(const surface of surfaces){
+     const channels=surface.bg.match(/\\d+/g)?.slice(0,3).map(Number)||[];
+     expect(channels.length,'tab background '+surface.cls).toBe(3);
+     expect(Math.max(...channels),'dark tab background '+surface.cls).toBeLessThan(130);
+    }
+   }
    if(i===6){
     if(mode.dark){
      const colors=await page.locator('.inventory-tab').evaluateAll(nodes=>nodes.map(el=>({bg:getComputedStyle(el).backgroundColor,fg:getComputedStyle(el.querySelector('strong')).color})));
