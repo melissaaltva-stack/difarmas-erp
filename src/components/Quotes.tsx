@@ -1,5 +1,5 @@
 import {SalesPriorityReminder} from './SalesPriority';
-import {DocumentProductSearch,DocumentProductResult,DocumentLinesHeading,DocumentLineColumns,DocumentTotals,DocumentActions} from './SalesDocumentLayout';
+import {DocumentProductSearch,DocumentProductResult,DocumentLinesHeading,DocumentLineColumns,DocumentTotals,DocumentActions,DocumentProductLine} from './SalesDocumentLayout';
 import {ListPagination,useListPagination} from './ListPagination';
 import { useEffect, useRef, useState } from 'react';
 import { ListExportActions } from './ListExportActions';
@@ -342,36 +342,7 @@ return <div className="content standard-invoice quotes-page sales-document-page"
     <tbody>
      {lines.map(l=>{
       const product=products.find(p=>p.id===l.id);
-      const expanded=Boolean(expandedQuoteProductDetails[l.id]);
-      return <tr key={l.id}>
-       <td>{l.code||"—"}</td>
-       <td>
-        <div className="invoice-product-detail">
-         <strong className="invoice-product-detail-name">{l.name}</strong>
-         <div className="invoice-product-meta invoice-product-meta-primary">
-          {product?.presentation&&<span>{product.presentation}</span>}
-          <span>Vence: {product?.expiry?formatProductExpiry(product.expiry):"Sin fecha"}</span>
-         </div>
-         <div className="invoice-product-meta invoice-product-meta-secondary">
-          {product?.laboratory?.trim()&&<span>{product.laboratory.trim()}</span>}
-          <span className={"invoice-product-stock"+(product&&product.stock<=product.minStock?" is-low":"")}>Existencia: {product?.stock??"—"}</span>
-          <button type="button" className="invoice-product-details-toggle" aria-expanded={expanded} aria-label={(expanded?"Ocultar":"Ver")+" detalles de "+l.name} onClick={()=>setExpandedQuoteProductDetails(current=>({...current,[l.id]:!current[l.id]}))}>
-           {expanded?"Ocultar detalles":"Ver detalles"}<ChevronDown size={14} style={{transform:expanded?"rotate(180deg)":"none",transition:"transform .18s ease"}}/>
-          </button>
-         </div>
-         {expanded&&<div className="invoice-product-extra-details">
-          {product?.category&&<span>Categoría:<strong>{product.category}</strong></span>}
-          {Boolean(product?.activeIngredients?.length)&&<span>Principio activo:<strong>{product?.activeIngredients?.join(", ")}</strong></span>}
-         </div>}
-        </div>
-       </td>
-       <td><input className="invoice-qty" aria-label={"Cantidad de "+l.name} type="number" min="1" value={l.qty} onChange={e=>setLines(old=>old.map(x=>x.id===l.id?{...x,qty:Math.max(1,Number(e.target.value)||1)}:x))}/></td>
-       <td><input className="invoice-line-price" aria-label={"Precio de venta de "+l.name} type="number" min="0" step="0.01" value={l.price} onChange={e=>setLines(old=>old.map(x=>x.id===l.id?{...x,price:Math.max(0,Number(e.target.value)||0)}:x))}/></td>
-       <td><input className="invoice-line-percent" aria-label={"Descuento de "+l.name+" en porcentaje"} type="number" min="0" max="100" step="0.1" value={Math.max(0,Math.min(100,Number(l.discountPercent)||0))} onChange={e=>setLines(old=>old.map(x=>x.id===l.id?{...x,discountPercent:Math.max(0,Math.min(100,Number(e.target.value)||0))}:x))}/></td>
-       <td><input className="invoice-line-percent" aria-label={"ISV de "+l.name} type="text" value={product?.taxEnabled?Number(product.taxRate??settings.billingInfo?.isvRate??15):0} readOnly/></td>
-       <td><strong>{money(discountedLineTotal(l))}</strong></td>
-       <td><button className="icon-button" aria-label={"Quitar "+l.name} onClick={()=>setLines(old=>old.filter(x=>x.id!==l.id))}><Trash2 size={16}/></button></td>
-      </tr>;
+      return <DocumentProductLine key={l.id} product={{...product,name:l.name,code:l.code}} unit={product?.baseUnitName||product?.presentation} expanded={Boolean(expandedQuoteProductDetails[l.id])} onToggle={()=>setExpandedQuoteProductDetails(current=>({...current,[l.id]:!current[l.id]}))} quantity={<input className="invoice-qty" aria-label={"Cantidad de "+l.name} type="number" min="1" value={l.qty} onChange={e=>setLines(old=>old.map(x=>x.id===l.id?{...x,qty:Math.max(1,Number(e.target.value)||1)}:x))}/>} price={<input className="invoice-line-price" aria-label={"Precio de venta de "+l.name} type="number" min="0" step="0.01" value={l.price} onChange={e=>setLines(old=>old.map(x=>x.id===l.id?{...x,price:Math.max(0,Number(e.target.value)||0)}:x))}/>} discount={<input className="invoice-line-percent" aria-label={"Descuento de "+l.name+" en porcentaje"} type="number" min="0" max="100" step="0.1" value={Math.max(0,Math.min(100,Number(l.discountPercent)||0))} onChange={e=>setLines(old=>old.map(x=>x.id===l.id?{...x,discountPercent:Math.max(0,Math.min(100,Number(e.target.value)||0))}:x))}/>} tax={<input className="invoice-line-percent" aria-label={"ISV de "+l.name} type="text" value={product?.taxEnabled?Number(product.taxRate??settings.billingInfo?.isvRate??15):0} readOnly/>} total={money(discountedLineTotal(l))} net={money(discountedLineTotal(l))} onRemove={()=>setLines(old=>old.filter(x=>x.id!==l.id))}/>;
      })}
     </tbody>
    </table>

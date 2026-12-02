@@ -68,3 +68,14 @@
  #root .app .sales-document-page > .sales-document-workspace.card:not(.table-wrap):not(.inventory-toolbar):not(.metric){padding:0!important}
  #root .app .sales-document-page .invoice-layout>.card.invoice-products-card .invoice-search {max-width:none!important;width:100%!important;height:34px!important;min-height:34px!important}
 }
+
+@media screen{
+ #root .app .sales-document-page .standard-invoice-lines .sales-document-line .invoice-product-detail{width:100%;min-width:0;max-width:none;gap:4px}
+ #root .app .sales-document-page .standard-invoice-lines .sales-document-line .invoice-product-detail-name{white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+ #root .app .sales-document-page .standard-invoice-lines .sales-document-line .invoice-product-meta{min-width:0;max-width:100%;flex-wrap:wrap}
+ #root .app .sales-document-page .standard-invoice-lines .sales-document-line td:nth-child(7){text-align:right}
+ #root .app .sales-document-page .standard-invoice-lines .sales-document-line td:nth-child(7) .invoice-code{display:block;text-align:right;white-space:nowrap}
+ #root .app .sales-document-page .standard-invoice-lines .sales-document-line td:last-child .icon-button{width:32px!important;height:32px!important;min-width:32px!important;min-height:32px!important;padding:0!important;display:inline-flex;align-items:center;justify-content:center}
+ #root .app[data-theme="dark"] .sales-document-page .sales-document-line .invoice-product-detail-name{color:var(--farmi-ui-ink)!important}
+ #root .app[data-theme="dark"] .sales-document-page .sales-document-line .invoice-product-meta{color:var(--farmi-ui-caption)!important}
+}
