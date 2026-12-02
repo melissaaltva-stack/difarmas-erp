@@ -1,3 +1,4 @@
+import {spanishTextProps} from '../services/spanishAccents';
 import {useId,useState,type ReactNode} from 'react';
 import {Search,Plus,ChevronDown,Trash2} from 'lucide-react';
 import type {Product} from '../domain/types';
@@ -51,7 +52,7 @@ export function DocumentNotes({documentLabel,notes,onChange,includeNotes,onInclu
  return <section className="card invoice-header-card invoice-notes-card sales-document-notes">
   <div className="invoice-field">
    <label className="field-label" htmlFor={id}>{title}</label>
-   <textarea id={id} rows={2} value={notes} onChange={e=>onChange(e.target.value)} maxLength={500} placeholder="Ingresar notas u observaciones (opcional)" aria-describedby={id+'-count'}/>
+   <textarea id={id} rows={2} value={notes} {...spanishTextProps(value=>onChange(value))} maxLength={500} placeholder="Ingresar notas u observaciones (opcional)" aria-describedby={id+'-count'}/>
   </div>
   <label className="document-notes-switch"><input type="checkbox" role="switch" checked={includeNotes} onChange={e=>onIncludeChange(e.target.checked)}/><span>Incluir notas en {documentLabel}</span></label>
   <div id={id+'-count'} className="invoice-code document-notes-count">{notes.length}/500</div>

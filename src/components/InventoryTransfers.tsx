@@ -1,3 +1,4 @@
+import {spanishTextProps} from '../services/spanishAccents';
 import {ListPagination,useListPagination} from './ListPagination';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeftRight, CheckCircle2, Package, Truck } from 'lucide-react';
@@ -24,7 +25,7 @@ export function InventoryTransfers({products,transfers,onCreate,onReceive,canWri
       <datalist id="inventory-transfer-locations">{locationOptions.map(item=><option key={item.value} value={item.value}/>)}</datalist><div className="inventory-transfer-locations"><label>Ubicación de origen<input list="inventory-transfer-locations" value={origin} onChange={e=>setOrigin(e.target.value)} required maxLength={160} placeholder="Buscar sucursal o almacén..." autoComplete="off"/></label><label>Ubicación de destino<input list="inventory-transfer-locations" value={destination} onChange={e=>setDestination(e.target.value)} required maxLength={160} placeholder="Buscar sucursal o almacén..." autoComplete="off"/></label></div>
       <div className="inventory-transfer-product-row"><label>Producto<select value={productId} onChange={e=>setProductId(Number(e.target.value))} required>{products.filter(p=>p.itemType!=='Servicio').map(p=><option key={p.id} value={p.id}>{p.name} · stock {p.stock}</option>)}</select></label><label>Cantidad<input type="number" min="1" step="1" max={product?.stock??1} value={quantity} onChange={e=>setQuantity(e.target.value)} required/></label></div>
       {product&&<p className="inventory-transfer-stock"><Package size={15}/> Disponible para traslado: <strong>{product.stock}</strong>{product.unitInventoryEnabled?' '+(product.baseUnitName||'unidades'):''}</p>}
-      <label>Observación (opcional)<input value={note} onChange={e=>setNote(e.target.value)} maxLength={240} placeholder="Motivo o referencia"/></label>
+      <label>Observación (opcional)<input value={note} {...spanishTextProps(value=>setNote(value))} maxLength={240} placeholder="Motivo o referencia"/></label>
       {error&&<p className="inventory-transfer-error" role="alert">{error}</p>}
       <div className="modal-actions"><button type="submit" className="primary" disabled={!canWrite||!product||locationOptions.length===0||!locationOptions.some(item=>item.value===origin)||!locationOptions.some(item=>item.value===destination)||Number(quantity)<1||Number(quantity)>product.stock||origin===destination}><Truck size={16}/> Registrar salida</button></div>
       {locationOptions.length===0&&<p className="inventory-transfer-note">Primero registra y activa sucursales y almacenes en Configuración.</p>}{!canWrite&&<p className="inventory-transfer-note">Espera a que el sistema esté sincronizado para registrar traslados.</p>}

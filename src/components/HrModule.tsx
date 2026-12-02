@@ -1,3 +1,4 @@
+import {spanishTextProps} from '../services/spanishAccents';
 import {ListPagination,useListPagination} from './ListPagination';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Users, UserPlus, Search, CalendarDays, Clock3, ClipboardList, Pencil, Trash2, Check, X, Phone, Mail, BriefcaseBusiness, FileText } from 'lucide-react';
@@ -221,7 +222,7 @@ export function HrModule({canWrite:authorized,demoMode=false}:Pick<Props,'canWri
         <label>Estado<select value={attendanceStatus} onChange={event=>setAttendanceStatus(event.target.value as HrAttendanceRecord['status'])}><option>Presente</option><option>Tardanza</option><option>Ausente</option><option>Permiso</option><option>Vacaciones</option></select></label>
         <label>Entrada<input type="time" value={checkIn} disabled={['Ausente','Permiso','Vacaciones'].includes(attendanceStatus)} onChange={event=>setCheckIn(event.target.value)}/></label>
         <label>Salida<input type="time" value={checkOut} disabled={['Ausente','Permiso','Vacaciones'].includes(attendanceStatus)} onChange={event=>setCheckOut(event.target.value)}/></label>
-        <label className="hr-attendance-notes">Observación<input value={attendanceNotes} onChange={event=>setAttendanceNotes(event.target.value)} placeholder="Observación opcional"/></label>
+        <label className="hr-attendance-notes">Observación<input value={attendanceNotes} {...spanishTextProps(value=>setAttendanceNotes(value))} placeholder="Observación opcional"/></label>
         <button type="submit" className="primary" disabled={!canWrite||activeEmployees.length===0}><Check size={15}/> Guardar asistencia</button>
       </form>
       {attendanceNotice&&<p className="hr-inline-notice" role="status">{attendanceNotice}</p>}
@@ -246,7 +247,7 @@ export function HrModule({canWrite:authorized,demoMode=false}:Pick<Props,'canWri
         <label>Correo electrónico<input type="email" value={employeeDraft.email} onChange={event=>setEmployeeDraft(current=>({...current,email:event.target.value}))} maxLength={160} placeholder="colaborador@correo.com"/></label>
         <label>Contacto de emergencia<input value={employeeDraft.emergencyContact} onChange={event=>setEmployeeDraft(current=>({...current,emergencyContact:event.target.value}))} maxLength={120} placeholder="Nombre y teléfono"/></label>
         <label>Estado<select value={employeeDraft.status} onChange={event=>setEmployeeDraft(current=>({...current,status:event.target.value as HrEmployee['status']}))}><option>Activo</option><option>Inactivo</option></select></label>
-        <label className="hr-form-full">Notas internas<textarea rows={3} value={employeeDraft.notes} onChange={event=>setEmployeeDraft(current=>({...current,notes:event.target.value}))} maxLength={1200} placeholder="Observaciones laborales generales (no incluir datos médicos ni contraseñas)."/></label>
+        <label className="hr-form-full">Notas internas<textarea rows={3} value={employeeDraft.notes} {...spanishTextProps(value=>setEmployeeDraft(current=>({...current,notes:value})))} maxLength={1200} placeholder="Observaciones laborales generales (no incluir datos médicos ni contraseñas)."/></label>
       </div>{employeeError&&<p className="form-error" role="alert">{employeeError}</p>}<div className="modal-actions"><button type="button" className="secondary" onClick={()=>setEmployeeModalOpen(false)}>Cancelar</button><button type="submit" className="primary" disabled={!canWrite}><Check size={16}/> Guardar expediente</button></div></form>
     </section></div>}
     {leaveModalOpen&&<div className="modal-backdrop hr-modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setLeaveModalOpen(false);}}><section className="modal hr-leave-modal" role="dialog" aria-modal="true" aria-labelledby="hr-leave-title"><div className="modal-head"><div><h2 id="hr-leave-title">Nueva solicitud</h2><p>Registra una solicitud para revisión del responsable.</p></div><button type="button" className="icon-btn" aria-label="Cerrar" onClick={()=>setLeaveModalOpen(false)}><X size={18}/></button></div>
@@ -256,7 +257,7 @@ export function HrModule({canWrite:authorized,demoMode=false}:Pick<Props,'canWri
         <label>Inicio<input type="date" value={leaveStart} onChange={event=>setLeaveStart(event.target.value)} required/></label>
         <label>Fin<input type="date" min={leaveStart} value={leaveEnd} onChange={event=>setLeaveEnd(event.target.value)} required/></label>
         <div className="hr-days-preview"><small>Duración solicitada</small><strong>{inclusiveDays(leaveStart,leaveEnd)} día(s) calendario</strong></div>
-        <label className="hr-form-full">Motivo / nota opcional<textarea rows={3} value={leaveReason} onChange={event=>setLeaveReason(event.target.value)} maxLength={600} placeholder="Información breve para evaluar la solicitud."/></label>
+        <label className="hr-form-full">Motivo / nota opcional<textarea rows={3} value={leaveReason} {...spanishTextProps(value=>setLeaveReason(value))} maxLength={600} placeholder="Información breve para evaluar la solicitud."/></label>
       </div>{leaveError&&<p className="form-error" role="alert">{leaveError}</p>}<div className="modal-actions"><button type="button" className="secondary" onClick={()=>setLeaveModalOpen(false)}>Cancelar</button><button type="submit" className="primary" disabled={!canWrite}><Check size={16}/> Registrar solicitud</button></div></form>
     </section></div>}
   </div>;
