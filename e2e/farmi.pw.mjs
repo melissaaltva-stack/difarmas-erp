@@ -706,7 +706,7 @@ test('accounting prints every general tab and consolidated report without writes
  expect(backend.commits()).toBe(0);
 });
 
-test('Excel and PDF export actions align to the left of their listing',async({page})=>{
+test('Excel and PDF export actions align to the right of their listing',async({page})=>{
  const backend=await setup(page);backend.release();
  await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
  for(const mobile of [false,true]){
@@ -717,11 +717,11 @@ test('Excel and PDF export actions align to the left of their listing',async({pa
    await expect(actions.first()).toBeVisible();
    for(const group of await actions.all()){
     const aligned=await group.evaluate(el=>{
-     const b=el.getBoundingClientRect(),first=el.querySelector('button')?.getBoundingClientRect(),p=el.parentElement,style=getComputedStyle(p),r=p.getBoundingClientRect();
-     const left=r.left+parseFloat(style.borderLeftWidth||'0')+parseFloat(style.paddingLeft||'0');
-     return {justify:getComputedStyle(el).justifyContent,firstOffset:first?Math.abs(first.left-b.left):999,parentOffset:Math.abs(b.left-left),fits:b.right<=r.right+2};
+     const b=el.getBoundingClientRect(),last=Array.from(el.querySelectorAll('button')).at(-1)?.getBoundingClientRect(),p=el.parentElement,style=getComputedStyle(p),r=p.getBoundingClientRect();
+     const right=r.right-parseFloat(style.borderRightWidth||'0')-parseFloat(style.paddingRight||'0');
+     return {justify:getComputedStyle(el).justifyContent,lastOffset:last?Math.abs(last.right-b.right):999,parentOffset:Math.abs(b.right-right),fits:b.left>=r.left-2};
     });
-    expect(['flex-start','flow-start','start']).toContain(aligned.justify);expect(aligned.firstOffset).toBeLessThanOrEqual(2);expect(aligned.parentOffset).toBeLessThanOrEqual(2);expect(aligned.fits).toBe(true);
+    expect(['flex-end','flow-end','end']).toContain(aligned.justify);expect(aligned.lastOffset).toBeLessThanOrEqual(2);expect(aligned.parentOffset).toBeLessThanOrEqual(2);expect(aligned.fits).toBe(true);
    }
   }
  }

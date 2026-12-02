@@ -1280,7 +1280,7 @@
   }
 }
 
-/* Export tools sit on their own compact row, aligned with the listing. */
+/* Export tools sit on their own compact row, aligned to the right of the listing. */
 @media screen {
   #root .app .card-title:has(> .list-export-actions),
   #root .app .page-head:has(> .report-actions) {
@@ -1297,7 +1297,7 @@
     display:flex !important;
     flex-direction:row !important;
     flex-wrap:wrap !important;
-    justify-content:flex-start !important;
+    justify-content:flex-end !important;
     align-items:center !important;
     gap:8px !important;
     width:100% !important;
@@ -1306,11 +1306,11 @@
     flex:0 0 100%;
     margin-inline:0 !important;
     align-self:flex-start;
-    justify-self:start;
+    justify-self:end;
   }
   #root .app .customer-list-export {
     width:100%;
-    justify-content:flex-start !important;
+    justify-content:flex-end !important;
     margin-inline:0 !important;
   }
   #root .app :is(.list-export-actions,.report-actions) > button {
