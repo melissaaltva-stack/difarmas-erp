@@ -921,3 +921,41 @@ test('a purchase at a lower cost is received without price review',async({page})
  expect(backend.patches[0].products.find(entry=>entry.id===1)).toMatchObject({stock:6,cost:9,retail:20,wholesale:15});
  await expect(page.getByPlaceholder('N.º de factura',{exact:true})).toHaveValue('');
 });
+
+test('pending orders reprint the selected saved order without opening it for editing',async({page})=>{
+ const order=(id,number,customer,itemName,price)=>({
+  id,number,customer,customerRtn:'08019999000123',date:'2026-10-17',updatedAt:'2026-10-17',
+  status:'Pendiente',total:price*2,items:[{...product,name:itemName,price,qty:2}],
+ });
+ const fixture={...empty,orders:[
+  order(41,'PED-PRUEBA-41','Cliente uno','Producto uno',11),
+  order(42,'PED-PRUEBA-42','Cliente dos','Producto dos',17),
+ ]};
+ const backend=await setup(page,{fixture});backend.release();
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
+ await page.getByRole('button',{name:/Pedidos pendientes/}).click();
+ const pending=page.getByRole('dialog',{name:'Pedidos pendientes',exact:true});
+ await expect(pending).toBeVisible();
+
+ await page.evaluate(()=>{
+  window.__reprintedOrders=[];
+  window.print=()=>{
+   const sheet=document.querySelector('.reprinting-pending-order > .order-print-sheet');
+   window.__reprintedOrders.push(sheet?.textContent??'');
+  };
+ });
+ await pending.getByRole('button',{name:'Reimprimir pedido PED-PRUEBA-42',exact:true}).click();
+ await pending.getByRole('button',{name:'Reimprimir pedido PED-PRUEBA-41',exact:true}).click();
+ const [second,first]=await page.evaluate(()=>window.__reprintedOrders);
+ for(const value of ['PED-PRUEBA-42','Cliente dos','Producto dos','34.00','08019999000123','17/10/2026']){
+  expect(second).toContain(value);
+ }
+ expect(second).not.toContain('PED-PRUEBA-41');
+ expect(second).not.toContain('PED-AUDIT-1');
+ expect(first).toContain('PED-PRUEBA-41');
+ await expect(page.locator('.reprinting-pending-order')).toHaveCount(0);
+ await expect(pending).toBeVisible();
+ await expect(page.getByRole('textbox',{name:'Nombre de la pestaña del pedido PED-PRUEBA-42',exact:true})).toHaveCount(0);
+ expect(backend.commits()).toBe(0);
+});

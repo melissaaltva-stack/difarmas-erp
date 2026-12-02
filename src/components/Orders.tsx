@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import {DocumentProductSearch,DocumentProductResult,DocumentLinesHeading,DocumentLineColumns,DocumentTotals,DocumentActions,DocumentProductLine,DocumentNotes} from './SalesDocumentLayout';
 import {draftKey,tabTitleKey,type OrderDraft,type useOrderWorkspace} from '../hooks/useSessionWorkspaces';
 import {WorkspaceStatus} from './WorkspaceStatus';
@@ -13,6 +14,37 @@ const money=(value:number)=>new Intl.NumberFormat('es-HN',{style:'currency',curr
 const orderDate=(value:string)=>{const date=new Date(value);return Number.isNaN(date.getTime())?'—':date.toLocaleString('es-HN');};
 
 
+
+function orderAmounts(items:CartItem[]){
+ const subtotal=items.reduce((sum,item)=>sum+(Number(item.price)||0)*(Number(item.qty)||0),0);
+ const taxTotal=items.reduce((sum,item)=>{if(!item.taxEnabled)return sum;const rate=Math.max(0,Number(item.taxRate??15));const line=Math.max(0,Number(item.price)||0)*(Number(item.qty)||0);return sum+(item.priceIncludesTax?line*rate/(100+rate):line*rate/100);},0);
+ const total=subtotal+taxTotal;
+ return {subtotal,taxTotal,total};
+}
+
+function OrderPrintSheet({items,number,date,customer,customerRtn,subtotal,taxTotal,total,notes}:{
+ items:CartItem[];
+ number:string;
+ date:string;
+ customer?:string;
+ customerRtn?:string;
+ subtotal:number;
+ taxTotal:number;
+ total:number;
+ notes?:string;
+}){
+ const dateValue=new Date(/^\d{4}-\d{2}-\d{2}$/.test(date)?date+'T12:00:00':date);
+ const printedDate=Number.isNaN(dateValue.getTime())?'—':dateValue.toLocaleDateString('es-HN');
+ return (
+ <section className="order-print-sheet" aria-hidden="true">
+  <header><div><h1>DIFARMÁS</h1><h2>Pedido de venta</h2></div><div><strong>N.º {number||'—'}</strong><p>Fecha: {printedDate}</p></div></header>
+  <div className="order-print-customer"><p><strong>Cliente:</strong> {customer||'Consumidor final'}</p><p><strong>RTN:</strong> {customerRtn||'—'}</p></div>
+  <table><thead><tr><th>Código</th><th>Descripción</th><th>Cantidad</th><th>Precio</th><th>Total</th></tr></thead><tbody>{items.map((item,index)=><tr key={item.cartLineId??item.id+'-print-'+index}><td>{item.code}</td><td>{item.name}</td><td>{item.qty}</td><td>{money(item.price)}</td><td>{money(item.price*item.qty)}</td></tr>)}</tbody></table>
+  <div className="order-print-total"><p>Subtotal: <strong>{money(subtotal)}</strong></p><p>ISV: <strong>{money(taxTotal)}</strong></p><h2>Total: {money(total)}</h2></div>
+  {notes&&<p className="order-print-notes"><strong>Notas:</strong> {notes}</p>}
+ </section>
+ );
+}
 
 function OrderEditor({products,customers,initialItems,initialCustomer='',initialRtn='',orderNumber='',saveLabel='Guardar pedido',onSave,onCancel,onDraftChange,onCreateCustomer}:{products:Product[];customers:Customer[];initialItems:CartItem[];initialCustomer?:string;initialRtn?:string;orderNumber?:string;saveLabel?:string;onSave:(items:CartItem[],customer:string,rtn:string,total:number,number:string)=>boolean;onCancel?:()=>void;onDraftChange?:(items:CartItem[],customer:string,rtn:string)=>void;onCreateCustomer:(customer:Customer)=>void}){
  const [items,setItems]=useState<CartItem[]>(()=>initialItems.map(item=>({...item})));
@@ -32,9 +64,7 @@ function OrderEditor({products,customers,initialItems,initialCustomer='',initial
  const [maxDate,setMaxDate]=useState(invoiceDate);
  useEffect(()=>{onDraftChange?.(items,customer,customerRtn);},[items,customer,customerRtn]);
  const results=useMemo(()=>products.filter(product=>product.stock>0&&[product.code,product.name,product.laboratory,product.category,product.presentation,...(product.activeIngredients??[])].join(' ').toLocaleLowerCase('es').includes(query.trim().toLocaleLowerCase('es'))).slice(0,8),[products,query]);
- const subtotal=items.reduce((sum,item)=>sum+(Number(item.price)||0)*(Number(item.qty)||0),0);
- const taxTotal=items.reduce((sum,item)=>{if(!item.taxEnabled)return sum;const rate=Math.max(0,Number(item.taxRate??15));const line=Math.max(0,Number(item.price)||0)*(Number(item.qty)||0);return sum+(item.priceIncludesTax?line*rate/(100+rate):line*rate/100);},0);
- const total=subtotal+taxTotal;
+ const {subtotal,taxTotal,total}=orderAmounts(items);
  const addProduct=(product:Product)=>{setItems(current=>{const found=current.find(item=>item.id===product.id&&item.saleUnit===undefined);if(found)return current.map(item=>item===found?{...item,qty:item.qty+1}:item);return [...current,{...product,qty:1,price:priceList==='Precio de venta mayoreo'?product.wholesale:product.retail}];});setQuery('');};
  const updateLine=(index:number,patch:Partial<CartItem>)=>setItems(current=>current.map((item,i)=>i===index?{...item,...patch}:item));
  const selectedCustomer=customers.find(c=>c.name===customer);
@@ -81,13 +111,8 @@ function OrderEditor({products,customers,initialItems,initialCustomer='',initial
    {notice&&<p className="helper" role="status">{notice}</p>}
   </section>
  <DocumentNotes documentLabel="el pedido" notes={notes} onChange={setNotes} includeNotes={includeNotes} onIncludeChange={setIncludeNotes}/>
- <section className="order-print-sheet" aria-hidden="true">
-  <header><div><h1>DIFARMÁS</h1><h2>Pedido de venta</h2></div><div><strong>N.º {orderNumber||'—'}</strong><p>Fecha: {new Date().toLocaleDateString('es-HN')}</p></div></header>
-  <div className="order-print-customer"><p><strong>Cliente:</strong> {customer||'Consumidor final'}</p><p><strong>RTN:</strong> {customerRtn||'—'}</p></div>
-  <table><thead><tr><th>Código</th><th>Descripción</th><th>Cantidad</th><th>Precio</th><th>Total</th></tr></thead><tbody>{items.map((item,index)=><tr key={item.cartLineId??item.id+'-print-'+index}><td>{item.code}</td><td>{item.name}</td><td>{item.qty}</td><td>{money(item.price)}</td><td>{money(item.price*item.qty)}</td></tr>)}</tbody></table>
-  <div className="order-print-total"><p>Subtotal: <strong>{money(subtotal)}</strong></p><p>ISV: <strong>{money(taxTotal)}</strong></p><h2>Total: {money(total)}</h2></div>
-  {includeNotes&&notes&&<p className="order-print-notes"><strong>Notas:</strong> {notes}</p>}
- </section>
+ <OrderPrintSheet items={items} number={orderNumber} date={new Date().toISOString()} customer={customer} customerRtn={customerRtn}
+  subtotal={subtotal} taxTotal={taxTotal} total={total} notes={includeNotes?notes:undefined}/>
  </div>;
 }
 
@@ -102,6 +127,16 @@ function OrdersEditor({orders,onDelete,onInvoice,userId,products,customers,onSav
  const [pendingModalOpen,setPendingModalOpen]=useState(false);
  const [pendingSearch,setPendingSearch]=useState('');
  const [viewingPendingOrder,setViewingPendingOrder]=useState<OrderRecord|null>(null);
+ const [printingOrder,setPrintingOrder]=useState<OrderRecord|null>(null);
+ const reprintOrder=(order:OrderRecord)=>{
+  flushSync(()=>setPrintingOrder(order));
+  try{
+   window.print();
+  }finally{
+   setPrintingOrder(null);
+  }
+ };
+
  const newDrafts=workspace.value.drafts;
  const setNewDrafts=(next:SetStateAction<OrderDraft[]>)=>workspace.setValue(current=>({...current,drafts:typeof next==='function'?next(current.drafts):next}));
  const [editingIds,setEditingIds]=useState<number[]>([]);
@@ -140,7 +175,10 @@ function OrdersEditor({orders,onDelete,onInvoice,userId,products,customers,onSav
  };
  const activeNew=newDrafts.find(draft=>'new:'+draft.id===activeTab);
  const activeSaved=orders.find(order=>'saved:'+order.id===activeTab&&editingIds.includes(order.id));
- return <div className="content standard-invoice orders-page sales-document-page">
+ return <div className={'content standard-invoice orders-page sales-document-page'+(printingOrder?' reprinting-pending-order':'')}>
+  {printingOrder&&<OrderPrintSheet {...orderAmounts(printingOrder.items)} items={printingOrder.items}
+   number={printingOrder.number} date={printingOrder.date} customer={printingOrder.customer} customerRtn={printingOrder.customerRtn}
+   total={printingOrder.total}/>}
   <div className="page-intro standard-invoice-shortcuts sales-document-shortcuts orders-heading"><button type="button" className="orders-pending-shortcut" onClick={()=>setPendingModalOpen(true)} aria-haspopup="dialog" aria-expanded={pendingModalOpen}><span className="orders-pending-shortcut-icon"><ClipboardList size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Pedidos pendientes</strong><small>Consultar pedidos por facturar</small></span><span className="orders-pending-shortcut-count">{pending.length}</span></button></div>
   <section className="card orders-workspace sales-document-workspace">
    <div className="orders-tabs-bar" role="tablist" aria-label="Pedidos abiertos">
@@ -167,7 +205,7 @@ function OrdersEditor({orders,onDelete,onInvoice,userId,products,customers,onSav
        <span className="orders-pending-customer">{order.customer||'Consumidor final'}</span>
        <span>{order.items.reduce((sum,item)=>sum+item.qty,0)} unidades</span>
        <strong className="orders-pending-total">{money(order.total)}</strong>
-       <div className="orders-pending-actions"><button type="button" className="icon-button action-view" aria-label={'Ver '+order.number} title="Ver pedido" onClick={()=>setViewingPendingOrder(order)}><Eye size={16}/></button><button type="button" className="icon-button action-edit" aria-label={'Abrir '+order.number} title="Abrir para editar" onClick={()=>openSavedOrder(order.id)}><Pencil size={16}/></button><button type="button" className="icon-button action-invoice" aria-label={'Facturar '+order.number} title="Facturar pedido" onClick={()=>{setPendingModalOpen(false);onInvoice(order);}}><FileText size={16}/></button><button type="button" className="icon-button action-delete" aria-label={'Borrar '+order.number} title="Borrar pedido" onClick={()=>{if(window.confirm('¿Eliminar '+order.number+' y devolver las cantidades reservadas al inventario?')){const deleted=onDelete(order.id);setNotice(deleted?'':'No se pudo eliminar el pedido.');}}}><Trash2 size={16}/></button></div>
+       <div className="orders-pending-actions"><button type="button" className="icon-button action-view" aria-label={'Ver '+order.number} title="Ver pedido" onClick={()=>setViewingPendingOrder(order)}><Eye size={16}/></button><button type="button" className="icon-button" aria-label={'Reimprimir pedido '+order.number} title="Reimprimir pedido" onClick={()=>reprintOrder(order)}><Printer size={16}/></button><button type="button" className="icon-button action-edit" aria-label={'Abrir '+order.number} title="Abrir para editar" onClick={()=>openSavedOrder(order.id)}><Pencil size={16}/></button><button type="button" className="icon-button action-invoice" aria-label={'Facturar '+order.number} title="Facturar pedido" onClick={()=>{setPendingModalOpen(false);onInvoice(order);}}><FileText size={16}/></button><button type="button" className="icon-button action-delete" aria-label={'Borrar '+order.number} title="Borrar pedido" onClick={()=>{if(window.confirm('¿Eliminar '+order.number+' y devolver las cantidades reservadas al inventario?')){const deleted=onDelete(order.id);setNotice(deleted?'':'No se pudo eliminar el pedido.');}}}><Trash2 size={16}/></button></div>
       </article>)}
      </div>}<ListPagination {...pagination}/>
     </div>
