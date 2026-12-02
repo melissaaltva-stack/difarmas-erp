@@ -26,7 +26,7 @@ type SocialProps={products:Product[];customers:Customer[];settings:ErpSettings;u
 export function SocialSales(props:SocialProps){
  const storeKey=STORE_KEY+'_'+props.userId,linksKey=LINKS_KEY+'_'+props.userId;
  const workspace=useAccountWorkspace<SocialWorkspace>(props.userId,'social_sales',()=>({leads:safeLoad<Lead[]>(storeKey,[]),links:{...defaultLinks,...safeLoad<Partial<SocialLinks>>(linksKey,{})}}),v=>Array.isArray(v.leads)&&!!v.links&&Object.keys(defaultLinks).every(k=>typeof v.links[k as keyof SocialLinks]==='string'));
- if(!workspace.loaded)return <div className="content"><WorkspaceStatus {...workspace}/></div>;
+ if(!workspace.loaded)return workspace.status==='error'?<div className="content"><WorkspaceStatus {...workspace}/></div>:<div className="farmi-workspace-loading" role="status" aria-label="Cargando espacio de trabajo" aria-busy="true"><span aria-hidden="true"/></div>;
  return <><WorkspaceStatus {...workspace}/><SocialSalesEditor {...props} workspace={workspace}/></>;
 }
 function SocialSalesEditor({products,customers,settings,userId,canImportLegacy,workspace}:SocialProps&{workspace:ReturnType<typeof useAccountWorkspace<SocialWorkspace>>}){

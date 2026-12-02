@@ -1183,3 +1183,66 @@
     #root .app .farmi-list-pagination {justify-content:center}
   }
 }
+
+
+/* Visual acceptance fixes: reduce the actual gaps created by nested module
+   containers and inline legacy layouts; preserve scroll and print geometry. */
+@media screen {
+  #root .app .farmi-workspace-loading {
+    display:flex;align-items:center;justify-content:flex-start;
+    padding:8px 16px;min-height:24px;
+  }
+  #root .app .farmi-workspace-loading > span {
+    width:16px;height:16px;border:2px solid var(--farmi-ui-secondary-ink);
+    border-inline-end-color:transparent;border-radius:50%;
+    animation:farmi-loading-rotate .9s linear infinite;
+  }
+  @media(prefers-reduced-motion:reduce){#root .app .farmi-workspace-loading > span{animation:none}}
+  #root .app :is(.orders-page,.orders-page .order-editor,.dashboard-content,.company-dashboard-grid,.inventory-tab-panel,.inventory-lots-kardex,.social-workspace) {
+    gap:8px !important;
+  }
+  #root .app :is(.dashboard-grid,.company-dashboard-grid,.inventory-alerts,.inventory-tabs-bar,.orders-page .order-drafts-grid,.hr-metrics,.receivables-ledger-summary) {
+    margin-top:8px !important;
+    margin-bottom:8px !important;
+  }
+  #root .app :is(.inventory-tabs-bar,.standard-invoice-shortcuts,.invoice-history-heading,.purchase-page-heading,.orders-heading,.hr-panel-heading,.settings-section-head,.accounting-section-head,.receivables-ledger-head) {
+    gap:8px !important;margin-bottom:8px !important;
+  }
+  #root .app :is(.dashboard-content,.inventory-page,.customers-page,.orders-page,.quotes-page) > .card:not(.table-wrap):not(.inventory-toolbar):not(.metric) {
+    padding:12px !important;margin-block:0 8px;
+  }
+  #root .app #purchases-panel .purchase-grid > section {gap:8px !important}
+  #root .app #purchases-panel :is(.purchase-inline-header,.purchase-inline-header-form,.purchase-tools-row) {gap:8px !important}
+  #root .app #purchases-panel .purchase-tools-row {margin:8px 0 !important;justify-content:flex-start;align-items:center}
+  #root .app .standard-invoice .invoice-layout > .card:first-child :is(.section-heading,.field-label) {margin-block:0 4px !important}
+  #root .app .standard-invoice .invoice-layout > .card:first-child {row-gap:8px !important;column-gap:8px !important}
+  #root .app .product-edit-modal .product-prices-section > .card {padding:10px !important;gap:8px !important}
+  #root .app :is(.customer-form-section,.hr-panel,.supplier-returns-content > .card) {padding:12px !important}
+  #root .app .farmi-filter-bar {
+    display:flex;align-items:flex-end;justify-content:flex-start;flex-wrap:wrap;
+    gap:8px !important;margin:0 0 8px !important;padding:10px !important;
+  }
+  #root .app .farmi-filter-bar > label {min-width:0}
+  #root .app .farmi-filter-bar > button:last-child {margin-inline-start:auto;align-self:flex-end}
+  #root .app .quote-page-head-compact {display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+  #root .app .quote-detail-overview {gap:8px;margin:8px 0}
+  #root .app .quote-total {margin-top:8px;padding:12px;border-radius:var(--farmi-card-radius);text-align:left;display:flex;flex-direction:column;align-items:stretch;background:var(--farmi-ui-paper);border:1px solid var(--farmi-ui-line)}
+  #root .app :is(.modal-actions,.customer-form-footer,.payment-modal-actions,.medication-modal-footer,.invoice-actions) {
+    justify-content:flex-end !important;align-items:center !important;gap:8px !important;
+    margin-top:8px !important;
+  }
+  #root .app :is(.page-head,.purchase-page-heading,.receivables-ledger-head,.hr-panel-heading,.settings-section-head,.accounting-section-head):has(> button) {
+    justify-content:space-between !important;align-items:center !important;text-align:start;
+  }
+  #root .app :is(.inventory-actions,.report-actions,.receivables-ledger-actions) {justify-content:flex-end !important;align-items:center !important;gap:8px !important}
+  #root .app .inventory-page-head-compact {justify-content:flex-end !important}
+  #root .app .customer-search-actions-row {align-items:center !important;gap:8px !important}
+  #root .app .customer-search-actions-row > .primary {margin-inline-start:auto}
+  #root .app .inventory-products-table .inventory-row-actions {gap:6px}
+  @media(max-width:560px) {
+    #root .app :is(.dashboard-content,.inventory-page,.customers-page,.orders-page,.quotes-page) > .card:not(.table-wrap):not(.inventory-toolbar):not(.metric) {padding:10px !important}
+    #root .app .farmi-filter-bar > label {flex:1 1 120px;max-width:100%}
+    #root .app .farmi-filter-bar > button {min-height:44px}
+    #root .app .quote-total {padding:10px}
+  }
+}

@@ -99,7 +99,7 @@ type OrdersProps={orders:OrderRecord[];onDelete:(id:number)=>boolean;onInvoice:(
 type DraftWorkspace={drafts:OrderDraft[];titles:Record<string,string>};
 export function Orders(props:OrdersProps){
  const workspace=useAccountWorkspace<DraftWorkspace>(props.userId,'order_drafts',()=>{const saved=readDrafts(props.userId);return {drafts:saved.length?saved:[{id:'new-initial-'+props.userId,customer:'',customerRtn:'',items:[]}],titles:readSavedTabTitles(props.userId)};},v=>Array.isArray(v.drafts)&&v.drafts.every(d=>d&&typeof d.id==='string'&&Array.isArray(d.items))&&!!v.titles&&typeof v.titles==='object'&&!Array.isArray(v.titles));
- if(!workspace.loaded)return <div className="content"><WorkspaceStatus {...workspace}/></div>;
+ if(!workspace.loaded)return workspace.status==='error'?<div className="content"><WorkspaceStatus {...workspace}/></div>:<div className="farmi-workspace-loading" role="status" aria-label="Cargando espacio de trabajo" aria-busy="true"><span aria-hidden="true"/></div>;
  return <><WorkspaceStatus {...workspace}/><OrdersEditor {...props} workspace={workspace}/></>;
 }
 function OrdersEditor({orders,onDelete,onInvoice,userId,products,customers,onSaveOrder,onUpdateOrder,onCreateCustomer,reserveOrderNumber,remoteReady,workspace}:OrdersProps&{workspace:ReturnType<typeof useAccountWorkspace<DraftWorkspace>>}){
