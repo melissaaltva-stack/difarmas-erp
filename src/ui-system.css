@@ -941,3 +941,104 @@
     #root .app .inventory-products-card > .inventory-movement-pagination {flex-wrap:wrap;gap:8px}
   }
 }
+
+
+/* Compact spacing contract: screen only. Preserve field widths, table geometry,
+   sticky footers, mobile touch targets and all printing rules. */
+@media screen {
+  :root {
+    --farmi-compact-label:4px;
+    --farmi-compact-field:8px;
+    --farmi-compact-section:12px;
+    --farmi-compact-card:12px;
+    --farmi-compact-page:16px;
+  }
+  #root .app .content {
+    padding:12px var(--farmi-compact-page) 20px !important;
+  }
+  #root .app .content + .content {padding-top:0 !important}
+  #root .app :is(.grid,.two-col,.finance-grid,.dashboard-grid,.company-dashboard-grid,.pos-grid,.purchase-grid,.social-workspace,.customer-form-layout) {
+    gap:var(--farmi-compact-section) !important;
+  }
+  #root .app :is(.card:not(.table-wrap):not(.search-pos):not(.inventory-toolbar):not(.invoice-header-card):not(.purchase-head):not(.metric):not(.hr-metric),.company-dashboard-grid > .card,.customer-form-section,.hr-panel) {
+    padding:var(--farmi-compact-card);
+  }
+  #root .app :is(.page-head,.page-intro,.card-title,.section-heading,.hr-panel-heading,.settings-section-head,.accounting-section-head) {
+    gap:var(--farmi-compact-field);
+    margin-bottom:var(--farmi-compact-field);
+  }
+  #root .app :is(.page-head,.page-intro,.card-title,.section-heading,.hr-panel-heading,.settings-section-head,.accounting-section-head) :is(h2,h3) {
+    margin-block:0;
+  }
+  #root .app :is(.page-head,.page-intro,.card-title,.section-heading,.hr-panel-heading,.settings-section-head,.accounting-section-head) p {
+    margin:var(--farmi-compact-label) 0 0;
+  }
+  #root .app :is(.form-grid,.settings-form-grid,.accounting-form-grid,.hr-form-grid,.customer-form-grid,.receivables-payment-fields,.expense-form,.inventory-lot-adjust-form,.inventory-movement-filters,.expiry-filter-row,.customer-search-toolbar,.receivables-customer-search,.inventory-toolbar) {
+    gap:var(--farmi-compact-field) !important;
+  }
+  /* Block labels use a small input margin; flex/grid labels already use gap.
+     Do not apply both spacings to the same field. */
+  #root .app :is(.form-grid,.settings-form-grid,.accounting-form-grid,.hr-form-grid,.customer-form-grid,.receivables-payment-fields) > label {
+    margin-block:0;
+    min-width:0;
+    line-height:1.35;
+    gap:var(--farmi-compact-label);
+  }
+  #root .app :is(.form-grid,.settings-form-grid) > label > :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea) {
+    margin-block:var(--farmi-compact-label) 0;
+  }
+  #root .app :is(.accounting-form-grid,.hr-form-grid,.customer-form-grid,.receivables-payment-fields) > label > :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea) {
+    margin-block:0;
+  }
+  #root .app .customer-form-section > h3 {margin:0 0 var(--farmi-compact-field)}
+  #root .app :is(.modal-head,.customer-form-header,.invoice-history-heading,.pos-cash-closure-header,.returns-modal-head) {
+    gap:var(--farmi-compact-field);
+    margin-bottom:var(--farmi-compact-field);
+  }
+  #root .app .customer-form-header {padding-bottom:var(--farmi-compact-field)}
+  #root .app :is(.modal-actions,.customer-form-footer) {
+    margin-top:var(--farmi-compact-section);
+    gap:var(--farmi-compact-field);
+  }
+  #root .app .product-edit-modal .form-grid {
+    gap:var(--farmi-compact-field) !important;
+  }
+  #root .app .product-edit-modal .form-grid > label > :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea) {
+    margin-block:var(--farmi-compact-label) 0;
+  }
+  #root .app #purchases-panel .purchase-head {
+    gap:var(--farmi-compact-field) !important;
+    padding:var(--farmi-compact-card) !important;
+    margin-bottom:var(--farmi-compact-field);
+  }
+  #root .app #purchases-panel .purchase-head > label {gap:var(--farmi-compact-label)}
+  #root .app #purchases-panel .purchase-head > label > :is(input,select) {margin-block:0}
+  #root .app :is(.purchase-invoice-summary,.purchase-invoice-total-panel) {
+    gap:var(--farmi-compact-field);
+    padding:var(--farmi-compact-card);
+  }
+  #root .app .standard-invoice .page-intro {min-height:0;gap:8px;margin-bottom:8px}
+  #root .app .standard-invoice .invoice-layout {gap:8px !important;margin-bottom:8px}
+  #root .app .standard-invoice :is(.invoice-layout > .card,.invoice-cart,.invoice-history) {padding:12px !important}
+  #root .app .standard-invoice :is(.invoice-header-grid,.invoice-top-fields-row,.invoice-bottom-fields-row) {gap:8px !important}
+  #root .app .standard-invoice .invoice-field {gap:4px}
+  #root .app .farmi-list-pagination {padding:8px;gap:8px}
+  #root .app .pos-receivables-modal-body > .content,
+  #root .app .pos-cash-closure-content > .content {padding:0 !important}
+  #root .app .pos-receivables-modal-body > .content > .card + .card {margin-top:8px}
+  @media(max-width:760px) {
+    :root {--farmi-compact-page:12px;--farmi-compact-card:12px;--farmi-compact-section:8px}
+    #root .app .content {padding:10px var(--farmi-compact-page) 20px !important}
+    #root .app .content + .content {padding-top:0 !important}
+    #root .app .pos-receivables-modal-body > .content,
+    #root .app .pos-cash-closure-content > .content {padding:0 !important}
+  }
+  @media(max-width:560px) {
+    :root {--farmi-compact-page:10px;--farmi-compact-card:10px}
+    #root .app .content {padding:8px var(--farmi-compact-page) calc(20px + env(safe-area-inset-bottom)) !important}
+    #root .app .content + .content {padding-top:0 !important}
+    #root .app .pos-receivables-modal-body > .content,
+    #root .app .pos-cash-closure-content > .content {padding:0 !important}
+    #root .app .standard-invoice :is(.invoice-layout > .card,.invoice-cart,.invoice-history) {padding:10px !important}
+  }
+}
