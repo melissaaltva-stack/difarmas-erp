@@ -625,3 +625,107 @@
     #root .app .pos-receivables-modal {width:calc(100vw - 24px) !important;height:auto !important;min-height:min(556px,calc(100dvh - 24px))}
   }
 }
+
+
+/* Rendered review: keep modal overlays above sticky navigation and floating tools.
+   Text inputs use normal weight and left alignment; numeric invoice geometry stays untouched. */
+@media screen {
+  #root .app .modal-backdrop {z-index:1500 !important}
+  #root .app .returns-modal-shell {
+    height:auto !important;
+    min-height:0 !important;
+    max-height:min(760px,calc(100dvh - 32px)) !important;
+  }
+  #root .app .returns-modal-shell > .sales-return-panel {
+    height:auto !important;
+    min-height:0 !important;
+    flex:0 1 auto;
+    padding:12px 0 !important;
+  }
+  #root .app :is(.customer-form-modal,.product-edit-modal,[aria-labelledby="supplier-modal-title"],.hr-employee-modal,.hr-leave-modal) {
+    scroll-padding-block:16px 70px;
+  }
+  #root .app :is(.modal .form-grid,.customer-form-grid,.hr-form-grid,.receivables-payment-fields,.supplier-return-form-card,.expense-form) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),select,textarea) {
+    text-align:left !important;
+    font-weight:400 !important;
+    font-family:inherit;
+    border-radius:8px !important;
+  }
+  #root .app :is(.modal .form-grid,.customer-form-grid,.hr-form-grid,.supplier-return-form-card) :is(input,textarea)::placeholder {
+    font-weight:400 !important;
+  }
+  #root .app :is(.customer-form-footer,.modal-actions) {justify-content:flex-end}
+  #root .app :is(.inventory-toolbar,.customer-search-toolbar,.receivables-customer-search,.inventory-movement-filters,.expiry-filter-row) {
+    gap:12px;
+    align-items:center;
+  }
+  #root .app :is(.inventory-toolbar,.customer-search-toolbar,.receivables-customer-search,.inventory-movement-filters,.expiry-filter-row) :is(.search,.search-box,.receivables-search-control,.inventory-movement-search),
+  #root .app :is(.invoice-search-control,.receivables-search-control,.search-pos) {
+    border:1px solid var(--farmi-ui-line) !important;
+    border-radius:8px !important;
+    background:var(--farmi-ui-field) !important;
+    color:var(--farmi-ui-caption) !important;
+    min-height:36px;
+    box-shadow:none !important;
+  }
+  #root .app :is(.search,.search-box,.search-pos,.invoice-search-control,.receivables-search-control,.inventory-movement-search) > input:not([type="checkbox"]):not([type="radio"]) {
+    background:transparent !important;
+    border:0 !important;
+    box-shadow:none !important;
+    color:var(--farmi-ui-ink) !important;
+    font-weight:400 !important;
+    text-align:left !important;
+    font-family:inherit;
+    min-width:0;
+  }
+  #root .app :is(.search,.search-box,.search-pos,.invoice-search-control,.receivables-search-control,.inventory-movement-search):focus-within {
+    border-color:var(--farmi-ui-primary,#16856b) !important;
+    box-shadow:0 0 0 2px var(--farmi-ui-focus,rgba(22,133,107,.18)) !important;
+  }
+  #root .app :is(.supplier-status-filter,.inventory-movement-filters,.expiry-filter-row,.inventory-view-switch) select {
+    border-radius:8px !important;
+    min-height:34px;
+    color:var(--farmi-ui-ink);
+    background:var(--farmi-ui-field);
+    font-weight:400;
+    text-align:left;
+  }
+  #root .app :is(.inventory-row-actions,.customer-actions,.supplier-actions,.hr-row-actions,.receivables-ledger-actions) {
+    gap:6px;
+    align-items:center;
+  }
+  #root .app :is(.table-wrap,.finance-table,.hr-table-wrap,.pricing-table-scroll) table {
+    font-variant-numeric:tabular-nums;
+  }
+  #root .app :is(.table-wrap,.finance-table,.hr-table-wrap,.pricing-table-scroll) th {
+    font-size:12px !important;
+    font-weight:650;
+    padding-block:9px;
+    border-bottom-color:var(--farmi-ui-line);
+  }
+  #root .app :is(.table-wrap,.finance-table,.hr-table-wrap,.pricing-table-scroll) td {
+    font-size:14px !important;
+    padding-block:9px;
+    vertical-align:middle;
+    border-bottom-color:var(--farmi-ui-line);
+  }
+  #root .app .farmi-list-pagination {
+    padding:12px;
+    gap:8px;
+  }
+  #root .app .farmi-list-pagination > div {gap:8px}
+  #root .app .farmi-list-pagination button {min-height:34px}
+  #root .app .pos-receivables-modal-body > .content {
+    background:transparent !important;
+  }
+  #root .app .pos-receivables-modal-body > .content > .card + .card {margin-top:12px}
+  @media(max-width:760px) {
+    #root .app .returns-modal-shell {max-height:calc(100dvh - 16px) !important}
+  }
+  @media(max-width:560px) {
+    #root .app :is(.inventory-toolbar,.customer-search-toolbar,.inventory-movement-filters,.expiry-filter-row) {gap:8px}
+    #root .app :is(.inventory-toolbar,.customer-search-toolbar,.inventory-movement-filters,.expiry-filter-row) :is(.search,.search-box) {width:100%;max-width:100%}
+    #root .app .farmi-list-pagination {justify-content:center;text-align:center}
+    #root .app .farmi-list-pagination > div {justify-content:center}
+  }
+}

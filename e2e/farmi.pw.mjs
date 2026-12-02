@@ -276,6 +276,8 @@ const visualFixture={...empty,customers:[{id:90,name:'Cliente de prueba visual',
 async function inspectDialog(page,testInfo,mode,slug,selector,closeName){
  const dialog=page.locator(selector);
  await expect(dialog).toBeVisible();
+ // Wait for actual finance contents rather than the Suspense loading frame.
+ await expect(dialog.getByText(/Cargando (cierre|movimientos) de caja/)).toHaveCount(0);
  const bounds=await dialog.evaluate(el=>{
   const r=el.getBoundingClientRect(),style=getComputedStyle(el);
   return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,radius:style.borderTopLeftRadius,bg:style.backgroundColor,scrollHeight:el.scrollHeight,clientHeight:el.clientHeight};
@@ -286,6 +288,7 @@ async function inspectDialog(page,testInfo,mode,slug,selector,closeName){
  expect(bounds.top).toBeGreaterThanOrEqual(-1);
  expect(bounds.bottom).toBeLessThanOrEqual(mode.height+1);
  if(mode.dark)expect(bounds.bg).not.toBe('rgb(255, 255, 255)');
+ if(slug==='devolucion-venta'&&mode.width>760)expect(bounds.height).toBeLessThanOrEqual(760);
  const footer=dialog.locator('.customer-form-footer, .modal-actions').last();
  if(await footer.count()&&await footer.isVisible()){
   await footer.scrollIntoViewIfNeeded();
@@ -319,6 +322,10 @@ for(const mode of [{name:'desktop-dark',width:1440,height:900,dark:true},{name:'
   await page.getByRole('button',{name:'Abrir devoluciones',exact:true}).click();
   await inspectDialog(page,testInfo,mode,'devolucion-venta','.returns-modal-shell','Cerrar devoluciones y anulaciones');
   await page.getByRole('button',{name:'Abrir cuentas por cobrar',exact:true}).click();
+  await expect(page.locator('.pos-receivables-modal #receivables-search')).toBeVisible();
+  await page.locator('.pos-receivables-modal #receivables-search').fill('Cliente de prueba visual');
+  await page.locator('.pos-receivables-modal .receivables-customer-results').getByRole('button',{name:/Cliente de prueba visual/}).click();
+  await expect(page.locator('.pos-receivables-modal .receivables-customer-ledger')).toBeVisible();
   await inspectDialog(page,testInfo,mode,'cxc','.pos-receivables-modal','Cerrar cuentas por cobrar');
   await page.getByRole('button',{name:'Abrir cierre diario de caja',exact:true}).click();
   await inspectDialog(page,testInfo,mode,'cierre','.pos-cash-closure-modal','Cerrar cierre diario');
