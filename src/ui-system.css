@@ -1046,3 +1046,140 @@
     #root .app .standard-invoice :is(.invoice-layout > .card,.invoice-cart,.invoice-history) {padding:10px !important}
   }
 }
+
+
+/* Shared action alignment: headers lead with content, actions follow on the
+   right; filters align to their controls, and table actions stay in-cell.
+   Keep visual and DOM order identical; preserve transaction-specific grids. */
+@media screen {
+  #root .app :is(.page-head:not(.quote-page-head-compact),.purchase-page-heading,.hr-panel-heading,.settings-section-head,.accounting-section-head,.receivables-ledger-head,.card-title:has(> button),.card-title:has(> .farmi-list-export)) {
+    display:flex;
+    flex-direction:row;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:space-between;
+    text-align:left;
+    gap:8px;
+    min-width:0;
+  }
+  #root .app :is(.page-head:not(.quote-page-head-compact),.purchase-page-heading,.hr-panel-heading,.settings-section-head,.accounting-section-head,.receivables-ledger-head,.card-title:has(> button)) > :is(div,h2,h3) {
+    min-width:0;
+  }
+  #root .app :is(.page-head:not(.quote-page-head-compact),.purchase-page-heading,.hr-panel-heading,.settings-section-head,.accounting-section-head,.receivables-ledger-head,.card-title:has(> button)) > :is(div,h2,h3):first-child {
+    text-align:left;
+  }
+  #root .app :is(.page-head:not(.quote-page-head-compact),.purchase-page-heading,.hr-panel-heading,.settings-section-head,.accounting-section-head,.card-title:has(> button)) > button:last-child {
+    margin-inline-start:auto;
+    flex:0 0 auto;
+    max-width:100%;
+    white-space:normal;
+  }
+  #root .app :is(.inventory-actions,.hr-header-actions,.report-actions,.receivables-ledger-actions) {
+    display:flex;
+    justify-content:flex-end;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:8px;
+    min-width:0;
+    max-width:100%;
+    margin-inline-start:auto;
+  }
+  #root .app .inventory-page-head-compact {
+    justify-content:flex-end;
+    align-items:center;
+  }
+  #root .app :is(.inventory-actions,.hr-header-actions,.report-actions,.receivables-ledger-actions) > button {
+    flex:0 0 auto;
+    max-width:100%;
+    white-space:normal;
+  }
+  #root .app .inventory-page .inventory-toolbar {
+    display:flex;
+    flex-direction:row;
+    flex-wrap:wrap;
+    justify-content:flex-start;
+    align-items:center;
+  }
+  #root .app .inventory-page .inventory-toolbar > .search {
+    flex:1 1 240px;
+    max-width:none;
+    min-width:0;
+  }
+  #root .app .inventory-page .inventory-toolbar > button {
+    flex:0 0 auto;
+    margin-inline-start:auto;
+  }
+  #root .app .customers-page .customer-search-actions-row {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:8px;
+    width:100%;
+    min-width:0;
+  }
+  #root .app .customers-page .customer-search-actions-row > .search {flex:1 1 200px;min-width:0}
+  #root .app .customers-page .customer-search-actions-row > button {margin-inline-start:auto;max-width:100%}
+  #root .app :is(.expense-form,.inventory-lot-adjust-form,.order-filters,.purchase-list-filters) > button {
+    align-self:end;
+    max-width:100%;
+    margin-block:0;
+  }
+  #root .app .pos-toolbar {justify-content:flex-start;gap:8px !important;margin-bottom:8px !important}
+  #root .app .pos-toolbar > button {flex:0 0 auto;max-width:100%;white-space:normal}
+  #root .app :is(.invoice-actions,.payment-modal-actions,.customer-form-footer,.medication-modal-footer,.social-message-actions,.cash-closing-actions,.orders-pending-detail-footer,.inventory-detail-footer) {
+    justify-content:flex-end;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:8px;
+  }
+  #root .app :is(.modal-actions,.customer-form-footer,.payment-modal-actions) > button {
+    align-self:center;
+    max-width:100%;
+    white-space:normal;
+  }
+  #root .app :is(.invoice-history-actions,.quote-row-actions,.supplier-actions) {
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:6px;
+    max-width:100%;
+  }
+  #root .app :is(.invoice-history-actions,.quote-row-actions,.supplier-actions) > button {
+    flex:0 0 auto;
+    max-width:100%;
+    white-space:normal;
+  }
+  /* Customer actions must not overflow the narrow legacy last column. */
+  #root .app .customers-page .customer-table-wrap .customer-actions {
+    justify-content:center;
+    align-items:center;
+    gap:6px;
+  }
+  #root .app .customers-page .customer-table-wrap .customer-actions > button {
+    max-width:100%;
+    white-space:normal;
+  }
+  #root .app .farmi-list-pagination {
+    justify-content:space-between;
+    align-items:center;
+    flex-wrap:wrap;
+  }
+  @media(max-width:760px) {
+    #root .app :is(.page-head:not(.quote-page-head-compact),.purchase-page-heading,.hr-panel-heading,.settings-section-head,.accounting-section-head,.receivables-ledger-head) {align-items:center}
+    #root .app :is(.report-actions,.receivables-ledger-actions,.inventory-actions) {width:100%;justify-content:flex-end}
+    #root .app .inventory-page .inventory-toolbar > .search {flex-basis:100%}
+  }
+  @media(max-width:560px) {
+    #root .app :is(.inventory-actions,.report-actions,.receivables-ledger-actions,.payment-modal-actions,.customer-form-footer) > button {
+      flex:1 1 120px;
+      min-width:0;
+      min-height:44px;
+    }
+    #root .app .customers-page .customer-search-actions-row > .search {flex-basis:100%}
+    #root .app .customers-page .customer-search-actions-row > button {margin-inline-start:auto;min-height:44px}
+    #root .app .pos-toolbar > button {flex:1 1 130px;min-width:0;min-height:44px}
+    #root .app .farmi-list-pagination {justify-content:center}
+  }
+}
