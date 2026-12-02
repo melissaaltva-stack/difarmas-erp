@@ -555,3 +555,36 @@ test('sales priorities appear in four selling modules and exclude unsafe invento
  await page.getByRole('button',{name:'Cancelar',exact:true}).click();
  expect(backend.commits()).toBe(0);
 });
+
+for(const mode of [{name:'desktop',width:1440,height:900,dark:false},{name:'mobile-dark',width:390,height:844,dark:true}]){
+ test('three sales documents share identical geometry '+mode.name,async({page})=>{
+  test.setTimeout(60000);
+  const backend=await setup(page);backend.release();
+  await page.setViewportSize({width:mode.width,height:mode.height});await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+  if(mode.dark)await page.getByRole('switch').click();
+  let base;
+  for(const [parent,child,title] of visualRoutes.slice(2,5)){
+   await visualNavigate(page,parent,child,title,mode.width<600);
+   const editor=page.locator('.sales-document-page');
+   await expect(editor.locator('.invoice-header-card:visible').first()).toBeVisible();
+   const search=editor.getByRole('textbox',{name:'Buscar producto',exact:true});
+   await search.fill(product.name);
+   await editor.locator('.invoice-product-add:visible').first().click();
+   const measured=await editor.evaluate(root=>{
+    const pick=s=>[...root.querySelectorAll(s)].find(e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0);
+    const dims=s=>{const e=pick(s);if(!e)throw Error('Missing '+s);const r=e.getBoundingClientRect();return [Math.round(r.left),Math.round(r.width),Math.round(r.height)];};
+    return {header:dims('.invoice-layout>.invoice-header-card'),search:dims('.invoice-search'),cart:dims('.invoice-cart'),number:dims('.invoice-field-number input'),seller:dims('.invoice-field-seller select'),date:dims('.invoice-field-date input'),payment:dims('.invoice-payment-inline select'),price:dims('.invoice-field-price select'),address:dims('.invoice-field-address input'),phone:dims('.invoice-field-phone input'),rtn:dims('.invoice-field-rtn input'),summary:dims('.invoice-cart .invoice-summary'),total:dims('.invoice-cart .invoice-total'),qty:dims('.standard-invoice-lines .invoice-qty'),columns:[...pick('.standard-invoice-lines').querySelectorAll('th')].map(e=>[e.textContent.trim(),Math.round(e.getBoundingClientRect().width)])};
+   });
+   console.log('FARMI_DOCUMENT_GEOMETRY '+mode.name+' '+title+' '+JSON.stringify(measured));
+   if(base){
+    for(const key of Object.keys(base).filter(k=>k!=='columns'&&k!=='cart')){
+     expect(Math.abs(measured[key][0]-base[key][0]),title+' '+key+' position').toBeLessThanOrEqual(2);
+     expect(Math.abs(measured[key][1]-base[key][1]),title+' '+key+' width').toBeLessThanOrEqual(2);
+     if(key!=='header')expect(Math.abs(measured[key][2]-base[key][2]),title+' '+key+' height').toBeLessThanOrEqual(2);
+    }
+    expect(measured.columns).toEqual(base.columns);
+   }else base=measured;
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(mode.width+4);
+  }
+ });
+}
