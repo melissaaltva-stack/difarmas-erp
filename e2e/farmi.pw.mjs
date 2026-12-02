@@ -206,6 +206,11 @@ async function visualNavigate(page, parent, child, expected, mobile){
  await expect(page.locator('.main .content').first()).toBeVisible();
  await page.evaluate(()=>window.scrollTo(0,0));
  await page.waitForTimeout(100);
+ if(mobile){
+  const header=await page.locator('.topbar').evaluate(el=>({bottom:el.getBoundingClientRect().bottom,titleBottom:el.querySelector('h1').getBoundingClientRect().bottom,titleWidth:el.querySelector('h1').getBoundingClientRect().width,titleScroll:el.querySelector('h1').scrollWidth}));
+  expect(header.titleBottom).toBeLessThanOrEqual(header.bottom+1);
+  expect(header.titleScroll).toBeLessThanOrEqual(header.titleWidth+2);
+ }
 }
 async function visualCapture(page,testInfo,slug,{emit=false}={}){
  const data=await page.evaluate(()=>{
@@ -244,11 +249,21 @@ for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name
    const [parent,child,title]=visualRoutes[i];
    await visualNavigate(page,parent,child,title,mobile);
    await visualCapture(page,testInfo,mode.name+'-'+String(i).padStart(2,'0'),{emit:(mode.name==='desktop-light'&&[0,1,2,6,8].includes(i))||(mode.name==='desktop-dark'&&[0,1,6,10].includes(i))||(mode.name==='mobile-light'&&[1,6].includes(i))});
+   if(i===0){
+    const layout=await page.locator('.company-dashboard-grid').evaluate(el=>({gap:getComputedStyle(el).gap,cardCount:el.children.length,first:el.getBoundingClientRect().left}));
+    expect(layout.gap).toBe('12px');expect(layout.cardCount).toBe(7);
+   }
    if(i===6){
+    if(mode.dark){
+     const colors=await page.locator('.inventory-tab').evaluateAll(nodes=>nodes.map(el=>({bg:getComputedStyle(el).backgroundColor,fg:getComputedStyle(el.querySelector('strong')).color})));
+     expect(colors.every(x=>x.bg!=='rgb(255, 255, 255)'&&x.bg!=='rgba(0, 0, 0, 0)'&&x.fg==='rgb(226, 236, 231)')).toBeTruthy();
+    }
     await page.getByRole('button',{name:'Nuevo producto',exact:true}).click();
     await expect(page.locator('.product-edit-modal')).toBeVisible();
     const modal=await visualCapture(page,testInfo,mode.name+'-product-modal',{emit:mode.name==='desktop-dark'});
     expect(modal.dialogs[0].width).toBeLessThanOrEqual(mode.width);
+    const footer=await page.locator('.product-edit-modal > .modal-actions').evaluate(el=>({bottom:el.getBoundingClientRect().bottom,modalBottom:el.parentElement.getBoundingClientRect().bottom}));
+    expect(footer.bottom).toBeLessThanOrEqual(footer.modalBottom+1);
     await page.locator('.product-edit-modal').getByRole('button',{name:'Cancelar',exact:true}).click();
    }
   }

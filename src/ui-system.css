@@ -237,3 +237,232 @@
     #root .app :is(.form-grid,.settings-form-grid,.accounting-form-grid,.hr-form-grid) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),select,textarea) { font-size: 16px !important; }
   }
 }
+
+
+/* Visual findings from Chromium captures, 5d506a5:
+   dashboard layout, dark shortcuts, compact mobile header and modal clipping. */
+@media screen {
+  #root .app .company-dashboard {
+    text-align: left;
+  }
+  #root .app .company-dashboard-title {
+    font-size: 18px !important;
+    font-weight: 700;
+    text-align: left;
+    margin: 0 0 12px;
+  }
+  #root .app .company-dashboard-grid {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    align-items: start;
+    gap: 12px;
+  }
+  #root .app .company-dashboard-grid > .card {
+    min-width: 0;
+    margin: 0;
+    padding: 16px;
+    text-align: left !important;
+  }
+  #root .app .company-dashboard-grid > .card[aria-label="Operaciones empresariales por cuenta"] {
+    grid-column: 1 / -1;
+  }
+  #root .app .company-dashboard-grid .card-title,
+  #root .app .company-dashboard-grid .card-title > div {
+    display: block;
+    text-align: left !important;
+    margin: 0;
+  }
+  #root .app .company-dashboard-grid .card-title h3 {
+    font-size: 16px !important;
+    margin: 0 0 4px;
+  }
+  #root .app .company-dashboard-grid .expense-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: flex-start;
+    gap: 8px;
+    margin: 12px 0 0;
+  }
+  #root .app .company-dashboard-grid .expense-form > label {
+    display: flex;
+    flex: 1 1 150px;
+    min-width: 0;
+    flex-direction: column;
+    align-items: stretch;
+    text-align: left !important;
+    gap: 4px;
+    font-size: 12px !important;
+    color: var(--farmi-ui-caption);
+  }
+  #root .app .company-dashboard-grid .expense-form :is(input,select) {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    height: 36px;
+    margin: 0;
+    border-radius: 8px !important;
+    background: var(--farmi-ui-field);
+    color: var(--farmi-ui-ink);
+    border: 1px solid var(--farmi-ui-line);
+  }
+  #root .app .company-dashboard-grid .expense-form > button {
+    flex: 0 1 auto;
+    min-height: 36px;
+    max-width: 100%;
+    white-space: normal;
+  }
+  #root .app .company-dashboard-grid .grid.metrics {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 8px;
+  }
+  #root .app .company-dashboard-grid .metric {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  #root .app :is(.card-title,.page-head,.modal-head) > div:first-child {
+    min-width: 0;
+  }
+  #root .app :is(.card-title,.modal-head) > div:first-child,
+  #root .app :is(.card-title,.modal-head) > div:first-child :is(h2,h3,p) {
+    text-align: left;
+  }
+
+  /* Old dark selectors .app[data-theme=dark] #root .app never match.
+     Match the actual root structure and retain the configured accent. */
+  #root .app[data-theme="dark"] .standard-invoice-shortcuts .orders-pending-shortcut,
+  #root .app[data-theme="dark"] .inventory-tabs-bar .inventory-tab {
+    background: var(--farmi-ui-secondary-bg) !important;
+    color: var(--farmi-ui-ink) !important;
+    border-color: var(--farmi-ui-line) !important;
+    box-shadow: none !important;
+  }
+  #root .app[data-theme="dark"] .inventory-tabs-bar .inventory-tab.active,
+  #root .app[data-theme="dark"] .standard-invoice-shortcuts .orders-pending-shortcut:hover {
+    background: var(--farmi-ui-hover) !important;
+    border-color: color-mix(in srgb,var(--farmi-ui-primary,#16856b) 55%,#6b8a7b) !important;
+  }
+  #root .app[data-theme="dark"] :is(.inventory-tab,.orders-pending-shortcut) .orders-pending-shortcut-icon {
+    background: var(--farmi-ui-hover) !important;
+    color: var(--farmi-ui-secondary-ink) !important;
+  }
+  #root .app[data-theme="dark"] :is(.inventory-tab,.orders-pending-shortcut) .orders-pending-shortcut-copy strong {
+    color: var(--farmi-ui-ink) !important;
+  }
+  #root .app[data-theme="dark"] :is(.inventory-tab,.orders-pending-shortcut) .orders-pending-shortcut-copy small {
+    color: var(--farmi-ui-caption) !important;
+  }
+  #root .app .farmi-notifications-trigger,
+  #root .app .sidebar-toggle,
+  #root .app .mobile-menu-toggle {
+    color: var(--farmi-ui-secondary-ink) !important;
+    background-color: var(--farmi-ui-secondary-bg) !important;
+    border-color: var(--farmi-ui-line) !important;
+    border-radius: 8px !important;
+  }
+  #root .app[data-theme="dark"] .farmi-notifications-panel {
+    color: var(--farmi-ui-ink);
+    background-color: var(--farmi-ui-paper);
+    border-color: var(--farmi-ui-line);
+  }
+  #root .app .product-edit-modal {
+    overflow-y: auto !important;
+    overflow-x: hidden;
+    scrollbar-width: thin !important;
+    max-height: min(680px,calc(100dvh - 32px)) !important;
+    min-height: 0 !important;
+    text-align: left;
+  }
+  #root .app .product-edit-modal::-webkit-scrollbar {display: block;width: 7px}
+  #root .app .product-edit-modal::-webkit-scrollbar-thumb {background: var(--farmi-ui-line);border-radius: 6px}
+  #root .app .product-edit-modal > .modal-actions {
+    position: sticky;
+    bottom: 0;
+    background: var(--farmi-ui-paper);
+    padding: 8px 0;
+    margin-top: 12px;
+    border-top: 1px solid var(--farmi-ui-line);
+    z-index: 3;
+  }
+  #root .app .product-edit-modal :is(.form-grid,.barcode-field) label {
+    text-align: left !important;
+  }
+  #root .app .product-edit-modal > [role="tablist"] {
+    border-bottom-color: var(--farmi-ui-line) !important;
+  }
+  #root .app .product-edit-modal > [role="tablist"] button {
+    min-height: 34px;
+    border-radius: 8px !important;
+  }
+  #root .app .product-edit-modal button:is(.secondary,.primary) {white-space: normal}
+
+  @media(max-width: 1000px) {
+    #root .app .company-dashboard-grid {grid-template-columns: minmax(0,1fr)}
+  }
+  @media(max-width: 760px) {
+    #root .app .product-edit-modal {max-height:calc(100dvh - 16px) !important}
+  }
+  @media(max-width: 560px) {
+    #root .app .topbar {
+      display: grid !important;
+      grid-template-columns: 40px minmax(0,1fr) !important;
+      grid-template-rows: auto auto !important;
+      align-items: center !important;
+      height: auto !important;
+      min-height: 0 !important;
+      gap: 6px 10px !important;
+      padding: 8px 10px !important;
+    }
+    #root .app .topbar .mobile-menu-toggle {grid-column:1;grid-row:1;width:36px;height:36px;min-height:36px}
+    #root .app .topbar .topbar-title {grid-column:2;grid-row:1;text-align:left;min-width:0}
+    #root .app .topbar .topbar-title h1 {
+      font-size:16px !important;
+      white-space:normal !important;
+      overflow:visible !important;
+      text-overflow:clip !important;
+      overflow-wrap:normal;
+      line-height:1.25;
+      margin:0;
+    }
+    #root .app .topbar .eyebrow {
+      font-size:11px !important;
+      line-height:1.25;
+      white-space:normal;
+      margin:0 0 2px;
+    }
+    #root .app .topbar-actions {
+      grid-column:1 / -1;
+      grid-row:2;
+      display:flex !important;
+      flex-wrap:wrap;
+      flex-direction:row !important;
+      align-items:center !important;
+      justify-content:flex-end !important;
+      gap:8px;
+      min-width:0;
+      width:100%;
+      max-width:none;
+    }
+    #root .app .topbar-actions .status {
+      flex:1 1 auto;
+      max-width:none;
+      min-width:0;
+    }
+    #root .app .topbar-actions .signout {font-size:12px !important;min-height:34px;padding:6px 10px}
+    #root .app .topbar-actions .farmi-notifications-trigger {width:34px;height:34px;min-height:34px}
+    #root .app .farmi-notifications-panel {top:110px}
+    #root .app .company-dashboard-grid > .card {padding:12px}
+    #root .app .company-dashboard-grid .expense-form > label {flex:1 1 100%}
+    #root .app .company-dashboard-grid .expense-form > button {flex:1 1 auto;min-height:40px}
+    #root .app .standard-invoice .icon-btn,
+    #root .app .standard-invoice .icon-button {
+      width:34px !important;
+      min-width:34px !important;
+      max-width:34px !important;
+      flex:0 0 34px !important;
+    }
+    #root .app .product-edit-modal > .modal-actions {position:sticky;bottom:0;padding:8px 0 4px}
+    #root .app .product-edit-modal > .modal-actions > div:last-child {width:100%;margin-left:0 !important}
+    #root .app .product-edit-modal > .modal-actions > div:last-child > button {flex:1 1 0;min-width:0}
+  }
+}

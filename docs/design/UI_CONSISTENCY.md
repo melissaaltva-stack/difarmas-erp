@@ -14,3 +14,6 @@ A legacy stylesheet contains more than 1,300 important overrides and duplicate c
 | Search | one visible outline; transparent inner input |
 
 Playwright tests collect computed measurements and screenshots for 17 routes, light/dark desktop and light mobile, plus product modal. Synthetic data only. Initial audit is pending CI and rendered review; do not claim physical printers or every individual modal verified. Keep previously requested invoice field dimensions and responsive behavior; prioritize findings from captured screens before adding more exceptions.
+
+## Visual findings and corrective iteration
+CI 5d506a5: 10/10 tests (7 functional + 3 visual route runs), 54 screenshots/measurements; no page-level horizontal overflow. Actual images showed Dashboard company cards touching page edges, dark inventory shortcut backgrounds remained pale due to impossible selectors, mobile header title clipped, and product editor actions partially cropped with hidden scrollbars. Corrective iteration moves operational Dashboard before grouped company controls; adds 12px grid gap, stacked responsive filter labels, dark shortcut/notification colors, a two-row mobile header and visible/sticky product editor actions. Additional visual assertions cover these issues. Revalidation pending. No data or business changes.
