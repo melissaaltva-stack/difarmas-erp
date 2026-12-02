@@ -807,7 +807,7 @@ test('receivables prints a saved credit note design with the recorded balances',
  expect(backend.commits()).toBe(0);
 });
 
-test('company logo is reused in the sidebar and formats, which can override it independently',async({page})=>{
+test('company logo stays out of the sidebar and formats can override it independently',async({page})=>{
  const backend=await setup(page);backend.release();
  const image=(name,color)=>({
   name,mimeType:'image/svg+xml',
@@ -821,7 +821,7 @@ test('company logo is reused in the sidebar and formats, which can override it i
  await page.getByLabel('Seleccionar logotipo de la empresa',{exact:true}).setInputFiles(company);
  await expect(page.getByRole('img',{name:'Vista previa del logotipo de la empresa'})).toHaveAttribute('src',source(company));
  await page.getByRole('button',{name:'Guardar datos',exact:true}).click();
- await expect(page.locator('.sidebar .brand-company-logo')).toHaveAttribute('src',source(company));
+ await expect(page.locator('.sidebar .brand img')).toHaveCount(0);
  await expect.poll(()=>backend.patches.some(p=>p.settings?.logoDataUrl===source(company))).toBe(true);
 
  await page.getByRole('button',{name:'Formatos de documentos',exact:true}).click();
@@ -844,7 +844,7 @@ test('company logo is reused in the sidebar and formats, which can override it i
  await expect(preview).toHaveAttribute('style',/width:42mm;.*max-height:18mm/);
  await designer.getByRole('button',{name:'Guardar formato',exact:true}).click();
  await expect.poll(()=>backend.patches.some(p=>p.settings?.documentLayouts?.standard?.logoDataUrl===source(custom))).toBe(true);
- await expect(page.locator('.sidebar .brand-company-logo')).toHaveAttribute('src',source(company));
+ await expect(page.locator('.sidebar .brand img')).toHaveCount(0);
 
  await designer.getByRole('button',{name:/Ticket POS/}).click();
  await showPreview();
