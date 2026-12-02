@@ -194,7 +194,8 @@ const visualRoutes=[
 async function visualNavigate(page, parent, child, expected, mobile){
  if(mobile)await page.getByRole('button',{name:'Abrir menú',exact:true}).click();
  const nav=page.locator('.sidebar');
- const parentButton=nav.getByRole('button',{name:parent,exact:true});
+ const groupIds={'Facturación':'billing-subnav','Clientes':'customers-subnav','Compras':'purchases-subnav','Finanzas':'finance-subnav','Asistentes IA':'ai-subnav'};
+ const parentButton=child?nav.locator('button[aria-controls="'+groupIds[parent]+'"]'):nav.getByRole('button',{name:parent,exact:true});
  if(child){
   if(await parentButton.getAttribute('aria-expanded')!=='true')await parentButton.click();
   const submenuId=await parentButton.getAttribute('aria-controls');
@@ -242,7 +243,7 @@ for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name
   for(let i=0;i<visualRoutes.length;i++){
    const [parent,child,title]=visualRoutes[i];
    await visualNavigate(page,parent,child,title,mobile);
-   await visualCapture(page,testInfo,mode.name+'-'+String(i).padStart(2,'0'),{emit:(mode.name==='desktop-light'&&[2,6,8].includes(i))||(mode.name==='desktop-dark'&&[6,10].includes(i))||(mode.name==='mobile-light'&&i===6)});
+   await visualCapture(page,testInfo,mode.name+'-'+String(i).padStart(2,'0'),{emit:(mode.name==='desktop-light'&&[0,1,2,6,8].includes(i))||(mode.name==='desktop-dark'&&[0,1,6,10].includes(i))||(mode.name==='mobile-light'&&[1,6].includes(i))});
    if(i===6){
     await page.getByRole('button',{name:'Nuevo producto',exact:true}).click();
     await expect(page.locator('.product-edit-modal')).toBeVisible();
