@@ -1,0 +1,24 @@
+import type {ErpSettings,PrintDesignKey,PrintDesignStyle,StandardPrintFormat,InvoicePrintFormatConfig,QuotePrintFormatConfig} from '../domain/types';
+export const standardDefaults:StandardPrintFormat={title:'FACTURA COMERCIAL',subtitle:'',footer:'¡Gracias por su preferencia!',showLogo:true,showSignatures:false,marginsMm:8,paperSize:'carta'};
+const footer='Gracias por su compra. ¡En DIFARMÁS estamos para servirle!';
+export const invoiceDefaults:Record<'ticket'|'carta',InvoicePrintFormatConfig>={
+ ticket:{title:'FACTURA / TICKET',subtitle:'COMPROBANTE DE VENTA',footer,showLogo:true,showFiscalData:true,showCustomer:true,showPrices:true,showPaymentDetails:true,showSignatures:false,marginsMm:3},
+ carta:{title:'FACTURA',subtitle:'COMPROBANTE DE VENTA',footer,showLogo:true,showFiscalData:true,showCustomer:true,showPrices:true,showPaymentDetails:true,showSignatures:false,marginsMm:10}
+};
+export const quoteDefaults:QuotePrintFormatConfig={title:'COTIZACIÓN',subtitle:'Propuesta comercial',footer:'Gracias por considerar a DIFARMÁS. Estamos para servirle.',showLogo:true,showBusinessData:true,showClientData:true,showProductCodes:true,showDiscount:true,showNotes:true,paperSize:'A4',marginsMm:12};
+export function designStyle(settings:ErpSettings,key:PrintDesignKey,ticket=false):PrintDesignStyle{
+ const raw=settings.printDesignStyles?.[key];
+ return {font:raw?.font==='Georgia'||raw?.font==='Verdana'?raw.font:'Arial',fontSizePt:typeof raw?.fontSizePt==='number'&&Number.isFinite(raw.fontSizePt)?Math.min(14,Math.max(7,raw.fontSizePt)):ticket?8.5:10,headerAlign:raw?.headerAlign==='left'||raw?.headerAlign==='right'?raw.headerAlign:'center'};
+}
+export function designMargins(value:number,max=25){return Number.isFinite(value)?Math.min(max,Math.max(0,value)):4;}
+export function printSheetHtml(html:string):Promise<void>{
+ return new Promise((resolve,reject)=>{
+  const frame=document.createElement('iframe');frame.title='Impresión del documento';frame.style.cssText='position:fixed;left:-10000px;top:0;width:816px;height:1056px;border:0';
+  let finished=false;
+  const cleanup=()=>{frame.remove();};
+  const fail=()=>{if(finished)return;finished=true;cleanup();reject(new Error('No se pudo abrir la impresión del documento.'));};
+  const timeout=window.setTimeout(fail,15000);
+  frame.onload=()=>{if(finished)return;finished=true;window.clearTimeout(timeout);try{const win=frame.contentWindow;if(!win)throw Error();win.addEventListener('afterprint',cleanup,{once:true});win.focus();win.print();window.setTimeout(cleanup,60000);resolve();}catch{cleanup();reject(new Error('No se pudo abrir la impresión del documento.'));}};
+  frame.srcdoc=html;document.body.appendChild(frame);
+ });
+}

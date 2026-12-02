@@ -1,0 +1,30 @@
+import {describe,it,expect} from 'vitest';
+import type {ErpSettings,SaleRecord} from '../domain/types';
+import {layoutFor,saveLayout,renderLayoutHtml,exampleData,standardData,paperDimensions} from './printLayout';
+const settings:ErpSettings={businessName:'Prueba',businessSubtitle:'',rtn:'',phone:'',email:'',address:'',primaryColor:'#168568',currency:'HNL',templates:[],users:[]};
+describe('Editable print layout',()=>{
+ it('generates a complete preview and escapes custom text',()=>{const l=layoutFor(settings,'standard');l.fields.find(f=>f.binding==='title')!.text='<script>test</script>';const html=renderLayoutHtml(l,exampleData(settings,'standard'),true);expect(html).toContain('EJEMPLO-001');expect(html).toContain('L 130.00');expect(html).toContain('&lt;script&gt;');expect(html).not.toContain('<script>');});
+ it('preserves required fields and independent formats',()=>{const l=layoutFor(settings,'standard');l.fields=l.fields.filter(f=>f.binding!=='total');l.paper='carta';const next=saveLayout(settings,'standard',l);expect(layoutFor(next,'standard').fields.some(f=>f.binding==='total'&&f.visible)).toBe(true);expect(next.standardPrintFormat?.paperSize).toBe('carta');expect(layoutFor(next,'pos-ticket').paper).toBe('ticket');expect(settings.documentLayouts).toBeUndefined();});
+ it('prints real values rather than preview data',()=>{const l=layoutFor(settings,'standard');const sale={id:1,date:'2026-12-02',invoiceNumber:'REAL-001',customer:'Cliente real',total:99,discountTotal:1,taxTotal:10,payment:'Efectivo',items:[]} as unknown as SaleRecord;const html=renderLayoutHtml(l,standardData(sale,settings));expect(html).toContain('REAL-001');expect(html).toContain('Cliente real');expect(html).not.toContain('EJEMPLO-001');expect(html).toContain('No constituye una factura fiscal');});
+ it('preserves the physical width and horizontal margins in preview and print',()=>{
+  const layout={...layoutFor(settings,'standard'),paper:'carta',orientation:'landscape',margin:15} as const;
+  expect(paperDimensions(layout)).toEqual({width:279.4,height:215.9});
+  expect(renderLayoutHtml(layout,exampleData(settings,'standard'),true)).toContain('width:279.4mm;min-height:215.9mm;margin:0 auto;padding:15mm');
+  expect(renderLayoutHtml(layout,exampleData(settings,'standard'))).toContain('@page{size:letter landscape;margin:15mm}');
+ });
+ it('previews an account note with the original document and balances',()=>{
+  const layout=layoutFor(settings,'nota_credito');
+  const html=renderLayoutHtml(layout,exampleData(settings,'nota_credito'),true);
+  expect(html).toContain('Factura #1001');
+  expect(html).toContain('Saldo anterior: L 250.00');
+  expect(html).toContain('Saldo resultante: L 120.00');
+  expect(html).not.toContain('<table');
+ });
+ it('keeps the saved column order and fills in missing columns for older formats',()=>{
+  const layout=layoutFor(settings,'standard');
+  const saved=saveLayout(settings,'standard',{...layout,columnOrder:['name','qty','name','unknown']});
+  const stored=layoutFor(saved,'standard');
+  expect(stored.columnOrder?.slice(0,3)).toEqual(['name','qty','code']);
+  expect(renderLayoutHtml(stored,exampleData(settings,'standard'),true)).toMatch(/<thead>.*Descripción.*Cant\./);
+ });
+});
