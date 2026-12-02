@@ -194,7 +194,7 @@ export function HrModule({canWrite:authorized,demoMode=false}:Pick<Props,'canWri
   const attendanceSummary=activeEmployees.length?Math.round(presentCount/activeEmployees.length*100):0;
 
   return <div className="content hr-page">
-    <div className="page-head hr-page-head"><div><span className="pill">GESTIÓN DEL PERSONAL</span><h2>Recursos Humanos</h2><p>Administra colaboradores, asistencia y solicitudes internas de DIFARMÁS.</p></div><div className="hr-header-actions"><span className="hr-private-note"><BriefcaseBusiness size={15}/> Información interna</span></div></div>
+    <div className="page-head hr-page-head"><div><span className="pill">GESTIÓN DEL PERSONAL</span><h2>Recursos Humanos</h2></div><div className="hr-header-actions"><span className="hr-private-note"><BriefcaseBusiness size={15}/> Información interna</span></div></div>
     <div className="hr-metrics">
       <article className="card hr-metric"><span className="hr-metric-icon"><Users size={18}/></span><div><small>Colaboradores activos</small><strong>{activeEmployees.length}</strong><span>{employees.length} expedientes registrados</span></div></article>
       <article className="card hr-metric"><span className="hr-metric-icon"><Clock3 size={18}/></span><div><small>Asistencia del día seleccionado</small><strong>{presentCount}/{activeEmployees.length}</strong><span>{attendanceSummary}% con asistencia marcada</span></div></article>
