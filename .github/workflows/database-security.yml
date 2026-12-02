@@ -46,3 +46,7 @@ jobs:
           test -n "$original" && test "$original" = "$restored"
           echo "Backup restoration fingerprint and grants match"
           docker exec -i "$cid" psql -U postgres -v ON_ERROR_STOP=1 -d farmi_restore < supabase/tests/shared_cutover.sql
+
+      - name: Verify overlapping commercial operations using independent PostgreSQL sessions
+        shell: bash
+        run: bash supabase/tests/concurrent_operations.sh "${{ job.services.postgres.id }}"
