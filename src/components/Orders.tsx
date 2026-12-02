@@ -1,3 +1,4 @@
+import {SalesPriorityReminder,SalesPriorityMark} from './SalesPriority';
 import {draftKey,tabTitleKey,type OrderDraft,type useOrderWorkspace} from '../hooks/useSessionWorkspaces';
 import {WorkspaceStatus} from './WorkspaceStatus';
 import type {SetStateAction} from 'react';
@@ -64,7 +65,7 @@ function OrderEditor({products,customers,initialItems,initialCustomer='',initial
    <section className="card invoice-products-card">
     <div className="section-heading"><div><h3>Detalle de productos</h3><p>Busca por nombre, código o principio activo; selecciona los productos para agregarlos al pedido.</p></div></div>
     <div className="invoice-search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar producto o escanear código"/></div>
-    {query.trim()&&<div className="invoice-product-results">{results.map(product=><div className="invoice-product" key={product.id}><button type="button" className="invoice-product-add" disabled={product.stock<=0} onClick={()=>addProduct(product)}><span className="invoice-product-copy"><strong>{product.name}</strong><small>{product.code} · {product.presentation} · Existencia: {product.stock}</small></span><span className="invoice-product-price">{money(product.retail)}</span><Plus size={16}/></button></div>)}{!results.length&&<p className="muted">No se encontraron productos disponibles.</p>}</div>}
+    {query.trim()&&<div className="invoice-product-results">{results.map(product=><div className="invoice-product" key={product.id}><button type="button" className="invoice-product-add" disabled={product.stock<=0} onClick={()=>addProduct(product)}><span className="invoice-product-copy"><strong>{product.name}</strong><SalesPriorityMark productId={product.id}/><small>{product.code} · {product.presentation} · Existencia: {product.stock}</small></span><span className="invoice-product-price">{money(product.retail)}</span><Plus size={16}/></button></div>)}{!results.length&&<p className="muted">No se encontraron productos disponibles.</p>}</div>}
    </section>
   </div>
   <section className="card invoice-cart">
@@ -140,7 +141,7 @@ function OrdersEditor({orders,onDelete,onInvoice,userId,products,customers,onSav
  };
  const activeNew=newDrafts.find(draft=>'new:'+draft.id===activeTab);
  const activeSaved=orders.find(order=>'saved:'+order.id===activeTab&&editingIds.includes(order.id));
- return <div className="content orders-page">
+ return <div className="content orders-page"><SalesPriorityReminder/>
   <div className="page-intro orders-heading"><button type="button" className="orders-pending-shortcut" onClick={()=>setPendingModalOpen(true)} aria-haspopup="dialog" aria-expanded={pendingModalOpen}><span className="orders-pending-shortcut-icon"><ClipboardList size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Pedidos pendientes</strong><small>Consultar pedidos por facturar</small></span><span className="orders-pending-shortcut-count">{pending.length}</span></button></div>
   <section className="card orders-workspace">
    <div className="orders-tabs-bar" role="tablist" aria-label="Pedidos abiertos">

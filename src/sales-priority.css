@@ -1,0 +1,29 @@
+@media screen {
+#root .app .sales-priority-reminder{border:1px solid var(--farmi-ui-line);border-radius:var(--farmi-card-radius);background:var(--farmi-ui-paper);margin:0 0 8px;min-width:0;color:var(--farmi-ui-ink)}
+#root .app .sales-priority-toggle{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;background:none;border:0;padding:7px 10px;text-align:left;color:var(--farmi-ui-secondary-ink);cursor:pointer;flex-wrap:wrap}
+#root .app .sales-priority-toggle>svg:last-child{margin-inline-start:auto;flex:none}#root .app .sales-priority-toggle>svg.is-open{transform:rotate(180deg)}
+#root .app .sales-priority-count{background:var(--farmi-ui-secondary-bg);border-radius:6px;padding:2px 7px;font-size:12px!important}
+#root .app .sales-priority-urgent{color:#945211;font-size:12px!important}
+#root .app .sales-priority-body{padding:0 10px 10px;display:grid;gap:8px}
+#root .app .sales-priority-items{display:grid;max-height:230px;overflow:auto}
+#root .app .sales-priority-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--farmi-ui-line);min-width:0}
+#root .app .sales-priority-item>div{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+#root .app .sales-priority-item small,#root .app .sales-priority-disclaimer{font-size:12px!important;color:var(--farmi-ui-caption);line-height:1.4}
+#root .app .sales-priority-mark{display:inline-flex!important;align-items:center;gap:4px;padding:2px 6px;width:fit-content;max-width:100%;border-radius:5px;border:1px solid transparent;font-weight:650;font-size:11px!important;color:#17664f;background:#e5f5ec;line-height:1.4;white-space:normal}
+#root .app .sales-priority-mark.priority-1{background:#fff0d7;color:#874400;border-color:#f1d6a9}
+#root .app .sales-priority-mark.priority-2{background:#fff7e9;color:#885a12;border-color:#ecd8b1}
+#root .app .sales-priority-mark.priority-4{background:#edf2f5;color:#435d6d}
+#root .app .sales-priority-mark svg{flex:none}
+#root .app[data-theme="dark"] .sales-priority-mark{background:#254539;color:#c9efda}
+#root .app[data-theme="dark"] .sales-priority-mark:is(.priority-1,.priority-2){background:#493722;color:#ffe0a7;border-color:#765b37}
+#root .app[data-theme="dark"] .sales-priority-urgent{color:#ffce83}
+#root .app .sales-priority-manager{display:grid;gap:12px}
+#root .app .sales-priority-filters,#root .app .sales-priority-pagination{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#root .app .sales-priority-filters .search{flex:1 1 200px;min-width:0}
+#root .app .sales-priority-filters label,#root .app .sales-priority-config>label{display:flex;align-items:center;gap:6px}
+#root .app .sales-priority-pagination{justify-content:flex-end}
+#root .app .sales-priority-manager table{min-width:660px}
+#root .app .sales-priority-config{display:grid;gap:8px;border:1px solid var(--farmi-ui-line);border-radius:8px;padding:10px;background:var(--farmi-pro-soft,var(--farmi-ui-paper));margin-bottom:8px}
+@media(max-width:560px){#root .app .sales-priority-toggle{min-height:44px}#root .app .sales-priority-item{align-items:flex-start;flex-wrap:wrap}}
+}
+@media print {.sales-priority-reminder,.sales-priority-mark,.sales-priority-manager,.sales-priority-config{display:none!important}}
