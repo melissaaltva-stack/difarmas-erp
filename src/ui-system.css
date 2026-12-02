@@ -987,8 +987,12 @@
   #root .app :is(.form-grid,.settings-form-grid) > label > :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea) {
     margin-block:var(--farmi-compact-label) 0;
   }
-  #root .app :is(.accounting-form-grid,.hr-form-grid,.customer-form-grid,.receivables-payment-fields) > label > :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea) {
+  #root .app :is(.accounting-form-grid,.hr-form-grid,.customer-form-grid) > label > :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea) {
     margin-block:0;
+  }
+  /* Receivables labels are block elements, not flex/grid: use margin for spacing. */
+  #root .app .receivables-payment-fields > label > :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea) {
+    margin-block:var(--farmi-compact-label) 0;
   }
   #root .app .customer-form-section > h3 {margin:0 0 var(--farmi-compact-field)}
   #root .app :is(.modal-head,.customer-form-header,.invoice-history-heading,.pos-cash-closure-header,.returns-modal-head) {
