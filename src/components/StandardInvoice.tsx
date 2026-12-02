@@ -7,11 +7,13 @@ import { RegisterCustomerModal } from './Customers';
 import { CustomerSearchInput } from './CustomerSearchInput';
 import { PharmacyAssistant } from './PharmacyAssistant';
 import { printThermalReceipt } from '../services/thermalPrinter';
+import {layoutFor,standardData,renderLayoutHtml} from '../services/printLayout';
 import {standardDefaults,designStyle,designMargins,printStyleCss,printSheetHtml} from '../services/documentDesign';
 
 const money=(value:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL',maximumFractionDigits:2}).format(value);
 const escapePrintHtml=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]??char));
 export const buildInvoicePrintHtml=(invoice:SaleRecord,settings:ErpSettings)=>{
+ if(settings.documentLayouts?.standard)return renderLayoutHtml(layoutFor(settings,'standard'),standardData(invoice,settings));
  const dateText=(value?:string)=>{if(!value)return '—';const raw=value.slice(0,10);const parsed=/^\d{4}-\d{2}-\d{2}$/.test(raw)?new Date(raw+'T12:00:00'):new Date(value);return Number.isNaN(parsed.getTime())?'—':parsed.toLocaleDateString('es-HN');};
  const subtotal=invoice.total+(invoice.discountTotal??0)-(invoice.taxTotal??0);
  const rows=(invoice.items??[]).map(item=>{

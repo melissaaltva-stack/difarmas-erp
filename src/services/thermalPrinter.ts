@@ -108,7 +108,7 @@ function measureReceiptHeightMm(html: string): Promise<number> {
         const doc = iframe.contentDocument;
         if (!doc) return finish(140);
         const override = doc.createElement('style');
-        override.textContent = 'html,body{margin:0!important;padding:0!important;background:#fff!important}.receipt{width:72mm!important;max-width:72mm!important;min-height:0!important;padding:3mm 0 4mm!important;box-shadow:none!important}';
+        override.textContent = doc.querySelector('.fl-paper')?'html,body{margin:0!important;padding:0!important;background:#fff!important}.receipt{min-height:0!important;box-shadow:none!important}':'html,body{margin:0!important;padding:0!important;background:#fff!important}.receipt{width:72mm!important;max-width:72mm!important;min-height:0!important;padding:3mm 0 4mm!important;box-shadow:none!important}';
         doc.head.appendChild(override);
 
         await Promise.all(Array.from(doc.images).map(image => image.complete
