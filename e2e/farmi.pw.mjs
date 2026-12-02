@@ -349,3 +349,75 @@ for(const mode of [{name:'desktop-dark',width:1440,height:900,dark:true},{name:'
   expect(backend.commits()).toBe(0);
  });
 }
+
+
+// Regression for the overlap reported by the operator: test actual cell and
+// button geometry before and after scrolling with long labels and real rows.
+const overlapFixture={...empty,products:[{...product,name:'Producto de auditoría con descripción extensa y concentración 500 mg',presentation:'Caja con cien tabletas y descripción extensa',stock:12345,cost:12345.67,retail:23456.78,wholesale:20000.55},{...product,id:2,code:'AUDIT-002',name:'Producto sin vencimiento',expiry:'',stock:0}],inventoryLots:[{id:'audit-layout-lot',productId:1,lotCode:'LOTE-LARGO-AUDITORIA-2026-123456789',expiry:'2099-12-31',receivedAt:'2026-12-01T12:00:00Z',supplier:'Proveedor ficticio de descripción extensa',unitCost:10,quantityReceived:5,quantityRemaining:5,sourceReference:'AUDIT-LAYOUT',opening:true}],lotKardex:[{id:'audit-layout-kardex',lotId:'audit-layout-lot',productId:1,productName:product.name,lotCode:'LOTE-LARGO-AUDITORIA-2026-123456789',expiry:'2099-12-31',type:'Apertura',quantity:5,stockBefore:0,stockAfter:5,unitCost:10,reference:'REFERENCIA-FICTICIA-LARGA-123456789',date:'2026-12-01T12:00:00Z'}]};
+async function checkInventoryRowGeometry(page){
+ const table=page.locator('.inventory-products-table');
+ await expect(table.locator('tbody tr')).toHaveCount(2);
+ const report=await table.evaluate(el=>{
+  const bounds=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width}};
+  const rows=Array.from(el.tBodies[0].rows).map(row=>{
+   const cells=Array.from(row.cells);
+   const expiry=bounds(cells[6]),actions=bounds(cells[7]);
+   const buttons=Array.from(cells[7].querySelectorAll('button')).map(bounds);
+   return {expiry,actions,buttons,expiryBadge:bounds(cells[6].querySelector('.stock')),position:getComputedStyle(cells[7]).position};
+  });
+  return {rows,pageWidth:document.documentElement.scrollWidth,viewport:innerWidth};
+ });
+ for(const row of report.rows){
+  expect(row.position).toBe('static');
+  expect(row.actions.left).toBeGreaterThanOrEqual(row.expiry.right-1);
+  expect(row.expiryBadge.right).toBeLessThanOrEqual(row.expiry.right+1);
+  expect(row.expiryBadge.left).toBeGreaterThanOrEqual(row.expiry.left-1);
+  expect(row.buttons).toHaveLength(3);
+  for(let i=0;i<row.buttons.length;i++){
+   const b=row.buttons[i];
+   expect(b.left).toBeGreaterThanOrEqual(row.actions.left-1);
+   expect(b.right).toBeLessThanOrEqual(row.actions.right+1);
+   expect(b.top).toBeGreaterThanOrEqual(row.actions.top-1);
+   expect(b.bottom).toBeLessThanOrEqual(row.actions.bottom+1);
+   expect(b.width).toBeCloseTo(34,0);
+   if(i)expect(b.left).toBeGreaterThanOrEqual(row.buttons[i-1].right+4);
+  }
+ }
+ expect(report.pageWidth).toBeLessThanOrEqual(report.viewport+4);
+ return report;
+}
+test('inventory product actions never cover expiry and FEFO tables stay within their scroll regions',async({page},testInfo)=>{
+ test.setTimeout(150000);
+ const backend=await setup(page,{fixture:overlapFixture});backend.release();
+ await page.goto('/');
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ for(const width of [1440,1280,1024,768,390]){
+  await page.setViewportSize({width,height:900});
+  const region=page.locator('.inventory-products-scroll');
+  await region.evaluate(el=>el.scrollLeft=0);
+  await checkInventoryRowGeometry(page);
+  await region.evaluate(el=>el.scrollLeft=el.scrollWidth);
+  const result=await checkInventoryRowGeometry(page);
+  console.log('FARMI_INVENTORY_GEOMETRY '+width+' '+JSON.stringify(result));
+  await visualCapture(page,testInfo,'inventory-actions-'+width,{emit:width===1280||width===390});
+  const button=page.locator('.inventory-products-table tbody tr').first().getByRole('button',{name:/^Editar /});
+  await button.click();
+  await expect(page.locator('.product-edit-modal')).toBeVisible();
+  await page.locator('.product-edit-modal').getByRole('button',{name:'Cancelar',exact:true}).click();
+ }
+ for(const [view,selector] of [['lots','.inventory-lot-table'],['kardex','.inventory-kardex-table']]){
+  await page.locator('#inventory-section-select').selectOption(view);
+  const table=page.locator(selector);
+  await expect(table.locator('tbody tr')).toHaveCount(1);
+  await expect(table.getByText('LOTE-LARGO-AUDITORIA-2026-123456789',{exact:true})).toBeVisible();
+  for(const width of [1280,390]){
+   await page.setViewportSize({width,height:900});
+   const geometry=await table.evaluate(el=>({width:document.documentElement.scrollWidth,viewport:innerWidth,container:el.parentElement.clientWidth,scrollWidth:el.parentElement.scrollWidth,tableWidth:el.getBoundingClientRect().width}));
+   expect(geometry.width).toBeLessThanOrEqual(geometry.viewport+4);
+   expect(geometry.scrollWidth+2).toBeGreaterThanOrEqual(geometry.tableWidth);
+   await visualCapture(page,testInfo,'inventory-'+view+'-'+width,{emit:width===1280});
+  }
+ }
+ expect(backend.commits()).toBe(0);
+});

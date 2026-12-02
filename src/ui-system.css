@@ -804,3 +804,140 @@
     #root .app .cash-closing-metric > strong {font-size:18px !important}
   }
 }
+
+
+/* Inventory tables: the previous sticky final column and 116px maximum width
+   were incompatible with the actual buttons and covered the expiry date.
+   Keep actions in normal table flow and scroll only the table, not its header. */
+@media screen {
+  #root .app .inventory-products-card {
+    min-width:0;
+    max-width:100%;
+    box-sizing:border-box;
+    overflow:hidden !important;
+  }
+  #root .app .inventory-products-scroll,
+  #root .app .inventory-lot-table-scroll {
+    display:block;
+    width:100%;
+    max-width:100%;
+    min-width:0;
+    overflow-x:auto !important;
+    overscroll-behavior-x:contain;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:thin;
+  }
+  #root .app .inventory-products-scroll > .inventory-products-table {
+    width:100% !important;
+    min-width:1008px !important;
+    table-layout:fixed !important;
+    border-collapse:separate;
+    border-spacing:0;
+  }
+  #root .app .inventory-products-table col.inventory-col-select {width:38px}
+  #root .app .inventory-products-table col.inventory-col-product {width:auto}
+  #root .app .inventory-products-table col.inventory-col-price {width:106px}
+  #root .app .inventory-products-table col.inventory-col-stock {width:108px}
+  #root .app .inventory-products-table col.inventory-col-expiry {width:144px}
+  #root .app .inventory-products-table col.inventory-col-actions {width:144px}
+  #root .app .inventory-products-table :is(th,td):nth-child(n) {
+    box-sizing:border-box;
+    width:auto !important;
+    min-width:0 !important;
+    max-width:none !important;
+    position:static !important;
+    inset:auto !important;
+    z-index:auto !important;
+    padding:9px 8px;
+    vertical-align:middle;
+    white-space:normal;
+    overflow-wrap:anywhere;
+  }
+  #root .app .inventory-products-table :is(th,td):first-child {text-align:center;padding-inline:4px}
+  #root .app .inventory-products-table :is(th,td):nth-child(3),
+  #root .app .inventory-products-table :is(th,td):nth-child(4),
+  #root .app .inventory-products-table :is(th,td):nth-child(5) {text-align:right;font-variant-numeric:tabular-nums}
+  #root .app .inventory-products-table :is(th,td).inventory-expiry-cell {text-align:center}
+  #root .app .inventory-products-table .inventory-expiry-cell .stock {
+    display:inline-block;
+    box-sizing:border-box;
+    max-width:100%;
+    white-space:normal !important;
+    overflow-wrap:anywhere;
+    font-size:12px !important;
+    line-height:1.35;
+  }
+  #root .app .inventory-products-table :is(th,td).inventory-actions-cell {
+    text-align:center;
+    background:var(--farmi-ui-paper) !important;
+    border-left:1px solid var(--farmi-ui-line);
+  }
+  #root .app .inventory-products-table th.inventory-actions-cell {
+    background:var(--farmi-ui-secondary-bg) !important;
+  }
+  #root .app .inventory-products-table .inventory-row-actions {
+    display:grid;
+    grid-template-columns:repeat(3,34px);
+    justify-content:center;
+    align-items:center;
+    gap:6px;
+    min-width:0;
+    width:100%;
+    white-space:normal;
+  }
+  #root .app .inventory-products-table .inventory-row-actions > button {
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    box-sizing:border-box;
+    flex:none;
+    width:34px !important;
+    min-width:34px !important;
+    max-width:34px !important;
+    height:34px !important;
+    min-height:34px !important;
+    padding:0 !important;
+    border-radius:8px !important;
+  }
+  #root .app .inventory-products-table .inventory-row-actions > button svg {width:16px;height:16px}
+  #root .app .inventory-products-table .product-cell,
+  #root .app .inventory-products-table .product-cell > div {min-width:0;max-width:100%}
+  #root .app .inventory-products-table .product-cell strong {
+    white-space:normal !important;
+    overflow-wrap:anywhere;
+    font-size:14px !important;
+    line-height:1.35;
+  }
+  #root .app .inventory-products-table .product-cell small {
+    font-size:12px !important;
+    white-space:normal !important;
+    overflow-wrap:anywhere;
+  }
+  #root .app .inventory-lot-table-scroll > .inventory-lot-table {
+    table-layout:auto;
+    width:100%;
+    min-width:760px !important;
+  }
+  #root .app .inventory-lot-table-scroll > .inventory-kardex-table {
+    table-layout:auto;
+    width:100%;
+    min-width:960px !important;
+  }
+  #root .app .inventory-lot-table-scroll :is(th,td) {
+    position:static;
+    white-space:normal;
+    overflow-wrap:anywhere;
+    vertical-align:middle;
+    line-height:1.4;
+  }
+  #root .app .inventory-lot-table-scroll :is(.inventory-lot-table td:nth-child(2),.inventory-kardex-table td:nth-child(4)) {
+    min-width:120px;
+    white-space:nowrap;
+  }
+  #root .app .inventory-lots-kardex,
+  #root .app .inventory-tab-panel {min-width:0;max-width:100%;box-sizing:border-box}
+  @media(max-width:760px) {
+    #root .app .inventory-products-card > .card-title {flex-wrap:wrap}
+    #root .app .inventory-products-card > .inventory-movement-pagination {flex-wrap:wrap;gap:8px}
+  }
+}
