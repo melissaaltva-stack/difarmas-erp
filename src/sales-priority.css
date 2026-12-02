@@ -66,3 +66,22 @@
 @media(max-width:560px){#root .app .sales-expiry-search-row{flex-wrap:wrap;gap:6px}#root .app .sales-expiry-search-row>.invoice-search,#root .app .sales-expiry-search-row>.search-pos{flex-basis:100%}#root .app .sales-expiry-control{margin-left:auto}#root .app .sales-expiry-trigger{min-height:38px}#root .app .sales-expiry-dialog{padding:12px}#root .app .sales-expiry-filter{flex-wrap:wrap}#root .app .sales-expiry-filter input{flex-basis:65%}}
 }
 @media print{.sales-expiry-control,.sales-expiry-dialog{display:none!important}}
+
+@media screen {
+#root .app .sales-expiry-ticker{display:flex;align-items:center;gap:7px;width:100%;min-width:0;height:28px;min-height:28px;box-sizing:border-box;margin:6px 0 0;padding:0 6px;border:1px solid #efd9b3;border-radius:6px;background:#fff7e8;color:#874400;overflow:hidden}
+#root .app .sales-expiry-ticker-label{display:flex;align-items:center;gap:5px;flex:0 0 auto;font-size:11px!important;font-weight:650;white-space:nowrap;border-right:1px solid #e6cda2;padding-right:7px}
+#root .app .sales-expiry-ticker-product{display:flex;align-items:center;justify-content:flex-start;gap:7px;flex:1 1 0;min-width:0;max-width:100%;height:26px;min-height:0!important;padding:0!important;margin:0!important;border:0!important;background:transparent!important;color:inherit!important;box-shadow:none!important;text-align:left;cursor:pointer;white-space:nowrap}
+#root .app .sales-expiry-ticker-name{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:12px!important;font-weight:600;animation:farmi-expiry-in .2s ease-out}
+#root .app .sales-expiry-ticker-days{flex:0 0 auto;font-size:11px!important;font-variant-numeric:tabular-nums}
+#root .app .sales-expiry-ticker-actions{display:flex;align-items:center;gap:2px;flex:0 0 auto}
+#root .app .sales-expiry-ticker-action{display:grid;place-items:center;width:23px;height:24px;min-width:0!important;min-height:0!important;padding:0!important;margin:0!important;border:0!important;border-radius:4px;background:transparent!important;color:inherit!important;box-shadow:none!important;cursor:pointer}
+#root .app .sales-expiry-ticker-action:hover{background:#f6e6c9!important}
+#root .app .sales-expiry-ticker :is(button):focus-visible{outline:1px solid currentColor;outline-offset:-2px}
+#root .app[data-theme="dark"] .sales-expiry-ticker{background:#493722;border-color:#765b37;color:#ffe0a7}
+#root .app[data-theme="dark"] .sales-expiry-ticker-label{border-color:#765b37}
+#root .app[data-theme="dark"] .sales-expiry-ticker-action:hover{background:#62472a!important}
+@keyframes farmi-expiry-in{from{opacity:.35;transform:translateY(2px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){#root .app .sales-expiry-ticker-name{animation:none}}
+@media(max-width:560px){#root .app .sales-expiry-ticker{gap:4px;padding:0 4px}#root .app .sales-expiry-ticker-label{gap:3px;padding-right:4px}#root .app .sales-expiry-ticker-product{gap:4px}}
+}
+@media print{.sales-expiry-ticker{display:none!important}}

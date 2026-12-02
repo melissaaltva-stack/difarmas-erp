@@ -48,3 +48,8 @@ export function buildSalesPriorities({products,lots,fefoProductIds,sales,adjustm
  }
  return out.sort((a,b)=>a.rank-b.rank||a.daysRemaining-b.daysRemaining||b.available-a.available||a.product.id-b.product.id);
 }
+
+/** One entry per product, using only its closest eligible expiry. */
+export function selectUrgentExpiryProducts(items:Iterable<SalesPriority>):SalesPriority[]{
+ return Array.from(items).filter(p=>p.expiringLots.some(l=>l.daysRemaining>=1&&l.daysRemaining<=30&&l.quantity>0)).sort((a,b)=>a.daysRemaining-b.daysRemaining||a.product.name.localeCompare(b.product.name,'es')||a.product.id-b.product.id).slice(0,10);
+}

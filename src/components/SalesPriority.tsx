@@ -1,7 +1,7 @@
-import {createContext,useContext,useId,useMemo,useRef,useState,type ReactNode} from 'react';
-import {Flag,Search,Pencil,BellRing,CalendarClock,X} from 'lucide-react';
+import {createContext,useContext,useEffect,useId,useMemo,useRef,useState,type ReactNode} from 'react';
+import {Flag,Search,Pencil,BellRing,CalendarClock,X,Clock,Pause,Play,ChevronRight} from 'lucide-react';
 import type {Product} from '../domain/types';
-import type {SalesPriority} from '../services/salesPriorityService';
+import {selectUrgentExpiryProducts,type SalesPriority} from '../services/salesPriorityService';
 const PriorityContext=createContext<ReadonlyMap<number,SalesPriority>>(new Map());
 export function SalesPriorityProvider({items,children}:{items:SalesPriority[];children:ReactNode}){
  const index=useMemo(()=>new Map(items.map(p=>[p.product.id,p])),[items]);
@@ -11,6 +11,29 @@ const label=(p:SalesPriority)=>p.rank<=2?'Vence en '+p.daysRemaining+' d':p.rank
 export function SalesPriorityMark({productId}:{productId:number}){
  const p=useContext(PriorityContext).get(productId);
  return p?<span className={'sales-priority-mark priority-'+p.rank} title={p.reasons.map(r=>r.text).join(' · ')}><Flag size={12} aria-hidden="true"/>{label(p)}</span>:null;
+}
+export function SalesExpiryTicker({onSearch}:{onSearch:(value:string)=>void}){
+ const index=useContext(PriorityContext);
+ const items=useMemo(()=>selectUrgentExpiryProducts(index.values()),[index]);
+ const identity=items.map(item=>item.product.id).join(',');
+ const [step,setStep]=useState(0),[paused,setPaused]=useState(false),[hovered,setHovered]=useState(false),[focused,setFocused]=useState(false);
+ const count=items.length;
+ useEffect(()=>{setStep(0);},[identity]);
+ useEffect(()=>{
+  if(count<2||paused||hovered||focused)return;
+  const timer=window.setInterval(()=>setStep(current=>(current+1)%count),5000);
+  return ()=>window.clearInterval(timer);
+ },[identity,count,paused,hovered,focused]);
+ const current=items[step%Math.max(1,count)];
+ if(!current)return null;
+ const name=current.product.name,days=current.daysRemaining;
+ return <div className="sales-expiry-ticker" role="region" aria-label="Vencimientos urgentes" onMouseEnter={()=>setHovered(true)} onMouseLeave={()=>setHovered(false)} onFocus={()=>setFocused(true)} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setFocused(false);}}>
+  <span className="sales-expiry-ticker-label"><Clock size={13} aria-hidden="true"/><span>Vence pronto</span></span>
+  <button type="button" className="sales-expiry-ticker-product" title={name+' · Vence en '+days+' días. Localizar producto'} aria-label={'Localizar '+name+'; vence en '+days+' días'} onClick={()=>onSearch(current.product.code||name)}>
+   <span key={current.product.id} className="sales-expiry-ticker-name">{name}</span><span className="sales-expiry-ticker-days">{days} {days===1?'día':'días'}</span>
+  </button>
+  {count>1&&<div className="sales-expiry-ticker-actions"><button type="button" className="sales-expiry-ticker-action" aria-label={paused?'Reanudar rotación':'Pausar rotación'} onClick={()=>setPaused(value=>!value)}>{paused?<Play size={13}/>:<Pause size={13}/>}</button><button type="button" className="sales-expiry-ticker-action" aria-label="Siguiente vencimiento" onClick={()=>setStep(value=>(value+1)%count)}><ChevronRight size={15}/></button></div>}
+ </div>;
 }
 export function SalesExpiryReminder({onSearch}:{onSearch:(value:string)=>void}){
  const index=useContext(PriorityContext);
