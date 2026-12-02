@@ -1,21 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BrainCircuit, Sparkles, AlertTriangle, Package, TrendingUp, Wallet, CalendarClock, Search, Bell, CheckCircle2, Clock3, RotateCcw, Activity } from 'lucide-react';
-import type { Product, SaleRecord, PurchaseRecord, Expense, Receivable, Payable, InventoryMovement } from '../domain/types';
-import { localDateKey } from '../utils/dates';
+import type { Product, SaleRecord, PurchaseRecord, Expense, Receivable, Payable, InventoryMovement, SaleAdjustmentRecord, InventoryLot } from '../domain/types';
+import {businessDateKey,receivableBalance} from '../services/reportingService';
+import {adminTopic,adminSales,adminExpiry,daysFrom,shiftBusinessDay,observedSince} from '../services/adminAssistantService';
 import { requireSupabase } from '../services/supabaseClient';
 
-type Props = { userId:string; products: Product[]; sales: SaleRecord[]; purchases: PurchaseRecord[]; expenses: Expense[]; receivables: Receivable[]; payables: Payable[]; movements: InventoryMovement[]; variant?:'page'|'floating' };
+type Props = { userId:string; products: Product[]; sales: SaleRecord[]; purchases: PurchaseRecord[]; expenses: Expense[]; receivables: Receivable[]; payables: Payable[]; movements: InventoryMovement[]; adjustments: SaleAdjustmentRecord[]; lots:InventoryLot[]; fefoIds:number[]; variant?:'page'|'floating' };
 type AgentAlert = { id:string; title:string; detail:string; category:'Inventario'|'Vencimientos'|'Cuentas por cobrar'|'Cuentas por pagar'|'Finanzas'; severity:'critical'|'warning'|'info'; createdAt:string };
 type HandledAlert = AgentAlert & { attendedAt:string };
 type StoredAlert = { id:string; title:string; detail:string; category:AgentAlert['category']; severity:AgentAlert['severity']; status:'pending'|'attended'; detected_at:string; attended_at:string|null };
 const cash=(n:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'}).format(n);
-const dayKey=()=>localDateKey();
-const daysTo=(date:string)=>{if(!date)return Infinity;const d=new Date(date.length===10?date+'T12:00:00':date);return Number.isNaN(d.getTime())?Infinity:Math.ceil((d.getTime()-new Date(dayKey()+'T12:00:00').getTime())/86400000);};
+const dayKey=()=>businessDateKey(new Date());
+const daysTo=(date:string)=>daysFrom(date,dayKey());
 
-export function AiAssistant({userId,products,sales,purchases,expenses,receivables,payables,movements,variant='page'}:Props){
+export function AiAssistant({userId,products,sales,purchases,expenses,receivables,payables,movements,adjustments,lots,fefoIds,variant='page'}:Props){
   const [question,setQuestion]=useState('');
   const [answer,setAnswer]=useState('');
-  const [active,setActive]=useState('resumen');
+  
   const [view,setView]=useState<'assistant'|'analysis'|'alerts'>('assistant');
   const [storedAlerts,setStoredAlerts]=useState<StoredAlert[]>([]);
   const [alertLoadError,setAlertLoadError]=useState('');
@@ -37,43 +38,32 @@ export function AiAssistant({userId,products,sales,purchases,expenses,receivable
     return()=>{alive=false;window.clearInterval(timer);window.removeEventListener('focus',onFocus);};
   },[userId]);
 
-  const stockAlerts=useMemo(()=>products.filter(p=>p.stock<=p.minStock),[products]);
-  const expiryAlerts=useMemo(()=>products.filter(p=>daysTo(p.expiry)<=90).sort((a,b)=>daysTo(a.expiry)-daysTo(b.expiry)),[products]);
-  const overdueAR=receivables.filter(x=>x.total+(x.debitNotes??0)-x.paid-(x.creditNotes??0)>0&&x.dueDate&&x.dueDate<dayKey());
-  const overdueAP=payables.filter(x=>x.total>x.paid&&x.dueDate&&x.dueDate<dayKey());
-  const ar=receivables.reduce((n,x)=>n+Math.max(0,x.total+(x.debitNotes??0)-x.paid-(x.creditNotes??0)),0);
+  const today=dayKey();
+  const stockProducts=products.filter(p=>p.itemType!=='Servicio'&&p.itemType!=='Insumo'&&Number.isFinite(p.stock)&&p.stock>=0);
+  const stockAlerts=stockProducts.filter(p=>Number.isFinite(p.minStock)&&p.minStock>0&&p.stock<=p.minStock);
+  const expiry=adminExpiry(products,lots,fefoIds,today),expiryAlerts=expiry.rows;
+  const overdueAR=receivables.filter(x=>receivableBalance(x)>0&&daysTo(x.dueDate)<0);
+  const overdueAP=payables.filter(x=>x.total>x.paid&&daysTo(x.dueDate)<0);
+  const ar=receivables.reduce((n,x)=>n+receivableBalance(x),0);
   const ap=payables.reduce((n,x)=>n+Math.max(0,x.total-x.paid),0);
-  const month=dayKey().slice(0,7);
-  const monthSales=sales.filter(x=>x.date.startsWith(month)).reduce((n,x)=>n+x.total,0);
-  const monthProfit=sales.filter(x=>x.date.startsWith(month)).reduce((n,x)=>n+x.profit,0);
-  const monthExpenses=expenses.filter(x=>x.date.startsWith(month)).reduce((n,x)=>n+x.amount,0);
-  const currentTime=new Date(dayKey()+'T23:59:59').getTime();
-  const dayMs=86400000;
-  const saleTime=(value:string)=>{const parsed=new Date(value.length===10?value+'T12:00:00':value).getTime();return Number.isFinite(parsed)?parsed:0;};
-  const inPeriod=(value:string,start:number,end:number)=>{const t=saleTime(value);return t>=start&&t<end;};
-  const currentPeriodSales=sales.filter(s=>inPeriod(s.date,currentTime-30*dayMs,currentTime+1));
-  const previousPeriodSales=sales.filter(s=>inPeriod(s.date,currentTime-60*dayMs,currentTime-30*dayMs));
-  const periodRevenue=currentPeriodSales.reduce((n,s)=>n+s.total,0);
-  const previousRevenue=previousPeriodSales.reduce((n,s)=>n+s.total,0);
-  const periodProfit=currentPeriodSales.reduce((n,s)=>n+s.profit,0);
-  const periodExpenses=expenses.filter(e=>inPeriod(e.date,currentTime-30*dayMs,currentTime+1)).reduce((n,e)=>n+e.amount,0);
+  const month=today.slice(0,7);
+  const summary=adminSales(sales,adjustments,today);
+  const monthSales=summary.month.amount,monthProfit=summary.month.profit;
+  const monthExpenses=expenses.filter(x=>{const d=businessDateKey(x.date);return d.startsWith(month)&&d<=today;}).reduce((n,x)=>n+x.amount,0);
+  const periodRevenue=summary.current.revenue,previousRevenue=summary.previous.revenue,periodProfit=summary.current.profit;
+  const periodExpenses=expenses.filter(e=>{const d=businessDateKey(e.date);return d>=shiftBusinessDay(today,-29)&&d<=today;}).reduce((n,e)=>n+e.amount,0);
   const revenueChange=previousRevenue>0?((periodRevenue-previousRevenue)/previousRevenue)*100:null;
-  const productPerformance=new Map<number,{name:string;qty:number;revenue:number;profit:number;lastSold:number}>();
-  sales.filter(s=>inPeriod(s.date,currentTime-60*dayMs,currentTime+1)).forEach(s=>(s.items??[]).forEach(line=>{
-    const existing=productPerformance.get(line.productId)??{name:line.productName,qty:0,revenue:0,profit:0,lastSold:0};
-    existing.qty+=Number(line.qty)||0;existing.revenue+=Number(line.revenue)||0;existing.profit+=Number(line.profit)||0;
-    existing.lastSold=Math.max(existing.lastSold,saleTime(s.date));productPerformance.set(line.productId,existing);
-  }));
-  const topProducts=[...productPerformance.values()].sort((a,b)=>b.revenue-a.revenue).slice(0,5);
-  const stockAnalysis=products.map(p=>{
-    const sold=productPerformance.get(p.id)?.qty??0;
-    const daily=sold/60;
-    return {...p,sold60:sold,coverageDays:daily>0?p.stock/daily:null};
+  const productPerformance=new Map(summary.products.map(p=>[p.productId,p]));
+  const topProducts=summary.products.filter(p=>p.units>0).sort((a,b)=>b.revenue-a.revenue).slice(0,5).map(p=>({...p,qty:p.units}));
+  const firstObserved=observedSince(sales,movements,today);
+  const stockAnalysis=stockProducts.map(p=>{
+    const sold=Math.max(0,productPerformance.get(p.id)?.units??0);
+    return {...p,sold60:sold,coverageDays:sold>0?p.stock/(sold/60):null};
   });
-  const noMovementProducts=stockAnalysis.filter(p=>p.stock>0&&p.sold60===0);
+  const noMovementProducts=stockAnalysis.filter(p=>p.stock>0&&p.sold60===0&&(firstObserved.get(p.id)??'9999')<=shiftBusinessDay(today,-59));
   const criticalCoverage=stockAnalysis.filter(p=>p.coverageDays!==null&&p.coverageDays<=7&&p.stock>0).sort((a,b)=>(a.coverageDays??0)-(b.coverageDays??0));
   const arAging=receivables.reduce((acc,item)=>{
-    const balance=Math.max(0,item.total+(item.debitNotes??0)-item.paid-(item.creditNotes??0));
+    const balance=receivableBalance(item);
     const late=item.dueDate?Math.max(0,-daysTo(item.dueDate)):0;
     if(balance>0&&late>0){const bucket:'1–30 días'|'31–60 días'|'Más de 60 días'=late<=30?'1–30 días':late<=60?'31–60 días':'Más de 60 días';acc[bucket]+=balance;}
     return acc;
@@ -84,22 +74,22 @@ export function AiAssistant({userId,products,sales,purchases,expenses,receivable
     if(balance>0&&late>0){const bucket:'1–30 días'|'31–60 días'|'Más de 60 días'=late<=30?'1–30 días':late<=60?'31–60 días':'Más de 60 días';acc[bucket]+=balance;}
     return acc;
   },{'1–30 días':0,'31–60 días':0,'Más de 60 días':0});
-  const periodMargin=periodRevenue>0?(periodProfit/periodRevenue)*100:0;
+  const periodMargin=periodRevenue>0?(periodProfit/periodRevenue)*100:null;
   const periodNet=periodProfit-periodExpenses;
   const analyticalFindings=[
     ...(revenueChange!==null?[{level:revenueChange< -10?'warning':'info',title:'Tendencia de ventas',detail:'Las ventas de los últimos 30 días '+(revenueChange>=0?'subieron ':'bajaron ')+Math.abs(revenueChange).toFixed(1)+'% frente a los 30 días anteriores.'}]:[{level:'info',title:'Tendencia de ventas',detail:'Aún no hay un período anterior con ventas para comparar.'}]),
-    {level:periodMargin<15&&periodRevenue>0?'warning':'info',title:'Margen bruto registrado',detail:'El margen de los últimos 30 días es '+periodMargin.toFixed(1)+'%. Verifica costos, descuentos y precios si está por debajo de tu objetivo.'},
+    {level:periodMargin!==null&&periodMargin<15?'warning':'info',title:'Margen bruto registrado',detail:periodMargin===null?'No hay ingresos netos positivos para calcular el margen.':'El margen de los últimos 30 días es '+periodMargin.toFixed(1)+'%. Verifica costos, descuentos y precios si está por debajo de tu objetivo.'},
     ...(criticalCoverage.length?[{level:'warning',title:'Riesgo de agotamiento',detail:criticalCoverage.length+' producto(s) tienen cobertura estimada de 7 días o menos, según las ventas de los últimos 60 días.'}]:[]),
-    ...(noMovementProducts.length?[{level:'warning',title:'Inventario sin movimiento',detail:noMovementProducts.length+' producto(s) con existencia no registran ventas en los últimos 60 días. Revisa vencimientos y compras antes de reponer.'}]:[]),
+    ...(noMovementProducts.length?[{level:'warning',title:'Inventario sin movimiento',detail:noMovementProducts.length+' producto(s) con existencia tienen historial observado de al menos 60 días y no registran unidades netas vendidas en ese período. Revisa vencimientos y compras antes de reponer.'}]:[]),
     ...(arAging['Más de 60 días']>0?[{level:'warning',title:'Cartera antigua',detail:'Hay '+cash(arAging['Más de 60 días'])+' en cuentas por cobrar con más de 60 días de atraso.'}]:[]),
     ...(periodNet<0&&periodRevenue>0?[{level:'warning',title:'Presión de gastos',detail:'Los gastos registrados superan la utilidad bruta de los últimos 30 días por '+cash(Math.abs(periodNet))+'.'}]:[])
   ];
   const insights=useMemo(()=>[
     {title:'Inventario por reponer',value:String(stockAlerts.length),detail:'Productos en o por debajo del stock mínimo',icon:Package,kind:stockAlerts.length?'warning':'ok'},
-    {title:'Próximos vencimientos',value:String(expiryAlerts.length),detail:'Productos vencidos o que vencen en 90 días',icon:CalendarClock,kind:expiryAlerts.length?'warning':'ok'},
+    {title:'Próximos vencimientos',value:String(expiry.count),detail:'Productos con vencimiento verificable ≤90 días',icon:CalendarClock,kind:expiry.count?'warning':'ok'},
     {title:'Cuentas por cobrar',value:cash(ar),detail:overdueAR.length+' cuentas vencidas',icon:TrendingUp,kind:overdueAR.length?'warning':'normal'},
     {title:'Cuentas por pagar',value:cash(ap),detail:overdueAP.length+' cuentas vencidas',icon:Wallet,kind:overdueAP.length?'warning':'normal'}
-  ],[stockAlerts.length,expiryAlerts.length,ar,ap,overdueAR.length,overdueAP.length]);
+  ],[stockAlerts.length,expiry.count,ar,ap,overdueAR.length,overdueAP.length]);
 
   const activeAlerts:AgentAlert[]=storedAlerts.filter(item=>item.status==='pending').map(item=>({id:item.id,title:item.title,detail:item.detail,category:item.category,severity:item.severity,createdAt:item.detected_at.slice(0,10)}));
   const handledAlerts:HandledAlert[]=storedAlerts.filter(item=>item.status==='attended'&&item.attended_at).map(item=>({id:item.id,title:item.title,detail:item.detail,category:item.category,severity:item.severity,createdAt:item.detected_at.slice(0,10),attendedAt:item.attended_at!}));
@@ -113,27 +103,30 @@ export function AiAssistant({userId,products,sales,purchases,expenses,receivable
   };
 
   const generate=(raw:string)=>{
-    setQuestion(raw);const q=raw.toLowerCase();let result='';
-    if(q.includes('venc')||q.includes('caduc')||q.includes('fecha')){
-      result='REVISIÓN DE VENCIMIENTOS\\n'+(expiryAlerts.length?expiryAlerts.map(p=>{const d=daysTo(p.expiry);return '• '+p.name+' — '+(d<0?'VENCIDO hace '+Math.abs(d)+' días':d===0?'vence hoy':'vence en '+d+' días')+' (lote '+(p.lot||'sin lote')+', existencia '+p.stock+')';}).join('\\n'):'No hay productos con vencimiento registrado dentro de los próximos 90 días. Verifica que las fechas estén ingresadas.');
-      if(expiryAlerts.some(p=>daysTo(p.expiry)<0))result+='\\n\\nAcción: separar y bloquear los productos vencidos según el procedimiento de la farmacia.';
-      else if(expiryAlerts.length)result+='\\n\\nAcción: revisar lotes próximos a vencer y priorizar rotación segura conforme a las políticas de la farmacia.';
-    }else if(q.includes('stock')||q.includes('invent')||q.includes('repon')||q.includes('comprar')){
-      result='SUGERENCIA DE REPOSICIÓN\\n'+(stockAlerts.length?stockAlerts.map(p=>'• '+p.name+' — existencia '+p.stock+', mínimo '+p.minStock+', diferencia '+Math.max(0,p.minStock-p.stock)+' unidades para llegar al mínimo.').join('\\n'):'No hay productos por debajo del mínimo de stock registrado.')+'\\n\\nAntes de comprar, verifica ventas recientes, pedidos pendientes y disponibilidad con proveedores.';
-    }else if(q.includes('venta')||q.includes('rentab')||q.includes('ganancia')||q.includes('utilidad')){
-      result='RESUMEN DE VENTAS DEL MES\\n• Ventas registradas: '+cash(monthSales)+'\\n• Utilidad registrada en ventas: '+cash(monthProfit)+'\\n• Gastos registrados: '+cash(monthExpenses)+'\\n• Diferencia simple utilidad menos gastos: '+cash(monthProfit-monthExpenses)+'\\n\\nEsta diferencia es una referencia operativa, no sustituye el cierre contable ni contempla ajustes o impuestos que no estén registrados.';
-    }else if(q.includes('cobrar')||q.includes('cliente')||q.includes('vencida')||q.includes('cuenta por cobrar')){
-      result='PRIORIZAR COBROS\\n• Saldo total por cobrar: '+cash(ar)+'\\n• Cuentas vencidas: '+overdueAR.length+'\\n'+(overdueAR.length?overdueAR.map(x=>'• '+x.customer+' — saldo '+cash(Math.max(0,x.total+(x.debitNotes??0)-x.paid-(x.creditNotes??0)))+' — vencimiento '+x.dueDate).join('\\n'):'No hay cuentas vencidas según las fechas registradas.')+'\\n\\nSugerencia: confirmar el saldo y contactar al cliente antes de registrar un cobro.';
-    }else if(q.includes('pagar')||q.includes('proveedor')||q.includes('cuenta por pagar')){
-      result='PRIORIZAR PAGOS\\n• Saldo total por pagar: '+cash(ap)+'\\n• Cuentas vencidas: '+overdueAP.length+'\\n'+(overdueAP.length?overdueAP.map(x=>'• '+x.supplier+' — saldo '+cash(Math.max(0,x.total-x.paid))+' — vencimiento '+x.dueDate).join('\\n'):'No hay cuentas vencidas según las fechas registradas.')+'\\n\\nSugerencia: revisar caja disponible y condiciones del proveedor antes de programar pagos.';
-    }else if(q.includes('movimiento')||q.includes('ajuste')){
-      result='ACTIVIDAD DE INVENTARIO\\n• Movimientos registrados: '+movements.length+'\\n• Ventas registradas: '+movements.filter(m=>m.type==='Venta').length+' movimientos\\n• Compras registradas: '+movements.filter(m=>m.type==='Compra').length+' movimientos\\n• Ajustes registrados: '+movements.filter(m=>m.type==='Ajuste').length+' movimientos\\n\\nUsa el reporte de movimientos de inventario para revisar fecha, producto y referencia.';
-    }else if(q.includes('compra')||q.includes('gasto')){
-      result='COMPRAS Y GASTOS DEL MES\\n• Compras registradas: '+cash(purchases.filter(x=>x.date.startsWith(month)).reduce((n,x)=>n+x.total,0))+'\\n• Gastos registrados: '+cash(monthExpenses)+'\\n\\nCompara estos importes con facturas, pagos y movimientos de caja para verificar que no falten registros.';
-    }else{
-      result='RESUMEN OPERATIVO\\n• Ventas de este mes: '+cash(monthSales)+'\\n• Utilidad registrada en ventas: '+cash(monthProfit)+'\\n• Gastos registrados este mes: '+cash(monthExpenses)+'\\n• Productos por reponer: '+stockAlerts.length+'\\n• Productos con vencimiento en 90 días o menos: '+expiryAlerts.length+'\\n• Saldo por cobrar: '+cash(ar)+' ('+overdueAR.length+' vencidas)\\n• Saldo por pagar: '+cash(ap)+' ('+overdueAP.length+' vencidas)\\n\\nElige una consulta rápida para obtener una lista más detallada. Las sugerencias se calculan con los datos guardados en el ERP.';
+    setQuestion(raw);const topic=adminTopic(raw);let result='';
+    if(topic==='expiry'){
+      result='REVISIÓN DE VENCIMIENTOS\n'+(expiry.count?expiryAlerts.map(r=>'• '+r.product.name+' — '+(r.days<0?'VENCIDO hace '+Math.abs(r.days)+' días':r.days===0?'vence hoy':'vence en '+r.days+' días')+' (lote '+(r.lot||'sin lote')+', existencia '+r.quantity+(r.blocked?', bloqueado':'')+')').join('\n'):'No hay vencimientos verificables dentro de los próximos 90 días.')+'\nProductos con fechas o lotes sin verificar: '+expiry.unverified;
+      if(expiryAlerts.some(p=>p.days<=0))result+='\n\nAcción: separar y bloquear los productos vencidos según el procedimiento de la farmacia.';
+      else if(expiry.count)result+='\n\nAcción: revisar lotes próximos a vencer y priorizar rotación segura conforme a las políticas de la farmacia.';
+    }else if(topic==='stock'){
+      result='SUGERENCIA DE REPOSICIÓN\n'+(stockAlerts.length?stockAlerts.map(p=>'• '+p.name+' — existencia '+p.stock+', mínimo '+p.minStock+', diferencia '+Math.max(0,p.minStock-p.stock)+' unidades para llegar al mínimo.').join('\n'):'No hay productos por debajo del mínimo de stock registrado.')+'\n\nAntes de comprar, verifica ventas recientes, pedidos pendientes y disponibilidad con proveedores.';
+    }else if(topic==='sales'){
+      result='RESUMEN DE VENTAS DEL MES\n• Ventas netas de devoluciones (incl. ISV): '+cash(monthSales)+'\n• Utilidad bruta ajustada: '+cash(monthProfit)+'\n• Gastos registrados: '+cash(monthExpenses)+'\n• Diferencia simple utilidad menos gastos: '+cash(monthProfit-monthExpenses)+'\n\nEsta diferencia es una referencia operativa, no sustituye el cierre contable ni contempla ajustes o impuestos que no estén registrados.';
+    }else if(topic==='ar'){
+      result='PRIORIZAR COBROS\n• Saldo total por cobrar: '+cash(ar)+'\n• Cuentas vencidas: '+overdueAR.length+'\n'+(overdueAR.length?overdueAR.map(x=>'• '+x.customer+' — saldo '+cash(Math.max(0,x.total+(x.debitNotes??0)-x.paid-(x.creditNotes??0)))+' — vencimiento '+x.dueDate).join('\n'):'No hay cuentas vencidas según las fechas registradas.')+'\n\nSugerencia: confirmar el saldo y contactar al cliente antes de registrar un cobro.';
+    }else if(topic==='ap'){
+      result='PRIORIZAR PAGOS\n• Saldo total por pagar: '+cash(ap)+'\n• Cuentas vencidas: '+overdueAP.length+'\n'+(overdueAP.length?overdueAP.map(x=>'• '+x.supplier+' — saldo '+cash(Math.max(0,x.total-x.paid))+' — vencimiento '+x.dueDate).join('\n'):'No hay cuentas vencidas según las fechas registradas.')+'\n\nSugerencia: revisar caja disponible y condiciones del proveedor antes de programar pagos.';
+    }else if(topic==='movement'){
+      result='ACTIVIDAD DE INVENTARIO\n• Movimientos registrados: '+movements.length+'\n• Ventas netas de devoluciones (incl. ISV): '+movements.filter(m=>m.type==='Venta').length+' movimientos\n• Compras registradas: '+movements.filter(m=>m.type==='Compra').length+' movimientos\n• Ajustes registrados: '+movements.filter(m=>m.type==='Ajuste').length+' movimientos\n\nUsa el reporte de movimientos de inventario para revisar fecha, producto y referencia.';
+    }else if(topic==='purchase'){
+      result='COMPRAS Y GASTOS DEL MES\n• Compras registradas: '+cash(purchases.filter(x=>businessDateKey(x.date).startsWith(month)&&businessDateKey(x.date)<=today).reduce((n,x)=>n+x.total,0))+'\n• Gastos registrados: '+cash(monthExpenses)+'\n\nCompara estos importes con facturas, pagos y movimientos de caja para verificar que no falten registros.';
+    }else if(topic==='summary'){
+      result='RESUMEN OPERATIVO\n• Ventas del mes netas de devoluciones (incl. ISV): '+cash(monthSales)+'\n• Utilidad bruta ajustada: '+cash(monthProfit)+'\n• Gastos registrados este mes: '+cash(monthExpenses)+'\n• Productos por reponer: '+stockAlerts.length+'\n• Productos con vencimiento en 90 días o menos: '+expiry.count+'\n• Saldo por cobrar: '+cash(ar)+' ('+overdueAR.length+' vencidas)\n• Saldo por pagar: '+cash(ap)+' ('+overdueAP.length+' vencidas)\n\nElige una consulta rápida para obtener una lista más detallada. Las sugerencias se calculan con los datos guardados en el ERP.';
     }
-    setAnswer(result);setActive(q.includes('venc')||q.includes('caduc')?'vencimientos':q.includes('stock')||q.includes('invent')||q.includes('repon')||q.includes('comprar')?'stock':q.includes('cobrar')||q.includes('cliente')?'cobros':q.includes('pagar')||q.includes('proveedor')?'pagos':q.includes('venta')||q.includes('rentab')||q.includes('ganancia')?'ventas':'resumen');
+    else{result='No puedo interpretar esta consulta con las reglas actuales. Selecciona una consulta rápida o especifica ventas, inventario, vencimientos, cuentas por cobrar o pagar, compras o gastos.';}
+    if(summary.missingAdjustmentReferences>0&&(topic==='sales'||topic==='summary'))result+='\nAdvertencia: existen ajustes sin venta original en el historial de 60 días. Revisa Reportes antes de usar estos importes.';
+    setAnswer(result);
+
   };
   const iconFor=(category:AgentAlert['category'])=>category==='Inventario'?Package:category==='Vencimientos'?CalendarClock:category==='Cuentas por cobrar'?TrendingUp:category==='Cuentas por pagar'?Wallet:Activity;
 
@@ -148,14 +141,14 @@ export function AiAssistant({userId,products,sales,purchases,expenses,receivable
     </>:view==='analysis'?<>
       <section className="ai-analysis-intro"><div><h3><Activity size={18}/> Análisis de los últimos 30 y 60 días</h3><p>Comparaciones y señales calculadas con ventas, líneas de productos, inventario y cuentas registradas. No se modifican datos.</p></div></section>
       <div className="grid metrics ai-analysis-metrics">
-        <article className="card metric"><div className="metric-top"><span>Ventas últimos 30 días</span><TrendingUp size={18}/></div><strong>{cash(periodRevenue)}</strong><small>{revenueChange===null?'Sin período comparable':(revenueChange>=0?'↑ ':'↓ ')+Math.abs(revenueChange).toFixed(1)+'% frente a los 30 días previos'}</small></article>
-        <article className="card metric"><div className="metric-top"><span>Margen bruto</span><Activity size={18}/></div><strong>{periodMargin.toFixed(1)}%</strong><small>Utilidad registrada / ventas</small></article>
+        <article className="card metric"><div className="metric-top"><span>Ventas netas sin ISV · 30 días</span><TrendingUp size={18}/></div><strong>{cash(periodRevenue)}</strong><small>{revenueChange===null?'Sin período comparable':(revenueChange>=0?'↑ ':'↓ ')+Math.abs(revenueChange).toFixed(1)+'% frente a los 30 días previos'}</small></article>
+        <article className="card metric"><div className="metric-top"><span>Margen bruto</span><Activity size={18}/></div><strong>{periodMargin===null?'—':periodMargin.toFixed(1)+'%'}</strong><small>Utilidad registrada / ventas</small></article>
         <article className="card metric"><div className="metric-top"><span>Utilidad menos gastos</span><Wallet size={18}/></div><strong>{cash(periodNet)}</strong><small>Referencia operativa de 30 días</small></article>
-        <article className="card metric"><div className="metric-top"><span>Productos sin movimiento</span><Package size={18}/></div><strong>{noMovementProducts.length}</strong><small>Con existencia y sin ventas en 60 días</small></article>
+        <article className="card metric"><div className="metric-top"><span>Productos sin movimiento</span><Package size={18}/></div><strong>{noMovementProducts.length}</strong><small>Con existencia e historial observado de al menos 60 días</small></article>
       </div>
       <div className="ai-analysis-grid">
         <section className="card ai-analysis-panel"><h3>Señales detectadas</h3>{analyticalFindings.length===0?<p>No se detectaron señales relevantes con los datos disponibles.</p>:analyticalFindings.map((item,i)=><div className={'ai-finding '+item.level} key={i}><span/><div><strong>{item.title}</strong><p>{item.detail}</p></div></div>)}</section>
-        <section className="card ai-analysis-panel"><h3>Productos más vendidos</h3>{topProducts.length===0?<p>No hay líneas de venta registradas en los últimos 60 días para comparar productos.</p>:topProducts.map((item,i)=><div className="ai-product-rank" key={item.name+i}><span>{i+1}</span><div><strong>{item.name}</strong><small>{item.qty.toLocaleString('es-HN')} unidades · {cash(item.revenue)}</small></div><b>{cash(item.profit)} utilidad</b></div>)}</section>
+        <section className="card ai-analysis-panel"><h3>Productos por ingresos netos · 60 días</h3>{topProducts.length===0?<p>No hay líneas de venta registradas en los últimos 60 días para comparar productos.</p>:topProducts.map((item,i)=><div className="ai-product-rank" key={item.name+i}><span>{i+1}</span><div><strong>{item.name}</strong><small>{item.qty.toLocaleString('es-HN')} unidades · {cash(item.revenue)}</small></div><b>{cash(item.profit)} utilidad</b></div>)}</section>
         <section className="card ai-analysis-panel"><h3>Cobertura estimada de inventario</h3>{criticalCoverage.length===0?<p>No hay productos con cobertura estimada de 7 días o menos, según ventas registradas.</p>:criticalCoverage.slice(0,6).map(item=><div className="ai-stock-risk" key={item.id}><div><strong>{item.name}</strong><small>Existencia: {item.stock} · Vendidas en 60 días: {item.sold60}</small></div><b>{Math.max(0,Math.floor(item.coverageDays??0))} días</b></div>)}</section>
         <section className="card ai-analysis-panel"><h3>Antigüedad de saldos vencidos</h3><div className="ai-aging-block"><strong>Cuentas por cobrar</strong>{Object.entries(arAging).map(([label,value])=><div key={'ar'+label}><span>{label}</span><b>{cash(value)}</b></div>)}</div><div className="ai-aging-block"><strong>Cuentas por pagar</strong>{Object.entries(apAging).map(([label,value])=><div key={'ap'+label}><span>{label}</span><b>{cash(value)}</b></div>)}</div></section>
       </div>
