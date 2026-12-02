@@ -114,8 +114,8 @@ SQL
 write_cash "$tmp/cash-a.sql" farmi-race-winner "$hold"
 write_cash "$tmp/cash-b.sql" farmi-race-loser ""
 run_race cash-identical-retry "$tmp/cash-a.sql" "$tmp/cash-b.sql" success
-grep '^{' "$tmp/cash-a.log" > "$tmp/cash-result-a"
-grep '^{' "$tmp/cash-b.log" > "$tmp/cash-result-b"
+grep '^{' "$tmp/cash-identical-retry-a.log" > "$tmp/cash-result-a"
+grep '^{' "$tmp/cash-identical-retry-b.log" > "$tmp/cash-result-b"
 cmp "$tmp/cash-result-a" "$tmp/cash-result-b"
 sql <<'SQL'
 do $$ declare receipt jsonb;
