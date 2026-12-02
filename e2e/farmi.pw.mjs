@@ -570,10 +570,18 @@ for(const mode of [{name:'desktop',width:1440,height:900,dark:false},{name:'mobi
    const search=editor.getByRole('textbox',{name:'Buscar producto',exact:true});
    await search.fill(product.name);
    await editor.locator('.invoice-product-add:visible').first().click();
+   const row=editor.locator('.sales-document-line:visible').first();
+   await expect(row.getByText('Vence: 31/12/2099',{exact:true})).toBeVisible();
+   await expect(row.locator('.invoice-code')).toHaveText(/Neto/);
+   const details=row.getByRole('button',{name:'Ver detalles de '+product.name,exact:true});
+   await details.click();
+   await expect(row.locator('.invoice-product-extra-details')).toContainText(product.category);
+   await row.getByRole('button',{name:'Ocultar detalles de '+product.name,exact:true}).click();
+   await expect(row.locator('.invoice-product-extra-details')).toHaveCount(0);
    const measured=await editor.evaluate(root=>{
     const pick=s=>[...root.querySelectorAll(s)].find(e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0);
     const dims=s=>{const e=pick(s);if(!e)throw Error('Missing '+s);const r=e.getBoundingClientRect();return [Math.round(r.left),Math.round(r.width),Math.round(r.height)];};
-    return {header:dims('.invoice-layout>.invoice-header-card'),search:dims('.invoice-search'),cart:dims('.invoice-cart'),number:dims('.invoice-field-number input'),seller:dims('.invoice-field-seller select'),date:dims('.invoice-field-date input'),payment:dims('.invoice-payment-inline select'),price:dims('.invoice-field-price select'),address:dims('.invoice-field-address input'),phone:dims('.invoice-field-phone input'),rtn:dims('.invoice-field-rtn input'),summary:dims('.invoice-cart .invoice-summary'),total:dims('.invoice-cart .invoice-total'),qty:dims('.standard-invoice-lines .invoice-qty'),columns:[...pick('.standard-invoice-lines').querySelectorAll('th')].map(e=>[e.textContent.trim(),Math.round(e.getBoundingClientRect().width)])};
+    return {header:dims('.invoice-layout>.invoice-header-card'),search:dims('.invoice-search'),cart:dims('.invoice-cart'),number:dims('.invoice-field-number input'),seller:dims('.invoice-field-seller select'),date:dims('.invoice-field-date input'),payment:dims('.invoice-payment-inline select'),price:dims('.invoice-field-price select'),address:dims('.invoice-field-address input'),phone:dims('.invoice-field-phone input'),rtn:dims('.invoice-field-rtn input'),summary:dims('.invoice-cart .invoice-summary'),total:dims('.invoice-cart .invoice-total'),qty:dims('.standard-invoice-lines .invoice-qty'),row:dims('.sales-document-line'),description:dims('.sales-document-line .invoice-product-detail'),metadata:dims('.sales-document-line .invoice-product-meta-secondary'),priceInput:dims('.sales-document-line .invoice-line-price'),net:dims('.sales-document-line .invoice-code'),remove:dims('.sales-document-line .icon-button'),columns:[...pick('.standard-invoice-lines').querySelectorAll('th')].map(e=>[e.textContent.trim(),Math.round(e.getBoundingClientRect().width)])};
    });
    console.log('FARMI_DOCUMENT_GEOMETRY '+mode.name+' '+title+' '+JSON.stringify(measured));
    if(base){
