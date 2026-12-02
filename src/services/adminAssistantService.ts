@@ -30,7 +30,7 @@ export function adminSales(sales:SaleRecord[],adjustments:SaleAdjustmentRecord[]
  const references=sales.filter(s=>!ids.has(s.id)&&adjustedIds.has(s.id));
  const allRows=productProfitability([...selectedSales,...references],selectedAdjustments);
  const oldRows=new Map(productProfitability(references,[]).map(r=>[r.productId,r]));
- const products=allRows.map(r=>{const old=oldRows.get(r.productId);return {...r,units:r.units-(old?.units??0),revenue:r.revenue-(old?.revenue??0),profit:r.profit-(old?.profit??0)};});
+ const products=allRows.map(r=>{const old=oldRows.get(r.productId);return {...r,units:r.units-(old?.units??0),revenue:r.revenue-(old?.revenue??0),cost:r.cost-(old?.cost??0),profit:r.profit-(old?.profit??0)};});
  return {month:totals(today.slice(0,7)+'-01',today),current:totals(start30,today),previous:totals(start60,priorEnd),products,missingAdjustmentReferences:adjustments.filter(a=>dateIn(a.date,start60,today)&&!sales.some(s=>s.id===a.saleId)).length};
 }
 export function adminExpiry(products:Product[],lots:InventoryLot[],fefoIds:number[],today:string){

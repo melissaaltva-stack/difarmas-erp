@@ -1,3 +1,4 @@
+import {hasAdminAssistantScope} from './services/adminAssistantService';
 import { CompanySummary } from './components/CompanySummary';
 import { lazy, Suspense, startTransition, useEffect, useMemo, useState } from 'react';
 import {SalesPriorityProvider} from './components/SalesPriority';
@@ -179,7 +180,7 @@ function ActiveApp({ userId, userEmail, userAppMetadata, signOut }: { userId: st
   const [priorityDate,setPriorityDate]=useState(()=>localDateKey());
   useEffect(()=>{const timer=window.setInterval(()=>setPriorityDate(localDateKey()),60000);return()=>window.clearInterval(timer);},[]);
   // Fail closed for the existing cross-module administrative summary.
-  const administrativeScope=['inventario','ventas','facturacion_estandar','compras','finanzas','cuentas_cobrar','cuentas_pagar'].every(canSee);
+  const administrativeScope=hasAdminAssistantScope(canSee);
   const administrativeReady=remoteReady&&syncStatus==='synced';
   const priorityAccess=canSee('inventario')||canSee('ventas')||canSee('facturacion_estandar')||canSee('pedidos')||canSee('cotizaciones');
   const salesPriorities=useMemo(()=>remoteReady&&priorityAccess?buildSalesPriorities({products,lots:inventoryLots,fefoProductIds,sales,adjustments:saleAdjustments,movements:inventoryMovements,now:new Date(priorityDate+'T12:00:00')}):[],[remoteReady,priorityAccess,products,inventoryLots,fefoProductIds,sales,saleAdjustments,inventoryMovements,priorityDate]);
