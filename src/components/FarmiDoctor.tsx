@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AlertTriangle, HeartPulse, LoaderCircle, Send, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { requireSupabase } from '../services/supabaseClient';
+import {nextConversation} from '../services/assistantProtocol';
 
 type Message = { role: 'user' | 'assistant'; content: string };
 
@@ -15,7 +16,7 @@ export function FarmiDoctor() {
     event.preventDefault();
     const question=draft.trim();
     if(!question||busy)return;
-    const next=[...messages,{role:'user' as const,content:question}].slice(-12);
+    const next=nextConversation(messages,question);
     setMessages(next);
     setDraft('');
     setBusy(true);
@@ -25,7 +26,7 @@ export function FarmiDoctor() {
       const token=data.session?.access_token;
       if(!token)throw new Error('Tu sesión expiró. Inicia sesión nuevamente.');
       const response=await fetch('/api/farmi-doctor',{
-        method:'POST',
+        method:'POST',signal:AbortSignal.timeout(30000),
         headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
         body:JSON.stringify({messages:next})
       });
@@ -33,7 +34,7 @@ export function FarmiDoctor() {
       if(!response.ok||!result.answer)throw new Error(result.error||'No se pudo consultar a Farmi.');
       setMessages(current=>[...current,{role:'assistant' as const,content:result.answer!}].slice(-12));
     }catch(e){
-      setError(e instanceof Error?e.message:'No se pudo completar la consulta.');
+      setMessages(messages);setDraft(question);setError(e instanceof Error?e.message:'No se pudo completar la consulta.');
     }finally{
       setBusy(false);
     }
@@ -61,7 +62,7 @@ export function FarmiDoctor() {
       </div>
       {error&&<p className="form-error" role="alert">{error}</p>}
       <form className="farmi-doctor-form" onSubmit={send}>
-        <textarea value={draft} onChange={e=>setDraft(e.target.value)} maxLength={1800} rows={3} placeholder="Escribe tu consulta de salud…" aria-label="Consulta para Farmi" />
+        <textarea disabled={busy} value={draft} onChange={e=>setDraft(e.target.value)} maxLength={1800} rows={3} placeholder="Escribe tu consulta de salud…" aria-label="Consulta para Farmi" />
         <button className="primary" type="submit" disabled={busy||!draft.trim()}><Send size={16}/>{busy?'Consultando…':'Enviar consulta'}</button>
       </form>
       <div className="farmi-doctor-footnote">No compartas identidad, teléfono, dirección, expedientes ni fotografías identificables. La conversación no se guarda en el historial del ERP.</div>
