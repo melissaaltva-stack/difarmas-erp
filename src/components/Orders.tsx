@@ -1,4 +1,4 @@
-import {useAccountWorkspace} from '../hooks/useAccountWorkspace';
+import {draftKey,tabTitleKey,type OrderDraft,type useOrderWorkspace} from '../hooks/useSessionWorkspaces';
 import {WorkspaceStatus} from './WorkspaceStatus';
 import type {SetStateAction} from 'react';
 import {ListPagination,useListPagination} from './ListPagination';
@@ -11,11 +11,7 @@ import type { CartItem, Customer, OrderRecord, Product } from '../domain/types';
 const money=(value:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL',maximumFractionDigits:2}).format(value);
 const orderDate=(value:string)=>{const date=new Date(value);return Number.isNaN(date.getTime())?'—':date.toLocaleString('es-HN');};
 
-type OrderDraft={id:string;orderNumber?:string;tabTitle?:string;customer:string;customerRtn:string;items:CartItem[]};
-const draftKey=(userId:string)=>'farmi_orders_create_drafts_'+userId;
-const tabTitleKey=(userId:string)=>'farmi_orders_tab_titles_'+userId;
-const readDrafts=(userId:string):OrderDraft[]=>{try{const value=JSON.parse(localStorage.getItem(draftKey(userId))||'[]');return Array.isArray(value)?value.filter(item=>item&&typeof item.id==='string'&&Array.isArray(item.items)):[];}catch{return [];}};
-const readSavedTabTitles=(userId:string):Record<string,string>=>{try{const value=JSON.parse(localStorage.getItem(tabTitleKey(userId))||'{}');return value&&typeof value==='object'&&!Array.isArray(value)?value:{};}catch{return {};}};
+
 
 function OrderEditor({products,customers,initialItems,initialCustomer='',initialRtn='',orderNumber='',saveLabel='Guardar pedido',onSave,onCancel,onDraftChange,onCreateCustomer}:{products:Product[];customers:Customer[];initialItems:CartItem[];initialCustomer?:string;initialRtn?:string;orderNumber?:string;saveLabel?:string;onSave:(items:CartItem[],customer:string,rtn:string,total:number,number:string)=>boolean;onCancel?:()=>void;onDraftChange?:(items:CartItem[],customer:string,rtn:string)=>void;onCreateCustomer:(customer:Customer)=>void}){
  const [items,setItems]=useState<CartItem[]>(()=>initialItems.map(item=>({...item})));
@@ -95,14 +91,13 @@ function OrderEditor({products,customers,initialItems,initialCustomer='',initial
  </div>;
 }
 
-type OrdersProps={orders:OrderRecord[];onDelete:(id:number)=>boolean;onInvoice:(order:OrderRecord)=>void;userId:string;products:Product[];customers:Customer[];onCreateCustomer:(customer:Customer)=>void;reserveOrderNumber:()=>string;remoteReady:boolean;onSaveOrder:(items:CartItem[],customer:string,rtn:string,total:number,number:string)=>boolean;onUpdateOrder:(id:number,items:CartItem[],customer:string,rtn:string,total:number)=>boolean};
-type DraftWorkspace={drafts:OrderDraft[];titles:Record<string,string>};
+type OrdersProps={workspace:ReturnType<typeof useOrderWorkspace>;orders:OrderRecord[];onDelete:(id:number)=>boolean;onInvoice:(order:OrderRecord)=>void;userId:string;products:Product[];customers:Customer[];onCreateCustomer:(customer:Customer)=>void;reserveOrderNumber:()=>string;remoteReady:boolean;onSaveOrder:(items:CartItem[],customer:string,rtn:string,total:number,number:string)=>boolean;onUpdateOrder:(id:number,items:CartItem[],customer:string,rtn:string,total:number)=>boolean};
 export function Orders(props:OrdersProps){
- const workspace=useAccountWorkspace<DraftWorkspace>(props.userId,'order_drafts',()=>{const saved=readDrafts(props.userId);return {drafts:saved.length?saved:[{id:'new-initial-'+props.userId,customer:'',customerRtn:'',items:[]}],titles:readSavedTabTitles(props.userId)};},v=>Array.isArray(v.drafts)&&v.drafts.every(d=>d&&typeof d.id==='string'&&Array.isArray(d.items))&&!!v.titles&&typeof v.titles==='object'&&!Array.isArray(v.titles));
- if(!workspace.loaded)return workspace.status==='error'?<div className="content"><WorkspaceStatus {...workspace}/></div>:<div className="farmi-workspace-loading" role="status" aria-label="Cargando espacio de trabajo" aria-busy="true"><span aria-hidden="true"/></div>;
+ const workspace=props.workspace;
+ if(!workspace.loaded)return workspace.status==='error'?<div className="content"><WorkspaceStatus {...workspace}/><button type="button" className="secondary" onClick={workspace.retryLoad}>Reintentar conexión</button></div>:<div className="farmi-workspace-loading" role="status" aria-label="Cargando espacio de trabajo" aria-busy="true"><span aria-hidden="true"/></div>;
  return <><WorkspaceStatus {...workspace}/><OrdersEditor {...props} workspace={workspace}/></>;
 }
-function OrdersEditor({orders,onDelete,onInvoice,userId,products,customers,onSaveOrder,onUpdateOrder,onCreateCustomer,reserveOrderNumber,remoteReady,workspace}:OrdersProps&{workspace:ReturnType<typeof useAccountWorkspace<DraftWorkspace>>}){
+function OrdersEditor({orders,onDelete,onInvoice,userId,products,customers,onSaveOrder,onUpdateOrder,onCreateCustomer,reserveOrderNumber,remoteReady,workspace}:OrdersProps){
  const [notice,setNotice]=useState('');
  const [pendingModalOpen,setPendingModalOpen]=useState(false);
  const [pendingSearch,setPendingSearch]=useState('');

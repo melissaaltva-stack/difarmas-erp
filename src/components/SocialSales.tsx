@@ -1,4 +1,4 @@
-import {useAccountWorkspace} from '../hooks/useAccountWorkspace';
+import {STORE_KEY,LINKS_KEY,defaultLinks,safeLoad,type Channel,type Stage,type Lead,type SocialLinks,type useSocialWorkspace} from '../hooks/useSessionWorkspaces';
 import {WorkspaceStatus} from './WorkspaceStatus';
 import type {SetStateAction} from 'react';
 import {ListPagination,useListPagination} from './ListPagination';
@@ -6,30 +6,22 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MessageCircle, Camera, Users, Music2, Plus, Search, Send, ShoppingBag, CheckCircle2, Clock3, UserRound, ExternalLink, Copy, Trash2 } from 'lucide-react';
 import type { Customer, ErpSettings, Product } from '../domain/types';
 
-type Channel = 'WhatsApp' | 'Instagram' | 'Facebook' | 'TikTok' | 'Otro';
-type Stage = 'Nuevo' | 'En atención' | 'Esperando cliente' | 'Pedido confirmado' | 'Cerrado';
-type Lead = { id:number; customerName:string; phone:string; channel:Channel; topic:string; status:Stage; notes:string; productIds:number[]; createdAt:string; updatedAt:string };
-type SocialLinks = { whatsapp:string; instagram:string; facebook:string; tiktok:string };
-const STORE_KEY='difarmas_social_sales_v1';
-const LINKS_KEY='difarmas_social_links_v1';
 const stages:Stage[]=['Nuevo','En atención','Esperando cliente','Pedido confirmado','Cerrado'];
 const channels:Channel[]=['WhatsApp','Instagram','Facebook','TikTok','Otro'];
 const blankLead=():Omit<Lead,'id'|'createdAt'|'updatedAt'>=>({customerName:'',phone:'',channel:'WhatsApp',topic:'Consulta de producto',status:'Nuevo',notes:'',productIds:[]});
-const defaultLinks:SocialLinks={whatsapp:'',instagram:'',facebook:'',tiktok:''};
+
 const money=(n:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL',maximumFractionDigits:2}).format(n);
-const safeLoad=<T,>(key:string,fallback:T):T=>{try{const value=localStorage.getItem(key);return value?JSON.parse(value) as T:fallback;}catch{return fallback;}};
+
 const phoneDigits=(phone:string)=>phone.replace(/\D/g,'');
 const channelIcon=(channel:Channel)=>channel==='WhatsApp'?MessageCircle:channel==='Instagram'?Camera:channel==='Facebook'?Users:channel==='TikTok'?Music2:ShoppingBag;
 
-type SocialWorkspace={leads:Lead[];links:SocialLinks};
-type SocialProps={products:Product[];customers:Customer[];settings:ErpSettings;userId:string;canImportLegacy:boolean};
+type SocialProps={workspace:ReturnType<typeof useSocialWorkspace>;products:Product[];customers:Customer[];settings:ErpSettings;userId:string;canImportLegacy:boolean};
 export function SocialSales(props:SocialProps){
- const storeKey=STORE_KEY+'_'+props.userId,linksKey=LINKS_KEY+'_'+props.userId;
- const workspace=useAccountWorkspace<SocialWorkspace>(props.userId,'social_sales',()=>({leads:safeLoad<Lead[]>(storeKey,[]),links:{...defaultLinks,...safeLoad<Partial<SocialLinks>>(linksKey,{})}}),v=>Array.isArray(v.leads)&&!!v.links&&Object.keys(defaultLinks).every(k=>typeof v.links[k as keyof SocialLinks]==='string'));
- if(!workspace.loaded)return workspace.status==='error'?<div className="content"><WorkspaceStatus {...workspace}/></div>:<div className="farmi-workspace-loading" role="status" aria-label="Cargando espacio de trabajo" aria-busy="true"><span aria-hidden="true"/></div>;
+ const workspace=props.workspace;
+ if(!workspace.loaded)return workspace.status==='error'?<div className="content"><WorkspaceStatus {...workspace}/><button type="button" className="secondary" onClick={workspace.retryLoad}>Reintentar conexión</button></div>:<div className="farmi-workspace-loading" role="status" aria-label="Cargando espacio de trabajo" aria-busy="true"><span aria-hidden="true"/></div>;
  return <><WorkspaceStatus {...workspace}/><SocialSalesEditor {...props} workspace={workspace}/></>;
 }
-function SocialSalesEditor({products,customers,settings,userId,canImportLegacy,workspace}:SocialProps&{workspace:ReturnType<typeof useAccountWorkspace<SocialWorkspace>>}){
+function SocialSalesEditor({products,customers,settings,userId,canImportLegacy,workspace}:SocialProps){
   const storeKey=STORE_KEY+'_'+userId, linksKey=LINKS_KEY+'_'+userId;
   const {leads,links}=workspace.value;
   const setLeads=(next:SetStateAction<Lead[]>)=>workspace.setValue(current=>({...current,leads:typeof next==='function'?next(current.leads):next}));
