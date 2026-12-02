@@ -721,7 +721,7 @@ test('Excel and PDF export actions align to the left of their listing',async({pa
      const left=r.left+parseFloat(style.borderLeftWidth||'0')+parseFloat(style.paddingLeft||'0');
      return {justify:getComputedStyle(el).justifyContent,firstOffset:first?Math.abs(first.left-b.left):999,parentOffset:Math.abs(b.left-left),fits:b.right<=r.right+2};
     });
-    expect(aligned.justify).toBe('flex-start');expect(aligned.firstOffset).toBeLessThanOrEqual(2);expect(aligned.parentOffset).toBeLessThanOrEqual(2);expect(aligned.fits).toBe(true);
+    expect(['flex-start','flow-start','start']).toContain(aligned.justify);expect(aligned.firstOffset).toBeLessThanOrEqual(2);expect(aligned.parentOffset).toBeLessThanOrEqual(2);expect(aligned.fits).toBe(true);
    }
   }
  }
