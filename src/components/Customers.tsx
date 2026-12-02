@@ -139,7 +139,7 @@ export function Customers({customers,setCustomers,receivables,setReceivables,tra
   };
   const toggleActive=(customer:Customer)=>setCustomers(current=>current.map(c=>c.id===customer.id?{...c,active:!c.active}:c));
   return <div className="content customers-page">
-    <div className="inventory-toolbar card customer-search-toolbar"><div className="customer-search-actions-row"><div className="search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar por nombre, RTN, teléfono o correo..."/></div><button className="primary" onClick={startNew}><Plus size={17}/> Nuevo cliente</button></div><span className="count">{activeSection==='clientes'?filtered.length+' de '+customers.length+' clientes':receivables.filter(item=>item.total>item.paid).length+' cuentas pendientes'}</span></div>
+    <div className="inventory-toolbar card customer-search-toolbar"><div className="customer-search-actions-row"><div className="search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar por nombre, RTN, teléfono o correo..."/></div><span className="count">{activeSection==='clientes'?filtered.length+' de '+customers.length+' clientes':receivables.filter(item=>item.total>item.paid).length+' cuentas pendientes'}</span><button className="primary" onClick={startNew}><Plus size={17}/> Nuevo cliente</button></div></div>
     {activeSection==='clientes'?<>
     <div className="card farmi-filter-bar">
       <label style={{fontSize:11,minWidth:145}}>Estado<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value as typeof statusFilter)} style={{display:'block',width:'100%',marginTop:5}}><option>Todos</option><option>Activo</option><option>Inactivo</option></select></label>

@@ -29,6 +29,14 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
    if(deny)return json({code:'42501',message:'Denied',details:null,hint:null},403);
    return json({id:route.request().postDataJSON().id});
   }
+  if(url.pathname==='/rest/v1/farmi_account_workspaces'){
+   const scope=(url.searchParams.get('scope')||'').replace('eq.','');
+   if(route.request().method()==='GET'){
+    await new Promise(resolve=>setTimeout(resolve,450));
+    return json({user_id:user.id,scope,revision:'audit-workspace-1',payload:scope==='order_drafts'?{drafts:[{id:'audit-draft',customer:'',customerRtn:'',items:[]}],titles:{}}:{leads:[],links:{whatsapp:'',instagram:'',facebook:'',tiktok:''}}});
+   }
+   return json({revision:route.request().postDataJSON()?.revision});
+  }
   if(url.pathname==='/rest/v1/rpc/farmi_shared_inventory_read')return json({state:fixture,inventory_revision:'audit-rev-1',personal_revision:null});
   if(url.pathname==='/rest/v1/rpc/farmi_next_invoice_number')return json({number:'FAC-00000001',sequence:1,kind:'pos'});
   if(url.pathname==='/rest/v1/rpc/farmi_shared_inventory_commit'){
@@ -190,8 +198,21 @@ const visualRoutes=[
  ['Reportes e impresión',null,'Reportes e impresión'],
  ['Recursos Humanos',null,'Recursos Humanos'],
  ['Configuración',null,'Configuración'],
+ ['Compras','Lista de compras','Lista de compras'],
+ ['Asistentes IA','Asistente administrativo','Asistentes IA'],
+ ['Asistentes IA','Farmi · Orientación médica','Farmi · Orientación médica'],
 ];
 async function visualNavigate(page, parent, child, expected, mobile){
+ const started=Date.now();
+ await page.evaluate(()=>{
+  window.__farmiLoadingTexts=[];
+  window.__farmiLoadingObserver?.disconnect();
+  window.__farmiLoadingObserver=new MutationObserver(()=>{
+   const visible=[...document.querySelectorAll('.main *')].filter(e=>e.childElementCount===0&&e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0&&/^Cargando(?:\s|…|\.)/i.test(e.textContent.trim())&&getComputedStyle(e).visibility!=='hidden');
+   window.__farmiLoadingTexts.push(...visible.map(e=>e.textContent.trim()));
+  });
+  window.__farmiLoadingObserver.observe(document.querySelector('.main'),{childList:true,subtree:true,characterData:true});
+ });
  if(mobile)await page.getByRole('button',{name:'Abrir menú',exact:true}).click();
  const nav=page.locator('.sidebar');
  const groupIds={'Facturación':'billing-subnav','Clientes':'customers-subnav','Compras':'purchases-subnav','Finanzas':'finance-subnav','Asistentes IA':'ai-subnav'};
@@ -207,6 +228,9 @@ async function visualNavigate(page, parent, child, expected, mobile){
  await expect(page.getByText('Espacio de trabajo sincronizado con Supabase.',{exact:true})).toHaveCount(0);
  await page.evaluate(()=>window.scrollTo(0,0));
  await page.waitForTimeout(100);
+ const flashes=await page.evaluate(()=>{window.__farmiLoadingObserver?.disconnect();return [...new Set(window.__farmiLoadingTexts||[])];});
+ expect(flashes,'Visible loading messages during '+expected).toEqual([]);
+ console.log('FARMI_NAVIGATION_MS '+expected+' '+(Date.now()-started));
  if(mobile){
   const header=await page.locator('.topbar').evaluate(el=>({bottom:el.getBoundingClientRect().bottom,titleBottom:el.querySelector('h1').getBoundingClientRect().bottom,titleWidth:el.querySelector('h1').getBoundingClientRect().width,titleScroll:el.querySelector('h1').scrollWidth}));
   expect(header.titleBottom).toBeLessThanOrEqual(header.bottom+1);
@@ -219,7 +243,17 @@ async function visualCapture(page,testInfo,slug,{emit=false}={}){
   const measure=selector=>Array.from(document.querySelectorAll(selector)).filter(visible).slice(0,30).map(e=>{
    const s=getComputedStyle(e),r=e.getBoundingClientRect();return {size:s.fontSize,height:Math.round(r.height),width:Math.round(r.width),radius:s.borderTopLeftRadius,bg:s.backgroundColor,fg:s.color,gap:s.gap};
   });
-  return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,
+  const outsideActions=[];
+  for(const group of document.querySelectorAll('.main :is(.inventory-actions,.invoice-actions,.modal-actions,.report-actions,.receivables-ledger-actions,.customer-form-footer)')){
+   if(!visible(group))continue;
+   const r=group.getBoundingClientRect();
+   for(const button of group.querySelectorAll('button')){
+    if(!visible(button))continue;
+    const b=button.getBoundingClientRect();
+    if(b.left<r.left-2||b.right>r.right+2)outsideActions.push(button.textContent.trim()||button.getAttribute('aria-label'));
+   }
+  }
+  return {outsideActions,viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,
     mainWidth:document.querySelector('.main')?.getBoundingClientRect().width,
     content:measure('.main .content'),cards:measure('.main .content .card'),buttons:measure('.main .content button.primary,.main .content button.secondary'),icons:measure('.main .content button.icon-btn,.main .content button.icon-button'),dialogs:measure('.app .modal')};
  });
@@ -231,9 +265,10 @@ async function visualCapture(page,testInfo,slug,{emit=false}={}){
   for(let i=0;i<encoded.length;i+=6000)console.log('FARMI_VISUAL_CAPTURE '+slug+' '+(i/6000)+' '+encoded.slice(i,i+6000));
  }
  expect(data.documentWidth,slug+' document horizontal overflow').toBeLessThanOrEqual(data.viewport+4);
+ expect(data.outsideActions,slug+' buttons outside action group').toEqual([]);
  return data;
 }
-for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name:'desktop-dark',width:1440,height:900,dark:true},{name:'mobile-light',width:390,height:844,dark:false}]){
+for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name:'desktop-dark',width:1440,height:900,dark:true},{name:'laptop-light',width:1280,height:800,dark:false},{name:'tablet-light',width:768,height:900,dark:false},{name:'mobile-light',width:390,height:844,dark:false},{name:'mobile-dark',width:390,height:844,dark:true}]){
  test('visual system '+mode.name,async({page},testInfo)=>{
   test.setTimeout(150000);
   const backend=await setup(page);backend.release();
@@ -252,7 +287,7 @@ for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name
    await visualCapture(page,testInfo,mode.name+'-'+String(i).padStart(2,'0'),{emit:(mode.name==='desktop-light'&&[0,1,2,6,8].includes(i))||(mode.name==='desktop-dark'&&[0,1,6,10].includes(i))||(mode.name==='mobile-light'&&[1,6].includes(i))});
    if(i===0){
     const layout=await page.locator('.company-dashboard-grid').evaluate(el=>({gap:getComputedStyle(el).gap,cardCount:el.children.length,first:el.getBoundingClientRect().left}));
-    expect(layout.gap).toBe('12px');expect(layout.cardCount).toBe(7);
+    expect(layout.gap).toBe(mode.width<=760?'8px':'12px');expect(layout.cardCount).toBe(7);
    }
    if(i===6){
     if(mode.dark){

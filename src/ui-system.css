@@ -1246,3 +1246,36 @@
     #root .app .quote-total {padding:10px}
   }
 }
+
+
+/* Measured Chromium audit: eliminate duplicate grid margins and align toolbars.
+   One section gap (12px desktop / 8px mobile), one field gap (8px).
+   Screen only: do not alter invoice or label printing. */
+@media screen {
+  #root .app :is(.dashboard-content,.company-dashboard-grid,.accounting-page,.hr-metrics) {gap:var(--farmi-compact-section) !important}
+  #root .app .dashboard-content .metrics > .card,
+  #root .app .hr-metric {padding:var(--farmi-compact-card) !important}
+  #root .app .dashboard-content .dashboard-grid,
+  #root .app .orders-page > .card,
+  #root .app .accounting-page > .card {margin-block:0 !important}
+  #root .app #purchases-panel .purchase-grid > section > .card {margin-block:0 !important}
+  #root .app .inventory-page .inventory-toolbar {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px !important;padding:10px 12px}
+  #root .app .inventory-page .inventory-toolbar > .search {width:100%;min-width:0;max-width:none}
+  #root .app .inventory-page .inventory-toolbar > .count {white-space:nowrap}
+  #root .app .inventory-page .inventory-toolbar > button {margin-inline-start:0}
+  #root .app .customers-page .customer-search-toolbar {display:block;padding:10px 12px}
+  #root .app .customers-page .customer-search-actions-row {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px !important}
+  #root .app .customers-page .customer-search-actions-row > .search {width:100%;min-width:0;max-width:none}
+  #root .app .customers-page .customer-search-actions-row > .count {white-space:nowrap;text-align:right}
+  #root .app .customers-page .customer-search-actions-row > .primary {margin-inline-start:0}
+  #root .app .product-edit-modal > .modal-actions {justify-content:space-between !important;align-items:center}
+  #root .app .product-edit-modal > .modal-actions > div:last-child {display:flex;gap:8px !important;flex-wrap:wrap;justify-content:flex-end}
+  @media(max-width:760px){
+    #root .app .inventory-page .inventory-toolbar,
+    #root .app .customers-page .customer-search-actions-row {grid-template-columns:minmax(0,1fr) auto}
+    #root .app .inventory-page .inventory-toolbar > .search,
+    #root .app .customers-page .customer-search-actions-row > .search {grid-column:1/-1}
+    #root .app .inventory-page .inventory-toolbar > .count,
+    #root .app .customers-page .customer-search-actions-row > .count {white-space:normal;text-align:left}
+  }
+}
