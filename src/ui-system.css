@@ -1198,7 +1198,7 @@
     animation:farmi-loading-rotate .9s linear infinite;
   }
   @media(prefers-reduced-motion:reduce){#root .app .farmi-workspace-loading > span{animation:none}}
-  #root .app :is(.orders-page,.orders-page .order-editor,.dashboard-content,.company-dashboard-grid,.inventory-tab-panel,.inventory-lots-kardex,.social-workspace) {
+  #root .app :is(.orders-page,.orders-page .order-editor,.inventory-tab-panel,.inventory-lots-kardex,.social-workspace) {
     gap:8px !important;
   }
   #root .app :is(.dashboard-grid,.company-dashboard-grid,.inventory-alerts,.inventory-tabs-bar,.orders-page .order-drafts-grid,.hr-metrics,.receivables-ledger-summary) {
