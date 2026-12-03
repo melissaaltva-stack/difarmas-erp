@@ -7,6 +7,9 @@ import './ui-system.css';
 import './business-design.css';
 import './sales-priority.css';
 import './sales-document.css';
+import {installGlobalSpellcheck} from './services/spanishAccents';
+
+installGlobalSpellcheck();
 
 type BoundaryState = { error: string | null };
 
