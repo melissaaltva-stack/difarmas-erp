@@ -29,14 +29,27 @@ describe('Editable print layout',()=>{
   expect(stored.columnOrder?.slice(0,3)).toEqual(['name','qty','code']);
   expect(renderLayoutHtml(stored,exampleData(settings,'standard'))).toMatch(/<thead>.*Descripción.*Cant\./);
  });
- it.each(['standard','pos-ticket','pos-letter','quote','order','factura','orden_compra','orden_entrega','nota_credito','nota_debito'] satisfies PrintDesignKey[])('reserves the visible field positions when real values are missing for %s',key=>{
+ it.each(['standard','pos-ticket','pos-letter','quote','order','factura','orden_compra','orden_entrega','nota_credito','nota_debito'] satisfies PrintDesignKey[])('omits entirely empty rows and keeps the saved field order for %s',key=>{
   const layout=layoutFor(settings,key);
   const sample=exampleData(settings,key);
   const sampleHtml=renderLayoutHtml(layout,sample);
   const printHtml=renderLayoutHtml(layout,{...sample,values:{number:'REAL-001'},rows:[]});
   const fields=(html:string)=>Array.from(html.matchAll(/data-layout-id="([^"]+)"/g),match=>match[1]);
-  expect(fields(printHtml)).toEqual(fields(sampleHtml));
+  const printedFields=fields(printHtml);
+  expect(printedFields).toContain('number');
+  expect(printedFields).not.toContain('customer');
+  expect(printedFields).toEqual(fields(sampleHtml).filter(field=>printedFields.includes(field)));
   expect(printHtml).not.toContain('Cliente de ejemplo');
+ });
+ it('preserves the blank column beside a populated field and groups consecutive totals',()=>{
+  const layout=layoutFor(settings,'order');
+  const bindings=['customerPhone','date','subtotal','tax','total'];
+  layout.fields=bindings.map(binding=>layout.fields.find(field=>field.binding===binding)!);
+  layout.fields[0].width=layout.fields[1].width=50;
+  const data=exampleData(settings,'order');
+  const html=renderLayoutHtml(layout,{...data,values:{...data.values,customerPhone:''}});
+  expect(html).toMatch(/<div class="fl-row"><div data-layout-id="customerPhone"[^>]*><\/div><div data-layout-id="date"/);
+  expect(html).toMatch(/<div class="fl-summary">.*Subtotal:.*ISV:.*TOTAL:/);
  });
  it('inherits the current company logo without copying it into a saved format',()=>{
   const first={...settings,logoDataUrl:'data:image/png;base64,AAAA'};

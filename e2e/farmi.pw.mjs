@@ -1130,6 +1130,46 @@ test('quote drafts use a number only after saving and edits keep that number',as
  expect(await savedSequence()).toBe('45');
 });
 
+test('a compact reprint fits an order with one product and its totals on one page',async({page})=>{
+ const bindings={
+  business:'',rtn:'RTN: ',address:'',contact:'',title:'',number:'N.º: ',date:'Fecha: ',customer:'Cliente: ',
+  customerRtn:'RTN: ',customerPhone:'Tel.: ',customerAddress:'Dirección: ',seller:'Vendedor: ',due:'Vence: ',items:'',
+  subtotal:'Subtotal: ',tax:'ISV: ',total:'TOTAL: ',payment:'Forma de pago: ',notes:'Notas: ',
+ };
+ const fields=Object.entries(bindings).map(([binding,label])=>({
+  id:binding,binding,label,text:binding==='title'?'PEDIDO DE VENTA':'',visible:true,width:100,size:16,
+  align:['total','tax','subtotal'].includes(binding)?'right':'left',bold:binding==='total',space:1,
+ }));
+ const saved={
+  id:2,number:'PED-000002',date:'2026-12-02',updatedAt:'2026-12-02',status:'Pendiente',total:5,
+  items:[{...product,code:'PRDX55Q81W7JR',name:'Producto de ejemplo de nombre largo 750 mg x 1 capleta',presentation:'UNIDAD',qty:1,price:5}],
+ };
+ const fixture={...empty,orders:[saved],settings:{...printSettings,rtn:'00000000000000',phone:'0000-0000',email:'ventas@ejemplo.invalid',
+  address:'Barrio El Benque, 10 avenida entre 8 y 9 calle',
+  documentLayouts:{order:{...printFormatFixture('', 'A5'),paper:'A5',orientation:'portrait',margin:20,font:'Arial',fields}},
+ }};
+ const backend=await setup(page,{fixture});backend.release();
+ await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
+ await page.getByRole('button',{name:/Pedidos pendientes/}).click();
+ await page.getByRole('button',{name:'Reimprimir pedido '+saved.number,exact:true}).click();
+ const printed=page.locator('iframe[data-print-called="yes"]');
+ await expect(printed).toHaveCount(1);
+ const receipt=printed.contentFrame().locator('.receipt');
+ await expect(receipt.locator('.fl-summary [data-layout-id="total"]')).toContainText('5.00');
+ const gap=await receipt.evaluate(el=>el.querySelector('.fl-table').getBoundingClientRect().top-
+  el.querySelector('[data-layout-id="customer"]').getBoundingClientRect().bottom);
+ expect(gap).toBeLessThan(2);
+
+ const printPage=await page.context().newPage();
+ try{
+  await printPage.setContent(await printed.getAttribute('srcdoc'),{waitUntil:'load'});
+  const pdf=await printPage.pdf({preferCSSPageSize:true});
+  expect(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)).toHaveLength(1);
+ }finally{await printPage.close();}
+});
+
 test('the saved order format is used to print drafts and reprint pending orders',async({page})=>{
  const fixture={...empty,orders:[{
   id:43,number:'PED-FORMATO-43',customer:'Cliente de prueba',date:'2026-12-01',updatedAt:'2026-12-01',
@@ -1168,7 +1208,9 @@ test('the saved order format is used to print drafts and reprint pending orders'
  await expect(savedPrint.locator('.receipt')).toContainText('PED-FORMATO-43');
  await expect(savedPrint.locator('.receipt')).toContainText('Producto del pedido guardado');
  await expect(savedPrint.locator('.receipt')).toContainText('51.00');
- expect(await formatFields(savedPrint.locator('.receipt'))).toEqual(previewFields);
+ const printedFields=await formatFields(savedPrint.locator('.receipt'));
+ const printedIds=new Set(printedFields.map(([id])=>id));
+ expect(printedFields).toEqual(previewFields.filter(([id])=>printedIds.has(id)));
  expect(previewStyles).toContain('@page{size:A5 portrait');
  expect(await savedPrint.locator('style').textContent()).toBe(previewStyles);
  await expect(pending).toBeVisible();

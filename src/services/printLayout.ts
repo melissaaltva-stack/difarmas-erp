@@ -152,30 +152,68 @@ export function orderData(order:OrderPrintInput,settings:ErpSettings):LayoutData
 export function exampleData(settings:ErpSettings,key:PrintDesignKey):LayoutData{
  return {title:'Vista previa',fiscal:['standard','pos-ticket','pos-letter','factura'].includes(key),logo:settings.logoDataUrl,values:{...businessValues(settings),number:key==='order'||key==='orden_entrega'?'PED-EJEMPLO-001':key==='orden_compra'?'Borrador':'EJEMPLO-001',date:'02/12/2026',customer:'Cliente de ejemplo',customerRtn:'00000000000000',customerPhone:'0000-0000',customerAddress:'Dirección de ejemplo',seller:'Vendedor de ejemplo',due:'15/12/2026',subtotal:'L 130.00',discount:'L 0.00',tax:'L 0.00',total:'L 130.00',payment:'Efectivo',terms:'Contado',received:'L 150.00',change:'L 20.00',notes:'Observaciones de ejemplo',reference:'Factura #1001',balanceBefore:'L 250.00',balanceAfter:key==='nota_debito'?'L 380.00':'L 120.00'},rows:isAccountNote(key)?[]:[{qty:'2',name:'Producto de ejemplo',code:'COD-001',unit:'Unidad',price:'L 50.00',discount:'0%',tax:'0%',total:'L 100.00',lab:'Laboratorio'},{qty:'1',name:'Producto de ejemplo 2',code:'COD-002',unit:'Unidad',price:'L 30.00',discount:'0%',tax:'0%',total:'L 30.00',lab:'Laboratorio'}]};
 }
+const totalsBindings=new Set(['subtotal','discount','tax','total']);
+
 function renderLayoutBody(layout:DocumentLayout,data:LayoutData,selectedId?:string):string{
  const cols=(layout.columnOrder??columns).filter(key=>layout.columns[key]?.visible).map(key=>[key,layout.columns[key]] as const);
  const totalColumnWidth=cols.reduce((sum,[,column])=>sum+column.width,0);
  const table='<table class="fl-table"><colgroup>'+cols.map(([,c])=>'<col style="width:'+(c.width/totalColumnWidth*100)+'%">').join('')+'</colgroup><thead><tr>'+cols.map(([,c])=>'<th style="text-align:'+c.align+'">'+esc(c.label)+'</th>').join('')+'</tr></thead><tbody>'+data.rows.map(r=>'<tr>'+cols.map(([k,c])=>'<td style="text-align:'+c.align+'">'+esc(r[k]??'')+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
- return '<main class="receipt fl-paper">'+layout.fields.filter(f=>f.visible).map(f=>{
-  let value='';const b=f.binding;
-  const fixedContents=editableTextBindings.has(b)||b==='logo'||b==='line'||b==='items';
-  if(b==='items')value=table;
-  else if(b==='logo'){
+ const renderedFields=layout.fields.filter(f=>f.visible).map(f=>{
+  const binding=f.binding;
+  let value='';
+  if(binding==='items')value=table;
+  else if(binding==='logo'){
    const logo=logoImageSource(layout.logoDataUrl)??logoImageSource(data.logo);
-   value=logo?'<img alt="Logotipo" style="width:'+layout.logoWidth+'mm;max-width:100%;max-height:'+(layout.logoHeight??25)+'mm;object-fit:contain" src="'+esc(logo)+'">':'';
+   if(logo)value='<img alt="Logotipo" style="width:'+layout.logoWidth+'mm;max-width:100%;max-height:'+(layout.logoHeight??25)+'mm;object-fit:contain" src="'+esc(logo)+'">';
   }
-  else if(b==='line')value='<hr>';
-  else if(b==='signatures')value='<span>______________________'+(f.text?'<br>'+esc(f.text):'')+'</span>';
-  else if(editableTextBindings.has(b))value=esc(f.text);
-  else value=esc(data.values[b]??'');
-  if(!value&&fixedContents)return '';
-  const label=!value||b==='items'||b==='logo'||b==='line'?'':esc(f.label);
-  const classes='fl-field'+(b==='items'?' fl-items':'')+(selectedId===f.id?' fl-selected':'');
-  return '<div data-layout-id="'+esc(f.id)+'" class="'+classes+'" style="width:'+f.width+'%;font-size:'+f.size+'pt;text-align:'+f.align+';font-weight:'+(f.bold?700:400)+';padding-bottom:'+f.space+'mm">'+label+(value||'&nbsp;')+'</div>';
- }).join('')+(data.fiscal?'<div class="fl-disclaimer">Documento comercial interno. No constituye una factura fiscal autorizada por el SAR.</div>':'')+'</main>';
+  else if(binding==='line')value='<hr>';
+  else if(binding==='signatures')value='<span>______________________'+(f.text?'<br>'+esc(f.text):'')+'</span>';
+  else if(editableTextBindings.has(binding))value=esc(f.text);
+  else value=esc(data.values[binding]??'');
+  return {field:f,value:value.trim()?value:''};
+ });
+
+ // Form rows from the saved widths before dropping empty rows, so a field
+ // beside an empty one keeps its original position.
+ const rows:Array<typeof renderedFields>=[];
+ let row:typeof renderedFields=[];
+ let rowWidth=0;
+ for(const entry of renderedFields){
+  if(row.length&&rowWidth+entry.field.width>100.0001){
+   rows.push(row);
+   row=[];
+   rowWidth=0;
+  }
+  row.push(entry);
+  rowWidth+=entry.field.width;
+ }
+ if(row.length)rows.push(row);
+
+ let contents='';
+ let summaryOpen=false;
+ for(const entries of rows){
+  if(!entries.some(entry=>entry.value))continue;
+  const isSummary=entries.some(({field,value})=>value&&totalsBindings.has(field.binding));
+  if(isSummary&&!summaryOpen)contents+='<div class="fl-summary">';
+  if(!isSummary&&summaryOpen)contents+='</div>';
+  summaryOpen=isSummary;
+
+  const hasTable=entries.some(({field})=>field.binding==='items');
+  const rowClass='fl-row'+(hasTable?' fl-row-table':'')+(entries.length===1?' fl-row-single':'');
+  contents+='<div class="'+rowClass+'">'+entries.map(({field:f,value})=>{
+   const binding=f.binding;
+   const label=!value||binding==='items'||binding==='logo'||binding==='line'?'':esc(f.label);
+   const classes='fl-field'+(binding==='items'?' fl-items':'')+(selectedId===f.id?' fl-selected':'');
+   const style='width:'+f.width+'%;font-size:'+f.size+'pt;text-align:'+f.align+';font-weight:'+(f.bold?700:400)+';padding-bottom:'+(value?f.space:0)+'mm';
+   return '<div data-layout-id="'+esc(f.id)+'" class="'+classes+'" style="'+style+'">'+label+value+'</div>';
+  }).join('')+'</div>';
+ }
+ if(summaryOpen)contents+='</div>';
+ const disclaimer=data.fiscal?'<div class="fl-disclaimer">Documento comercial interno. No constituye una factura fiscal autorizada por el SAR.</div>':'';
+ return '<main class="receipt fl-paper">'+contents+disclaimer+'</main>';
 }
 function layoutCss(layout:DocumentLayout){
- return '.fl-paper{box-sizing:border-box;display:flex;flex-wrap:wrap;align-content:flex-start;background:#fff;color:#111;font-family:'+layout.font+',sans-serif;line-height:1.3;overflow-wrap:anywhere}.fl-field{box-sizing:border-box;min-width:0;max-width:100%;white-space:pre-wrap;break-inside:avoid;page-break-inside:avoid}.fl-items{break-inside:auto;page-break-inside:auto}.fl-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:inherit}.fl-table th,.fl-table td{border-bottom:1px solid #aaa;padding:1mm .5mm;vertical-align:top;overflow-wrap:anywhere;font-size:inherit;white-space:normal}.fl-table td{white-space:pre-line}.fl-table thead{display:table-header-group}.fl-table tr{break-inside:avoid}.fl-disclaimer{width:100%;font-size:7pt;text-align:center;margin-top:3mm;border-top:1px dashed #555;padding-top:2mm}.fl-field hr{border:0;border-top:1px solid #777}';
+ return '.fl-paper{box-sizing:border-box;background:#fff;color:#111;font-family:'+layout.font+',sans-serif;line-height:1.3;overflow-wrap:anywhere}.fl-row{display:flex;break-inside:avoid;page-break-inside:avoid}.fl-row-single{display:block}.fl-row-table{break-inside:auto;page-break-inside:auto}.fl-summary,.fl-disclaimer{break-inside:avoid;page-break-inside:avoid}.fl-field{box-sizing:border-box;min-width:0;max-width:100%;white-space:pre-wrap;break-inside:avoid;page-break-inside:avoid}.fl-items{break-inside:auto;page-break-inside:auto}.fl-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:inherit}.fl-table th,.fl-table td{border-bottom:1px solid #aaa;padding:1mm .5mm;vertical-align:top;overflow-wrap:anywhere;font-size:inherit;white-space:normal}.fl-table td{white-space:pre-line}.fl-table thead{display:table-header-group}.fl-table tr{break-inside:avoid}.fl-disclaimer{width:100%;font-size:7pt;text-align:center;margin-top:3mm;border-top:1px dashed #555;padding-top:2mm}.fl-field hr{border:0;border-top:1px solid #777}';
 }
 export function paperDimensions(layout: DocumentLayout) {
  const sizes = {ticket:[80,200], carta:[215.9,279.4], A4:[210,297], A5:[148,210]};
