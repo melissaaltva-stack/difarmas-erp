@@ -184,9 +184,13 @@ export function Inventory({canManagePriority=false,products, allProducts, search
       {filteredExpiryProducts.length>0&&<div className="inventory-movement-pagination"><span>Mostrando {(expiryPage-1)*expiryPageSize+1}–{Math.min(expiryPage*expiryPageSize,filteredExpiryProducts.length)} de {filteredExpiryProducts.length} productos</span><div><button type="button" className="secondary" disabled={expiryPage<=1} onClick={()=>setExpiryPage(page=>Math.max(1,page-1))}>Anterior</button><span>Página {expiryPage} de {expiryPageCount}</span><button type="button" className="secondary" disabled={expiryPage>=expiryPageCount} onClick={()=>setExpiryPage(page=>Math.min(expiryPageCount,page+1))}>Siguiente</button></div></div>}
     </section></div>}
     {activeInventoryTab==='movements'&&<div className="inventory-tab-panel">
+      <div className="inventory-toolbar card">
+        <div className="search"><Search size={17}/><input aria-label="Buscar movimientos" value={movementSearch} onChange={e=>{setMovementSearch(e.target.value);setMovementPage(1);}} placeholder="Buscar por nombre, código, tipo o referencia..." /></div>
+        <span className="count" aria-live="polite">{filteredMovements.length} movimientos</span>
+      </div>
       <section className="card table-wrap" aria-labelledby="inventory-movement-history">
         <div className="card-title">
-          <div><h3 id="inventory-movement-history">Historial de movimientos</h3><p aria-live="polite">{filteredMovements.length} movimiento(s) encontrados</p></div>
+          <div><h3 id="inventory-movement-history">Historial de movimientos</h3></div>
           <ListExportActions title="Historial de movimientos" rows={filteredMovements} columns={[
             {title:'Fecha',value:row=>formatMovementDate(row.movement.date)},
             {title:'Producto',value:row=>row.movement.productName},
@@ -201,15 +205,6 @@ export function Inventory({canManagePriority=false,products, allProducts, search
         <div className="inventory-movement-filters">
           <label>Desde<input type="date" value={movementFrom} max={movementTo||undefined} onChange={e=>{setMovementFrom(e.target.value);setMovementPage(1);}}/></label>
           <label>Hasta<input type="date" value={movementTo} min={movementFrom||undefined} onChange={e=>{setMovementTo(e.target.value);setMovementPage(1);}}/></label>
-          <div className="inventory-movement-search" style={{display:'grid',gap:5,minWidth:0}}>
-            <label htmlFor="inventory-movement-query" style={{minWidth:0}}>Buscar movimientos</label>
-            <div className="search" style={{width:'100%',maxWidth:'none',minWidth:0,minHeight:36,padding:'0 10px'}}>
-              <Search size={17} aria-hidden="true" style={{flexShrink:0}}/>
-              <input id="inventory-movement-query" type="text" role="searchbox" value={movementSearch}
-                style={{flex:'1 1 0',minWidth:0,minHeight:0,width:'100%',margin:0}}
-                onChange={e=>{setMovementSearch(e.target.value);setMovementPage(1);}} placeholder="Nombre, código, tipo o referencia"/>
-            </div>
-          </div>
           <button type="button" className="secondary" onClick={()=>{setMovementFrom('');setMovementTo('');setMovementPage(1);}}>Todo el historial</button>
           <button type="button" className="secondary" onClick={()=>{
             const today=localDateKey();
