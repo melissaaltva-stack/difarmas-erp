@@ -1,5 +1,5 @@
 import { logoImageSource } from './companyLogo';
-import type {DocumentLayout,LayoutField,PrintDesignKey,ErpSettings,OrderRecord,Product,SaleRecord} from '../domain/types';
+import type {CartItem,Customer,DocumentLayout,LayoutField,PrintDesignKey,ErpSettings,OrderRecord,Product,SaleRecord} from '../domain/types';
 import {designMargins,designStyle,standardDefaults,invoiceDefaults,quoteDefaults,printSheetHtml} from './documentDesign';
 export type LayoutData={values:Record<string,string>;rows:Record<string,string>[];logo?:string;fiscal:boolean;title:string};
 const clamp=(v:unknown,min:number,max:number,fallback:number)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):fallback;
@@ -112,6 +112,28 @@ export type OrderPrintInput = Pick<OrderRecord,'number'|'date'|'customer'|'custo
  customerPhone?: string;
  customerAddress?: string;
 };
+
+export function orderAmounts(items:CartItem[]){
+ const subtotal=items.reduce((sum,item)=>sum+(Number(item.price)||0)*(Number(item.qty)||0),0);
+ const taxTotal=items.reduce((sum,item)=>{
+  if(!item.taxEnabled)return sum;
+  const rate=Math.max(0,Number(item.taxRate??15));
+  const line=Math.max(0,Number(item.price)||0)*(Number(item.qty)||0);
+  return sum+(item.priceIncludesTax?line*rate/(100+rate):line*rate/100);
+ },0);
+ return {subtotal,taxTotal,total:subtotal+taxTotal};
+}
+
+export function savedOrderPrintData(order:OrderRecord,settings:ErpSettings,customers:readonly Customer[]):LayoutData{
+ const customer=customers.find(customer=>order.customerRtn?customer.rtn===order.customerRtn:customer.name===order.customer);
+ const details=order.printDetails;
+ return orderData({
+  ...orderAmounts(order.items),...order,...details,
+  notes:details?.includeNotes?details.notes:undefined,
+  customerAddress:details?.customerAddress??customer?.address,
+  customerPhone:details?.customerPhone??customer?.phone,
+ },settings);
+}
 
 export function orderData(order:OrderPrintInput,settings:ErpSettings):LayoutData{
  return {

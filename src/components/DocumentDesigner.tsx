@@ -1,9 +1,9 @@
 import { logoFileAccept, readCompanyLogo } from '../services/companyLogo';
 import type {DocumentLayout,LayoutField} from '../domain/types';
-import {layoutFor,normalizeLayout,saveLayout,fieldLabels,columnLabels,exampleData,renderLayoutHtml,paperDimensions,editableTextBindings,isRequiredField,isRequiredColumn} from '../services/printLayout';
+import {layoutFor,normalizeLayout,saveLayout,fieldLabels,columnLabels,exampleData,renderLayoutHtml,paperDimensions,editableTextBindings,isRequiredField,isRequiredColumn,savedOrderPrintData} from '../services/printLayout';
 import {useEffect,useRef,useState} from 'react';
 import {FileText,Eye,Save,RotateCcw,Settings2,Printer} from 'lucide-react';
-import type {DocumentTemplate,ErpSettings,PrintDesignKey,PrintDesignStyle,StandardPrintFormat,InvoicePrintFormatConfig,QuotePrintFormatConfig} from '../domain/types';
+import type {Customer,DocumentTemplate,ErpSettings,OrderRecord,PrintDesignKey,PrintDesignStyle,StandardPrintFormat,InvoicePrintFormatConfig,QuotePrintFormatConfig} from '../domain/types';
 import {designStyle,designMargins,standardDefaults,invoiceDefaults,quoteDefaults} from '../services/documentDesign';
 import './document-designer.css';
 
@@ -30,13 +30,14 @@ export function writeDocumentDesign(settings:ErpSettings,key:PrintDesignKey,d:Dr
  return {...next,templates:settings.templates.map(t=>t.id===key?{...t,...common,name:d.name||t.name,paperSize:d.paperSize==='carta'?'A4':d.paperSize,showTaxLines:d.showTaxLines,showSignatures:d.showSignatures,customFields:d.customFields}:t)};
 }
 const allBindings=Object.keys(fieldLabels);
-export function DocumentDesigner({settings,onSave}:{settings:ErpSettings;onSave:(settings:ErpSettings)=>Promise<boolean>}){
+export function DocumentDesigner({settings,orders,customers,onSave}:{settings:ErpSettings;orders:readonly OrderRecord[];customers:readonly Customer[];onSave:(settings:ErpSettings)=>Promise<boolean>}){
  const [key,setKey]=useState<PrintDesignKey>('standard'),[layout,setLayout]=useState(()=>layoutFor(settings,'standard')),[dirty,setDirty]=useState(false),[selected,setSelected]=useState('title'),[preview,setPreview]=useState(false),[newBinding,setNewBinding]=useState('custom'),[drag,setDrag]=useState<string|null>(null),[zoom,setZoom]=useState(0);
  const [logoLoading,setLogoLoading]=useState(false);
  const [logoError,setLogoError]=useState('');
  const [saving,setSaving]=useState(false);
  const [viewportWidth,setViewportWidth]=useState(0);
  const [renderedHeight,setRenderedHeight]=useState(0);
+ const [previewOrderId,setPreviewOrderId]=useState('');
  const viewport=useRef<HTMLDivElement>(null);
  useEffect(()=>{
   const element=viewport.current;
@@ -48,7 +49,10 @@ export function DocumentDesigner({settings,onSave}:{settings:ErpSettings;onSave:
  useEffect(()=>{if(!dirty)setLayout(layoutFor(settings,key));},[settings,key,dirty]);
  const change=(p:Partial<DocumentLayout>)=>{setLayout(old=>({...old,...p}));setDirty(true)};
  const current=layout.fields.find(f=>f.id===selected),choice=choices.find(c=>c.key===key)!;
- const data=exampleData(settings,key),ticket=layout.paper==='ticket',locked=isRequiredField(current?.binding??'',key);
+ const pendingOrders=key==='order'&&preview?orders.filter(order=>order.status==='Pendiente'):[];
+ const previewOrder=pendingOrders.find(order=>String(order.id)===previewOrderId);
+ const data=previewOrder?savedOrderPrintData(previewOrder,settings,customers):exampleData(settings,key);
+ const ticket=layout.paper==='ticket',locked=isRequiredField(current?.binding??'',key);
  const update=(p:Partial<LayoutField>)=>change({fields:layout.fields.map(f=>f.id===selected?{...f,...p}:f)});
  const uploadLogo=async(file?:File)=>{
   if(!file||logoLoading)return;
@@ -94,7 +98,11 @@ export function DocumentDesigner({settings,onSave}:{settings:ErpSettings;onSave:
  <div className="designer-toolbar"><div><h3>Diseñador de documentos</h3><small>{dirty?'Cambios sin guardar':'Configuración del formato'}</small></div><div className="designer-tools"><button type="button" className="secondary" disabled={logoLoading} onClick={()=>setPreview(v=>!v)}><Eye size={16}/>{preview?'Volver al diseño':'Vista previa'}</button><button type="button" className="secondary" disabled={logoLoading||saving} onClick={reset}><RotateCcw size={16}/>Restablecer</button><button type="button" className="primary" disabled={logoLoading||saving} onClick={()=>void saveFormat()}><Save size={16}/>{saving?'Guardando formato…':'Guardar formato'}</button></div></div>
  <div className={'designer-layout '+(preview?'designer-preview-mode':'')} inert={saving}>
  <aside className="designer-sidebar"><h4>Documentos</h4>{choices.map(c=><button type="button" key={c.key} className={key===c.key?'selected':''} disabled={logoLoading} onClick={()=>pick(c.key)}><FileText size={15}/><span>{c.label}</span></button>)}{!preview&&<><h4>Elementos de la hoja</h4><div className="designer-fields">{layout.fields.map(f=><button type="button" draggable key={f.id} className={selected===f.id?'selected':''} onDragStart={e=>{setDrag(f.id);e.dataTransfer.setData('text/plain',f.id)}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();reorder(drag||e.dataTransfer.getData('text/plain'),f.id);setDrag(null)}} onClick={()=>selectField(f.id)}><span>☷ {fieldLabels[f.binding]||f.binding}{!f.visible?' (oculto)':''}</span></button>)}</div><label>Agregar elemento<select value={newBinding} onChange={e=>setNewBinding(e.target.value)}>{allBindings.map(k=><option value={k} key={k}>{fieldLabels[k]}</option>)}</select></label><button type="button" className="secondary" onClick={insert}>+ Agregar a la hoja</button></>}</aside>
- <div className="designer-workspace"><div className="designer-canvas-title"><strong>{choice.label}</strong><label>Zoom <select value={zoom} onChange={e=>setZoom(Number(e.target.value))}><option value={0}>Ajustar al ancho</option><option value={75}>75%</option><option value={100}>100%</option><option value={125}>125%</option></select></label><small>Datos ficticios</small></div>
+ <div className="designer-workspace"><div className="designer-canvas-title"><strong>{choice.label}</strong><label>Zoom <select value={zoom} onChange={e=>setZoom(Number(e.target.value))}><option value={0}>Ajustar al ancho</option><option value={75}>75%</option><option value={100}>100%</option><option value={125}>125%</option></select></label>
+ {pendingOrders.length>0?<label>Pedido para vista previa <select value={previewOrder?previewOrderId:''} onChange={e=>setPreviewOrderId(e.target.value)}>
+  <option value="">Datos de ejemplo</option>
+  {pendingOrders.map(order=><option key={order.id} value={order.id}>{order.number}</option>)}
+ </select></label>:<small>Datos de ejemplo</small>}</div>
  <div className="designer-paper-scroll" ref={viewport}>
  <iframe
   title={preview?'Vista previa de impresión':'Diseño de impresión'}
@@ -140,5 +148,5 @@ export function DocumentDesigner({settings,onSave}:{settings:ErpSettings;onSave:
  </div></div>})}</>}
  <button type="button" className="secondary" disabled={locked} onClick={()=>{change({fields:layout.fields.filter(f=>f.id!==selected)});setSelected('title')}}>Eliminar elemento</button></>}
  </aside>}
- </div><p className="designer-status"><Printer size={15}/>El formato guardado se aplica al imprimir. La vista previa muestra datos de ejemplo.</p></section>
+ </div><p className="designer-status"><Printer size={15}/>El formato guardado se aplica al imprimir.</p></section>
 }

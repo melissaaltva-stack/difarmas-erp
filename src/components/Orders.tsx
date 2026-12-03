@@ -1,4 +1,4 @@
-import { orderData, printDocument } from '../services/printLayout';
+import { orderAmounts, orderData, printDocument, savedOrderPrintData } from '../services/printLayout';
 import {DocumentProductSearch,DocumentProductResult,DocumentLinesHeading,DocumentLineColumns,DocumentTotals,DocumentActions,DocumentProductLine,DocumentNotes} from './SalesDocumentLayout';
 import {draftKey,tabTitleKey,type OrderDraft,type useOrderWorkspace} from '../hooks/useSessionWorkspaces';
 import {WorkspaceStatus} from './WorkspaceStatus';
@@ -13,16 +13,6 @@ import { dateKey, localDateKey } from '../utils/dates';
 
 const money=(value:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL',maximumFractionDigits:2}).format(value);
 const orderDate=(value:string)=>{const date=new Date(value);return Number.isNaN(date.getTime())?'—':date.toLocaleString('es-HN');};
-
-
-
-function orderAmounts(items:CartItem[]){
- const subtotal=items.reduce((sum,item)=>sum+(Number(item.price)||0)*(Number(item.qty)||0),0);
- const taxTotal=items.reduce((sum,item)=>{if(!item.taxEnabled)return sum;const rate=Math.max(0,Number(item.taxRate??15));const line=Math.max(0,Number(item.price)||0)*(Number(item.qty)||0);return sum+(item.priceIncludesTax?line*rate/(100+rate):line*rate/100);},0);
- const total=subtotal+taxTotal;
- return {subtotal,taxTotal,total};
-}
-
 function OrderEditor({settings,products,customers,initialItems,initialCustomer='',initialRtn='',initialDate,initialPrintDetails,orderNumber='',saveLabel='Guardar pedido',onSave,onCancel,onDraftChange,onCreateCustomer}:{settings:ErpSettings;products:Product[];customers:Customer[];initialItems:CartItem[];initialCustomer?:string;initialRtn?:string;initialDate?:string;initialPrintDetails?:OrderPrintDetails;orderNumber?:string;saveLabel?:string;onSave:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails)=>boolean;onCancel?:()=>void;onDraftChange?:(items:CartItem[],customer:string,rtn:string)=>void;onCreateCustomer:(customer:Customer)=>void}){
  const [items,setItems]=useState<CartItem[]>(()=>initialItems.map(item=>({...item})));
  const [customer,setCustomer]=useState(initialCustomer);
@@ -121,14 +111,7 @@ function OrdersEditor({settings,orders,onDelete,onInvoice,userId,products,custom
  const [pendingSearch,setPendingSearch]=useState('');
  const [viewingPendingOrder,setViewingPendingOrder]=useState<OrderRecord|null>(null);
  const printSavedOrder=(order:OrderRecord,key:'order'|'orden_entrega'='order')=>{
-  const customer=customers.find(customer=>order.customerRtn?customer.rtn===order.customerRtn:customer.name===order.customer);
-  const details=order.printDetails;
-  const data=orderData({
-   ...orderAmounts(order.items),...order,...details,
-   notes:details?.includeNotes?details.notes:undefined,
-   customerAddress:details?.customerAddress??customer?.address,
-   customerPhone:details?.customerPhone??customer?.phone,
-  },settings);
+  const data=savedOrderPrintData(order,settings,customers);
   if(key==='orden_entrega'){
    data.title='Orden de entrega '+order.number;
    data.values.reference=order.number;

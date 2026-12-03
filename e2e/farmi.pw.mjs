@@ -1171,7 +1171,8 @@ test('a compact reprint fits an order with one product and its totals on one pag
 });
 
 test('the saved order format is used to print drafts and reprint pending orders',async({page})=>{
- const fixture={...empty,orders:[{
+ const logo=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#168568"/></svg>').toString('base64');
+ const fixture={...empty,settings:{...printSettings,logoDataUrl:'data:image/svg+xml;base64,'+logo},orders:[{
   id:43,number:'PED-FORMATO-43',customer:'Cliente de prueba',date:'2026-12-01',updatedAt:'2026-12-01',
   status:'Pendiente',total:51,items:[{...product,name:'Producto del pedido guardado',price:17,qty:3}],
  }]};
@@ -1197,13 +1198,47 @@ test('the saved order format is used to print drafts and reprint pending orders'
   await expect(page.getByRole('status').filter({hasText:'Formato guardado.'})).toHaveCount(0);
  }finally{backend.release();}
  await expect(page.getByRole('status').filter({hasText:'Formato guardado.'})).toBeVisible();
+ await designer.getByRole('combobox',{name:'Pedido para vista previa'}).selectOption({label:'PED-FORMATO-43'});
+ await expect(preview).toContainText('Producto del pedido guardado');
+ await expect(preview.getByRole('img',{name:'Logotipo'})).toBeVisible();
+ const previewHtml=await page.locator('iframe[title="Vista previa de impresión"]').getAttribute('srcdoc');
 
  await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
  await page.getByRole('button',{name:/Pedidos pendientes/}).click();
  const pending=page.getByRole('dialog',{name:'Pedidos pendientes',exact:true});
+ await page.evaluate(()=>{
+  const prototype=HTMLIFrameElement.prototype;
+  const descriptor=Object.getOwnPropertyDescriptor(prototype,'contentDocument');
+  let release;
+  const logoReady=new Promise(resolve=>{release=resolve;});
+  Object.defineProperty(prototype,'contentDocument',{...descriptor,get(){
+   const doc=descriptor.get.call(this);
+   const logo=this.hasAttribute('data-farmi-document-print')&&doc?.images[0];
+   if(logo&&!this.dataset.logoDecode){
+    const decode=logo.decode.bind(logo);
+    logo.decode=async()=>{
+     this.dataset.logoDecode='waiting';
+     await logoReady;
+     return decode();
+    };
+   }
+   return doc;
+  }});
+  window.__releaseOrderLogo=()=>{
+   Object.defineProperty(prototype,'contentDocument',descriptor);
+   release();
+  };
+ });
  await pending.getByRole('button',{name:'Reimprimir pedido PED-FORMATO-43',exact:true}).click();
+ const printFrame=page.locator('iframe[data-farmi-document-print]');
  const frames=page.locator('iframe[data-print-called="yes"]');
+ try{
+  await expect(printFrame).toHaveAttribute('data-logo-decode','waiting');
+  await expect(frames).toHaveCount(0);
+  expect(await printFrame.getAttribute('srcdoc')).toBe(previewHtml);
+ }finally{await page.evaluate(()=>window.__releaseOrderLogo());}
  const savedPrint=frames.first().contentFrame();
+ expect(await savedPrint.getByRole('img',{name:'Logotipo'}).evaluate(image=>image.naturalWidth)).toBe(40);
  await expect(savedPrint.locator('.receipt')).toContainText('Pedido personalizado');
  await expect(savedPrint.locator('.receipt')).toContainText('PED-FORMATO-43');
  await expect(savedPrint.locator('.receipt')).toContainText('Producto del pedido guardado');

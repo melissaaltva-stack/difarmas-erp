@@ -2,7 +2,7 @@ import { logoFileAccept, readCompanyLogo } from '../services/companyLogo';
 import { useEffect, useState } from 'react';
 import {DocumentDesigner} from './DocumentDesigner';
 import { FileText, ShieldCheck, Building2, Warehouse, MapPin, Save, Plus, Trash2, Users, Info, KeyRound, Mail, RefreshCw, UserPlus, Eye, EyeOff, CheckCircle2, Ban, Printer } from 'lucide-react';
-import type { CurrencyConfig, DocumentTemplate, ErpSettings, Module, PaymentMethodConfig, UserAccess } from '../domain/types';
+import type { CurrencyConfig, Customer, DocumentTemplate, ErpSettings, Module, OrderRecord, PaymentMethodConfig, UserAccess } from '../domain/types';
 import { requireSupabase } from '../services/supabaseClient';
 import { getThermalPrinters } from '../services/thermalPrinter';
 
@@ -33,7 +33,7 @@ function normalizeFiscalRange(value:string|undefined):string {
   return digits.length>8?digits.slice(-8):digits;
 }
 
-export function Settings({settings,setSettings,saveDocumentSettings,userEmail,userId}:{settings:ErpSettings;setSettings:(s:ErpSettings)=>void;saveDocumentSettings:(s:ErpSettings)=>Promise<boolean>;userEmail:string;userId:string}) {
+export function Settings({settings,setSettings,saveDocumentSettings,userEmail,userId,orders,customers}:{settings:ErpSettings;setSettings:(s:ErpSettings)=>void;saveDocumentSettings:(s:ErpSettings)=>Promise<boolean>;userEmail:string;userId:string;orders:OrderRecord[];customers:Customer[]}) {
   const [tab,setTab]=useState<'empresa'|'documentos'|'usuarios'|'sistema'|'monedas'|'locations'>('documentos');
   const [selected,setSelected]=useState<DocumentTemplate['id']|'cotizacion'>('factura');
   const [notice,setNotice]=useState('');
@@ -236,7 +236,7 @@ export function Settings({settings,setSettings,saveDocumentSettings,userEmail,us
       <button className={tab==='sistema'?'active':''} onClick={()=>setTab('sistema')}><ShieldCheck size={17}/> Sistema</button>
     </div>
     {notice&&<div className="settings-notice" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Cerrar aviso">×</button></div>}
-    {tab==='documentos'&&<DocumentDesigner settings={settings} onSave={async next=>{
+    {tab==='documentos'&&<DocumentDesigner settings={settings} orders={orders} customers={customers} onSave={async next=>{
       setNotice('');
       const saved=await saveDocumentSettings(next);
       setNotice(saved?'Formato guardado.':'No se confirmó el guardado del formato. Revisa la sincronización.');
