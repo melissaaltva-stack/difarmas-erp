@@ -258,3 +258,34 @@ export function saveErpSnapshot(userId: string, snapshot: ErpSnapshot): Promise<
   }).catch(() => undefined);
   return next;
 }
+
+/** Save a single product through the same revision and authorization checks as a full save. */
+export function saveProductDelta(userId:string,product:Product,isNew:boolean,movement:InventoryMovement|undefined,nextSnapshot:ErpSnapshot):Promise<void>{
+ const previous=saveQueues.get(userId)??Promise.resolve();
+ const next=previous.catch(()=>undefined).then(async()=>{
+  const client=requireSupabase();
+  const common={p_product:product,p_is_new:isNew,p_movement:movement??null};
+  if(sharedInventoryEnabled()){
+   const revision=sharedRevisions.get(userId);
+   if(!revision||!sharedBaselines.has(userId))throw new Error('No se ha cargado el inventario compartido.');
+   const {data,error}=await client.rpc('farmi_save_shared_product_delta',{...common,p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision});
+   if(error?.code==='PGRST202'||error?.code==='42883'){await saveSharedSnapshot(userId,nextSnapshot);return;}
+   if(error?.code==='40001')throw new Error('Otra sesión modificó el inventario. Recarga antes de guardar.');
+   if(error)throw new Error(error.message);
+   if(!isRecord(data)||typeof data.inventory_revision!=='string'||(data.personal_revision!==null&&typeof data.personal_revision!=='string'))throw new Error('No se confirmó la revisión del inventario.');
+   sharedRevisions.set(userId,{inventory_revision:data.inventory_revision,personal_revision:data.personal_revision as string|null});
+   sharedBaselines.set(userId,structuredClone(nextSnapshot));return;
+  }
+  const revision=lastSeenRevision.get(userId);
+  if(!revision){await saveErpSnapshotNow(userId,nextSnapshot);return;}
+  const {data,error}=await client.rpc('farmi_save_product_delta',{...common,p_expected_revision:revision});
+  if(error?.code==='PGRST202'||error?.code==='42883'){await saveErpSnapshotNow(userId,nextSnapshot);return;}
+  if(error?.code==='40001')throw new Error('Otra sesión modificó los datos. Recarga antes de guardar.');
+  if(error)throw new Error(error.message);
+  if(!isRecord(data)||typeof data.updated_at!=='string')throw new Error('No se confirmó la revisión del producto.');
+  lastSeenRevision.set(userId,data.updated_at);
+ });
+ saveQueues.set(userId,next);
+ void next.finally(()=>{if(saveQueues.get(userId)===next)saveQueues.delete(userId);}).catch(()=>undefined);
+ return next;
+}

@@ -9,7 +9,7 @@ import { fractionPlan } from '../services/fractionService';
 import { buildSaleRecord, createReceivableFromSale } from '../services/salesService';
 import { createPayableFromPurchase } from '../services/purchaseService';
 import { createInventoryMovementsForPurchase, createInventoryMovementsForSale } from '../services/inventoryMovementService';
-import { loadErpSnapshot, saveErpSnapshot, saveQuotesForUser, sharedInventoryEnabled, acceptSharedSnapshotBaseline, getCentralInvoiceNumber, type ErpSnapshot } from '../services/remoteErpState';
+import { loadErpSnapshot, saveErpSnapshot, saveQuotesForUser, saveProductDelta, sharedInventoryEnabled, acceptSharedSnapshotBaseline, getCentralInvoiceNumber, type ErpSnapshot } from '../services/remoteErpState';
 import { ensureCustomerCodes } from '../services/customerCodeService';
 import { canWriteSnapshot, guardSnapshotSetter } from '../services/snapshotWriteGuard';
 import { isExpiryAtLeastSixMonths } from '../services/expiryService';
@@ -547,14 +547,14 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
 
   // Persist the complete sale, stock changes, receivable and POS sequence in a single CAS write.
   // Never mutate visible commercial state or acknowledge printing before the database responds.
-  const confirmSaleSnapshot=async(next:ErpSnapshot,apply:()=>void):Promise<boolean>=>{
+  const confirmSaleSnapshot=async(next:ErpSnapshot,apply:()=>void,persist:()=>Promise<void>=()=>saveErpSnapshot(userId,next)):Promise<boolean>=>{
     if(saleInProgress.current||!canWriteSnapshotNow())return false;
     saleInProgress.current=true;
     syncStateRef.current={remoteReady:true,syncStatus:'saving'};
     if(autoSaveTimerRef.current!==null){window.clearTimeout(autoSaveTimerRef.current);autoSaveTimerRef.current=null;}
     setSyncStatus('saving');setSyncError(null);
     try{
-      if(!demoMode){await saveErpSnapshot(userId,next);confirmedSnapshot.current=JSON.stringify(next);}
+      if(!demoMode){await persist();confirmedSnapshot.current=JSON.stringify(next);}
       apply();
       syncStateRef.current={remoteReady:true,syncStatus:'synced'};
       setSyncStatus('synced');return true;
@@ -940,7 +940,9 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     }
     // Demo has no cloud authority: do not claim a save when its local cache is full.
     if(demoMode&&!saveJson('difarmas_products',nextProducts))throw new Error('El almacenamiento de la empresa de prueba está lleno. Reduce el tamaño de las imágenes o utiliza una cuenta sincronizada.');
-    const ok=await confirmSaleSnapshot({...snapshot,products:nextProducts,inventoryMovements:nextMovements},()=>{setProducts(nextProducts);setInventoryMovements(nextMovements);});
+    const nextSnapshot={...snapshot,products:nextProducts,inventoryMovements:nextMovements};
+    const movement=nextMovements===inventoryMovements?undefined:nextMovements[nextMovements.length-1];
+    const ok=await confirmSaleSnapshot(nextSnapshot,()=>{setProducts(nextProducts);setInventoryMovements(nextMovements);},()=>saveProductDelta(userId,saved,!editing,movement,nextSnapshot));
     if(!ok)throw new Error('No se confirmó el guardado del producto en Supabase. Revisa la sincronización antes de repetir.');
     setEditing(null);setShowForm(false);
     return saved;
