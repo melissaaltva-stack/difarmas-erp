@@ -143,7 +143,7 @@ function OrdersEditor({settings,orders,onDelete,onInvoice,userId,products,custom
  const [editingIds,setEditingIds]=useState<number[]>([]);
  const savedTabTitles=workspace.value.titles;
  const setSavedTabTitles=(next:SetStateAction<Record<string,string>>)=>workspace.setValue(current=>({...current,titles:typeof next==='function'?next(current.titles):next}));
- const [activeTab,setActiveTab]=useState('new:'+ (newDrafts[0]?.id??'new-initial-'+userId));
+ const [selectedTab,setActiveTab]=useState('new:'+ (newDrafts[0]?.id??'new-initial-'+userId));
  const draftNumbersAssigned=useRef(false);
  useEffect(()=>{
   if(!remoteReady||draftNumbersAssigned.current)return;
@@ -154,39 +154,44 @@ function OrdersEditor({settings,orders,onDelete,onInvoice,userId,products,custom
  useEffect(()=>{if(workspace.cloud)return;try{localStorage.setItem(draftKey(userId),JSON.stringify(newDrafts));}catch{/* Los borradores siguen disponibles en memoria durante esta sesión. */}},[newDrafts,userId]);
  useEffect(()=>{if(workspace.cloud)return;try{localStorage.setItem(tabTitleKey(userId),JSON.stringify(savedTabTitles));}catch{/* Los nombres personalizados siguen disponibles en memoria durante esta sesión. */}},[savedTabTitles,userId]);
  const pending=orders.filter(order=>order.status==='Pendiente');
+ const openOrders=editingIds.flatMap(id=>pending.find(order=>order.id===id)??[]);
+ const tabIds=[...newDrafts.map(draft=>'new:'+draft.id),...openOrders.map(order=>'saved:'+order.id)];
+ const activeTab=tabIds.includes(selectedTab)?selectedTab:tabIds[0];
  const visiblePending=pending.filter(order=>!pendingSearch.trim()||[order.number,order.customer??'',order.customerRtn??'',...order.items.map(item=>item.name)].join(' ').toLocaleLowerCase('es').includes(pendingSearch.trim().toLocaleLowerCase('es')));
  const pagination=useListPagination(visiblePending,pendingSearch);
  const createDraft=():OrderDraft=>({id:'new-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),orderNumber:remoteReady?reserveOrderNumber():'',customer:'',customerRtn:'',items:[]});
  const addDraft=()=>{const draft=createDraft();setNewDrafts(current=>[draft,...current]);setActiveTab('new:'+draft.id);};
  const openSavedOrder=(id:number)=>{setPendingModalOpen(false);setEditingIds(current=>current.includes(id)?current:[...current,id]);setActiveTab('saved:'+id);};
  const closeTab=(tabId:string)=>{
+  const index=tabIds.indexOf(tabId);
+  if(index===-1)return;
+  const remainingTabs=tabIds.filter(id=>id!==tabId);
+  const nextTab=remainingTabs[Math.min(index,remainingTabs.length-1)];
+  const fresh=nextTab?null:createDraft();
   if(tabId.startsWith('new:')){
-   const id=tabId.slice(4),remainingDrafts=newDrafts.filter(draft=>draft.id!==id);
-   setNewDrafts(remainingDrafts);
-   if(remainingDrafts.length)setActiveTab('new:'+remainingDrafts[0].id);
-   else if(editingIds[0]!==undefined)setActiveTab('saved:'+editingIds[0]);
-   else{const fresh=createDraft();setNewDrafts([fresh]);setActiveTab('new:'+fresh.id);}
+   const id=tabId.slice(4);
+   setNewDrafts(current=>{
+    const remaining=current.filter(draft=>draft.id!==id);
+    return fresh?[...remaining,fresh]:remaining;
+   });
   }else{
-   const id=Number(tabId.slice(6)),remainingEditing=editingIds.filter(value=>value!==id);
-   setEditingIds(remainingEditing);
-   if(remainingEditing.length)setActiveTab('saved:'+remainingEditing[0]);
-   else if(newDrafts.length)setActiveTab('new:'+newDrafts[0].id);
-   else{const fresh=createDraft();setNewDrafts([fresh]);setActiveTab('new:'+fresh.id);}
+   const id=Number(tabId.slice(6));
+   setEditingIds(current=>current.filter(value=>value!==id));
+   if(fresh)setNewDrafts(current=>[...current,fresh]);
   }
+  if(activeTab===tabId)setActiveTab(fresh?'new:'+fresh.id:nextTab);
  };
- const activeNew=newDrafts.find(draft=>'new:'+draft.id===activeTab);
- const activeSaved=orders.find(order=>'saved:'+order.id===activeTab&&editingIds.includes(order.id));
  return <div className="content standard-invoice orders-page sales-document-page">
   <div className="page-intro standard-invoice-shortcuts sales-document-shortcuts orders-heading"><button type="button" className="orders-pending-shortcut" onClick={()=>setPendingModalOpen(true)} aria-haspopup="dialog" aria-expanded={pendingModalOpen}><span className="orders-pending-shortcut-icon"><ClipboardList size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Pedidos pendientes</strong><small>Consultar pedidos por facturar</small></span><span className="orders-pending-shortcut-count">{pending.length}</span></button></div>
   <section className="card orders-workspace sales-document-workspace">
    <div className="orders-tabs-bar" role="tablist" aria-label="Pedidos abiertos">
-    {newDrafts.map((draft,index)=><div className={'orders-tab'+(activeTab==='new:'+draft.id?' active':'')} key={draft.id} role="tab" aria-selected={activeTab==='new:'+draft.id}><div className="orders-tab-select" onClick={()=>setActiveTab('new:'+draft.id)}><span className="orders-tab-dot"/><input type="text" className="orders-tab-title-input" aria-label="Nombre de la pestaña del pedido" value={draft.tabTitle??''} placeholder="Pedido" onMouseDown={event=>event.stopPropagation()} onClick={event=>event.stopPropagation()} onFocus={()=>setActiveTab('new:'+draft.id)} onChange={event=>setNewDrafts(current=>current.map(item=>item.id===draft.id?{...item,tabTitle:event.target.value}:item))}/></div><button type="button" className="orders-tab-close" aria-label="Cerrar borrador" onClick={()=>closeTab('new:'+draft.id)}><X size={13}/></button></div>)}
-    {editingIds.map(id=>{const order=orders.find(item=>item.id===id);if(!order)return null;return <div className={'orders-tab'+(activeTab==='saved:'+id?' active':'')} key={id} role="tab" aria-selected={activeTab==='saved:'+id}><div className="orders-tab-select" onClick={()=>setActiveTab('saved:'+id)}><span className="orders-tab-dot saved"/><input type="text" className="orders-tab-title-input" aria-label={'Nombre de la pestaña del pedido '+order.number} value={savedTabTitles[String(id)]??''} placeholder="Pedido" onMouseDown={event=>event.stopPropagation()} onClick={event=>event.stopPropagation()} onFocus={()=>setActiveTab('saved:'+id)} onChange={event=>setSavedTabTitles(current=>({...current,[String(id)]:event.target.value}))}/></div><button type="button" className="orders-tab-close" aria-label={'Cerrar '+order.number} onClick={()=>closeTab('saved:'+id)}><X size={13}/></button></div>;})}
+    {newDrafts.map(draft=><div className={'orders-tab'+(activeTab==='new:'+draft.id?' active':'')} key={draft.id} role="tab" aria-selected={activeTab==='new:'+draft.id}><div className="orders-tab-select" onClick={()=>setActiveTab('new:'+draft.id)}><span className="orders-tab-dot"/><input type="text" className="orders-tab-title-input" aria-label="Nombre de la pestaña del pedido" value={draft.tabTitle??''} placeholder="Pedido" onMouseDown={event=>event.stopPropagation()} onClick={event=>event.stopPropagation()} onFocus={()=>setActiveTab('new:'+draft.id)} onChange={event=>setNewDrafts(current=>current.map(item=>item.id===draft.id?{...item,tabTitle:event.target.value}:item))}/></div><button type="button" className="orders-tab-close" aria-label="Cerrar borrador" onClick={()=>closeTab('new:'+draft.id)}><X size={13}/></button></div>)}
+    {openOrders.map(order=><div className={'orders-tab'+(activeTab==='saved:'+order.id?' active':'')} key={'saved:'+order.id} role="tab" aria-selected={activeTab==='saved:'+order.id}><div className="orders-tab-select" onClick={()=>setActiveTab('saved:'+order.id)}><span className="orders-tab-dot saved"/><input type="text" className="orders-tab-title-input" aria-label={'Nombre de la pestaña del pedido '+order.number} value={savedTabTitles[String(order.id)]??''} placeholder="Pedido" onMouseDown={event=>event.stopPropagation()} onClick={event=>event.stopPropagation()} onFocus={()=>setActiveTab('saved:'+order.id)} onChange={event=>setSavedTabTitles(current=>({...current,[String(order.id)]:event.target.value}))}/></div><button type="button" className="orders-tab-close" aria-label={'Cerrar '+order.number} onClick={()=>closeTab('saved:'+order.id)}><X size={13}/></button></div>)}
     <button type="button" className="orders-tab-add" onClick={addDraft} disabled={!remoteReady}><Plus size={15}/> Nuevo</button>
    </div>
    <div className="orders-tab-content">
-    {newDrafts.map(draft=><div key={draft.id} className="orders-tab-panel" hidden={activeTab!=='new:'+draft.id}><OrderEditor settings={settings} key={draft.id} products={products} customers={customers} initialItems={draft.items} initialCustomer={draft.customer} initialRtn={draft.customerRtn} orderNumber={draft.orderNumber} onDraftChange={(items,customer,customerRtn)=>setNewDrafts(current=>current.map(item=>item.id===draft.id?{...item,items,customer,customerRtn}:item))} onCreateCustomer={onCreateCustomer} onCancel={()=>{if(window.confirm('¿Cancelar y descartar este borrador de pedido?'))closeTab('new:'+draft.id);}} onSave={(items,customer,rtn,total,number,details)=>{const ok=onSaveOrder(items,customer,rtn,total,number,details);if(ok){const next=newDrafts.find(item=>item.id!==draft.id);if(next){setNewDrafts(current=>current.filter(item=>item.id!==draft.id));setActiveTab('new:'+next.id);}else{const fresh=createDraft();setNewDrafts([fresh]);setActiveTab('new:'+fresh.id);}}return ok;}}/></div>)}
-    {editingIds.map(id=>{const order=orders.find(item=>item.id===id);if(!order)return null;return <div key={id} className="orders-tab-panel" hidden={activeTab!=='saved:'+id}><OrderEditor settings={settings} key={id} products={products} customers={customers} initialItems={order.items} initialCustomer={order.customer??''} initialRtn={order.customerRtn??''} initialDate={order.date} initialPrintDetails={order.printDetails} orderNumber={order.number} saveLabel="Guardar cambios" onCreateCustomer={onCreateCustomer} onCancel={()=>closeTab('saved:'+id)} onSave={(items,customer,rtn,total,_number,details)=>{const ok=onUpdateOrder(order.id,items,customer,rtn,total,details);if(ok)closeTab('saved:'+id);return ok;}}/></div>;})}
+    {newDrafts.map(draft=><div key={'new:'+draft.id} className="orders-tab-panel" hidden={activeTab!=='new:'+draft.id}><OrderEditor settings={settings} products={products} customers={customers} initialItems={draft.items} initialCustomer={draft.customer} initialRtn={draft.customerRtn} orderNumber={draft.orderNumber} onDraftChange={(items,customer,customerRtn)=>setNewDrafts(current=>current.map(item=>item.id===draft.id?{...item,items,customer,customerRtn}:item))} onCreateCustomer={onCreateCustomer} onCancel={()=>{if(window.confirm('¿Cancelar y descartar este borrador de pedido?'))closeTab('new:'+draft.id);}} onSave={(items,customer,rtn,total,number,details)=>{const ok=onSaveOrder(items,customer,rtn,total,number,details);if(ok){const next=newDrafts.find(item=>item.id!==draft.id);if(next){setNewDrafts(current=>current.filter(item=>item.id!==draft.id));setActiveTab('new:'+next.id);}else{const fresh=createDraft();setNewDrafts([fresh]);setActiveTab('new:'+fresh.id);}}return ok;}}/></div>)}
+    {openOrders.map(order=><div key={'saved:'+order.id} className="orders-tab-panel" hidden={activeTab!=='saved:'+order.id}><OrderEditor settings={settings} products={products} customers={customers} initialItems={order.items} initialCustomer={order.customer??''} initialRtn={order.customerRtn??''} initialDate={order.date} initialPrintDetails={order.printDetails} orderNumber={order.number} saveLabel="Guardar cambios" onCreateCustomer={onCreateCustomer} onCancel={()=>closeTab('saved:'+order.id)} onSave={(items,customer,rtn,total,_number,details)=>{const ok=onUpdateOrder(order.id,items,customer,rtn,total,details);if(ok)closeTab('saved:'+order.id);return ok;}}/></div>)}
    </div>
   </section>
   {notice&&<p className="helper" role="status">{notice}</p>}
@@ -203,7 +208,7 @@ function OrdersEditor({settings,orders,onDelete,onInvoice,userId,products,custom
        <span className="orders-pending-customer">{order.customer||'Consumidor final'}</span>
        <span>{order.items.reduce((sum,item)=>sum+item.qty,0)} unidades</span>
        <strong className="orders-pending-total">{money(order.total)}</strong>
-       <div className="orders-pending-actions"><button type="button" className="icon-button action-view" aria-label={'Ver '+order.number} title="Ver pedido" onClick={()=>setViewingPendingOrder(order)}><Eye size={16}/></button><button type="button" className="icon-button" aria-label={'Reimprimir pedido '+order.number} title="Reimprimir pedido" onClick={()=>printSavedOrder(order)}><Printer size={16}/></button><button type="button" className="icon-button action-edit" aria-label={'Abrir '+order.number} title="Abrir para editar" onClick={()=>openSavedOrder(order.id)}><Pencil size={16}/></button><button type="button" className="icon-button action-invoice" aria-label={'Facturar '+order.number} title="Facturar pedido" onClick={()=>{setPendingModalOpen(false);onInvoice(order);}}><FileText size={16}/></button><button type="button" className="icon-button action-delete" aria-label={'Borrar '+order.number} title="Borrar pedido" onClick={()=>{if(window.confirm('¿Eliminar '+order.number+' y devolver las cantidades reservadas al inventario?')){const deleted=onDelete(order.id);setNotice(deleted?'':'No se pudo eliminar el pedido.');}}}><Trash2 size={16}/></button></div>
+       <div className="orders-pending-actions"><button type="button" className="icon-button action-view" aria-label={'Ver '+order.number} title="Ver pedido" onClick={()=>setViewingPendingOrder(order)}><Eye size={16}/></button><button type="button" className="icon-button" aria-label={'Reimprimir pedido '+order.number} title="Reimprimir pedido" onClick={()=>printSavedOrder(order)}><Printer size={16}/></button><button type="button" className="icon-button action-edit" aria-label={'Abrir '+order.number} title="Abrir para editar" onClick={()=>openSavedOrder(order.id)}><Pencil size={16}/></button><button type="button" className="icon-button action-invoice" aria-label={'Facturar '+order.number} title="Facturar pedido" onClick={()=>{setPendingModalOpen(false);onInvoice(order);}}><FileText size={16}/></button><button type="button" className="icon-button action-delete" aria-label={'Borrar '+order.number} title="Borrar pedido" onClick={()=>{if(window.confirm('¿Eliminar '+order.number+' y devolver las cantidades reservadas al inventario?')){const deleted=onDelete(order.id);if(deleted)closeTab('saved:'+order.id);setNotice(deleted?'':'No se pudo eliminar el pedido.');}}}><Trash2 size={16}/></button></div>
       </article>)}
      </div>}<ListPagination {...pagination}/>
     </div>

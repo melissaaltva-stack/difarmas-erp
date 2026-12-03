@@ -988,6 +988,56 @@ test('pending orders reprint the selected saved order without opening it for edi
  expect(backend.commits()).toBe(0);
 });
 
+test('closing order tabs keeps the active cart separate and opens an empty last draft',async({page})=>{
+ const second={...product,id:2,code:'AUDIT-002',name:'Producto del segundo borrador'};
+ const saved={
+  id:44,number:'PED-PRUEBA-44',date:'2026-12-01',updatedAt:'2026-12-01',status:'Pendiente',total:20,
+  items:[{...product,name:'Producto del pedido pendiente',qty:1,price:20}],
+ };
+ const backend=await setup(page,{fixture:{...empty,products:[product,second],orders:[saved]}});backend.release();
+ await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
+ const tabs=page.getByRole('tablist',{name:'Pedidos abiertos'});
+ const editor=page.locator('.orders-tab-panel:visible .order-editor');
+ const lines=editor.locator('.invoice-product-detail-name');
+ const addProduct=async item=>{
+  await editor.getByRole('textbox',{name:'Buscar producto',exact:true}).fill(item.code);
+  await editor.locator('.invoice-product-add').click();
+  await expect(lines).toHaveText([item.name]);
+ };
+ await tabs.getByRole('textbox').fill('Primer borrador');
+ await addProduct(product);
+ await tabs.getByRole('button',{name:'Nuevo',exact:true}).click();
+ await tabs.getByRole('tab',{selected:true}).getByRole('textbox').fill('Segundo borrador');
+ await addProduct(second);
+
+ await page.getByRole('button',{name:/Pedidos pendientes/}).click();
+ await page.getByRole('button',{name:'Abrir '+saved.number,exact:true}).click();
+ await expect(lines).toHaveText(['Producto del pedido pendiente']);
+
+ const firstTab=tabs.getByRole('tab').filter({has:page.locator('input[value="Primer borrador"]')});
+ await firstTab.getByRole('button',{name:'Cerrar borrador',exact:true}).click();
+ await expect(firstTab).toHaveCount(0);
+ await expect(tabs.getByRole('tab',{selected:true}).getByRole('button',{name:'Cerrar '+saved.number})).toBeVisible();
+ await expect(lines).toHaveText(['Producto del pedido pendiente']);
+
+ await tabs.getByRole('button',{name:'Cerrar '+saved.number,exact:true}).click();
+ await expect(lines).toHaveText([second.name]);
+ await tabs.getByRole('tab',{selected:true}).getByRole('button',{name:'Cerrar borrador',exact:true}).click();
+ await expect(tabs.getByRole('tab')).toHaveCount(1);
+ await expect(editor).toBeVisible();
+ await expect(lines).toHaveCount(0);
+ await expect(editor.getByRole('textbox',{name:'Buscar producto',exact:true})).toHaveValue('');
+ await expect(editor.getByRole('button',{name:'Guardar pedido',exact:true})).toBeDisabled();
+ await expect.poll(()=>backend.workspaceSaved.filter(write=>write.scope==='order_drafts').at(-1)?.body.payload.drafts.map(draft=>draft.items)).toEqual([[]]);
+ expect(backend.commits()).toBe(0);
+
+ await page.getByRole('button',{name:/Pedidos pendientes/}).click();
+ await page.getByRole('button',{name:'Abrir '+saved.number,exact:true}).click();
+ await expect(lines).toHaveText(['Producto del pedido pendiente']);
+});
+
 test('the saved order format is used to print drafts and reprint pending orders',async({page})=>{
  const fixture={...empty,orders:[{
   id:43,number:'PED-FORMATO-43',customer:'Cliente de prueba',date:'2026-12-01',updatedAt:'2026-12-01',
