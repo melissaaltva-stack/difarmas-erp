@@ -1,7 +1,8 @@
+import {validateStoredMixedPayment,defaultPosPaymentMethods,toCents} from '../services/mixedPaymentService';
 import { prepareReturn, matchesPreparedReturn } from '../services/returnIntegrityService';
 import type { FinancePatch } from '../services/financeService';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CartItem, CashClosure, CashMovement, CashOpeningBalance, Customer, ErpSettings, Expense, InventoryMovement, Module, Payable, PaymentTransaction, Product, PurchaseCostHistoryEntry, PurchaseItem, PurchaseRecord, PurchaseLogisticsRecord, Receivable, SaleRecord, OrderRecord, OrderPrintDetails, Supplier, MissingProductRequest, SupplierReturnRecord, SaleAdjustmentRecord, QuoteRecord, StandardInvoiceDetails, AccountingAccount, AccountingEntry, HrEmployee, HrAttendanceRecord, HrLeaveRequest, InventoryLot, LotKardexMovement, LotAllocation, InventoryTransfer } from '../domain/types';
+import type { CartItem, CashClosure, CashMovement, CashOpeningBalance, Customer, ErpSettings, Expense, InventoryMovement, Module, Payable, PaymentTransaction, Product, PurchaseCostHistoryEntry, PurchaseItem, PurchaseRecord, PurchaseLogisticsRecord, Receivable, SaleRecord, OrderRecord, OrderPrintDetails, Supplier, MissingProductRequest, SupplierReturnRecord, SaleAdjustmentRecord, QuoteRecord, StandardInvoiceDetails, AccountingAccount, AccountingEntry, HrEmployee, HrAttendanceRecord, HrLeaveRequest, InventoryLot, LotKardexMovement, LotAllocation, InventoryTransfer, SalePayment } from '../domain/types';
 import { loadJson as loadStoredJson, saveJson as saveStoredJson, loadNumber as loadStoredNumber, saveNumber as saveStoredNumber } from '../utils/storage';
 import { applyPurchaseToInventory, applySaleToInventory, purchaseItemsInBaseUnits } from '../services/inventoryService';
 import { fractionPlan } from '../services/fractionService';
@@ -596,10 +597,14 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       setAccountingEntries(nextEntries);
     });
   };
-  const recordSale=async(sold:CartItem[],customer='',dueDate='',customerRtn='',invoiceNumber='',invoiceDetails?:StandardInvoiceDetails,posSequence?:number):Promise<SaleRecord|false>=>{
+  const recordSale=async(sold:CartItem[],customer='',dueDate='',customerRtn='',invoiceNumber='',invoiceDetails?:StandardInvoiceDetails,posSequence?:number,payments?:SalePayment[]):Promise<SaleRecord|false>=>{
     if (!canWriteSnapshotNow() || saleInProgress.current) return false;
     if (!sold.length || sold.some(item => !Number.isInteger(item.qty) || item.qty <= 0 || !validBaseMultiplier(item.baseUnitsPerSale))) return false;
-    if (((settings.paymentMethods??[]).find(method=>method.name===payment)?.kind==='credit'||payment==='Crédito') && (!customer.trim() || !dueDate.trim())) return false;
+    const mixedPayments=payments===undefined?undefined:validateStoredMixedPayment(payments,settings.paymentMethods??defaultPosPaymentMethods,sold.reduce((sum,item)=>sum+item.price*item.qty,0));
+    if(payments!==undefined&&(!mixedPayments||invoiceDetails))return false;
+    const salePayment=mixedPayments?'Mixto':payment;
+    const saleIsCredit=!mixedPayments&&((settings.paymentMethods??[]).find(method=>method.name===salePayment)?.kind==='credit'||salePayment==='Crédito');
+    if (saleIsCredit && (!customer.trim() || !dueDate.trim())) return false;
     if(!demoMode&&sharedInventoryEnabled()){
       numberingInProgress.current=true;
       try{
@@ -624,7 +629,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       for(const [productId,qty] of requestedQuantities){if(!fefoProductIds.includes(productId))continue;const allocated=allocateFefo(saleLots,productId,qty,invoiceNumber||'VENTA','Venta');if(!allocated)return false;saleLots=allocated.lots;saleLotMovements.push(...allocated.movements);saleLotAllocations.push(...allocated.allocations);}
     }
     const recordDate=invoiceDetails?.invoiceDate ? new Date(invoiceDetails.invoiceDate+'T12:00:00') : new Date();
-    const base=buildSaleRecord(sold,payment,invoiceDetails?'factura_estandar':saleType,customer,dueDate,recordDate,nextSaleId());
+    const base=buildSaleRecord(sold,salePayment,invoiceDetails?'factura_estandar':saleType,customer,dueDate,recordDate,nextSaleId());
     const items=invoiceDetails ? (base.items??[]).map(line=>{
       const d=invoiceDetails.lines.find(row=>row.productId===line.productId);
       if(!d)return line;
@@ -633,13 +638,14 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     }) : base.items;
     const sale:SaleRecord={
       ...base,
+      ...(mixedPayments?{payments:mixedPayments}:{}),
       type:invoiceDetails?'factura_estandar':base.type,
       invoiceNumber,
       customer:customer.trim()||undefined,
       customerRtn:customerRtn.trim()||undefined,
       items,
       lotAllocations:sourceOrder?.lotAllocations??saleLotAllocations,
-      total:invoiceDetails?invoiceDetails.lines.reduce((sum,row)=>sum+row.lineTotal,0):base.total,
+      total:invoiceDetails?invoiceDetails.lines.reduce((sum,row)=>sum+row.lineTotal,0):mixedPayments?toCents(base.total)/100:base.total,
       profit:items?.reduce((sum,line)=>sum+line.profit,0)??base.profit,
       customerAddress:invoiceDetails?.customerAddress||undefined,
       customerPhone:invoiceDetails?.customerPhone||undefined,
@@ -651,7 +657,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       notes:invoiceDetails?.notes||undefined,
       discountTotal:invoiceDetails?.discountTotal??base.discountTotal,
       taxTotal:invoiceDetails?.taxTotal??base.taxTotal,
-      dueDate:payment==='Crédito'||((settings.paymentMethods??[]).find(method=>method.name===payment)?.kind==='credit')?dueDate:undefined
+      dueDate:saleIsCredit?dueDate:undefined
     };
     const nextProducts=sourceOrder?products:updated;
     const nextMovements=sourceOrder?inventoryMovements:[...inventoryMovements,...createInventoryMovementsForSale(products,[...requestedQuantities].map(([id,qty])=>({id,qty})),sale.id,nextInventoryMovementId)];
@@ -659,7 +665,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     const nextKardex=!sourceOrder&&saleLotMovements.length?[...lotKardex,...saleLotMovements.map(m=>({...m,reference:invoiceNumber||String(sale.id)}))]:lotKardex;
     const nextOrders=sourceOrder?orders.map(order=>order.id===sourceOrder.id?{...order,status:'Facturado' as const,invoiceId:sale.id,updatedAt:new Date().toISOString()}:order):orders;
     const nextSales=[...sales,sale];
-    const nextReceivables=((settings.paymentMethods??[]).find(method=>method.name===payment)?.kind==='credit'||payment==='Crédito')?[...receivables,createReceivableFromSale(sale,customer,dueDate)]:receivables;
+    const nextReceivables=saleIsCredit?[...receivables,createReceivableFromSale(sale,customer,dueDate)]:receivables;
     let nextSettings=settings;
     if(posSequence!==undefined){
       if(!Number.isSafeInteger(posSequence)||posSequence<1||posSequence>=Number.MAX_SAFE_INTEGER)return false;

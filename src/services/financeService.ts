@@ -1,3 +1,4 @@
+import {cashAmountForSale} from './mixedPaymentService';
 import { receivableBalance } from './reportingService';
 import type { CashClosure, CashMovement, Expense, Payable, Receivable, SaleRecord } from '../domain/types';
 
@@ -27,7 +28,7 @@ export function pendingPayables(payables: Payable[]): number {
 }
 
 export function cashSales(sales: SaleRecord[]): number {
-  return sales.filter(sale => sale.payment === 'Efectivo').reduce((sum, sale) => sum + sale.total, 0);
+  return sales.reduce((sum,sale)=>sum+cashAmountForSale(sale),0);
 }
 
 export function collectedReceivables(receivables: Receivable[]): number {

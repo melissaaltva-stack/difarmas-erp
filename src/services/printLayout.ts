@@ -1,6 +1,7 @@
 import { logoImageSource } from './companyLogo';
 import type {CartItem,Customer,DocumentLayout,LayoutField,PrintDesignKey,ErpSettings,OrderRecord,Product,SaleRecord} from '../domain/types';
 import {designMargins,designStyle,standardDefaults,invoiceDefaults,quoteDefaults,printSheetHtml} from './documentDesign';
+import {salePaymentLabel} from './mixedPaymentService';
 import {printThermalReceipt,printLetterInvoice} from './thermalPrinter';
 export type LayoutData={values:Record<string,string>;rows:Record<string,string>[];logo?:string;fiscal:boolean;title:string};
 const clamp=(v:unknown,min:number,max:number,fallback:number)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):fallback;
@@ -101,7 +102,7 @@ export function printDate(value:string){
  return Number.isNaN(date.getTime())?value:date.toLocaleDateString('es-HN');
 }
 export function standardData(invoice:SaleRecord,settings:ErpSettings,products:readonly Product[]=[]):LayoutData{
- return {title:'Factura '+(invoice.invoiceNumber??''),fiscal:true,logo:settings.logoDataUrl,values:{...businessValues(settings),number:invoice.invoiceNumber??'—',date:printDate(invoice.invoiceDate||invoice.date),customer:invoice.customer||'Consumidor Final',customerRtn:invoice.customerRtn??'',customerPhone:invoice.customerPhone??'',customerAddress:invoice.customerAddress??'',seller:invoice.seller??'General',due:invoice.terms==='Crédito'?printDate(invoice.maxDate??invoice.dueDate??''):'',subtotal:money(invoice.total+(invoice.discountTotal??0)-(invoice.taxTotal??0)),discount:money(invoice.discountTotal??0),tax:money(invoice.taxTotal??0),total:money(invoice.total),payment:invoice.payment,terms:invoice.terms??'',notes:invoice.notes??''},rows:(invoice.items??[]).map(i=>({name:i.productName,code:products.find(product=>product.id===i.productId)?.code??'',lab:i.laboratory,qty:String(i.qty),unit:i.unit??'Unidad',price:money(i.baseUnitPrice??i.unitPrice),discount:(i.discountPercent??0)+'%',tax:(i.taxPercent??0)+'%',total:money(i.lineTotal??i.revenue)}))};
+ return {title:'Factura '+(invoice.invoiceNumber??''),fiscal:true,logo:settings.logoDataUrl,values:{...businessValues(settings),number:invoice.invoiceNumber??'—',date:printDate(invoice.invoiceDate||invoice.date),customer:invoice.customer||'Consumidor Final',customerRtn:invoice.customerRtn??'',customerPhone:invoice.customerPhone??'',customerAddress:invoice.customerAddress??'',seller:invoice.seller??'General',due:invoice.terms==='Crédito'?printDate(invoice.maxDate??invoice.dueDate??''):'',subtotal:money(invoice.total+(invoice.discountTotal??0)-(invoice.taxTotal??0)),discount:money(invoice.discountTotal??0),tax:money(invoice.taxTotal??0),total:money(invoice.total),payment:salePaymentLabel(invoice),terms:invoice.terms??'',notes:invoice.notes??''},rows:(invoice.items??[]).map(i=>({name:i.productName,code:products.find(product=>product.id===i.productId)?.code??'',lab:i.laboratory,qty:String(i.qty),unit:i.unit??'Unidad',price:money(i.baseUnitPrice??i.unitPrice),discount:(i.discountPercent??0)+'%',tax:(i.taxPercent??0)+'%',total:money(i.lineTotal??i.revenue)}))};
 }
 export type OrderPrintInput = Pick<OrderRecord,'number'|'date'|'customer'|'customerRtn'|'items'|'total'> & {
  subtotal: number;
