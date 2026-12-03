@@ -2,7 +2,7 @@ import {validateStoredMixedPayment,defaultPosPaymentMethods,toCents} from '../se
 import { prepareReturn, matchesPreparedReturn } from '../services/returnIntegrityService';
 import type { FinancePatch } from '../services/financeService';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CartItem, CashClosure, CashMovement, CashOpeningBalance, Customer, ErpSettings, Expense, InventoryMovement, Module, Payable, PaymentTransaction, Product, PurchaseCostHistoryEntry, PurchaseItem, PurchaseRecord, PurchaseLogisticsRecord, Receivable, SaleRecord, OrderRecord, OrderPrintDetails, Supplier, MissingProductRequest, SupplierReturnRecord, SaleAdjustmentRecord, QuoteRecord, StandardInvoiceDetails, AccountingAccount, AccountingEntry, HrEmployee, HrAttendanceRecord, HrLeaveRequest, InventoryLot, LotKardexMovement, LotAllocation, InventoryTransfer, SalePayment } from '../domain/types';
+import type { CartItem, CashClosure, CashMovement, CashOpeningBalance, Customer, ErpSettings, Expense, InventoryMovement, Module, Payable, PaymentTransaction, Product, PurchaseCostHistoryEntry, PurchaseItem, PurchaseRecord, PurchaseLogisticsRecord, Receivable, SaleRecord, OrderRecord, OrderPrintDetails, Supplier, MissingProductRequest, SupplierReturnRecord, SaleAdjustmentRecord, QuoteRecord, StandardInvoiceDetails, AccountingAccount, AccountingEntry, HrEmployee, HrAttendanceRecord, HrLeaveRequest, InventoryLot, LotKardexMovement, LotAllocation, InventoryTransfer, SalePayment, PosReceiptDetails } from '../domain/types';
 import { loadJson as loadStoredJson, saveJson as saveStoredJson, loadNumber as loadStoredNumber, saveNumber as saveStoredNumber } from '../utils/storage';
 import { applyPurchaseToInventory, applySaleToInventory, purchaseItemsInBaseUnits } from '../services/inventoryService';
 import { fractionPlan } from '../services/fractionService';
@@ -597,7 +597,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       setAccountingEntries(nextEntries);
     });
   };
-  const recordSale=async(sold:CartItem[],customer='',dueDate='',customerRtn='',invoiceNumber='',invoiceDetails?:StandardInvoiceDetails,posSequence?:number,payments?:SalePayment[]):Promise<SaleRecord|false>=>{
+  const recordSale=async(sold:CartItem[],customer='',dueDate='',customerRtn='',invoiceNumber='',invoiceDetails?:StandardInvoiceDetails,posSequence?:number,payments?:SalePayment[],posReceipt?:PosReceiptDetails):Promise<SaleRecord|false>=>{
     if (!canWriteSnapshotNow() || saleInProgress.current) return false;
     if (!sold.length || sold.some(item => !Number.isInteger(item.qty) || item.qty <= 0 || !validBaseMultiplier(item.baseUnitsPerSale))) return false;
     const mixedPayments=payments===undefined?undefined:validateStoredMixedPayment(payments,settings.paymentMethods??defaultPosPaymentMethods,invoiceDetails?invoiceDetails.lines.reduce((sum,line)=>sum+line.lineTotal,0):sold.reduce((sum,item)=>sum+item.price*item.qty,0));
@@ -639,6 +639,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     const sale:SaleRecord={
       ...base,
       ...(mixedPayments?{payments:mixedPayments}:{}),
+      ...(!invoiceDetails&&posReceipt&&(posReceipt.format==='ticket'||posReceipt.format==='carta')?{posReceipt}:{}),
       type:invoiceDetails?'factura_estandar':base.type,
       invoiceNumber,
       customer:customer.trim()||undefined,

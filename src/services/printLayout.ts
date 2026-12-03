@@ -104,6 +104,12 @@ export function printDate(value:string){
 export function standardData(invoice:SaleRecord,settings:ErpSettings,products:readonly Product[]=[]):LayoutData{
  return {title:'Factura '+(invoice.invoiceNumber??''),fiscal:true,logo:settings.logoDataUrl,values:{...businessValues(settings),number:invoice.invoiceNumber??'—',date:printDate(invoice.invoiceDate||invoice.date),customer:invoice.customer||'Consumidor Final',customerRtn:invoice.customerRtn??'',customerPhone:invoice.customerPhone??'',customerAddress:invoice.customerAddress??'',seller:invoice.seller??'General',due:invoice.terms==='Crédito'?printDate(invoice.maxDate??invoice.dueDate??''):'',subtotal:money(invoice.total+(invoice.discountTotal??0)-(invoice.taxTotal??0)),discount:money(invoice.discountTotal??0),tax:money(invoice.taxTotal??0),total:money(invoice.total),payment:salePaymentLabel(invoice),received:invoice.payments?.length?money(invoice.payments.reduce((sum,p)=>sum+p.received,0)):'',change:invoice.payments?.length?money(Math.max(0,invoice.payments.reduce((sum,p)=>sum+p.received-p.amount,0))):'',terms:invoice.terms??'',notes:invoice.notes??''},rows:(invoice.items??[]).map(i=>({name:i.productName,code:products.find(product=>product.id===i.productId)?.code??'',lab:i.laboratory,qty:String(i.qty),unit:i.unit??'Unidad',price:money(i.baseUnitPrice??i.unitPrice),discount:(i.discountPercent??0)+'%',tax:(i.taxPercent??0)+'%',total:money(i.lineTotal??i.revenue)}))};
 }
+export function posReceiptData(invoice:SaleRecord,settings:ErpSettings,products:readonly Product[]=[]):LayoutData{
+ const data=standardData(invoice,settings,products),receipt=invoice.posReceipt;
+ data.values={...data.values,date:new Date(invoice.date).toLocaleString('es-HN'),customerPhone:receipt?.customerPhone??invoice.customerPhone??'',customerAddress:receipt?.customerAddress??invoice.customerAddress??'',due:invoice.dueDate??'',terms:invoice.dueDate?'Crédito':'Contado',received:receipt?.received!==undefined?money(receipt.received):data.values.received??'',change:receipt?.change!==undefined?money(receipt.change):data.values.change??''};
+ data.rows.forEach((row,index)=>{const ingredients=receipt?.ingredients?.[index];if(ingredients)row.name+='\n'+ingredients;});
+ return data;
+}
 export type OrderPrintInput = Pick<OrderRecord,'number'|'date'|'customer'|'customerRtn'|'items'|'total'> & {
  subtotal: number;
  taxTotal: number;
