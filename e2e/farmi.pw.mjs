@@ -970,6 +970,7 @@ test('pending orders reprint the selected saved order without opening it for edi
  const backend=await setup(page,{fixture});backend.release();
  await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
  await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
+ await expect(page.locator('.orders-page')).not.toContainText('\\n');
  await page.getByRole('button',{name:/Pedidos pendientes/}).click();
  const pending=page.getByRole('dialog',{name:'Pedidos pendientes',exact:true});
  await expect(pending).toBeVisible();
