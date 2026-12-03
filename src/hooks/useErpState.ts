@@ -92,7 +92,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       : fallback;
     return hrOnly ? fallback : loadStoredJson<T>(scopedKey(key), legacyOwned() ? loadStoredJson<T>(key,demoFallback) : demoFallback);
   };
-  const saveJson = <T,>(key: string, value: T) => { if(allowLocalWrite) saveStoredJson(scopedKey(key), value); };
+  const saveJson = <T,>(key: string, value: T) => allowLocalWrite ? saveStoredJson(scopedKey(key), value) : false;
   const loadNumber = (key: string, fallback: number) => hrOnly?fallback:loadStoredNumber(scopedKey(key), legacyOwned()?loadStoredNumber(key,fallback):fallback);
   const saveNumber = (key: string, value: number) => { if(allowLocalWrite) saveStoredNumber(scopedKey(key), value); };
 
@@ -916,28 +916,33 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     return imported.length;
   };
 
-  const saveProduct=(product:Product):Product|null=>{
-    if (!canWriteSnapshotNow()) return null;
-    if (!product.name.trim() || [product.cost,product.retail,product.wholesale,product.stock,product.minStock].some(v=>!Number.isFinite(v)||v<0)) return null;
+  const saveProduct=async(product:Product):Promise<Product|null>=>{
+    if(!canWriteSnapshotNow())throw new Error('El sistema no está sincronizado. Revisa la conexión antes de guardar.');
+    if(!product.name.trim()||[product.cost,product.retail,product.wholesale,product.stock,product.minStock].some(v=>!Number.isFinite(v)||v<0))return null;
+    if(!validUnitInventoryProduct(product))return null;
     let saved:Product;
-    if (editing) {
-      const previous = products.find(p=>p.id===editing.id);
-      if(previous&&!previous.unitInventoryEnabled&&product.unitInventoryEnabled&&(fefoProductIds.includes(previous.id)||inventoryLots.some(lot=>lot.productId===previous.id)||orders.some(order=>order.status==='Pendiente'&&order.items.some(item=>item.id===previous.id))))return null;
-      if(previous?.unitInventoryEnabled&&!product.unitInventoryEnabled&&(fefoProductIds.includes(previous.id)||inventoryLots.some(lot=>lot.productId===previous.id)||orders.some(order=>order.status==='Pendiente'&&order.items.some(item=>item.id===previous.id))))return null;
-      if(!validUnitInventoryProduct(product))return null;
-      saved = {...product,id:editing.id};
-      if(previous&&previous.stock!==saved.stock&&(fefoProductIds.includes(previous.id)||previous.unitInventoryEnabled))return null;
-      setProducts(current=>current.map(p=>p.id===editing.id?saved:p));
-      if (previous && previous.stock !== saved.stock) {
-        const difference = saved.stock - previous.stock;
-        setInventoryMovements(current=>[...current,{id:nextInventoryMovementId(),productId:saved.id,productName:saved.name,type:'Ajuste',quantity:Math.abs(difference),stockBefore:previous.stock,stockAfter:saved.stock,unitCost:saved.cost,date:new Date().toISOString(),note:difference>0?'Ajuste de entrada manual':'Ajuste de salida manual'}]);
+    let nextProducts:Product[];
+    let nextMovements=inventoryMovements;
+    if(editing){
+      const previous=products.find(p=>p.id===editing.id);
+      if(!previous)return null;
+      if(Boolean(previous.unitInventoryEnabled)!==Boolean(product.unitInventoryEnabled)&&(fefoProductIds.includes(previous.id)||inventoryLots.some(lot=>lot.productId===previous.id)||orders.some(order=>order.status==='Pendiente'&&order.items.some(item=>item.id===previous.id))))return null;
+      saved={...product,id:editing.id};
+      if(previous.stock!==saved.stock&&(fefoProductIds.includes(previous.id)||previous.unitInventoryEnabled))return null;
+      nextProducts=products.map(p=>p.id===editing.id?saved:p);
+      if(previous.stock!==saved.stock){
+        const difference=saved.stock-previous.stock;
+        nextMovements=[...inventoryMovements,{id:nextInventoryMovementId(),productId:saved.id,productName:saved.name,type:'Ajuste',quantity:Math.abs(difference),stockBefore:previous.stock,stockAfter:saved.stock,unitCost:saved.cost,date:new Date().toISOString(),note:difference>0?'Ajuste de entrada manual':'Ajuste de salida manual'}];
       }
-    } else {
-      if(!validUnitInventoryProduct(product))return null;
-      saved = {...product,id:nextProductId()};
-      setProducts(current=>[...current,saved]);
+    }else{
+      saved={...product,id:nextProductId()};
+      nextProducts=[...products,saved];
     }
-    setEditing(null); setShowForm(false);
+    // Demo has no cloud authority: do not claim a save when its local cache is full.
+    if(demoMode&&!saveJson('difarmas_products',nextProducts))throw new Error('El almacenamiento de la empresa de prueba está lleno. Reduce el tamaño de las imágenes o utiliza una cuenta sincronizada.');
+    const ok=await confirmSaleSnapshot({...snapshot,products:nextProducts,inventoryMovements:nextMovements},()=>{setProducts(nextProducts);setInventoryMovements(nextMovements);});
+    if(!ok)throw new Error('No se confirmó el guardado del producto en Supabase. Revisa la sincronización antes de repetir.');
+    setEditing(null);setShowForm(false);
     return saved;
   };
 
