@@ -3364,7 +3364,9 @@ h4, h5, h6 {
 .purchase-invoice-total-panel>small{font-size:11px;line-height:1.45;color:#718a85}
 .purchase-header-modal .modal-actions{margin-top:17px}
 .purchase-new-supplier-modal{width:min(560px,100%);padding:20px;border-radius:15px}
-.purchase-new-supplier-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+dialog.purchase-new-supplier-modal{max-width:calc(100% - 24px);border:1px solid var(--farmi-ui-border,#dce8e4);color:inherit}
+dialog.purchase-new-supplier-modal::backdrop{background:#102f2f66}
+.purchase-new-supplier-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0;margin:0;padding:0;border:0}
 .purchase-new-supplier-form .purchase-new-supplier-address{grid-column:1/-1}
 @media(max-width:620px){
 .purchase-page-heading{align-items:flex-start}
@@ -3640,6 +3642,10 @@ h4, h5, h6 {
   margin: 0;
   font-size: 10px;
 }
+.product-edit-modal .product-supplier-field{width:200px;max-width:100%;min-width:0}
+.product-edit-modal .product-supplier-control{display:flex;align-items:flex-end;gap:5px}
+.product-edit-modal .product-supplier-control input{flex:1;min-width:0}
+.product-edit-modal .product-supplier-control .icon-btn{flex:0 0 32px;width:32px;height:34px;padding:0}
 .product-edit-modal .form-grid > label.product-field-200 input {
   width: 200px;
   max-width: 100%;

@@ -958,6 +958,55 @@ test('a purchase at a lower cost is received without price review',async({page})
  await expect(page.getByPlaceholder('N.º de factura',{exact:true})).toHaveValue('');
 });
 
+test('creates and selects a supplier from a new product without losing the draft',async({page})=>{
+ const existing={id:1,name:'Distribuidora existente',contact:'',phone:'',email:'',rtn:'0801-9999-000123',address:'',paymentTerms:'Contado',notes:'',active:true};
+ const backend=await setup(page,{fixture:{...empty,suppliers:[existing]}});
+ await page.goto('/');
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ await page.getByRole('button',{name:'Nuevo producto',exact:true}).click();
+ const productModal=page.locator('.product-edit-modal');
+ const productName=productModal.getByRole('textbox',{name:'Nombre del producto',exact:true});
+ await productName.fill('Producto con proveedor nuevo');
+ const addSupplier=productModal.getByRole('button',{name:'Nuevo proveedor',exact:true});
+ await addSupplier.click();
+ const supplierModal=page.getByRole('dialog',{name:'Nuevo proveedor',exact:true});
+ await expect(supplierModal.getByLabel('Nombre del proveedor *',{exact:true})).toBeFocused();
+ await supplierModal.getByRole('button',{name:'Cancelar',exact:true}).click();
+ await expect(supplierModal).toHaveCount(0);
+ await expect(productName).toHaveValue('Producto con proveedor nuevo');
+
+ await addSupplier.click();
+ await supplierModal.getByLabel('Nombre del proveedor *',{exact:true}).fill('  DISTRIBUIDORA EXISTENTE  ');
+ await supplierModal.getByRole('button',{name:'Guardar proveedor',exact:true}).click();
+ await expect(supplierModal.getByRole('alert')).toHaveText('Ya existe un proveedor con ese nombre.');
+ expect(backend.commits()).toBe(0);
+
+ await supplierModal.getByLabel('Nombre del proveedor *',{exact:true}).fill('  Distribuidora nueva  ');
+ await supplierModal.getByLabel('Teléfono',{exact:true}).fill('9999-0000');
+ await supplierModal.getByRole('button',{name:'Guardar proveedor',exact:true}).click();
+ try{
+  await expect.poll(backend.commits).toBe(1);
+  await expect(supplierModal.getByRole('button',{name:'Guardando…',exact:true})).toBeDisabled();
+  expect(backend.patches[0].suppliers[0]).toMatchObject({name:'Distribuidora nueva',phone:'9999-0000',active:true});
+ }finally{backend.release();}
+ await expect(supplierModal).toHaveCount(0);
+ await expect(productName).toHaveValue('Producto con proveedor nuevo');
+ await expect(productModal.getByLabel('Proveedor',{exact:true})).toHaveValue('Distribuidora nueva');
+ await productModal.getByRole('button',{name:'Guardar producto',exact:true}).click();
+ await expect(productModal).toHaveCount(0);
+ await expect.poll(backend.commits).toBe(2);
+ expect(backend.patches[1].products).toEqual(expect.arrayContaining([expect.objectContaining({
+  name:'Producto con proveedor nuevo',supplier:'Distribuidora nueva',
+ })]));
+
+ await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
+ await page.locator('#purchases-panel').getByRole('button',{name:'Nuevo proveedor',exact:true}).click();
+ await expect(page.getByRole('dialog',{name:'Crear proveedor',exact:true})).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(page.getByRole('dialog',{name:'Crear proveedor',exact:true})).toHaveCount(0);
+});
+
 test('pending orders reprint the selected saved order without opening it for editing',async({page})=>{
  const order=(id,number,customer,itemName,price)=>({
   id,number,customer,customerRtn:'08019999000123',date:'2026-10-17',updatedAt:'2026-10-17',
