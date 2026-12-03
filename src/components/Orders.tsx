@@ -1,10 +1,10 @@
-import { orderAmounts, orderData, printDocument, savedOrderPrintData } from '../services/printLayout';
+import { orderAmounts, orderData, printDocument, savedOrderPrintData, layoutFor, type LayoutData } from '../services/printLayout';
 import {DocumentProductSearch,DocumentProductResult,DocumentLinesHeading,DocumentLineColumns,DocumentTotals,DocumentActions,DocumentProductLine,DocumentNotes} from './SalesDocumentLayout';
 import {draftKey,tabTitleKey,type OrderDraft,type useOrderWorkspace} from '../hooks/useSessionWorkspaces';
 import {WorkspaceStatus} from './WorkspaceStatus';
 import type {SetStateAction} from 'react';
 import {ListPagination,useListPagination} from './ListPagination';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { FileText, Pencil, Trash2, Search, Plus, Save, X, ClipboardList, Printer, Eraser, Eye } from 'lucide-react';
 import { RegisterCustomerModal } from './Customers';
 import { CustomerSearchInput } from './CustomerSearchInput';
@@ -13,6 +13,16 @@ import { dateKey, localDateKey } from '../utils/dates';
 
 const money=(value:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL',maximumFractionDigits:2}).format(value);
 const orderDate=(value:string)=>{const date=new Date(value);return Number.isNaN(date.getTime())?'—':date.toLocaleString('es-HN');};
+function OrderPrintDialog({settings,data,onClose}:{settings:ErpSettings;data:LayoutData;onClose:()=>void}){
+ const [format,setFormat]=useState<'order'|'order-ticket'>('order');
+ const [printing,setPrinting]=useState(false);
+ const [error,setError]=useState('');
+ const lock=useRef(false);
+ const paper=layoutFor(settings,'order').paper;
+ const paperLabel=paper==='ticket'?'Ticket (80 mm)':paper==='carta'?'Tamaño carta':paper;
+ const submit=async()=>{if(lock.current)return;lock.current=true;setPrinting(true);setError('');try{await printDocument(settings,format,data);onClose();}catch(cause){setError(cause instanceof Error?cause.message:'No se pudo imprimir el pedido.');}finally{lock.current=false;setPrinting(false);}};
+ return <div className="modal-backdrop payment-modal-backdrop" role="presentation" style={{zIndex:1400}}><section className="modal payment-checkout-modal" role="dialog" aria-modal="true" aria-label="Imprimir pedido"><div className="modal-head"><h2>Imprimir pedido</h2><button type="button" className="icon-btn" aria-label="Cerrar impresión" disabled={printing} onClick={onClose}><X size={18}/></button></div><label className="checkout-label">Formato de impresión<select value={format} disabled={printing} onChange={e=>setFormat(e.target.value as 'order'|'order-ticket')}><option value="order">{paperLabel} · formato habitual</option><option value="order-ticket">Ticket de pedido (80 mm)</option></select></label>{error&&<p className="form-error" role="alert">{error}</p>}<div className="modal-actions"><button type="button" className="secondary" disabled={printing} onClick={onClose}>Cancelar</button><button type="button" className="primary" disabled={printing} onClick={()=>void submit()}><Printer size={15}/>{printing?'Enviando…':'Imprimir'}</button></div></section></div>;
+}
 function OrderEditor({settings,products,customers,initialItems,initialCustomer='',initialRtn='',initialDate,initialPrintDetails,orderNumber='',saveLabel='Guardar pedido',onSave,onCancel,onDraftChange,onCreateCustomer}:{settings:ErpSettings;products:Product[];customers:Customer[];initialItems:CartItem[];initialCustomer?:string;initialRtn?:string;initialDate?:string;initialPrintDetails?:OrderPrintDetails;orderNumber?:string;saveLabel?:string;onSave:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails)=>boolean;onCancel?:()=>void;onDraftChange?:(items:CartItem[],customer:string,rtn:string)=>void;onCreateCustomer:(customer:Customer)=>void}){
  const [items,setItems]=useState<CartItem[]>(()=>initialItems.map(item=>({...item})));
  const [customer,setCustomer]=useState(initialCustomer);
@@ -22,6 +32,7 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
  const [query,setQuery]=useState('');
  const [notice,setNotice]=useState('');
  const [newCustomer,setNewCustomer]=useState(false);
+ const [printData,setPrintData]=useState<LayoutData|null>(null);
  const [seller,setSeller]=useState(initialPrintDetails?.seller??'General');
  const [priceList,setPriceList]=useState('Precio de venta 1');
  const [payment,setPayment]=useState(initialPrintDetails?.payment??'Efectivo');
@@ -49,7 +60,7 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
    items,number:orderNumber||'Borrador',customer,customerRtn,subtotal,taxTotal,total,
    ...printDetails,notes:printDetails.includeNotes?printDetails.notes:undefined,
   },settings);
-  void printDocument(settings,'order',data).catch(()=>setNotice('No se pudo abrir la impresión del pedido.'));
+  setPrintData(data);
  };
 
  return <div className="card order-editor standard-invoice">
@@ -94,6 +105,7 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
    </DocumentActions>
    {notice&&<p className="helper" role="status">{notice}</p>}
   </section>
+ {printData&&<OrderPrintDialog settings={settings} data={printData} onClose={()=>setPrintData(null)}/>}
  <DocumentNotes documentLabel="el pedido" notes={notes} onChange={setNotes} includeNotes={includeNotes} onIncludeChange={setIncludeNotes}/>
 
  </div>;
@@ -110,12 +122,14 @@ function OrdersEditor({settings,orders,onDelete,onInvoice,userId,products,custom
  const [pendingModalOpen,setPendingModalOpen]=useState(false);
  const [pendingSearch,setPendingSearch]=useState('');
  const [viewingPendingOrder,setViewingPendingOrder]=useState<OrderRecord|null>(null);
+ const [savedPrintData,setSavedPrintData]=useState<LayoutData|null>(null);
  const printSavedOrder=(order:OrderRecord,key:'order'|'orden_entrega'='order')=>{
   const data=savedOrderPrintData(order,settings,customers);
   if(key==='orden_entrega'){
    data.title='Orden de entrega '+order.number;
    data.values.reference=order.number;
   }
+  if(key==='order'){setSavedPrintData(data);return;}
   void printDocument(settings,key,data)
    .catch(()=>window.alert('No se pudo abrir la impresión del documento '+order.number+'.'));
  };
@@ -182,7 +196,8 @@ function OrdersEditor({settings,orders,onDelete,onInvoice,userId,products,custom
   </section>
   {notice&&<p className="helper" role="status">{notice}</p>}
 <style>{`.orders-pending-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;white-space:nowrap}.orders-pending-actions .icon-button{display:inline-flex;align-items:center;justify-content:center;flex:0 0 32px;width:32px;height:32px;min-height:32px;padding:0;cursor:pointer;border:1px solid #dce8e4;border-radius:9px;background:#f4f8f6;color:#3d6255;box-shadow:0 1px 2px rgba(16,47,47,.05);cursor:pointer;transition:background-color .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease,transform .16s ease}.orders-pending-actions .icon-button:hover{background:#d4eee2;border-color:#70bd98;color:#075d3b;box-shadow:0 2px 7px rgba(20,100,65,.18);transform:translateY(-1px)}.orders-pending-actions .icon-button.action-view:hover{background:#ccebdd;border-color:#65b58e;color:#075d3b}.orders-pending-actions .icon-button.action-edit:hover{background:#dce7f4;border-color:#9ab2d0;color:#294d75}.orders-pending-actions .icon-button.action-invoice:hover{background:#bfe8ce;border-color:#70bd8c;color:#075d32}.orders-pending-actions .icon-button.action-delete:hover{background:#f8d8d6;border-color:#e79a95;color:#a31616}.orders-pending-actions .icon-button:focus-visible{outline:2px solid #21a179;outline-offset:2px}.orders-pending-actions .icon-button.action-view{background:#f0f7f5;color:#376e61}.orders-pending-actions .icon-button.action-edit{background:#f3f5f8;color:#53657b}.orders-pending-actions .icon-button.action-invoice{background:#e5f4ec;border-color:#c4e4d3;color:#167b61}.orders-pending-actions .icon-button.action-invoice:hover{background:#167b61;border-color:#167b61;color:#fff}.orders-pending-actions .icon-button.action-delete{background:#fff5f4;border-color:#f2d5d2;color:#b42318}.orders-pending-actions .icon-button.action-delete:hover{background:#b42318;border-color:#b42318;color:#fff}.orders-pending-actions .icon-button.action-view:hover{background:#247b63;border-color:#247b63;color:#fff}.orders-pending-actions .icon-button.action-edit:hover{background:#64748b;border-color:#64748b;color:#fff}.orders-pending-actions .icon-button:active{transform:translateY(0) scale(.96)}.orders-pending-detail-overlay{z-index:1400}.orders-pending-detail{max-width:760px}.orders-pending-detail-total{display:flex;justify-content:space-between;align-items:center;margin:14px 0 0 auto;padding-top:10px;border-top:1px solid var(--border,#e2e8e5);max-width:280px}.orders-pending-detail-total strong{font-size:17px}.orders-pending-detail-footer{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}.app[data-theme="dark"] .orders-pending-actions .icon-button{background:#24362d;border-color:#3b5746;color:#c5dfce;box-shadow:none}.app[data-theme="dark"] .orders-pending-actions .icon-button:hover{background:#355f48;border-color:#78b58b;color:#f0fff4;box-shadow:0 2px 8px rgba(0,0,0,.25)}.app[data-theme="dark"] .orders-pending-actions .icon-button.action-edit:hover{background:#344b68;border-color:#7899c1;color:#f0f6ff}.app[data-theme="dark"] .orders-pending-actions .icon-button.action-invoice:hover{background:#285b3c;border-color:#67a77a;color:#effff2}.app[data-theme="dark"] .orders-pending-actions .icon-button.action-delete:hover{background:#783b3b;border-color:#bd6969;color:#fff1f1}.app[data-theme="dark"] .orders-pending-actions .icon-button.action-invoice{background:#294b36;border-color:#45694f;color:#bde7c9}.app[data-theme="dark"] .orders-pending-actions .icon-button.action-invoice:hover{background:#3b7651;color:#fff}.app[data-theme="dark"] .orders-pending-actions .icon-button.action-delete{background:#402b2b;border-color:#694040;color:#f1b5b0}.app[data-theme="dark"] .orders-pending-actions .icon-button.action-delete:hover{background:#a93232;border-color:#a93232;color:#fff}.app[data-theme="dark"] .orders-pending-actions .icon-button.action-view:hover{background:#247b63;border-color:#247b63;color:#fff}.app[data-theme="dark"] .orders-pending-actions .icon-button.action-edit:hover{background:#64748b;border-color:#64748b;color:#fff}@media(max-width:620px){.orders-pending-actions{gap:4px}.orders-pending-actions .icon-button{flex-basis:30px;width:30px;height:30px;min-height:30px}.orders-pending-detail-footer{flex-wrap:wrap}}`}</style>
-  {viewingPendingOrder&&<div className="orders-pending-overlay orders-pending-detail-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setViewingPendingOrder(null);}}><section className="orders-pending-modal orders-pending-detail" role="dialog" aria-modal="true" aria-labelledby="pending-detail-title"><header className="orders-pending-modal-header"><div><h3 id="pending-detail-title">Pedido {viewingPendingOrder.number}</h3><p>{orderDate(viewingPendingOrder.date)} · {viewingPendingOrder.customer||"Consumidor final"}</p></div><button type="button" className="icon-button" aria-label="Cerrar detalle" onClick={()=>setViewingPendingOrder(null)}><X size={18}/></button></header><div className="orders-pending-modal-body"><div className="table-wrap"><table><thead><tr><th>Producto</th><th>Cantidad</th><th>Precio</th><th>Total</th></tr></thead><tbody>{viewingPendingOrder.items.map((item,index)=><tr key={item.cartLineId??item.id+"-view-"+index}><td>{item.name}</td><td>{item.qty}</td><td>{money(item.price)}</td><td>{money(item.price*item.qty)}</td></tr>)}</tbody></table></div><div className="orders-pending-detail-total"><span>Total del pedido</span><strong>{money(viewingPendingOrder.total)}</strong></div><div className="orders-pending-detail-footer"><button type="button" className="secondary" onClick={()=>printSavedOrder(viewingPendingOrder,'orden_entrega')}><Printer size={14}/> Imprimir orden de entrega</button><button type="button" className="secondary" onClick={()=>{const order=viewingPendingOrder;setViewingPendingOrder(null);openSavedOrder(order.id);}}><Pencil size={14}/> Abrir para editar</button><button type="button" className="primary" onClick={()=>{const order=viewingPendingOrder;setViewingPendingOrder(null);setPendingModalOpen(false);onInvoice(order);}}><FileText size={14}/> Facturar</button></div></div></section></div>}
+  {savedPrintData&&<OrderPrintDialog settings={settings} data={savedPrintData} onClose={()=>setSavedPrintData(null)}/>}
+  {viewingPendingOrder&&<div className="orders-pending-overlay orders-pending-detail-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setViewingPendingOrder(null);}}><section className="orders-pending-modal orders-pending-detail" role="dialog" aria-modal="true" aria-labelledby="pending-detail-title"><header className="orders-pending-modal-header"><div><h3 id="pending-detail-title">Pedido {viewingPendingOrder.number}</h3><p>{orderDate(viewingPendingOrder.date)} · {viewingPendingOrder.customer||"Consumidor final"}</p></div><button type="button" className="icon-button" aria-label="Cerrar detalle" onClick={()=>setViewingPendingOrder(null)}><X size={18}/></button></header><div className="orders-pending-modal-body"><div className="table-wrap"><table><thead><tr><th>Producto</th><th>Cantidad</th><th>Precio</th><th>Total</th></tr></thead><tbody>{viewingPendingOrder.items.map((item,index)=><tr key={item.cartLineId??item.id+"-view-"+index}><td>{item.name}</td><td>{item.qty}</td><td>{money(item.price)}</td><td>{money(item.price*item.qty)}</td></tr>)}</tbody></table></div><div className="orders-pending-detail-total"><span>Total del pedido</span><strong>{money(viewingPendingOrder.total)}</strong></div><div className="orders-pending-detail-footer"><button type="button" className="secondary" onClick={()=>printSavedOrder(viewingPendingOrder)}><Printer size={14}/> Imprimir pedido</button><button type="button" className="secondary" onClick={()=>printSavedOrder(viewingPendingOrder,'orden_entrega')}><Printer size={14}/> Imprimir orden de entrega</button><button type="button" className="secondary" onClick={()=>{const order=viewingPendingOrder;setViewingPendingOrder(null);openSavedOrder(order.id);}}><Pencil size={14}/> Abrir para editar</button><button type="button" className="primary" onClick={()=>{const order=viewingPendingOrder;setViewingPendingOrder(null);setPendingModalOpen(false);onInvoice(order);}}><FileText size={14}/> Facturar</button></div></div></section></div>}
   {pendingModalOpen&&!viewingPendingOrder&&<div className="orders-pending-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setPendingModalOpen(false);}}>
    <section className="orders-pending-modal" role="dialog" aria-modal="true" aria-labelledby="orders-pending-title">
     <header className="orders-pending-modal-header"><div><h3 id="orders-pending-title">Pedidos pendientes</h3><p>{visiblePending.length} de {pending.length} pedido(s) por facturar</p></div><button type="button" className="icon-button" aria-label="Cerrar pedidos pendientes" onClick={()=>setPendingModalOpen(false)}><X size={18}/></button></header>
