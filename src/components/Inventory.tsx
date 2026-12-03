@@ -8,12 +8,18 @@ import { Search, Plus, Pencil, History, X, AlertTriangle, Printer, Barcode, Imag
 import type { InventoryLot, InventoryMovement, LotKardexMovement, Product, Supplier, InventoryTransfer, BranchConfig, WarehouseConfig, ErpSettings, ProductCatalogs } from '../domain/types';
 import { InventoryTransferHistory, InventoryTransfers } from './InventoryTransfers';
 import { InventoryLotsKardex } from './InventoryLotsKardex';
-import { localDateKey } from '../utils/dates';
+import { dateKey, isValidDateOnly, localDateKey } from '../utils/dates';
 import { knownPackageUnits, fractionExpiryValid } from '../services/fractionService';
 
 const productDisplayName = (product: Product) => product.laboratory?.trim() ? `${product.name} — ${product.laboratory.trim()}` : product.name;
 const money = (value: number) => new Intl.NumberFormat('es-HN', { style: 'currency', currency: 'HNL', maximumFractionDigits: 2 }).format(value);
 const margin = (price: number, cost: number) => price > 0 ? ((price - cost) / price) * 100 : 0;
+const normalizeMovementSearch = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es-HN');
+const formatMovementDate = (value: string) => {
+  if (!value) return '—';
+  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? value+'T00:00:00' : value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('es-HN');
+};
 const daysUntil = (expiry: string) => {
   if (!expiry) return Number.POSITIVE_INFINITY;
   const today = new Date();
@@ -67,9 +73,8 @@ export function Inventory({canManagePriority=false,products, allProducts, search
   const expiryPageSize = 25;
   const [productPage, setProductPage] = useState(1);
   const productPageSize = 25;
-  const movementToday = new Date().toLocaleDateString('en-CA');
-  const [movementFrom, setMovementFrom] = useState(()=>movementToday.slice(0,8)+'01');
-  const [movementTo, setMovementTo] = useState(movementToday);
+  const [movementFrom, setMovementFrom] = useState('');
+  const [movementTo, setMovementTo] = useState('');
   const [movementSearch, setMovementSearch] = useState('');
   const [movementPage, setMovementPage] = useState(1);
   const movementPageSize = 25;
@@ -110,7 +115,29 @@ export function Inventory({canManagePriority=false,products, allProducts, search
   const pagedExpiryProducts = filteredExpiryProducts.slice((expiryPage - 1) * expiryPageSize, expiryPage * expiryPageSize);
   const toggle = (id:number, checked:boolean) => setSelected(current => checked ? [...new Set([...current,id])] : current.filter(x => x !== id));
   const selectVisible = (checked:boolean) => setSelected(current => checked ? [...new Set([...current,...visibleProducts.map(p=>p.id)])] : current.filter(id => !visibleProducts.some(p=>p.id===id)));
-  const filteredMovements = useMemo(() => movements.filter(m => { const date=String(m.date).slice(0,10); const query=movementSearch.trim().toLocaleLowerCase('es-HN'); return (!movementFrom||date>=movementFrom)&&(!movementTo||date<=movementTo)&&(!query||(m.productName+' '+m.type).toLocaleLowerCase('es-HN').includes(query)); }).sort((a,b)=>String(b.date).localeCompare(String(a.date))), [movements,movementFrom,movementTo,movementSearch]);
+  const movementIndex = useMemo(() => {
+    const productsById = new Map(allProducts.map(product => [product.id, product]));
+    return movements.map(movement => {
+      const product = productsById.get(movement.productId);
+      const date = dateKey(String(movement.date ?? ''));
+      return {
+        movement,
+        date: isValidDateOnly(date) ? date : '',
+        code: product?.code,
+        text: normalizeMovementSearch([movement.productName, product?.name, product?.code,
+          movement.type, movement.note, movement.referenceId].join(' ')),
+      };
+    }).sort((a,b) => String(b.movement.date).localeCompare(String(a.movement.date)));
+  }, [movements, allProducts]);
+  const filteredMovements = useMemo(() => {
+    const terms = normalizeMovementSearch(movementSearch).split(/\s+/).filter(Boolean);
+    const hasDateFilter = Boolean(movementFrom || movementTo);
+    return movementIndex.filter(({date,text}) =>
+      (!hasDateFilter || date) &&
+      (!movementFrom || date >= movementFrom) &&
+      (!movementTo || date <= movementTo) &&
+      terms.every(term => text.includes(term)));
+  }, [movementIndex, movementFrom, movementTo, movementSearch]);
   const movementPageCount = Math.max(1,Math.ceil(filteredMovements.length/movementPageSize));
   const visibleMovements = filteredMovements.slice((movementPage-1)*movementPageSize,movementPage*movementPageSize);
   return <div className="content inventory-page">
@@ -156,7 +183,52 @@ export function Inventory({canManagePriority=false,products, allProducts, search
       <div className="table-scroll expiry-products-table"><table><thead><tr><th>Producto</th><th>Stock disponible</th><th>Vencimiento</th><th>Costo</th><th>Estado</th></tr></thead><tbody>{pagedExpiryProducts.map(p=><tr key={p.id}><td><strong>{productDisplayName(p)}</strong><small>{p.code||'Sin código'} · {p.presentation}</small></td><td>{p.stock}</td><td>{usesLotExpiry(p)?(productLotsForExpiry(p).length?productLotsForExpiry(p).map(lot=>new Date(lot.expiry+'T00:00:00').toLocaleDateString('es-HN')).join(', '):'Sin lotes activos'):(p.expiry?new Date(p.expiry+'T00:00:00').toLocaleDateString('es-HN'):'Sin fecha')}</td><td>{money(p.cost)}</td><td>{hasExpiredLot(p)?'Vencido':hasExpiringLot(p,180)?'Próximo a vencer':hasMissingLotExpiry(p)?'Sin fecha':'Vigente'}</td></tr>)}{filteredExpiryProducts.length===0&&<tr><td colSpan={5}>No hay productos que coincidan con la búsqueda y el filtro seleccionado.</td></tr>}</tbody></table></div>
       {filteredExpiryProducts.length>0&&<div className="inventory-movement-pagination"><span>Mostrando {(expiryPage-1)*expiryPageSize+1}–{Math.min(expiryPage*expiryPageSize,filteredExpiryProducts.length)} de {filteredExpiryProducts.length} productos</span><div><button type="button" className="secondary" disabled={expiryPage<=1} onClick={()=>setExpiryPage(page=>Math.max(1,page-1))}>Anterior</button><span>Página {expiryPage} de {expiryPageCount}</span><button type="button" className="secondary" disabled={expiryPage>=expiryPageCount} onClick={()=>setExpiryPage(page=>Math.min(expiryPageCount,page+1))}>Siguiente</button></div></div>}
     </section></div>}
-    {activeInventoryTab==='movements' && <div className="inventory-tab-panel"><div className="card table-wrap"><div className="card-title"><div><h3>Historial de movimientos</h3><p>{filteredMovements.length} movimiento(s) encontrados · mostrando {movementPageSize} por página.</p></div><ListExportActions title="Historial de movimientos" rows={filteredMovements} columns={[{title:'Fecha',value:m=>new Date(m.date).toLocaleString('es-HN')},{title:'Producto',value:m=>m.productName},{title:'Tipo',value:m=>m.type},{title:'Cantidad',value:m=>m.quantity},{title:'Stock antes',value:m=>m.stockBefore},{title:'Stock después',value:m=>m.stockAfter},{title:'Costo unitario',value:m=>m.unitCost}]}/><History size={20}/></div><div className="inventory-movement-filters"><label>Desde<input type="date" value={movementFrom} max={movementTo||undefined} onChange={e=>{setMovementFrom(e.target.value);setMovementPage(1);}}/></label><label>Hasta<input type="date" value={movementTo} min={movementFrom||undefined} onChange={e=>{setMovementTo(e.target.value);setMovementPage(1);}}/></label><label className="inventory-movement-search">Buscar producto o tipo<input type="search" value={movementSearch} onChange={e=>{setMovementSearch(e.target.value);setMovementPage(1);}} placeholder="Nombre del producto o movimiento"/></label><button type="button" className="secondary" onClick={()=>{setMovementFrom('');setMovementTo('');setMovementSearch('');setMovementPage(1);}}>Todo el historial</button><button type="button" className="secondary" onClick={()=>{const today=new Date().toLocaleDateString('en-CA');setMovementFrom(today.slice(0,8)+'01');setMovementTo(today);setMovementSearch('');setMovementPage(1);}}>Este mes</button></div><div className="table-scroll"><table><thead><tr><th>Fecha</th><th>Producto</th><th>Tipo</th><th>Cantidad</th><th>Stock antes</th><th>Stock después</th><th>Costo unitario</th></tr></thead><tbody>{visibleMovements.map(m=><tr key={m.id}><td>{new Date(m.date).toLocaleString('es-HN')}</td><td><strong>{m.productName}</strong></td><td>{m.type}</td><td>{m.quantity}</td><td>{m.stockBefore}</td><td>{m.stockAfter}</td><td>{money(m.unitCost)}</td></tr>)}{filteredMovements.length===0&&<tr><td colSpan={7}>No hay movimientos para los filtros seleccionados.</td></tr>}</tbody></table></div>{filteredMovements.length>0&&<div className="inventory-movement-pagination"><span>{(movementPage-1)*movementPageSize+1}–{Math.min(movementPage*movementPageSize,filteredMovements.length)} de {filteredMovements.length}</span><div><button type="button" className="secondary" disabled={movementPage<=1} onClick={()=>setMovementPage(page=>Math.max(1,page-1))}>Anterior</button><span>Página {movementPage} de {movementPageCount}</span><button type="button" className="secondary" disabled={movementPage>=movementPageCount} onClick={()=>setMovementPage(page=>Math.min(movementPageCount,page+1))}>Siguiente</button></div></div>}</div></div>}
+    {activeInventoryTab==='movements'&&<div className="inventory-tab-panel">
+      <section className="card table-wrap" aria-labelledby="inventory-movement-history">
+        <div className="card-title">
+          <div><h3 id="inventory-movement-history">Historial de movimientos</h3><p aria-live="polite">{filteredMovements.length} movimiento(s) encontrados</p></div>
+          <ListExportActions title="Historial de movimientos" rows={filteredMovements} columns={[
+            {title:'Fecha',value:row=>formatMovementDate(row.movement.date)},
+            {title:'Producto',value:row=>row.movement.productName},
+            {title:'Tipo',value:row=>row.movement.type},
+            {title:'Cantidad',value:row=>row.movement.quantity},
+            {title:'Stock antes',value:row=>row.movement.stockBefore},
+            {title:'Stock después',value:row=>row.movement.stockAfter},
+            {title:'Costo unitario',value:row=>row.movement.unitCost},
+          ]}/>
+          <History size={20}/>
+        </div>
+        <div className="inventory-movement-filters">
+          <label>Desde<input type="date" value={movementFrom} max={movementTo||undefined} onChange={e=>{setMovementFrom(e.target.value);setMovementPage(1);}}/></label>
+          <label>Hasta<input type="date" value={movementTo} min={movementFrom||undefined} onChange={e=>{setMovementTo(e.target.value);setMovementPage(1);}}/></label>
+          <label className="inventory-movement-search">Buscar movimientos<input type="search" value={movementSearch}
+            onChange={e=>{setMovementSearch(e.target.value);setMovementPage(1);}} placeholder="Nombre, código, tipo o referencia"/></label>
+          <button type="button" className="secondary" onClick={()=>{setMovementFrom('');setMovementTo('');setMovementPage(1);}}>Todo el historial</button>
+          <button type="button" className="secondary" onClick={()=>{
+            const today=localDateKey();
+            setMovementFrom(today.slice(0,8)+'01');
+            setMovementTo(today);
+            setMovementPage(1);
+          }}>Este mes</button>
+        </div>
+        <div className="table-scroll"><table>
+          <thead><tr><th>Fecha</th><th>Producto</th><th>Tipo</th><th>Cantidad</th><th>Stock antes</th><th>Stock después</th><th>Costo unitario</th></tr></thead>
+          <tbody>{visibleMovements.map(({movement:m,code})=><tr key={m.id}>
+            <td>{formatMovementDate(m.date)}</td>
+            <td><strong>{m.productName}</strong>{code&&<small>{code}</small>}</td>
+            <td>{m.type}</td><td>{m.quantity}</td><td>{m.stockBefore}</td><td>{m.stockAfter}</td><td>{money(m.unitCost)}</td>
+          </tr>)}{filteredMovements.length===0&&<tr><td colSpan={7}>No hay movimientos para los filtros seleccionados.</td></tr>}</tbody>
+        </table></div>
+        {filteredMovements.length>0&&<div className="inventory-movement-pagination">
+          <span>{(movementPage-1)*movementPageSize+1}–{Math.min(movementPage*movementPageSize,filteredMovements.length)} de {filteredMovements.length}</span>
+          <div>
+            <button type="button" className="secondary" disabled={movementPage<=1} onClick={()=>setMovementPage(page=>Math.max(1,page-1))}>Anterior</button>
+            <span>Página {movementPage} de {movementPageCount}</span>
+            <button type="button" className="secondary" disabled={movementPage>=movementPageCount} onClick={()=>setMovementPage(page=>Math.min(movementPageCount,page+1))}>Siguiente</button>
+          </div>
+        </div>}
+      </section>
+    </div>}
     {activeInventoryTab==='movements' && <InventoryTransferHistory transfers={transfers} onReceive={onReceiveTransfer} canWrite={canWriteTransfers}/>}
     {activeInventoryTab==='transfers' && <InventoryTransfers products={allProducts} transfers={transfers} onCreate={onCreateTransfer} onReceive={onReceiveTransfer} canWrite={canWriteTransfers} branches={branches} warehouses={warehouses}/>}
     {fractionProduct&&<FractionInventoryModal product={fractionProduct} onClose={()=>setFractionProduct(null)} onConfirm={(packageQuantity,unitsPerPackage,presentationName,unitsPerPresentation,baseUnitName)=>{const ok=onFraction(fractionProduct.id,packageQuantity,unitsPerPackage,presentationName,unitsPerPresentation,baseUnitName);if(ok)setFractionProduct(null);return ok;}}/>}

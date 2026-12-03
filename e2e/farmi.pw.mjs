@@ -518,6 +518,43 @@ test('inventory product actions never cover expiry and FEFO tables stay within t
 });
 
 
+test.describe('inventory movement history',()=>{
+ test.use({timezoneId:'America/Tegucigalpa'});
+ test('finds older movements by code, name, type and reference and keeps the search when changing dates',async({page})=>{
+  const old={id:1,productId:1,productName:'Cápsulas de auditoría',type:'Compra',quantity:1,stockBefore:0,stockAfter:1,unitCost:10,referenceId:4158,date:'2024-10-01T03:15:00Z'};
+  const other={...old,id:2,productId:2,productName:'Tabletas de prueba',type:'Venta',referenceId:6870,date:'2024-10-01T18:00:00Z'};
+  const fixture={...empty,inventoryMovements:[old,other]};
+  const backend=await setup(page,{fixture});
+  backend.release();
+  await page.goto('/');
+  await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+  await visualNavigate(page,'Inventario',null,'Inventario',false);
+  await page.getByRole('tab',{name:/Historial de movimientos/}).click();
+  const history=page.getByRole('region',{name:'Historial de movimientos',exact:true});
+  const search=history.getByRole('searchbox',{name:'Buscar movimientos',exact:true});
+  const rows=history.locator('tbody tr');
+  await expect(rows).toHaveCount(2);
+  await search.fill('  COMPRA   capsulas  ');
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(old.productName);
+  await search.fill('audit-001');
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(old.productName);
+  await search.fill('4158');
+  await expect(rows).toContainText(old.productName);
+  await history.getByRole('button',{name:'Este mes',exact:true}).click();
+  await expect(rows).toContainText('No hay movimientos');
+  await expect(search).toHaveValue('4158');
+  await history.getByRole('button',{name:'Todo el historial',exact:true}).click();
+  await expect(rows).toContainText(old.productName);
+  await history.getByLabel('Desde',{exact:true}).fill('2024-09-30');
+  await history.getByLabel('Hasta',{exact:true}).fill('2024-09-30');
+  await search.clear();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(old.productName);
+ });
+});
+
 test('authorized workspaces preload once, preserve pending edits and reopen without new reads',async({page})=>{
  const backend=await setup(page,{workspaceDelay:750,workspaceWriteDelay:600});backend.release();
  await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
