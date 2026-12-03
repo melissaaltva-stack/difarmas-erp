@@ -132,7 +132,6 @@ function OrdersEditor({settings,orders,onDelete,onInvoice,userId,products,custom
   if(key==='orden_entrega'){
    data.title='Orden de entrega '+order.number;
    data.values.reference=order.number;
-   data.keepEmptyFields=false;
   }
   void printDocument(settings,key,data)
    .catch(()=>window.alert('No se pudo abrir la impresión del documento '+order.number+'.'));

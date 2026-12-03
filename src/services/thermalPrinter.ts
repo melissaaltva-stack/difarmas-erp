@@ -107,10 +107,6 @@ function measureReceiptHeightMm(html: string): Promise<number> {
       try {
         const doc = iframe.contentDocument;
         if (!doc) return finish(140);
-        const override = doc.createElement('style');
-        override.textContent = doc.querySelector('.fl-paper')?'html,body{margin:0!important;padding:0!important;background:#fff!important}.receipt{min-height:0!important;box-shadow:none!important}':'html,body{margin:0!important;padding:0!important;background:#fff!important}.receipt{width:72mm!important;max-width:72mm!important;min-height:0!important;padding:3mm 0 4mm!important;box-shadow:none!important}';
-        doc.head.appendChild(override);
-
         await Promise.all(Array.from(doc.images).map(image => image.complete
           ? Promise.resolve()
           : new Promise<void>(done => {
@@ -127,8 +123,8 @@ function measureReceiptHeightMm(html: string): Promise<number> {
       }
     };
 
-    document.body.appendChild(iframe);
     iframe.srcdoc = html;
+    document.body.appendChild(iframe);
   });
 }
 

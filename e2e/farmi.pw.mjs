@@ -783,16 +783,19 @@ test('document designer previews edited fields and restores design mode',async({
  await expect(frame.locator('body')).toContainText('EJEMPLO-001');
  await expect(frame.locator('body')).toContainText('L 130.00');
  await designer.getByRole('button',{name:'Volver al diseño',exact:true}).click();
- await designer.locator('[data-layout-id="title"]').click();
+ const editingFrame=designer.locator('iframe[title="Diseño de impresión"]');
+ const canvas=editingFrame.contentFrame();
+ await canvas.locator('[data-layout-id="number"]').click();
+ await expect(designer.getByRole('textbox',{name:'Etiqueta',exact:true})).toHaveValue('N.º: ');
+ await canvas.locator('[data-layout-id="title"]').click();
  await designer.getByRole('textbox',{name:'Texto',exact:true}).fill('Factura personalizada');
  await designer.getByRole('button',{name:'Vista previa',exact:true}).click();
  await expect(frame.locator('body')).toContainText('Factura personalizada');
  await expect(frame.locator('tbody tr')).toHaveCount(2);
  await designer.getByRole('button',{name:'Volver al diseño',exact:true}).click();
- const canvas=designer.locator('.designer-edit-paper');
- const initialTitleHeight=await canvas.locator('[data-layout-id="title"]').evaluate(el=>el.getBoundingClientRect().height);
+ const initialWidth=(await editingFrame.boundingBox()).width;
  await designer.getByLabel('Zoom').selectOption('125');
- await expect.poll(()=>canvas.locator('[data-layout-id="title"]').evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThan(initialTitleHeight);
+ await expect.poll(async()=>(await editingFrame.boundingBox()).width).toBeGreaterThan(initialWidth);
  await designer.getByLabel('Zoom').selectOption('0');
  await designer.getByRole('combobox',{name:'Papel',exact:true}).selectOption('carta');
  await designer.getByRole('combobox',{name:'Orientación',exact:true}).selectOption('landscape');
@@ -1146,6 +1149,7 @@ test('the saved order format is used to print drafts and reprint pending orders'
  await expect(preview).toContainText('PED-EJEMPLO-001');
  const formatFields=receipt=>receipt.locator('[data-layout-id]').evaluateAll(fields=>fields.map(field=>[field.dataset.layoutId,field.getAttribute('style')]));
  const previewFields=await formatFields(preview);
+ const previewStyles=await page.frameLocator('iframe[title="Vista previa de impresión"]').locator('style').textContent();
  await designer.getByRole('button',{name:'Guardar formato',exact:true}).click();
  try{
   await expect.poll(()=>backend.patches.some(patch=>patch.settings?.documentLayouts?.order?.paper==='A5')).toBe(true);
@@ -1165,7 +1169,8 @@ test('the saved order format is used to print drafts and reprint pending orders'
  await expect(savedPrint.locator('.receipt')).toContainText('Producto del pedido guardado');
  await expect(savedPrint.locator('.receipt')).toContainText('51.00');
  expect(await formatFields(savedPrint.locator('.receipt'))).toEqual(previewFields);
- expect(await savedPrint.locator('style').textContent()).toContain('@page{size:A5 portrait');
+ expect(previewStyles).toContain('@page{size:A5 portrait');
+ expect(await savedPrint.locator('style').textContent()).toBe(previewStyles);
  await expect(pending).toBeVisible();
  await pending.getByRole('button',{name:'Cerrar pedidos pendientes',exact:true}).click();
 

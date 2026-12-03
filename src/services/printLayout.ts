@@ -1,7 +1,7 @@
 import { logoImageSource } from './companyLogo';
 import type {DocumentLayout,LayoutField,PrintDesignKey,ErpSettings,OrderRecord,Product,SaleRecord} from '../domain/types';
 import {designMargins,designStyle,standardDefaults,invoiceDefaults,quoteDefaults,printSheetHtml} from './documentDesign';
-export type LayoutData={values:Record<string,string>;rows:Record<string,string>[];logo?:string;fiscal:boolean;title:string;keepEmptyFields?:boolean};
+export type LayoutData={values:Record<string,string>;rows:Record<string,string>[];logo?:string;fiscal:boolean;title:string};
 const clamp=(v:unknown,min:number,max:number,fallback:number)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):fallback;
 const string=(v:unknown,max=500)=>typeof v==='string'?v.slice(0,max):'';
 const esc=(v:unknown)=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]??ch));
@@ -116,7 +116,6 @@ export type OrderPrintInput = Pick<OrderRecord,'number'|'date'|'customer'|'custo
 export function orderData(order:OrderPrintInput,settings:ErpSettings):LayoutData{
  return {
   title:'Pedido '+order.number,
-  keepEmptyFields:true,
   fiscal:false,
   logo:settings.logoDataUrl,
   values:{
@@ -151,33 +150,32 @@ export function orderData(order:OrderPrintInput,settings:ErpSettings):LayoutData
 }
 
 export function exampleData(settings:ErpSettings,key:PrintDesignKey):LayoutData{
- return {title:'Vista previa',keepEmptyFields:key==='order',fiscal:['standard','pos-ticket','pos-letter','factura'].includes(key),logo:settings.logoDataUrl,values:{...businessValues(settings),number:key==='order'||key==='orden_entrega'?'PED-EJEMPLO-001':key==='orden_compra'?'Borrador':'EJEMPLO-001',date:'02/12/2026',customer:'Cliente de ejemplo',customerRtn:'00000000000000',customerPhone:'0000-0000',customerAddress:'Dirección de ejemplo',seller:'Vendedor de ejemplo',due:'15/12/2026',subtotal:'L 130.00',discount:'L 0.00',tax:'L 0.00',total:'L 130.00',payment:'Efectivo',terms:'Contado',received:'L 150.00',change:'L 20.00',notes:'Observaciones de ejemplo',reference:'Factura #1001',balanceBefore:'L 250.00',balanceAfter:key==='nota_debito'?'L 380.00':'L 120.00'},rows:isAccountNote(key)?[]:[{qty:'2',name:'Producto de ejemplo',code:'COD-001',unit:'Unidad',price:'L 50.00',discount:'0%',tax:'0%',total:'L 100.00',lab:'Laboratorio'},{qty:'1',name:'Producto de ejemplo 2',code:'COD-002',unit:'Unidad',price:'L 30.00',discount:'0%',tax:'0%',total:'L 30.00',lab:'Laboratorio'}]};
+ return {title:'Vista previa',fiscal:['standard','pos-ticket','pos-letter','factura'].includes(key),logo:settings.logoDataUrl,values:{...businessValues(settings),number:key==='order'||key==='orden_entrega'?'PED-EJEMPLO-001':key==='orden_compra'?'Borrador':'EJEMPLO-001',date:'02/12/2026',customer:'Cliente de ejemplo',customerRtn:'00000000000000',customerPhone:'0000-0000',customerAddress:'Dirección de ejemplo',seller:'Vendedor de ejemplo',due:'15/12/2026',subtotal:'L 130.00',discount:'L 0.00',tax:'L 0.00',total:'L 130.00',payment:'Efectivo',terms:'Contado',received:'L 150.00',change:'L 20.00',notes:'Observaciones de ejemplo',reference:'Factura #1001',balanceBefore:'L 250.00',balanceAfter:key==='nota_debito'?'L 380.00':'L 120.00'},rows:isAccountNote(key)?[]:[{qty:'2',name:'Producto de ejemplo',code:'COD-001',unit:'Unidad',price:'L 50.00',discount:'0%',tax:'0%',total:'L 100.00',lab:'Laboratorio'},{qty:'1',name:'Producto de ejemplo 2',code:'COD-002',unit:'Unidad',price:'L 30.00',discount:'0%',tax:'0%',total:'L 30.00',lab:'Laboratorio'}]};
 }
-export function renderLayoutBody(layout:DocumentLayout,data:LayoutData,editing=false):string{
+function renderLayoutBody(layout:DocumentLayout,data:LayoutData,selectedId?:string):string{
  const cols=(layout.columnOrder??columns).filter(key=>layout.columns[key]?.visible).map(key=>[key,layout.columns[key]] as const);
  const totalColumnWidth=cols.reduce((sum,[,column])=>sum+column.width,0);
  const table='<table class="fl-table"><colgroup>'+cols.map(([,c])=>'<col style="width:'+(c.width/totalColumnWidth*100)+'%">').join('')+'</colgroup><thead><tr>'+cols.map(([,c])=>'<th style="text-align:'+c.align+'">'+esc(c.label)+'</th>').join('')+'</tr></thead><tbody>'+data.rows.map(r=>'<tr>'+cols.map(([k,c])=>'<td style="text-align:'+c.align+'">'+esc(r[k]??'')+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
- return '<main class="receipt fl-paper">'+layout.fields.filter(f=>editing||f.visible).map(f=>{
+ return '<main class="receipt fl-paper">'+layout.fields.filter(f=>f.visible).map(f=>{
   let value='';const b=f.binding;
-  if(b==='items')value=data.rows.length||editing?table:'';
+  const fixedContents=editableTextBindings.has(b)||b==='logo'||b==='line'||b==='items';
+  if(b==='items')value=table;
   else if(b==='logo'){
    const logo=logoImageSource(layout.logoDataUrl)??logoImageSource(data.logo);
-   value=logo?'<img alt="Logotipo" style="width:'+layout.logoWidth+'mm;max-width:100%;max-height:'+(layout.logoHeight??25)+'mm;object-fit:contain" src="'+esc(logo)+'">':editing?'<span>Logotipo (sin imagen)</span>':'';
+   value=logo?'<img alt="Logotipo" style="width:'+layout.logoWidth+'mm;max-width:100%;max-height:'+(layout.logoHeight??25)+'mm;object-fit:contain" src="'+esc(logo)+'">':'';
   }
   else if(b==='line')value='<hr>';
   else if(b==='signatures')value='<span>______________________'+(f.text?'<br>'+esc(f.text):'')+'</span>';
-  else if(['custom','title','subtitle','footer'].includes(b))value=esc(f.text);
+  else if(editableTextBindings.has(b))value=esc(f.text);
   else value=esc(data.values[b]??'');
-  const empty=!value&&!editing;
-  const keepsSpace=data.keepEmptyFields&&b!=='items'&&b!=='logo'&&!editableTextBindings.has(b);
-  if(empty&&!keepsSpace)return '';
-  if(!value)value=empty?'&nbsp;':'<span class="fl-empty">'+esc(fieldLabels[b]??b)+'</span>';
-  const label=empty||b==='items'||b==='logo'||b==='line'?'':esc(f.label);
-  return '<div data-layout-id="'+esc(f.id)+'" class="fl-field'+(b==='items'?' fl-items':'')+(f.visible?'':' fl-hidden')+'" style="width:'+f.width+'%;font-size:'+f.size+'pt;text-align:'+f.align+';font-weight:'+(f.bold?700:400)+';padding-bottom:'+f.space+'mm">'+label+value+'</div>';
+  if(!value&&fixedContents)return '';
+  const label=!value||b==='items'||b==='logo'||b==='line'?'':esc(f.label);
+  const classes='fl-field'+(b==='items'?' fl-items':'')+(selectedId===f.id?' fl-selected':'');
+  return '<div data-layout-id="'+esc(f.id)+'" class="'+classes+'" style="width:'+f.width+'%;font-size:'+f.size+'pt;text-align:'+f.align+';font-weight:'+(f.bold?700:400)+';padding-bottom:'+f.space+'mm">'+label+(value||'&nbsp;')+'</div>';
  }).join('')+(data.fiscal?'<div class="fl-disclaimer">Documento comercial interno. No constituye una factura fiscal autorizada por el SAR.</div>':'')+'</main>';
 }
-export function layoutCss(layout:DocumentLayout,editing=false){
- return '.fl-paper{box-sizing:border-box;display:flex;flex-wrap:wrap;align-content:flex-start;background:#fff;color:#111;font-family:'+layout.font+',sans-serif;line-height:1.3;overflow-wrap:anywhere}.fl-field{box-sizing:border-box;min-width:0;max-width:100%;white-space:pre-wrap;break-inside:avoid;page-break-inside:avoid}.fl-items{break-inside:auto;page-break-inside:auto}.fl-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:inherit}.fl-table th,.fl-table td{border-bottom:1px solid #aaa;padding:1mm .5mm;vertical-align:top;overflow-wrap:anywhere;font-size:inherit;white-space:normal}.fl-table td{white-space:pre-line}.fl-table thead{display:table-header-group}.fl-table tr{break-inside:avoid}.fl-disclaimer{width:100%;font-size:7pt;text-align:center;margin-top:3mm;border-top:1px dashed #555;padding-top:2mm}.fl-field hr{border:0;border-top:1px solid #777}.fl-hidden{opacity:.35}.fl-empty{color:#888}'+(editing?'.fl-field{outline:1px dashed #b8c6c2;cursor:pointer;min-height:15px}.fl-field:hover{background:#eaf7f1}':'');
+function layoutCss(layout:DocumentLayout){
+ return '.fl-paper{box-sizing:border-box;display:flex;flex-wrap:wrap;align-content:flex-start;background:#fff;color:#111;font-family:'+layout.font+',sans-serif;line-height:1.3;overflow-wrap:anywhere}.fl-field{box-sizing:border-box;min-width:0;max-width:100%;white-space:pre-wrap;break-inside:avoid;page-break-inside:avoid}.fl-items{break-inside:auto;page-break-inside:auto}.fl-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:inherit}.fl-table th,.fl-table td{border-bottom:1px solid #aaa;padding:1mm .5mm;vertical-align:top;overflow-wrap:anywhere;font-size:inherit;white-space:normal}.fl-table td{white-space:pre-line}.fl-table thead{display:table-header-group}.fl-table tr{break-inside:avoid}.fl-disclaimer{width:100%;font-size:7pt;text-align:center;margin-top:3mm;border-top:1px dashed #555;padding-top:2mm}.fl-field hr{border:0;border-top:1px solid #777}';
 }
 export function paperDimensions(layout: DocumentLayout) {
  const sizes = {ticket:[80,200], carta:[215.9,279.4], A4:[210,297], A5:[148,210]};
@@ -187,15 +185,16 @@ export function paperDimensions(layout: DocumentLayout) {
   : {width,height};
 }
 
-export function renderLayoutHtml(layout:DocumentLayout,data:LayoutData,preview=false):string{
+export function renderLayoutHtml(layout:DocumentLayout,data:LayoutData,selectedId?:string):string{
  const ticket=layout.paper==='ticket';
  const {width,height}=paperDimensions(layout);
- const contentWidth=width-2*layout.margin;
+ const contentWidth=Number((width-2*layout.margin).toFixed(3));
  const page=ticket?'@page{size:80mm 200mm;margin:0}':'@page{size:'+(layout.paper==='carta'?'letter':layout.paper)+' '+layout.orientation+';margin:'+layout.margin+'mm}';
- const sheet=preview
-  ? '.receipt{width:'+width+'mm;min-height:'+(ticket?0:height)+'mm;margin:0 auto;padding:'+layout.margin+'mm}'
-  : '.receipt{width:'+contentWidth+'mm;max-width:100%;margin:0 auto;padding:'+(ticket?layout.margin:0)+'mm 0}';
- return '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>'+esc(data.title)+'</title><style>'+page+'*{box-sizing:border-box}html,body{margin:0;padding:0;color:#111;background:#fff}'+layoutCss(layout)+sheet+'</style></head><body>'+renderLayoutBody(layout,data)+'</body></html>';
+ const receipt='.receipt{width:'+contentWidth+'mm;max-width:100%;margin:0 auto;padding:'+(ticket?layout.margin:0)+'mm 0}';
+ // On screen, draw the paper margins outside the same content box used by @page.
+ const screen='@media screen{body{width:'+width+'mm;min-height:'+(ticket?0:height)+'mm;margin:0 auto;padding:'+(ticket?0:layout.margin)+'mm}}';
+ const editor=selectedId===undefined?'':'@media screen{.fl-field{outline:1px dashed #b8c6c2;cursor:pointer}.fl-field:hover,.fl-selected{outline:2px solid #168568;background:#e8f7f0}}';
+ return '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>'+esc(data.title)+'</title><style>'+page+'*{box-sizing:border-box}html,body{margin:0;padding:0;color:#111;background:#fff}'+layoutCss(layout)+receipt+screen+editor+'</style></head><body>'+renderLayoutBody(layout,data,selectedId)+'</body></html>';
 }
 
 export function printDocument(settings:ErpSettings,key:PrintDesignKey,data:LayoutData){

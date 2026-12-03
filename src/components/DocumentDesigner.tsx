@@ -1,6 +1,6 @@
 import { logoFileAccept, readCompanyLogo } from '../services/companyLogo';
 import type {DocumentLayout,LayoutField} from '../domain/types';
-import {layoutFor,saveLayout,fieldLabels,columnLabels,exampleData,renderLayoutHtml,renderLayoutBody,layoutCss,paperDimensions,editableTextBindings,isRequiredField,isRequiredColumn} from '../services/printLayout';
+import {layoutFor,normalizeLayout,saveLayout,fieldLabels,columnLabels,exampleData,renderLayoutHtml,paperDimensions,editableTextBindings,isRequiredField,isRequiredColumn} from '../services/printLayout';
 import {useEffect,useRef,useState} from 'react';
 import {FileText,Eye,Save,RotateCcw,Settings2,Printer} from 'lucide-react';
 import type {DocumentTemplate,ErpSettings,PrintDesignKey,PrintDesignStyle,StandardPrintFormat,InvoicePrintFormatConfig,QuotePrintFormatConfig} from '../domain/types';
@@ -36,6 +36,7 @@ export function DocumentDesigner({settings,onSave}:{settings:ErpSettings;onSave:
  const [logoError,setLogoError]=useState('');
  const [saving,setSaving]=useState(false);
  const [viewportWidth,setViewportWidth]=useState(0);
+ const [renderedHeight,setRenderedHeight]=useState(0);
  const viewport=useRef<HTMLDivElement>(null);
  useEffect(()=>{
   const element=viewport.current;
@@ -84,17 +85,33 @@ export function DocumentDesigner({settings,onSave}:{settings:ErpSettings;onSave:
    setSaving(false);
   }
  };
- const paper=paperDimensions(layout);
+ const documentLayout=normalizeLayout(layout,layoutFor(settings,key),key);
+ const paper=paperDimensions(documentLayout);
  const fit=Math.min(1,viewportWidth/(paper.width*96/25.4));
  const scale=zoom?zoom/100:fit||1;
- const paperStyle={width:paper.width+'mm',zoom:scale};
+ const paperStyle={width:paper.width+'mm',height:Math.max(Math.ceil(paper.height*96/25.4),renderedHeight),zoom:scale};
  return <section className="card document-designer full-designer">
  <div className="designer-toolbar"><div><h3>Diseñador de documentos</h3><small>{dirty?'Cambios sin guardar':'Configuración del formato'}</small></div><div className="designer-tools"><button type="button" className="secondary" disabled={logoLoading} onClick={()=>setPreview(v=>!v)}><Eye size={16}/>{preview?'Volver al diseño':'Vista previa'}</button><button type="button" className="secondary" disabled={logoLoading||saving} onClick={reset}><RotateCcw size={16}/>Restablecer</button><button type="button" className="primary" disabled={logoLoading||saving} onClick={()=>void saveFormat()}><Save size={16}/>{saving?'Guardando formato…':'Guardar formato'}</button></div></div>
  <div className={'designer-layout '+(preview?'designer-preview-mode':'')} inert={saving}>
  <aside className="designer-sidebar"><h4>Documentos</h4>{choices.map(c=><button type="button" key={c.key} className={key===c.key?'selected':''} disabled={logoLoading} onClick={()=>pick(c.key)}><FileText size={15}/><span>{c.label}</span></button>)}{!preview&&<><h4>Elementos de la hoja</h4><div className="designer-fields">{layout.fields.map(f=><button type="button" draggable key={f.id} className={selected===f.id?'selected':''} onDragStart={e=>{setDrag(f.id);e.dataTransfer.setData('text/plain',f.id)}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();reorder(drag||e.dataTransfer.getData('text/plain'),f.id);setDrag(null)}} onClick={()=>selectField(f.id)}><span>☷ {fieldLabels[f.binding]||f.binding}{!f.visible?' (oculto)':''}</span></button>)}</div><label>Agregar elemento<select value={newBinding} onChange={e=>setNewBinding(e.target.value)}>{allBindings.map(k=><option value={k} key={k}>{fieldLabels[k]}</option>)}</select></label><button type="button" className="secondary" onClick={insert}>+ Agregar a la hoja</button></>}</aside>
  <div className="designer-workspace"><div className="designer-canvas-title"><strong>{choice.label}</strong><label>Zoom <select value={zoom} onChange={e=>setZoom(Number(e.target.value))}><option value={0}>Ajustar al ancho</option><option value={75}>75%</option><option value={100}>100%</option><option value={125}>125%</option></select></label><small>Datos ficticios</small></div>
  <div className="designer-paper-scroll" ref={viewport}>
- {preview?<iframe title="Vista previa de impresión" className="designer-print-frame" style={{...paperStyle,height:Math.max(paper.height*96/25.4,520)}} sandbox="" srcDoc={renderLayoutHtml(layout,data,true)}/>:<div className="designer-edit-paper" style={{...paperStyle,minHeight:ticket?undefined:paper.height+'mm',padding:layout.margin+'mm'}} onClick={e=>{const el=(e.target as HTMLElement).closest<HTMLElement>('[data-layout-id]');if(el?.dataset.layoutId)selectField(el.dataset.layoutId)}}><style>{layoutCss(layout,true)+'.designer-edit-paper [data-layout-id="'+selected.replace(/[^a-zA-Z0-9_-]/g,'')+'"]{outline:2px solid #168568;background:#e8f7f0}'}</style><div dangerouslySetInnerHTML={{__html:renderLayoutBody(layout,data,true)}}/></div>}
+ <iframe
+  title={preview?'Vista previa de impresión':'Diseño de impresión'}
+  className="designer-print-frame"
+  style={paperStyle}
+  sandbox="allow-same-origin"
+  srcDoc={renderLayoutHtml(documentLayout,data,preview?undefined:selected)}
+  onLoad={event=>{
+   const doc=event.currentTarget.contentDocument;
+   if(!doc?.body)return;
+   setRenderedHeight(doc.body.offsetHeight);
+   if(!preview)doc.addEventListener('click',event=>{
+    const field=(event.target as Element|null)?.closest?.<HTMLElement>('[data-layout-id]');
+    if(field?.dataset.layoutId)selectField(field.dataset.layoutId);
+   });
+  }}
+ />
  </div>
  </div>
  {!preview&&<aside className="designer-properties"><h4><Settings2 size={15}/> Propiedades de página</h4><label>Papel<select value={layout.paper} disabled={key==='pos-ticket'||key==='pos-letter'} onChange={e=>change({paper:e.target.value as DocumentLayout['paper'],margin:e.target.value==='ticket'?4:10,orientation:'portrait'})}>{(key==='standard'?['ticket','carta']:key==='pos-ticket'||key==='pos-letter'?[layout.paper]:['A4','A5','carta','ticket']).map(p=><option value={p} key={p}>{p==='ticket'?'Térmico 80 mm':p==='carta'?'Carta':p}</option>)}</select></label><label>Márgenes (mm)<input type="number" min={0} max={ticket?12:25} value={layout.margin} onChange={e=>change({margin:designMargins(Number(e.target.value),ticket?12:25)})}/></label><label>Fuente<select value={layout.font} onChange={e=>change({font:e.target.value as DocumentLayout['font']})}>{['Arial','Verdana','Georgia'].map(f=><option key={f}>{f}</option>)}</select></label>{!ticket&&<label>Orientación<select value={layout.orientation} onChange={e=>change({orientation:e.target.value as DocumentLayout['orientation']})}><option value="portrait">Vertical</option><option value="landscape">Horizontal</option></select></label>}
