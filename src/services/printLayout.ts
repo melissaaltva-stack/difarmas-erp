@@ -1,6 +1,7 @@
 import { logoImageSource } from './companyLogo';
 import type {CartItem,Customer,DocumentLayout,LayoutField,PrintDesignKey,ErpSettings,OrderRecord,Product,SaleRecord} from '../domain/types';
 import {designMargins,designStyle,standardDefaults,invoiceDefaults,quoteDefaults,printSheetHtml} from './documentDesign';
+import {printThermalReceipt,printLetterInvoice} from './thermalPrinter';
 export type LayoutData={values:Record<string,string>;rows:Record<string,string>[];logo?:string;fiscal:boolean;title:string};
 const clamp=(v:unknown,min:number,max:number,fallback:number)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):fallback;
 const string=(v:unknown,max=500)=>typeof v==='string'?v.slice(0,max):'';
@@ -257,6 +258,21 @@ export function renderLayoutHtml(layout:DocumentLayout,data:LayoutData,selectedI
  return '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>'+esc(data.title)+'</title><style>'+page+'*{box-sizing:border-box}html,body{margin:0;padding:0;color:#111;background:#fff}'+layoutCss(layout)+receipt+screen+editor+'</style></head><body>'+renderLayoutBody(layout,data,selectedId)+'</body></html>';
 }
 
-export function printDocument(settings:ErpSettings,key:PrintDesignKey,data:LayoutData){
- return printSheetHtml(renderLayoutHtml(layoutFor(settings,key),data),data.title);
+export function invoicePrinterFor(settings:ErpSettings,paper:DocumentLayout['paper']):string {
+ return (paper==='ticket'?settings.thermalPrinterName:settings.letterPrinterName)?.trim()??'';
+}
+export async function printInvoiceDocument(settings:ErpSettings,key:PrintDesignKey,data:LayoutData):Promise<{printer:string;signed:boolean}|null>{
+ const layout=layoutFor(settings,key);
+ const html=renderLayoutHtml(layout,data);
+ const printer=invoicePrinterFor(settings,layout.paper);
+ if(!printer){await printSheetHtml(html,data.title);return null;}
+ const copies=Math.max(1,Math.min(10,Math.floor(settings.printOptions?.copies||1)));
+ if(layout.paper==='ticket')return printThermalReceipt(html,data.values.number||data.title,printer,copies);
+ return printLetterInvoice(html,data.title,printer,layout.paper,layout.orientation,layout.margin,copies);
+}
+export async function printDocument(settings:ErpSettings,key:PrintDesignKey,data:LayoutData):Promise<void>{
+ if(key==='standard'||key==='factura'||key==='pos-ticket'||key==='pos-letter'){
+  await printInvoiceDocument(settings,key,data);return;
+ }
+ await printSheetHtml(renderLayoutHtml(layoutFor(settings,key),data),data.title);
 }

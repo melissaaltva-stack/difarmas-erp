@@ -2,6 +2,7 @@ import { supabase } from './supabaseClient';
 
 type QzApi = {
   security: {
+    setSignatureAlgorithm: (algorithm: 'SHA512') => void;
     setCertificatePromise: (callback: (resolve: (certificate: string) => void, reject: (reason: unknown) => void) => void) => void;
     setSignaturePromise: (callback: (toSign: string) => (resolve: (signature: string) => void, reject: (reason: unknown) => void) => void) => void;
   };
@@ -66,6 +67,7 @@ async function configureSigning(qz: QzApi, token: string | null): Promise<boolea
     else reject(new Error('No se recibió el certificado de QZ Tray.'));
   });
 
+  qz.security.setSignatureAlgorithm('SHA512');
   qz.security.setSignaturePromise(toSign => (resolve, reject) => {
     fetch('/api/qz-sign', {
       method: 'POST',
@@ -130,6 +132,7 @@ function measureReceiptHeightMm(html: string): Promise<number> {
 
 export async function getThermalPrinters(): Promise<{ printers: string[]; defaultPrinter: string }> {
   const qz = await loadQz();
+  await configureSigning(qz, await getAccessToken());
   if (!qz.websocket.isActive()) await qz.websocket.connect({ retries: 5, delay: 1 });
   const [printers, defaultPrinter] = await Promise.all([
     qz.printers.find(),
@@ -138,7 +141,19 @@ export async function getThermalPrinters(): Promise<{ printers: string[]; defaul
   return { printers, defaultPrinter };
 }
 
-export async function printThermalReceipt(html: string, invoiceNumber: string, preferredPrinter?: string): Promise<{ printer: string; signed: boolean }> {
+async function resolvePrinter(qz: QzApi, preferredPrinter?: string): Promise<string> {
+  const printers = await qz.printers.find();
+  const selected = preferredPrinter?.trim();
+  if (selected) {
+    if (!printers.includes(selected)) throw new Error('La impresora seleccionada «' + selected + '» no está disponible. Revisa su conexión o Configuración > Sistema. No se envió a otra impresora.');
+    return selected;
+  }
+  const fallback = await qz.printers.getDefault().catch(() => '');
+  if (fallback && printers.includes(fallback)) return fallback;
+  throw new Error('No hay una impresora predeterminada disponible. Selecciona una impresora en Configuración > Sistema.');
+}
+
+export async function printThermalReceipt(html: string, invoiceNumber: string, preferredPrinter?: string, copies = 1): Promise<{ printer: string; signed: boolean }> {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     throw new Error('La impresión directa solo está disponible desde el navegador de la computadora.');
   }
@@ -150,26 +165,7 @@ export async function printThermalReceipt(html: string, invoiceNumber: string, p
     await qz.websocket.connect({ retries: 5, delay: 1 });
   }
 
-  let printer = '';
-  try {
-    printer = await qz.printers.getDefault();
-  } catch {
-    printer = '';
-  }
-
-  if (!printer) {
-    const printers = await qz.printers.find();
-    if (printers.length === 1) printer = printers[0];
-    else throw new Error(printers.length
-      ? 'Windows no tiene una impresora predeterminada. Selecciona tu impresora térmica como predeterminada una sola vez.'
-      : 'QZ Tray está abierto, pero no detecta impresoras instaladas en Windows.');
-  }
-
-  if (!preferredPrinter?.trim() && /microsoft print to pdf|onenote|fax/i.test(printer)) {
-    const printers = await qz.printers.find();
-    const thermal = printers.find(name => /thermal|receipt|ticket|pos|xprinter|epson|star|citizen|zjiang|zjiang|zj-/i.test(name));
-    if (thermal) printer = thermal;
-  }
+  const printer = await resolvePrinter(qz, preferredPrinter);
 
   const pageHeightMm = await measureReceiptHeightMm(html);
   const pageHtml = html.replace(
@@ -183,6 +179,7 @@ export async function printThermalReceipt(html: string, invoiceNumber: string, p
     orientation: 'portrait',
     scaleContent: false,
     colorType: 'grayscale',
+    copies,
     jobName: 'Factura ' + (invoiceNumber || ''),
   });
 
@@ -198,4 +195,30 @@ export async function printThermalReceipt(html: string, invoiceNumber: string, p
   }]);
 
   return { printer, signed };
+}
+
+/** Sends the configured sheet layout to the explicitly selected Windows queue. */
+export async function printLetterInvoice(
+  html: string, title: string, preferredPrinter: string,
+  paper: 'carta' | 'A4' | 'A5', orientation: 'portrait' | 'landscape', margin: number, copies = 1,
+): Promise<{ printer: string; signed: boolean }> {
+  const [qz, token] = await Promise.all([loadQz(), getAccessToken()]);
+  const signed = await configureSigning(qz, token);
+  if (!qz.websocket.isActive()) await qz.websocket.connect({ retries: 5, delay: 1 });
+  const printer = await resolvePrinter(qz, preferredPrinter);
+  const sizes = { carta: {width:215.9,height:279.4}, A4: {width:210,height:297}, A5: {width:148,height:210} };
+  const size = sizes[paper];
+  const width = orientation === 'landscape' ? size.height : size.width;
+  // QZ supplies the page margins. Do not add the preview's screen padding a second time.
+  const pageHtml = html.replace(/@media screen\{body\{[^}]*\}\}/g, '')
+    .replace(/@page\{[^}]*\}/, '@page{margin:0}');
+  const config = qz.configs.create(printer, {
+    units:'mm', size, margins:margin, orientation, scaleContent:false, copies,
+    jobName:title,
+  });
+  await qz.print(config, [{
+    type:'pixel', format:'html', flavor:'plain', data:pageHtml,
+    options:{pageWidth:(width-2*margin)/25.4},
+  }]);
+  return {printer,signed};
 }

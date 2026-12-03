@@ -260,8 +260,8 @@ export function POS({products,fefoProductIds=[],customers,cart,setCart,saleType,
     if(!invoice)return;
     setError('');
     const key=invoice.format==='ticket'?'pos-ticket':'pos-letter';
-    void printDocument(settings,key,invoice.data).catch(()=>{
-      setError('No se pudo abrir la impresión de la factura.');
+    void printDocument(settings,key,invoice.data).catch(cause=>{
+      setError('La factura está guardada, pero no se pudo imprimir. '+(cause instanceof Error?cause.message:'Revisa QZ Tray y la impresora seleccionada.'));
     });
   };
   useEffect(()=>{if(!printAfterCheckout||!invoice)return;const timer=window.setTimeout(()=>{printCurrentInvoice();setPrintAfterCheckout(false);},250);return ()=>window.clearTimeout(timer);},[printAfterCheckout,invoice]);

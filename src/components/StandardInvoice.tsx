@@ -6,9 +6,7 @@ import type { CartItem, Customer, ErpSettings, Product, SaleRecord, StandardInvo
 import { RegisterCustomerModal } from './Customers';
 import { CustomerSearchInput } from './CustomerSearchInput';
 import { PharmacyAssistant } from './PharmacyAssistant';
-import { printThermalReceipt } from '../services/thermalPrinter';
-import {layoutFor,standardData,renderLayoutHtml} from '../services/printLayout';
-import {printSheetHtml} from '../services/documentDesign';
+import {layoutFor,standardData,renderLayoutHtml,printInvoiceDocument} from '../services/printLayout';
 
 const money=(value:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL',maximumFractionDigits:2}).format(value);
 export function buildInvoicePrintHtml(invoice:SaleRecord,settings:ErpSettings,products:readonly Product[]=[],key:'standard'|'factura'='standard'){
@@ -44,14 +42,8 @@ export function StandardInvoice({products,customers,sales,settings,payment,setPa
   const visibleInvoiceHistory=invoiceHistory.slice((historyPage-1)*historyPageSize,historyPage*historyPageSize);
  const printInvoice=(invoice:SaleRecord,key:'standard'|'factura'='standard')=>{
   setError('');setNotice('');
-  const paper=layoutFor(settings,key).paper;
-  const html=buildInvoicePrintHtml(invoice,settings,products,key);
-  if(paper!=='ticket'){
-   void printSheetHtml(html).catch(cause=>setError(cause instanceof Error?cause.message:'No se pudo abrir la impresión.'));
-   return;
-  }
-  void printThermalReceipt(html,invoice.invoiceNumber??'',settings.thermalPrinterName).then(({printer,signed})=>{
-   setNotice(`Factura ${invoice.invoiceNumber||''} enviada a ${printer}.${signed?'':' QZ Tray puede solicitar autorización hasta configurar el certificado de impresión silenciosa.'}`);
+  void printInvoiceDocument(settings,key,standardData(invoice,settings,products)).then(result=>{
+   if(result)setNotice(`Factura ${invoice.invoiceNumber||''} enviada a ${result.printer}.${result.signed?'':' QZ Tray puede solicitar autorización.'}`);
   }).catch(cause=>{
    const detail=cause instanceof Error?cause.message:'Error de conexión con QZ Tray.';
    setError(`La factura ${invoice.invoiceNumber||''} está guardada, pero no se pudo enviar a la impresora. ${detail}`);
