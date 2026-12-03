@@ -1000,7 +1000,25 @@ test('creates and selects a supplier from a new product without losing the draft
   name:'Producto con proveedor nuevo',supplier:'Distribuidora nueva',
  })]));
 
+ await page.getByRole('button',{name:'Editar '+product.name,exact:true}).click();
+ await expect(productModal.getByRole('heading',{name:'Editar producto',exact:true})).toBeVisible();
+ await page.setViewportSize({width:390,height:844});
+ await expect(addSupplier).toBeVisible();
+ const field=await productModal.getByLabel('Proveedor',{exact:true}).boundingBox();
+ const button=await addSupplier.boundingBox();
+ expect(button.x).toBeGreaterThanOrEqual(field.x+field.width);
+ expect(button.x+button.width).toBeLessThanOrEqual(390);
+ await addSupplier.click();
+ await expect(supplierModal).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(supplierModal).toHaveCount(0);
+ await productModal.getByRole('button',{name:'Cancelar',exact:true}).click();
+ await page.setViewportSize({width:1440,height:900});
+
  await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
+ await page.getByRole('button',{name:'Agregar producto',exact:true}).click();
+ await expect(addSupplier).toBeEnabled();
+ await productModal.getByRole('button',{name:'Cancelar',exact:true}).click();
  await page.locator('#purchases-panel').getByRole('button',{name:'Nuevo proveedor',exact:true}).click();
  await expect(page.getByRole('dialog',{name:'Crear proveedor',exact:true})).toBeVisible();
  await page.keyboard.press('Escape');

@@ -3645,7 +3645,7 @@ dialog.purchase-new-supplier-modal::backdrop{background:#102f2f66}
 .product-edit-modal .product-supplier-field{width:200px;max-width:100%;min-width:0}
 .product-edit-modal .product-supplier-control{display:flex;align-items:flex-end;gap:5px}
 .product-edit-modal .product-supplier-control input{flex:1;min-width:0}
-.product-edit-modal .product-supplier-control .icon-btn{flex:0 0 32px;width:32px;height:34px;padding:0}
+.product-edit-modal .product-supplier-control .primary{flex:0 0 32px;width:32px;height:34px;min-height:34px;justify-content:center;padding:0}
 .product-edit-modal .form-grid > label.product-field-200 input {
   width: 200px;
   max-width: 100%;
