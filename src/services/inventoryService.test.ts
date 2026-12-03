@@ -46,6 +46,14 @@ describe('inventoryService', () => {
     expect(result.supplier).toBe('Proveedor B');
   });
 
+  it.each(['', '2027-02-31'])('receives stock without a usable expiry (%j)', expiry => {
+    const item = { ...purchaseItem(2, 10), expiry };
+    expect(applyPurchaseToInventory([product], [item], 'Proveedor B')[0])
+      .toMatchObject({ stock: 7, expiry: product.expiry });
+    expect(applyPurchaseToInventory([{ ...product, stock: 0 }], [item], 'Proveedor B')[0])
+      .toMatchObject({ stock: 2, expiry: '' });
+  });
+
   it('keeps unit and package sale prices until an increase is approved', () => {
     const fractionable: Product = { ...product, unitInventoryEnabled: true, baseUnitName: 'Tableta', unitPresentations: [{ id: 'box', name: 'Caja', unitsPerPresentation: 100, retailPrice: 1500, wholesalePrice: 1300 }] };
     const batch = [purchaseItem(5, 20)];

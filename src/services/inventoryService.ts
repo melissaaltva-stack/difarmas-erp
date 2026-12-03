@@ -1,5 +1,5 @@
 import type { CartItem, Product, ProductUnitPresentation, PurchaseItem } from '../domain/types';
-import { isExpiryAtLeastSixMonths } from './expiryService';
+import { isValidDateOnly } from '../utils/dates';
 
 export function applySaleToInventory(products: Product[], sold: CartItem[]): Product[] {
   if (!sold.length) throw new Error('La venta debe contener al menos un producto.');
@@ -61,7 +61,7 @@ function receivedStockByProduct(items: PurchaseItem[]): Map<number, ReceivedStoc
     const summary = received.get(item.id) ?? { quantity: 0, value: 0 };
     summary.quantity += item.qty;
     summary.value += item.unitCost * item.qty;
-    if (item.expiry && (!summary.earliestExpiry || item.expiry < summary.earliestExpiry)) {
+    if (isValidDateOnly(item.expiry) && (!summary.earliestExpiry || item.expiry < summary.earliestExpiry)) {
       summary.earliestExpiry = item.expiry;
     }
     received.set(item.id, summary);
@@ -129,8 +129,6 @@ export function applyPurchaseToInventory(
   if (!items.length) throw new Error('La compra debe contener al menos un producto.');
   if (items.some(item => !products.some(product => product.id === item.id))) throw new Error('No se encontró un producto de la compra en el inventario.');
   const received = receivedStockByProduct(items);
-  const invalidExpiry = items.find(item => !isExpiryAtLeastSixMonths(item.expiry));
-  if (invalidExpiry) throw new Error(`No se puede recibir “${invalidExpiry.name}”: el vencimiento debe ser de al menos seis meses desde hoy.`);
   purchaseTotal(items);
   if (products.some(product => !Number.isFinite(product.stock) || product.stock < 0 || !Number.isFinite(product.cost) || product.cost < 0)) throw new Error('El inventario contiene una existencia o costo inválido.');
 
@@ -139,9 +137,8 @@ export function applyPurchaseToInventory(
     if (!summary) return product;
     const { newStock, averageCost, costIncreased } = averagePurchaseCost(product, summary);
     const receivedExpiry = summary.earliestExpiry;
-    const expiry = product.expiry && product.stock > 0 && receivedExpiry
-      ? (product.expiry < receivedExpiry ? product.expiry : receivedExpiry)
-      : receivedExpiry || product.expiry;
+    const previousExpiry = product.stock > 0 && isValidDateOnly(product.expiry) ? product.expiry : '';
+    const expiry = receivedExpiry && (!previousExpiry || receivedExpiry < previousExpiry) ? receivedExpiry : previousExpiry;
     const updated = { ...product, stock: newStock, cost: averageCost, expiry, supplier: supplier.trim() || product.supplier };
 
     if (costIncreased && confirmedPriceUpdates.has(product.id)) {

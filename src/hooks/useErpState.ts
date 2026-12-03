@@ -11,6 +11,8 @@ import { createInventoryMovementsForPurchase, createInventoryMovementsForSale } 
 import { loadErpSnapshot, saveErpSnapshot, saveQuotesForUser, sharedInventoryEnabled, acceptSharedSnapshotBaseline, getCentralInvoiceNumber, type ErpSnapshot } from '../services/remoteErpState';
 import { ensureCustomerCodes } from '../services/customerCodeService';
 import { canWriteSnapshot, guardSnapshotSetter } from '../services/snapshotWriteGuard';
+import { isExpiryAtLeastSixMonths } from '../services/expiryService';
+import { isValidDateOnly } from '../utils/dates';
 
 const initialProducts: Product[] = [
   { id: 1, code: '750100000001', name: 'Eutirox 50 mcg', category: 'Medicamentos', laboratory: 'Merck', presentation: 'Caja x 50 tabletas', cost: 250, retail: 330, wholesale: 310, stock: 18, minStock: 8, lot: 'EUT-2607', expiry: '2027-07-31', supplier: 'Distribuidora Nacional' },
@@ -994,7 +996,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       return false;
     }
     const receivedAt=new Date().toISOString();const newLots:InventoryLot[]=[];const newLotMovements:LotKardexMovement[]=[];
-    for(const item of inventoryItems){if(!fefoProductIds.includes(item.id))continue;if(!item.lot?.trim()||!item.expiry||!/^\d{4}-\d{2}-\d{2}$/.test(item.expiry))return false;const lotId=crypto.randomUUID();const lot:InventoryLot={id:lotId,productId:item.id,lotCode:item.lot.trim(),expiry:item.expiry,receivedAt,supplier:receivingSupplier,unitCost:item.unitCost,quantityReceived:item.qty,quantityRemaining:item.qty,sourceReference:invoiceNumber||'COMPRA',opening:false};newLots.push(lot);newLotMovements.push({id:crypto.randomUUID(),lotId,productId:item.id,productName:item.name,lotCode:lot.lotCode,expiry:lot.expiry,type:'Compra',quantity:item.qty,stockBefore:0,stockAfter:item.qty,unitCost:item.unitCost,reference:invoiceNumber||'COMPRA',date:receivedAt});}
+    for(const item of inventoryItems){if(!fefoProductIds.includes(item.id))continue;if(!item.lot?.trim()||!isValidDateOnly(item.expiry))return false;const lotId=crypto.randomUUID();const lot:InventoryLot={id:lotId,productId:item.id,lotCode:item.lot.trim(),expiry:item.expiry,receivedAt,supplier:receivingSupplier,unitCost:item.unitCost,quantityReceived:item.qty,quantityRemaining:item.qty,sourceReference:invoiceNumber||'COMPRA',opening:false};newLots.push(lot);newLotMovements.push({id:crypto.randomUUID(),lotId,productId:item.id,productName:item.name,lotCode:lot.lotCode,expiry:lot.expiry,type:'Compra',quantity:item.qty,stockBefore:0,stockAfter:item.qty,unitCost:item.unitCost,reference:invoiceNumber||'COMPRA',date:receivedAt});}
     const referenceId = nextPurchaseId();
     const nextMovements=[...inventoryMovements,...createInventoryMovementsForPurchase(products,inventoryItems,referenceId,nextInventoryMovementId)];
     const calculatedTotal=items.reduce((sum,item)=>sum+item.qty*item.unitCost,0);
@@ -1050,7 +1052,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       if(!ordered||ordered.id!==item.id||!Number.isFinite(item.qty)||item.qty<=0||!Number.isFinite(item.unitCost)||item.unitCost<0)return false;
       batchByLine.set(key,(batchByLine.get(key)??0)+item.qty);
       if((batchByLine.get(key)??0)+(receivedByLine.get(key)??0)>ordered.qty+0.000001)return false;
-      if(!item.expiry||!/^\d{4}-\d{2}-\d{2}$/.test(item.expiry))return false;
+      if(!isExpiryAtLeastSixMonths(item.expiry))return false;
       if(fefoProductIds.includes(item.id)&&!item.lot?.trim())return false;
     }
     const supplierKey=order.supplier.trim().toLocaleLowerCase();

@@ -5,11 +5,10 @@ import {spanishTextProps} from '../services/spanishAccents';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ListExportActions } from './ListExportActions';
 import type { Dispatch, SetStateAction } from 'react';
-import { ShoppingCart, Search, Boxes, CalendarClock, History, TrendingUp, TrendingDown, Minus, AlertTriangle, Sparkles, Plus, Trash2, UserPlus, ClipboardList, Printer } from 'lucide-react';
+import { ShoppingCart, Search, Boxes, History, TrendingUp, TrendingDown, Minus, AlertTriangle, Sparkles, Plus, Trash2, UserPlus, ClipboardList, Printer } from 'lucide-react';
 import type { ErpSettings, PurchaseItem, Product, Supplier, PurchaseCostHistoryEntry, SaleRecord, PurchaseRecord } from '../domain/types';
 import { buildPurchaseRecommendations } from '../services/purchaseRecommendationService';
-import { localDateKey } from '../utils/dates';
-import { isExpiryAtLeastSixMonths, sixMonthExpiryThreshold } from '../services/expiryService';
+import { isValidDateOnly, localDateKey } from '../utils/dates';
 import { Suppliers } from './Suppliers';
 import { QuickSupplierModal } from './QuickSupplierModal';
 import { SupplierReturns } from './SupplierReturns';
@@ -95,16 +94,15 @@ export function Purchases({settings,products,sales,purchases,cart,setCart,search
       if(!Number.isNaN(base.getTime())){base.setDate(base.getDate()+days);setDueDate(localDateKey(base));}
     }
   };
-  const minExpiry=sixMonthExpiryThreshold();
   const add=(p:Product)=>{const option=defaultPurchaseOption(p);setCart([...cart,{...p,purchaseLineId:crypto.randomUUID(),expiry:'',lot:'',qty:1,unitCost:Number((p.cost*option.unitsPerPresentation).toFixed(2)),purchaseUnit:option.name,baseUnitsPerPurchase:option.unitsPerPresentation,purchaseTaxRate:p.taxEnabled?Number(p.taxRate??15):0}]);setSearch('');setError('');};
   const change=(lineId:string,delta:number)=>setCart(cart.map(i=>purchaseLineId(i)===lineId?{...i,qty:Math.max(1,i.qty+delta)}:i));
   const updateCost=(lineId:string,value:number)=>setCart(cart.map(i=>purchaseLineId(i)===lineId?{...i,unitCost:value}:i));
   const updatePurchaseTax=(lineId:string,rate:number)=>setCart(cart.map(i=>purchaseLineId(i)===lineId?{...i,purchaseTaxRate:rate}:i));
   const updateExpiry=(lineId:string,value:string)=>{setCart(cart.map(i=>purchaseLineId(i)===lineId?{...i,expiry:value}:i));setError('');};
   const updateLot=(lineId:string,value:string)=>setCart(cart.map(i=>purchaseLineId(i)===lineId?{...i,lot:value}:i));
-  const invalidExpiry=cart.filter(i=>!isExpiryAtLeastSixMonths(i.expiry));
-  const invalidLot=cart.filter(i=>fefoProductIds.includes(i.id)&&!i.lot?.trim());
-  const canReceive=Boolean(cart.length&&supplier.trim()&&!receiving&&!invalidExpiry.length&&!invalidLot.length);
+  const lotItems=cart.filter(item=>fefoProductIds.includes(item.id));
+  const incompleteLot=lotItems.some(item=>!item.lot?.trim()||!isValidDateOnly(item.expiry));
+  const canReceive=Boolean(cart.length&&supplier.trim()&&!receiving&&!incompleteLot);
   const closePriceReview=()=>{
     if(!receivingRef.current)priceReviewRef.current?.close();
   };
@@ -254,9 +252,8 @@ export function Purchases({settings,products,sales,purchases,cart,setCart,search
               <div className="purchase-detail-expiry-cell">
                 <label className="purchase-expiry-label">
                   
-                  <input type="date" min={minExpiry} value={i.expiry||''} onChange={e=>updateExpiry(purchaseLineId(i),e.target.value)} aria-label={`Fecha de vencimiento de ${i.name}`}/>
+                  <input type="date" value={i.expiry||''} onChange={e=>updateExpiry(purchaseLineId(i),e.target.value)} aria-label={`Fecha de vencimiento de ${i.name}`}/>
                 </label>
-                {i.expiry&&!isExpiryAtLeastSixMonths(i.expiry)&&<small className="expiry-error">Debe vencer a partir de {minExpiry}.</small>}
               </div>
               <label className="purchase-cost-label">
                 
@@ -289,7 +286,7 @@ export function Purchases({settings,products,sales,purchases,cart,setCart,search
       </div>
     </div>
   </div></section><aside className="card checkout" id="purchase-reception"><h3>Resumen y recepción</h3>
-    <div className="purchase-invoice-summary"><span>Factura proveedor</span><strong>{invoiceNumber.trim()||'Sin número registrado'}</strong><small>{invoiceDate?new Date(invoiceDate+'T12:00:00').toLocaleDateString('es-HN'):'Fecha no indicada'}</small></div><div className="summary-line"><span>Subtotal de productos</span><strong>{money(itemsTotal)}</strong></div><div className="summary-line"><span>ISV</span><strong>{money(purchaseTaxTotal)}</strong></div><div className="summary-line"><span>Términos de pago</span><strong>{paymentTerms}</strong></div>{creditTerm&&<div className="summary-line"><span>Fecha de crédito</span><strong>{dueDate?new Date(dueDate+'T12:00:00').toLocaleDateString('es-HN'):'—'}</strong></div>}<div className="summary-line"><span>Unidades mínimas</span><strong>{cart.reduce((s,i)=>s+i.qty*(i.baseUnitsPerPurchase??1),0)}</strong></div><div className="grand"><span>Total factura</span><strong>{money(total)}</strong></div>{invalidExpiry.length>0&&<p className="form-error" role="alert">No se puede recibir la compra: {invalidExpiry.length} producto(s) sin fecha válida o con menos de 6 meses restantes.</p>}{invalidLot.length>0&&<p className="form-error" role="alert">Completa el número de lote de {invalidLot.length} producto(s) con control FEFO antes de recibir la mercancía.</p>}{error&&!priceReviewOpen&&<p className="form-error" role="alert">{error}</p>}<button type="button" className="secondary" disabled={!cart.length||!supplier.trim()||receiving} onClick={printPurchaseOrder}><Printer size={16}/> Imprimir orden de compra</button><button type="button" ref={receiveButtonRef} className="primary checkout-btn" disabled={!canReceive} aria-haspopup={priceProposals.length?'dialog':undefined} onClick={requestReceipt}>{receiving?'Confirmando guardado…':'Recibir mercancía'}</button><small className="helper">La recepción está bloqueada si falta una fecha de vencimiento o quedan menos de seis meses. El sistema actualiza stock y costo promedio.</small><div className="card expiry-policy" id="purchase-policy"><CalendarClock size={19}/><div><strong>Política de vencimiento: mínimo 6 meses</strong><p>No se puede recibir un producto cuya fecha de vencimiento sea anterior al <b>{minExpiry}</b>. Registra la fecha impresa en el envase de la mercancía que llega.</p></div></div></aside></div>
+    <div className="purchase-invoice-summary"><span>Factura proveedor</span><strong>{invoiceNumber.trim()||'Sin número registrado'}</strong><small>{invoiceDate?new Date(invoiceDate+'T12:00:00').toLocaleDateString('es-HN'):'Fecha no indicada'}</small></div><div className="summary-line"><span>Subtotal de productos</span><strong>{money(itemsTotal)}</strong></div><div className="summary-line"><span>ISV</span><strong>{money(purchaseTaxTotal)}</strong></div><div className="summary-line"><span>Términos de pago</span><strong>{paymentTerms}</strong></div>{creditTerm&&<div className="summary-line"><span>Fecha de crédito</span><strong>{dueDate?new Date(dueDate+'T12:00:00').toLocaleDateString('es-HN'):'—'}</strong></div>}<div className="summary-line"><span>Unidades mínimas</span><strong>{cart.reduce((s,i)=>s+i.qty*(i.baseUnitsPerPurchase??1),0)}</strong></div><div className="grand"><span>Total factura</span><strong>{money(total)}</strong></div>{incompleteLot&&<p className="form-error" role="alert">Completa el número de lote y la fecha de vencimiento de los productos con control FEFO.</p>}{error&&!priceReviewOpen&&<p className="form-error" role="alert">{error}</p>}<button type="button" className="secondary" disabled={!cart.length||!supplier.trim()||receiving} onClick={printPurchaseOrder}><Printer size={16}/> Imprimir orden de compra</button><button type="button" ref={receiveButtonRef} className="primary checkout-btn" disabled={!canReceive} aria-haspopup={priceProposals.length?'dialog':undefined} onClick={requestReceipt}>{receiving?'Confirmando guardado…':'Recibir mercancía'}</button></aside></div>
   <label className="purchase-notes-label purchase-detail-notes purchase-page-notes">
     Observaciones de la compra
     <textarea value={purchaseNotes} {...spanishTextProps(value=>setPurchaseNotes(value))} rows={2} placeholder="Observaciones opcionales..."/>

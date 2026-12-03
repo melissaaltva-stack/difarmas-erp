@@ -153,7 +153,7 @@ test('rejected simulated POS keeps cart and does not print',async({page})=>{
  }finally{backend.release();}
 });
 
-async function enterPurchase(page,{submit=true}={}){
+async function enterPurchase(page,{submit=true,expiry='2099-12-31'}={}){
  await page.goto('/');
  await expect(page.locator('.topbar')).toBeVisible();
  await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
@@ -164,7 +164,7 @@ async function enterPurchase(page,{submit=true}={}){
  await page.getByRole('combobox',{name:'Términos de pago',exact:true}).selectOption('Crédito a 30 días');
  await page.getByPlaceholder('Buscar producto para agregar...').fill('AUDIT-001');
  await page.getByRole('button',{name:'Agregar Producto de auditoría a la compra',exact:true}).click();
- await page.getByLabel('Fecha de vencimiento de Producto de auditoría',{exact:true}).fill('2099-12-31');
+ await page.getByLabel('Fecha de vencimiento de Producto de auditoría',{exact:true}).fill(expiry);
  await page.getByLabel('Número de lote de Producto de auditoría',{exact:true}).fill('AUDIT-LOTE');
  await expect(page.getByRole('button',{name:'Recibir mercancía',exact:true})).toBeEnabled();
  if(submit)await page.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
@@ -957,6 +957,26 @@ test('a purchase at a lower cost is received without price review',async({page})
  expect(backend.patches[0].products.find(entry=>entry.id===1)).toMatchObject({stock:6,cost:9,retail:20,wholesale:15});
  await expect(page.getByPlaceholder('N.º de factura',{exact:true})).toHaveValue('');
 });
+
+for(const fefo of [false,true]){
+ test(fefo?'purchase receives a FEFO lot expiring next month':'purchase receives a product with no expiry date',async({page})=>{
+  const date=new Date();
+  date.setDate(date.getDate()+30);
+  const expiry=fefo?date.toISOString().slice(0,10):'';
+  const fixture={...empty,products:[{...product,stock:0,expiry:''}],fefoProductIds:fefo?[product.id]:[]};
+  const backend=await setup(page,{fixture});
+  backend.release();
+  await enterPurchase(page,{expiry});
+  await expect.poll(backend.commits).toBe(1);
+  expect(backend.patches[0].products).toEqual([expect.objectContaining({id:product.id,stock:1,expiry})]);
+  if(fefo){
+   expect(backend.patches[0].inventoryLots).toEqual([expect.objectContaining({
+    productId:product.id,lotCode:'AUDIT-LOTE',expiry,quantityReceived:1,quantityRemaining:1,
+   })]);
+  }
+  await expect(page.locator('.purchase-row-expiry')).toHaveCount(0);
+ });
+}
 
 test('creates and selects a supplier from a new product without losing the draft',async({page})=>{
  const existing={id:1,name:'Distribuidora existente',contact:'',phone:'',email:'',rtn:'0801-9999-000123',address:'',paymentTerms:'Contado',notes:'',active:true};
