@@ -169,7 +169,13 @@ export function Inventory({canManagePriority=false,products, allProducts, search
     </>}
     {inventoryView!=='products' && <InventoryLotsKardex view={inventoryView} products={allProducts} lots={lots} kardex={lotKardex} fefoProductIds={fefoProductIds} onAddOpeningLot={onAddOpeningLot} onActivate={onActivateFefo} onAdjustLot={onAdjustLot}/>}
     </>}
-    {activeInventoryTab==='expiry' && <div className="inventory-tab-panel"><section className="card expiry-control-panel">
+    {activeInventoryTab==='expiry' && <div className="inventory-tab-panel">
+      <div className="inventory-toolbar card">
+        <div className="search"><Search size={17}/><input aria-label="Buscar productos por vencimiento" value={expirySearch} onChange={e=>{setExpirySearch(e.target.value);setExpiryPage(1);}} placeholder="Buscar por nombre, código, laboratorio o presentación..." /></div>
+        <span className="count" aria-live="polite">{filteredExpiryProducts.length} productos</span>
+        <button type="button" className="secondary" onClick={()=>{setExpirySearch('');setExpiryFilter('all');setExpiryPage(1);}}>Limpiar filtros</button>
+      </div>
+      <section className="card expiry-control-panel">
       <div className="expiry-control-heading"><div><h3>Control de vencimientos</h3><p>Filtra los productos por fecha y revisa el valor de inventario comprometido. Cuando FEFO está activo, los importes y alertas se calculan con la cantidad disponible y el costo de cada lote.</p></div><CalendarClock size={20}/></div>
       <div className="expiry-summary">
         <div><small>Valor al costo vencido</small><strong>{money(expiredValue)}</strong><span>{expired.length} producto(s)</span></div>
@@ -179,7 +185,7 @@ export function Inventory({canManagePriority=false,products, allProducts, search
       <div className="expiry-filter-row" aria-label="Filtrar inventario por vencimiento">
         {([{id:'all',label:'Todos'},{id:'expired',label:'Vencidos'},{id:'30',label:'Próximos 30 días'},{id:'60',label:'Próximos 60 días'},{id:'90',label:'Próximos 90 días'},{id:'180',label:'Próximos 180 días'},{id:'missing',label:'Sin fecha'}] as const).map(option=><button key={option.id} className={expiryFilter===option.id?'primary':'secondary'} onClick={()=>{setExpiryFilter(option.id);setExpiryPage(1);}}>{option.label}</button>)}
       </div>
-      <div className="inventory-movement-filters" style={{marginTop:12}}><label className="inventory-movement-search">Buscar producto<input type="search" value={expirySearch} onChange={e=>{setExpirySearch(e.target.value);setExpiryPage(1);}} placeholder="Nombre, código, laboratorio o presentación"/></label><button type="button" className="secondary" onClick={()=>{setExpirySearch('');setExpiryFilter('all');setExpiryPage(1);}}>Limpiar filtros</button><span className="count">{filteredExpiryProducts.length} producto(s)</span></div>
+
       <div className="table-scroll expiry-products-table"><table><thead><tr><th>Producto</th><th>Stock disponible</th><th>Vencimiento</th><th>Costo</th><th>Estado</th></tr></thead><tbody>{pagedExpiryProducts.map(p=><tr key={p.id}><td><strong>{productDisplayName(p)}</strong><small>{p.code||'Sin código'} · {p.presentation}</small></td><td>{p.stock}</td><td>{usesLotExpiry(p)?(productLotsForExpiry(p).length?productLotsForExpiry(p).map(lot=>new Date(lot.expiry+'T00:00:00').toLocaleDateString('es-HN')).join(', '):'Sin lotes activos'):(p.expiry?new Date(p.expiry+'T00:00:00').toLocaleDateString('es-HN'):'Sin fecha')}</td><td>{money(p.cost)}</td><td>{hasExpiredLot(p)?'Vencido':hasExpiringLot(p,180)?'Próximo a vencer':hasMissingLotExpiry(p)?'Sin fecha':'Vigente'}</td></tr>)}{filteredExpiryProducts.length===0&&<tr><td colSpan={5}>No hay productos que coincidan con la búsqueda y el filtro seleccionado.</td></tr>}</tbody></table></div>
       {filteredExpiryProducts.length>0&&<div className="inventory-movement-pagination"><span>Mostrando {(expiryPage-1)*expiryPageSize+1}–{Math.min(expiryPage*expiryPageSize,filteredExpiryProducts.length)} de {filteredExpiryProducts.length} productos</span><div><button type="button" className="secondary" disabled={expiryPage<=1} onClick={()=>setExpiryPage(page=>Math.max(1,page-1))}>Anterior</button><span>Página {expiryPage} de {expiryPageCount}</span><button type="button" className="secondary" disabled={expiryPage>=expiryPageCount} onClick={()=>setExpiryPage(page=>Math.min(expiryPageCount,page+1))}>Siguiente</button></div></div>}
     </section></div>}
