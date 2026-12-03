@@ -67,6 +67,13 @@ function highestOrderSequence(orders:readonly OrderRecord[]):number{
   },0);
 }
 
+function highestQuoteSequence(quotes:readonly QuoteRecord[]):number{
+  return quotes.reduce((max,quote)=>{
+    const sequence=Number(/^COT-(\d{6,})$/.exec(quote.number)?.[1]);
+    return Number.isSafeInteger(sequence)?Math.max(max,sequence):max;
+  },0);
+}
+
 export function useErpState(userId: string, demoMode = false, readOnly = false, hrOnly = false) {
   const [active, setActive] = useState<Module>('dashboard');
   const scopedKey = (key: string) => demoMode ? `farmi_demo_${key}` : `farmi_account_${userId}_${key}`;
@@ -120,6 +127,15 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     if(sequence>loadNumber(orderSequenceKey,0))saveNumber(orderSequenceKey,sequence);
   };
   const lastQuoteSequence=useRef<{userId:string;value:number}>({userId,value:0});
+  const lastQuoteId=useRef(0);
+  const quoteSequenceKey=`farmi_quote_sequence_${userId}`;
+  const rememberQuoteSequence=(sequence:number)=>{
+    if(lastQuoteSequence.current.userId!==userId)lastQuoteSequence.current={userId,value:0};
+    if(sequence<=lastQuoteSequence.current.value)return;
+    lastQuoteSequence.current.value=sequence;
+    if(sequence>loadNumber('farmi_quote_sequence',0))saveNumber('farmi_quote_sequence',sequence);
+    if(sequence>loadNumber(quoteSequenceKey,0))saveNumber(quoteSequenceKey,sequence);
+  };
   const nextOrderId=()=>{const highest=orders.reduce((max,order)=>Math.max(max,Number(order.id)||0),0);const id=Math.max(Date.now(),highest,lastOrderId.current)+1;lastOrderId.current=id;return id;};
   const lastSaleId = useRef(0);
   const nextSaleId = () => {
@@ -265,6 +281,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
         sharedHydrating.current=sharedInventoryEnabled();
         setCustomers(remote.customers);
         setQuotes(remote.quotes ?? []);
+        rememberQuoteSequence(highestQuoteSequence(remote.quotes??[]));
         setSuppliers(remote.suppliers ?? []);
         setProducts(remote.products);
         setSales(remote.sales);
@@ -333,44 +350,50 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     };
   }, [remoteReady, userId, snapshot, demoMode, readOnly, hrOnly]);
 
-  const saveQuotes = async (nextQuotes: QuoteRecord[]): Promise<void> => {
+  const saveQuote = async (draft:Omit<QuoteRecord,'id'|'number'>,editingId:number|null):Promise<QuoteRecord> => {
     if (readOnly || hrOnly) throw new Error('Esta cuenta no puede modificar cotizaciones.');
-    if (demoMode) { setQuotes(nextQuotes); return; }
-    if (!canWriteSnapshotNow()) throw new Error('El sistema no está sincronizado. Espera a que termine la sincronización e inténtalo de nuevo.');
+    if (!demoMode && !canWriteSnapshotNow()) throw new Error('El sistema no está sincronizado. Espera a que termine la sincronización e inténtalo de nuevo.');
+    const previous=quotes.find(quote=>quote.id===editingId);
+    if(editingId!==null&&!previous)throw new Error('No encontramos la cotización original. Recarga el sistema e inténtalo de nuevo.');
+    const lastSequence=lastQuoteSequence.current.userId===userId?lastQuoteSequence.current.value:0;
+    const sequence=previous?null:Math.max(
+      highestQuoteSequence(quotes),lastSequence,
+      loadNumber('farmi_quote_sequence',0),loadNumber(quoteSequenceKey,0),
+    )+1;
+    if(sequence!==null&&!Number.isSafeInteger(sequence))throw new Error('No se pudo asignar el número de la cotización.');
+    const id=previous?.id??Math.max(Date.now(),lastQuoteId.current,quotes.reduce((max,quote)=>Math.max(max,Number(quote.id)||0),0))+1;
+    const quote:QuoteRecord={...draft,id,number:previous?.number??`COT-${String(sequence).padStart(6,'0')}`};
+    const nextQuotes=previous?quotes.map(item=>item.id===id?quote:item):[quote,...quotes];
+    if (demoMode) {
+      if(sequence!==null)rememberQuoteSequence(sequence);
+      lastQuoteId.current=Math.max(lastQuoteId.current,id);
+      setQuotes(nextQuotes);
+      return quote;
+    }
     // Cancel a delayed autosave captured before this edit. Any save already
     // queued completes first; the quote update then merges only the quotes field.
     if (autoSaveTimerRef.current !== null) {
       window.clearTimeout(autoSaveTimerRef.current);
       autoSaveTimerRef.current = null;
     }
+    syncStateRef.current={remoteReady:true,syncStatus:'saving'};
     setSyncStatus('saving');
     setSyncError(null);
     try {
       await saveQuotesForUser(userId, nextQuotes, snapshot);
+      if(sequence!==null)rememberQuoteSequence(sequence);
+      lastQuoteId.current=Math.max(lastQuoteId.current,id);
+      confirmedSnapshot.current=JSON.stringify({...snapshot,quotes:nextQuotes});
       setQuotes(nextQuotes);
       setSyncStatus('synced');
       setSyncError(null);
+      return quote;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'No se pudo guardar la cotización en Supabase.';
       setSyncStatus('error');
       setSyncError(message);
       throw new Error(message);
     }
-  };
-
-  const nextQuoteNumber=():string=>{
-    if(lastQuoteSequence.current.userId!==userId)lastQuoteSequence.current={userId,value:0};
-    const sequenceKey=`farmi_quote_sequence_${userId}`;
-    const storedSequence=Math.max(loadNumber('farmi_quote_sequence',0),loadNumber(sequenceKey,0));
-    const existingSequence=quotes.reduce((max,quote)=>{
-      const match=/^COT-(\d{6})$/.exec(quote.number);
-      return Math.max(max,match?Number(match[1]):0);
-    },0);
-    const sequence=Math.max(storedSequence,existingSequence,lastQuoteSequence.current.value)+1;
-    lastQuoteSequence.current.value=sequence;
-    saveNumber('farmi_quote_sequence',sequence);
-    saveNumber(sequenceKey,sequence);
-    return `COT-${String(sequence).padStart(6,'0')}`;
   };
 
   const filtered=useMemo(()=>products.filter(p=>[p.code,p.name,p.category,p.laboratory].join(' ').toLowerCase().includes(search.toLowerCase())),[products,search]);
@@ -1059,5 +1082,5 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   const guardedSetPurchaseLogistics=guardSnapshotSetter(setPurchaseLogistics,canWriteSnapshotNow);
   const guardedSetSaleAdjustments = guardSnapshotSetter(setSaleAdjustments, canWriteSnapshotNow);
 
-  return {active,setActive,saveAccounting,saveFinance,saveDocumentSettings,inventoryTransfers,createInventoryTransfer,receiveInventoryTransfer,fractionInventoryProduct,purchaseLogistics,setPurchaseLogistics:guardedSetPurchaseLogistics,inventoryLots,lotKardex,fefoProductIds,registerOpeningLot,activateFefo,adjustInventoryLot,hrEmployees,setHrEmployees:guardedSetHrEmployees,hrAttendance,setHrAttendance:guardedSetHrAttendance,hrLeaveRequests,setHrLeaveRequests:guardedSetHrLeaveRequests,accountingAccounts,setAccountingAccounts:guardedSetAccountingAccounts,accountingEntries,setAccountingEntries:guardedSetAccountingEntries,orders,saveOrder,updateOrder,deleteOrder,customers,setCustomers:guardedSetCustomers,quotes,setQuotes:guardedSetQuotes,saveQuotes,nextQuoteNumber,suppliers,setSuppliers:guardedSetSuppliers,products,setProducts:guardedSetProducts,search,setSearch,monthlyGoal,setMonthlyGoal:guardedSetMonthlyGoal,fixedExpenses,setFixedExpenses:guardedSetFixedExpenses,settings,setSettings:guardedSetSettings,showForm,setShowForm,editing,setEditing,cart,setCart,saleType,setSaleType,payment,setPayment,saleSearch,setSaleSearch,purchaseCart,setPurchaseCart,purchaseSearch,setPurchaseSearch,purchaseSupplier,setPurchaseSupplier,sales,setSales:guardedSetSales,purchases,purchaseCostHistory,receivePurchaseLogistics,expenses,setExpenses:guardedSetExpenses,receivables,setReceivables:guardedSetReceivables,payables,setPayables:guardedSetPayables,inventoryMovements,cashClosures,setCashClosures:guardedSetCashClosures,cashMovements,setCashMovements:guardedSetCashMovements,cashOpenings,setCashOpenings:guardedSetCashOpenings,paymentTransactions,setPaymentTransactions:guardedSetPaymentTransactions,missingProductRequests,setMissingProductRequests:guardedSetMissingProductRequests,supplierReturns,setSupplierReturns:guardedSetSupplierReturns,saleAdjustments,setSaleAdjustments:guardedSetSaleAdjustments,recordSupplierDispatch,resolveSupplierReturn,recordSaleAdjustment,recordMissingProduct,filtered,recordSale,updateStandardInvoice,saveProduct,importProducts,deleteProduct,receivePurchase,syncStatus,syncError,remoteReady};
+  return {active,setActive,saveAccounting,saveFinance,saveDocumentSettings,inventoryTransfers,createInventoryTransfer,receiveInventoryTransfer,fractionInventoryProduct,purchaseLogistics,setPurchaseLogistics:guardedSetPurchaseLogistics,inventoryLots,lotKardex,fefoProductIds,registerOpeningLot,activateFefo,adjustInventoryLot,hrEmployees,setHrEmployees:guardedSetHrEmployees,hrAttendance,setHrAttendance:guardedSetHrAttendance,hrLeaveRequests,setHrLeaveRequests:guardedSetHrLeaveRequests,accountingAccounts,setAccountingAccounts:guardedSetAccountingAccounts,accountingEntries,setAccountingEntries:guardedSetAccountingEntries,orders,saveOrder,updateOrder,deleteOrder,customers,setCustomers:guardedSetCustomers,quotes,setQuotes:guardedSetQuotes,saveQuote,suppliers,setSuppliers:guardedSetSuppliers,products,setProducts:guardedSetProducts,search,setSearch,monthlyGoal,setMonthlyGoal:guardedSetMonthlyGoal,fixedExpenses,setFixedExpenses:guardedSetFixedExpenses,settings,setSettings:guardedSetSettings,showForm,setShowForm,editing,setEditing,cart,setCart,saleType,setSaleType,payment,setPayment,saleSearch,setSaleSearch,purchaseCart,setPurchaseCart,purchaseSearch,setPurchaseSearch,purchaseSupplier,setPurchaseSupplier,sales,setSales:guardedSetSales,purchases,purchaseCostHistory,receivePurchaseLogistics,expenses,setExpenses:guardedSetExpenses,receivables,setReceivables:guardedSetReceivables,payables,setPayables:guardedSetPayables,inventoryMovements,cashClosures,setCashClosures:guardedSetCashClosures,cashMovements,setCashMovements:guardedSetCashMovements,cashOpenings,setCashOpenings:guardedSetCashOpenings,paymentTransactions,setPaymentTransactions:guardedSetPaymentTransactions,missingProductRequests,setMissingProductRequests:guardedSetMissingProductRequests,supplierReturns,setSupplierReturns:guardedSetSupplierReturns,saleAdjustments,setSaleAdjustments:guardedSetSaleAdjustments,recordSupplierDispatch,resolveSupplierReturn,recordSaleAdjustment,recordMissingProduct,filtered,recordSale,updateStandardInvoice,saveProduct,importProducts,deleteProduct,receivePurchase,syncStatus,syncError,remoteReady};
 }

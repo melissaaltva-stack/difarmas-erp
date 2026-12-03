@@ -1076,6 +1076,57 @@ test('opening and closing draft tabs leaves the next order number available',asy
  expect(backend.commits()).toBe(1);
 });
 
+test('quote drafts use a number only after saving and edits keep that number',async({page})=>{
+ const customer={id:90,name:'Cliente de cotizaciones',phone:'',creditLimit:0,active:true,notes:''};
+ const saved={
+  id:44,number:'COT-000044',client:customer.name,date:'2026-12-01',valid:'2099-12-31',discount:0,notes:'',
+  lines:[{id:product.id,code:product.code,name:product.name,qty:1,price:20}],
+ };
+ const backend=await setup(page,{fixture:{...empty,customers:[customer],quotes:[saved]}});
+ await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,'Facturación','Cotizaciones','Cotizaciones',false);
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const tabs=page.getByRole('tablist',{name:'Pestañas de cotizaciones'});
+ const number=page.getByRole('textbox',{name:'N.º de cotización',exact:true});
+ const savedSequence=()=>page.evaluate(()=>localStorage.getItem('farmi_account_11111111-1111-4111-8111-111111111111_farmi_quote_sequence'));
+
+ await tabs.getByRole('button',{name:'Cerrar Cotización 1',exact:true}).click();
+ await expect(page.getByRole('dialog',{name:'Cotizaciones registradas'})).toBeVisible();
+ expect(await savedSequence()).toBe('44');
+ await page.getByRole('button',{name:'Cerrar cotizaciones',exact:true}).click();
+ await expect(number).toHaveValue('');
+ await tabs.getByRole('button',{name:'Nuevo',exact:true}).click();
+ await tabs.getByRole('button',{name:'Cerrar Cotización 2',exact:true}).click();
+ expect(await savedSequence()).toBe('44');
+ expect(backend.commits()).toBe(0);
+
+ await page.getByRole('combobox',{name:'Cliente',exact:true}).fill(customer.name);
+ await page.getByRole('option',{name:new RegExp(customer.name)}).click();
+ await page.getByRole('textbox',{name:'Buscar producto',exact:true}).fill(product.code);
+ await page.locator('.invoice-product-add:visible').click();
+ await page.getByRole('button',{name:'Imprimir cotización',exact:true}).click();
+ const printed=page.locator('iframe[data-print-called="yes"]').last().contentFrame();
+ await expect(printed.locator('[data-layout-id="number"]')).toContainText('Borrador');
+
+ const assigned='COT-000045';
+ try{
+  await page.getByRole('button',{name:'Guardar cotización',exact:true}).click();
+  await expect.poll(()=>backend.patches.some(patch=>patch.quotes?.some(quote=>quote.number===assigned))).toBe(true);
+  expect(await savedSequence()).toBe('44');
+  await expect(number).toHaveValue('');
+ }finally{backend.release();}
+ await expect.poll(savedSequence).toBe('45');
+ const detail=page.getByRole('dialog',{name:'Detalle de cotización '+assigned});
+ await detail.getByRole('button',{name:'Editar cotización',exact:true}).click();
+ await expect(number).toHaveValue(assigned);
+ await page.getByRole('textbox',{name:'Notas de la cotización',exact:true}).fill('Cotización actualizada');
+ await page.getByRole('button',{name:'Guardar cambios',exact:true}).click();
+ await expect.poll(()=>backend.patches.some(patch=>patch.quotes?.some(quote=>quote.number===assigned&&quote.notes==='Cotización actualizada'))).toBe(true);
+ await expect(detail).toBeVisible();
+ expect(await savedSequence()).toBe('45');
+});
+
 test('the saved order format is used to print drafts and reprint pending orders',async({page})=>{
  const fixture={...empty,orders:[{
   id:43,number:'PED-FORMATO-43',customer:'Cliente de prueba',date:'2026-12-01',updatedAt:'2026-12-01',
