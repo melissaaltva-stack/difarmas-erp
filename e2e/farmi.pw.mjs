@@ -1038,6 +1038,44 @@ test('closing order tabs keeps the active cart separate and opens an empty last 
  await expect(lines).toHaveText(['Producto del pedido pendiente']);
 });
 
+test('opening and closing draft tabs leaves the next order number available',async({page})=>{
+ const saved={
+  id:44,number:'PED-000044',date:'2026-12-01',updatedAt:'2026-12-01',status:'Pendiente',total:20,
+  items:[{...product,qty:1,price:20}],
+ };
+ const backend=await setup(page,{fixture:{...empty,orders:[saved]}});
+ await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const tabs=page.getByRole('tablist',{name:'Pedidos abiertos'});
+ const editor=page.locator('.orders-tab-panel:visible .order-editor');
+ const closeDraft=()=>tabs.getByRole('tab',{selected:true}).getByRole('button',{name:'Cerrar borrador',exact:true}).click();
+ const savedSequence=()=>page.evaluate(()=>localStorage.getItem('farmi_account_11111111-1111-4111-8111-111111111111_farmi_order_sequence'));
+
+ await closeDraft();
+ await expect(tabs.getByRole('tab')).toHaveCount(1);
+ expect(await savedSequence()).toBe('44');
+ await tabs.getByRole('button',{name:'Nuevo',exact:true}).click();
+ await closeDraft();
+ await closeDraft();
+ await expect(editor.locator('.invoice-field-number input')).toHaveValue('');
+ expect(await savedSequence()).toBe('44');
+ expect(backend.commits()).toBe(0);
+
+ await editor.getByRole('textbox',{name:'Buscar producto',exact:true}).fill(product.code);
+ await editor.locator('.invoice-product-add').click();
+ try{
+  await editor.getByRole('button',{name:'Guardar pedido',exact:true}).click();
+  await expect.poll(()=>backend.patches.some(patch=>patch.orders?.some(order=>order.number==='PED-000045'))).toBe(true);
+  await expect(editor.locator('.invoice-field-number input')).toHaveValue('');
+  await closeDraft();
+  expect(await savedSequence()).toBe('44');
+ }finally{backend.release();}
+ await expect.poll(savedSequence).toBe('45');
+ expect(backend.commits()).toBe(1);
+});
+
 test('the saved order format is used to print drafts and reprint pending orders',async({page})=>{
  const fixture={...empty,orders:[{
   id:43,number:'PED-FORMATO-43',customer:'Cliente de prueba',date:'2026-12-01',updatedAt:'2026-12-01',
@@ -1098,22 +1136,32 @@ test('the saved order format is used to print drafts and reprint pending orders'
  await editor.getByRole('textbox',{name:'Notas del pedido',exact:true}).fill('Entregar en recepción');
  await editor.locator('.invoice-payment-inline select').selectOption('Transferencia');
  await editor.locator('.invoice-field-max-date input').fill('2099-12-30');
- const number=await editor.locator('.invoice-field-number input').inputValue();
  await editor.getByRole('button',{name:'Imprimir pedido',exact:true}).click();
  await expect(frames).toHaveCount(3);
- const beforeSaving=await frames.last().contentFrame().locator('.receipt').innerHTML();
+ const draftReceipt=frames.last().contentFrame().locator('.receipt');
+ await expect(draftReceipt.locator('[data-layout-id="number"]')).toContainText('Borrador');
+ const layoutWithoutNumber=receipt=>receipt.evaluate(element=>{
+  const copy=element.cloneNode(true);
+  copy.querySelector('[data-layout-id="number"]').remove();
+  return copy.innerHTML;
+ });
+ const beforeSaving=await layoutWithoutNumber(draftReceipt);
 
  await editor.getByRole('button',{name:'Guardar pedido',exact:true}).click();
- await expect.poll(()=>backend.patches.flatMap(patch=>patch.orders??[]).find(order=>order.number===number)?.printDetails).toMatchObject({
+ const savedOrder=()=>backend.patches.flatMap(patch=>patch.orders??[]).find(order=>order.printDetails?.notes==='Entregar en recepción');
+ await expect.poll(()=>savedOrder()?.printDetails).toMatchObject({
   payment:'Transferencia',due:'2099-12-30',notes:'Entregar en recepción',includeNotes:true,
  });
+ const number=savedOrder().number;
+ expect(number).toMatch(/^PED-\d{6}$/);
  await page.getByRole('button',{name:/Pedidos pendientes/}).click();
  await pending.getByRole('button',{name:'Reimprimir pedido '+number,exact:true}).click();
  await expect(frames).toHaveCount(4);
  const reprinted=frames.last().contentFrame().locator('.receipt');
  await expect(reprinted).toContainText('Entregar en recepción');
  await expect(reprinted).toContainText('Transferencia');
- expect(await reprinted.innerHTML()).toBe(beforeSaving);
+ await expect(reprinted.locator('[data-layout-id="number"]')).toContainText(number);
+ expect(await layoutWithoutNumber(reprinted)).toBe(beforeSaving);
 });
 
 test('the base invoice, purchase order, delivery order and quote use their saved formats',async({page})=>{
