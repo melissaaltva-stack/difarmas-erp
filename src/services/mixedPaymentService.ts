@@ -7,11 +7,11 @@ export const defaultPosPaymentMethods:PaymentMethodConfig[]=[
  {id:'transfer',name:'Transferencia',kind:'other',active:true,requiresReference:true},
  {id:'credit',name:'Crédito',kind:'credit',active:true,requiresReference:false},
 ];
-export function prepareMixedPayment(drafts:readonly PaymentDraft[],methods:readonly PaymentMethodConfig[],total:number):{payments:SalePayment[];received:number;change:number;error:string|null}{
+export function prepareMixedPayment(drafts:readonly PaymentDraft[],methods:readonly PaymentMethodConfig[],total:number,minMethods=2):{payments:SalePayment[];received:number;change:number;error:string|null}{
  const fail=(error:string)=>({payments:[],received:0,change:0,error});
  if(!Number.isFinite(total)||!Number.isSafeInteger(toCents(total))||toCents(total)<=0)return fail('Total inválido.');
  const target=toCents(total),used=new Set<string>();
- if(drafts.length<2)return fail('Selecciona al menos dos formas de pago.');
+ if(drafts.length<minMethods)return fail(minMethods===1?'Selecciona una forma de pago.':'Selecciona al menos dos formas de pago.');
  const rows:SalePayment[]=[];
  for(const draft of drafts){
   const method=methods.find(m=>m.active&&m.name===draft.method&&m.kind!=='credit');
@@ -36,7 +36,7 @@ export function prepareMixedPayment(drafts:readonly PaymentDraft[],methods:reado
  return {payments:rows,received:received/100,change:change/100,error:null};
 }
 export function validateStoredMixedPayment(rows:readonly SalePayment[],methods:readonly PaymentMethodConfig[],total:number):SalePayment[]|null{
- const result=prepareMixedPayment(rows.map(p=>({method:p.method,amount:String(p.received),reference:p.reference??''})),methods,total);
+ const result=prepareMixedPayment(rows.map(p=>({method:p.method,amount:String(p.received),reference:p.reference??''})),methods,total,1);
  if(result.error||result.payments.length!==rows.length||result.payments.some((p,i)=>p.kind!==rows[i].kind||p.amount!==rows[i].amount))return null;
  return result.payments;
 }

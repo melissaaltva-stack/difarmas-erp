@@ -44,7 +44,8 @@ export function prepareReturn(sale:SaleRecord,items:Request[],history:SaleAdjust
   if(!receivable||receivable.saleId!==sale.id||!money(receivable.total)||!money(receivable.paid)||receivable.paid>receivable.total||(receivable.creditNotes??0)!==0||(receivable.debitNotes??0)!==0)return invalid('La cuenta por cobrar requiere conciliación manual antes de devolver.');
   debtReduction=Math.min(gross,cents(receivable.total)-cents(receivable.paid));refundPending=gross-debtReduction;
  }else if(sale.payment==='Efectivo'&&!receivable){cashRefund=gross;}
- else if((sale.payment==='Transferencia'||(sale.payment==='Mixto'&&sale.payments?.length))&&!receivable){refundPending=gross;}
+ else if((sale.payment==='Transferencia'||(sale.payment==='Mixto'&&sale.payments?.length)||sale.payments?.some(p=>p.kind==='other'))&&!receivable){refundPending=gross;}
+ else if(sale.payments?.length===1&&sale.payments[0].kind==='cash'&&!receivable){cashRefund=gross;}
  else return invalid('El método de pago requiere conciliación manual.');
  return {error:null,lines,netAmount:net/100,taxAmount:tax/100,amount:gross/100,debtReduction:debtReduction/100,cashRefund:cashRefund/100,refundPending:refundPending/100};
 }

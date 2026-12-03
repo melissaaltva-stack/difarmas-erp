@@ -600,9 +600,9 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   const recordSale=async(sold:CartItem[],customer='',dueDate='',customerRtn='',invoiceNumber='',invoiceDetails?:StandardInvoiceDetails,posSequence?:number,payments?:SalePayment[]):Promise<SaleRecord|false>=>{
     if (!canWriteSnapshotNow() || saleInProgress.current) return false;
     if (!sold.length || sold.some(item => !Number.isInteger(item.qty) || item.qty <= 0 || !validBaseMultiplier(item.baseUnitsPerSale))) return false;
-    const mixedPayments=payments===undefined?undefined:validateStoredMixedPayment(payments,settings.paymentMethods??defaultPosPaymentMethods,sold.reduce((sum,item)=>sum+item.price*item.qty,0));
-    if(payments!==undefined&&(!mixedPayments||invoiceDetails))return false;
-    const salePayment=mixedPayments?'Mixto':payment;
+    const mixedPayments=payments===undefined?undefined:validateStoredMixedPayment(payments,settings.paymentMethods??defaultPosPaymentMethods,invoiceDetails?invoiceDetails.lines.reduce((sum,line)=>sum+line.lineTotal,0):sold.reduce((sum,item)=>sum+item.price*item.qty,0));
+    if(payments!==undefined&&!mixedPayments)return false;
+    const salePayment=mixedPayments?(mixedPayments.length===1?mixedPayments[0].method:'Mixto'):payment;
     const saleIsCredit=!mixedPayments&&((settings.paymentMethods??[]).find(method=>method.name===salePayment)?.kind==='credit'||salePayment==='Crédito');
     if (saleIsCredit && (!customer.trim() || !dueDate.trim())) return false;
     if(!demoMode&&sharedInventoryEnabled()){
@@ -645,7 +645,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       customerRtn:customerRtn.trim()||undefined,
       items,
       lotAllocations:sourceOrder?.lotAllocations??saleLotAllocations,
-      total:invoiceDetails?invoiceDetails.lines.reduce((sum,row)=>sum+row.lineTotal,0):mixedPayments?toCents(base.total)/100:base.total,
+      total:mixedPayments?toCents(invoiceDetails?invoiceDetails.lines.reduce((sum,row)=>sum+row.lineTotal,0):base.total)/100:invoiceDetails?invoiceDetails.lines.reduce((sum,row)=>sum+row.lineTotal,0):base.total,
       profit:items?.reduce((sum,line)=>sum+line.profit,0)??base.profit,
       customerAddress:invoiceDetails?.customerAddress||undefined,
       customerPhone:invoiceDetails?.customerPhone||undefined,
@@ -724,6 +724,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       taxTotal:details?.taxTotal,
       dueDate:details?.maxDate&&((settings.paymentMethods??[]).find(method=>method.name===original.payment)?.kind==='credit'||original.payment==='Crédito')?details.maxDate:original.dueDate
     };
+    if(original.payments?.length&&toCents(updatedSale.total)!==toCents(original.total))return false;
     const existingReceivable=receivables.find(item=>item.saleId===invoiceId);
     if(existingReceivable&&updatedSale.total<existingReceivable.paid)return false;
     const nextLots=lotMovements.length?updatedLots:inventoryLots;
