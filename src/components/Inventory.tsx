@@ -201,8 +201,15 @@ export function Inventory({canManagePriority=false,products, allProducts, search
         <div className="inventory-movement-filters">
           <label>Desde<input type="date" value={movementFrom} max={movementTo||undefined} onChange={e=>{setMovementFrom(e.target.value);setMovementPage(1);}}/></label>
           <label>Hasta<input type="date" value={movementTo} min={movementFrom||undefined} onChange={e=>{setMovementTo(e.target.value);setMovementPage(1);}}/></label>
-          <label className="inventory-movement-search">Buscar movimientos<input type="search" value={movementSearch}
-            onChange={e=>{setMovementSearch(e.target.value);setMovementPage(1);}} placeholder="Nombre, código, tipo o referencia"/></label>
+          <div className="inventory-movement-search" style={{display:'grid',gap:5,minWidth:0}}>
+            <label htmlFor="inventory-movement-query" style={{minWidth:0}}>Buscar movimientos</label>
+            <div className="search" style={{width:'100%',maxWidth:'none',minWidth:0,minHeight:36,padding:'0 10px'}}>
+              <Search size={17} aria-hidden="true" style={{flexShrink:0}}/>
+              <input id="inventory-movement-query" type="text" role="searchbox" value={movementSearch}
+                style={{flex:'1 1 0',minWidth:0,minHeight:0,width:'100%',margin:0}}
+                onChange={e=>{setMovementSearch(e.target.value);setMovementPage(1);}} placeholder="Nombre, código, tipo o referencia"/>
+            </div>
+          </div>
           <button type="button" className="secondary" onClick={()=>{setMovementFrom('');setMovementTo('');setMovementPage(1);}}>Todo el historial</button>
           <button type="button" className="secondary" onClick={()=>{
             const today=localDateKey();
