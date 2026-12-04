@@ -37,3 +37,13 @@ export function prepareThermalPage(html:string):Promise<{heightMm:number;html:st
   document.body.appendChild(frame);
  });
 }
+
+// Chromium may center a CSS-defined short page on the longer media selected in
+// the printer driver. For the browser dialog, use that media directly and
+// anchor the receipt at its top. Direct QZ printing keeps the measured length.
+export function thermalBrowserPageHtml(html:string):string{
+ const pageRule=/@page\{size:80mm\s+200mm;margin:0\}/;
+ if(!pageRule.test(html))throw new Error('El formato térmico no es válido.');
+ return html.replace(pageRule,'@page{size:auto;margin:0}')
+  .replace('</style>','@media print{html,body{display:block!important;width:100%!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;position:static!important}main.receipt{display:block!important;position:static!important;margin:0 auto!important;padding:0!important;max-width:100%;height:auto!important;min-height:0!important;break-before:auto}}'+'</style>');
+}

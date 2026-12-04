@@ -3,7 +3,7 @@ import type {CartItem,Customer,DocumentLayout,LayoutField,PrintDesignKey,ErpSett
 import {designMargins,designStyle,standardDefaults,invoiceDefaults,quoteDefaults,printSheetHtml} from './documentDesign';
 import {salePaymentLabel} from './mixedPaymentService';
 import {printThermalReceipt,printLetterInvoice} from './thermalPrinter';
-import {prepareThermalPage} from './thermalPage';
+import {thermalBrowserPageHtml} from './thermalPage';
 export type LayoutData={values:Record<string,string>;rows:Record<string,string>[];logo?:string;fiscal:boolean;title:string};
 const clamp=(v:unknown,min:number,max:number,fallback:number)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):fallback;
 const string=(v:unknown,max=500)=>typeof v==='string'?v.slice(0,max):'';
@@ -273,7 +273,7 @@ export async function printInvoiceDocument(settings:ErpSettings,key:PrintDesignK
  const layout=layoutFor(settings,key);
  const html=renderLayoutHtml(layout,data);
  const printer=invoicePrinterFor(settings,layout.paper);
- if(!printer){const pageHtml=layout.paper==='ticket'?(await prepareThermalPage(html)).html:html;await printSheetHtml(pageHtml,data.title);return null;}
+ if(!printer){const ticket=layout.paper==='ticket';await printSheetHtml(ticket?thermalBrowserPageHtml(html):html,data.title,ticket);return null;}
  const copies=Math.max(1,Math.min(10,Math.floor(settings.printOptions?.copies||1)));
  if(layout.paper==='ticket')return printThermalReceipt(html,data.values.number||data.title,printer,copies);
  return printLetterInvoice(html,data.title,printer,layout.paper,layout.orientation,layout.margin,copies);
@@ -283,5 +283,6 @@ export async function printDocument(settings:ErpSettings,key:PrintDesignKey,data
   await printInvoiceDocument(settings,key,data);return;
  }
  const layout=layoutFor(settings,key),html=renderLayoutHtml(layout,data);
- await printSheetHtml(layout.paper==='ticket'?(await prepareThermalPage(html)).html:html,data.title);
+ const ticket=layout.paper==='ticket';
+ await printSheetHtml(ticket?thermalBrowserPageHtml(html):html,data.title,ticket);
 }

@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {receiptHeightMm,thermalPageHtml} from './thermalPage';
+import {receiptHeightMm,thermalPageHtml,thermalBrowserPageHtml} from './thermalPage';
 import type {CartItem,ErpSettings,PrintDesignKey,SaleRecord} from '../domain/types';
 import {layoutFor,saveLayout,renderLayoutHtml,exampleData,standardData,orderData,paperDimensions} from './printLayout';
 const settings:ErpSettings={businessName:'Prueba',businessSubtitle:'',rtn:'',phone:'',email:'',address:'',primaryColor:'#168568',currency:'HNL',templates:[],users:[]};
@@ -108,5 +108,17 @@ describe('Compact thermal ticket sizing',()=>{
  it('does not alter letter print dimensions',()=>{
   const html=renderLayoutHtml(layoutFor(settings,'pos-letter'),exampleData(settings,'pos-letter'));
   expect(thermalPageHtml(html,40)).toBe(html);
+ });
+});
+
+describe('Browser thermal media',()=>{
+ it('uses the selected printer media rather than centering a custom length within it',()=>{
+  const html=renderLayoutHtml(layoutFor(settings,'pos-ticket'),exampleData(settings,'pos-ticket'));
+  const browser=thermalBrowserPageHtml(html);
+  expect(browser).toContain('@page{size:auto;margin:0}');
+  expect(browser).not.toContain('@page{size:80mm 200mm;margin:0}');
+  expect(browser).toContain('min-height:0!important');
+  expect(browser).toContain('main.receipt{display:block!important;position:static!important;margin:0 auto!important;padding:0!important');
+  expect(thermalPageHtml(html,48)).toContain('@page{size:80mm 48mm;margin:0}');
  });
 });
