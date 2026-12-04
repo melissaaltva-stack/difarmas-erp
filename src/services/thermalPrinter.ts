@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient';
+import {prepareThermalPage} from './thermalPage';
 
 type QzApi = {
   security: {
@@ -88,47 +89,6 @@ async function configureSigning(qz: QzApi, token: string | null): Promise<boolea
   return true;
 }
 
-function measureReceiptHeightMm(html: string): Promise<number> {
-  return new Promise(resolve => {
-    const iframe = document.createElement('iframe');
-    iframe.setAttribute('aria-hidden', 'true');
-    iframe.title = 'Medición de ticket térmico';
-    iframe.style.cssText = 'position:fixed;left:-10000px;top:0;width:80mm;height:300mm;border:0;visibility:hidden;pointer-events:none;';
-    let finished = false;
-
-    const finish = (height: number) => {
-      if (finished) return;
-      finished = true;
-      window.clearTimeout(fallbackTimer);
-      iframe.remove();
-      resolve(height);
-    };
-
-    const fallbackTimer = window.setTimeout(() => finish(140), 3000);
-    iframe.onload = async () => {
-      try {
-        const doc = iframe.contentDocument;
-        if (!doc) return finish(140);
-        await Promise.all(Array.from(doc.images).map(image => image.complete
-          ? Promise.resolve()
-          : new Promise<void>(done => {
-              image.onload = () => done();
-              image.onerror = () => done();
-            })));
-
-        const receipt = doc.querySelector<HTMLElement>('.receipt');
-        if (!receipt) return finish(140);
-        const heightMm = Math.ceil(receipt.getBoundingClientRect().height * 25.4 / 96 + 5);
-        finish(Math.max(55, Math.min(1500, heightMm)));
-      } catch {
-        finish(140);
-      }
-    };
-
-    iframe.srcdoc = html;
-    document.body.appendChild(iframe);
-  });
-}
 
 export async function getThermalPrinters(): Promise<{ printers: string[]; defaultPrinter: string }> {
   const qz = await loadQz();
@@ -167,11 +127,7 @@ export async function printThermalReceipt(html: string, invoiceNumber: string, p
 
   const printer = await resolvePrinter(qz, preferredPrinter);
 
-  const pageHeightMm = await measureReceiptHeightMm(html);
-  const pageHtml = html.replace(
-    /@page\{size:80mm\s+200mm;margin:0\}/,
-    '@page{size:80mm ' + pageHeightMm + 'mm;margin:0}',
-  );
+  const {heightMm:pageHeightMm,html:pageHtml}=await prepareThermalPage(html);
   const config = qz.configs.create(printer, {
     units: 'mm',
     size: { width: 80, height: pageHeightMm },

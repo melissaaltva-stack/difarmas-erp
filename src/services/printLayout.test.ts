@@ -1,4 +1,5 @@
 import {describe,it,expect} from 'vitest';
+import {receiptHeightMm,thermalPageHtml} from './thermalPage';
 import type {CartItem,ErpSettings,PrintDesignKey,SaleRecord} from '../domain/types';
 import {layoutFor,saveLayout,renderLayoutHtml,exampleData,standardData,orderData,paperDimensions} from './printLayout';
 const settings:ErpSettings={businessName:'Prueba',businessSubtitle:'',rtn:'',phone:'',email:'',address:'',primaryColor:'#168568',currency:'HNL',templates:[],users:[]};
@@ -89,5 +90,23 @@ describe('Editable print layout',()=>{
   expect(html).toContain('PRD-001');
   expect(html).toContain(data.values.total);
   expect(html).not.toContain('PED-EJEMPLO-001');
+ });
+});
+
+describe('Compact thermal ticket sizing',()=>{
+ it('keeps lateral margins but removes top and bottom padding',()=>{
+  const layout={...layoutFor(settings,'pos-ticket'),margin:4};
+  const html=renderLayoutHtml(layout,exampleData(settings,'pos-ticket'));
+  expect(html).toContain('.receipt{width:72mm;max-width:100%;margin:0 auto;padding:0}');
+  expect(thermalPageHtml(html,42)).toContain('@page{size:80mm 42mm;margin:0}');
+ });
+ it('uses the content height with only one millimetre of rounding allowance',()=>{
+  expect(receiptHeightMm(96)).toBe(27);
+  expect(receiptHeightMm(960)).toBe(255);
+  expect(()=>receiptHeightMm(0)).toThrow();
+ });
+ it('does not alter letter print dimensions',()=>{
+  const html=renderLayoutHtml(layoutFor(settings,'pos-letter'),exampleData(settings,'pos-letter'));
+  expect(thermalPageHtml(html,40)).toBe(html);
  });
 });

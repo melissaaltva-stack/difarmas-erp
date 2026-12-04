@@ -1,0 +1,39 @@
+/** Size the continuous roll to its actual rendered content, without artificial feed. */
+export function receiptHeightMm(heightPx:number):number{
+ if(!Number.isFinite(heightPx)||heightPx<=0)throw new Error('No se pudo calcular el tamaño del ticket.');
+ // One millimetre of rounding tolerance prevents clipping the last printed line.
+ return Math.ceil(heightPx*25.4/96+1);
+}
+export function thermalPageHtml(html:string,heightMm:number):string{
+ if(!Number.isFinite(heightMm)||heightMm<=0)throw new Error('Altura de ticket inválida.');
+ return html.replace(/@page\{size:80mm\s+200mm;margin:0\}/,'@page{size:80mm '+heightMm+'mm;margin:0}');
+}
+export function prepareThermalPage(html:string):Promise<{heightMm:number;html:string}>{
+ return new Promise((resolve,reject)=>{
+  const frame=document.createElement('iframe');
+  frame.title='Medición de ticket térmico';
+  frame.setAttribute('aria-hidden','true');
+  frame.style.cssText='position:fixed;left:-10000px;top:0;width:80mm;height:1px;border:0;visibility:hidden;pointer-events:none;';
+  let done=false;
+  const finish=(error?:unknown,heightMm?:number)=>{
+   if(done)return;done=true;window.clearTimeout(timer);frame.remove();
+   if(error||heightMm===undefined)reject(error??new Error('No se pudo medir el ticket.'));
+   else resolve({heightMm,html:thermalPageHtml(html,heightMm)});
+  };
+  const timer=window.setTimeout(()=>finish(new Error('No se pudo calcular el largo del ticket. Revisa las imágenes del formato.')),12000);
+  frame.onload=async()=>{
+   try{
+    const doc=frame.contentDocument;
+    if(!doc)throw new Error('No se pudo cargar el ticket.');
+    await Promise.all([doc.fonts.ready,...Array.from(doc.images,image=>image.decode())]);
+    if(done)return;
+    const receipt=doc.querySelector<HTMLElement>('.receipt');
+    if(!receipt)throw new Error('No se encontró el contenido del ticket.');
+    const height=receiptHeightMm(Math.max(receipt.getBoundingClientRect().height,receipt.scrollHeight));
+    finish(undefined,height);
+   }catch(error){finish(error);}
+  };
+  frame.srcdoc=html;
+  document.body.appendChild(frame);
+ });
+}

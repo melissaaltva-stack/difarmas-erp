@@ -3,6 +3,7 @@ import type {CartItem,Customer,DocumentLayout,LayoutField,PrintDesignKey,ErpSett
 import {designMargins,designStyle,standardDefaults,invoiceDefaults,quoteDefaults,printSheetHtml} from './documentDesign';
 import {salePaymentLabel} from './mixedPaymentService';
 import {printThermalReceipt,printLetterInvoice} from './thermalPrinter';
+import {prepareThermalPage} from './thermalPage';
 export type LayoutData={values:Record<string,string>;rows:Record<string,string>[];logo?:string;fiscal:boolean;title:string};
 const clamp=(v:unknown,min:number,max:number,fallback:number)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):fallback;
 const string=(v:unknown,max=500)=>typeof v==='string'?v.slice(0,max):'';
@@ -258,7 +259,7 @@ export function renderLayoutHtml(layout:DocumentLayout,data:LayoutData,selectedI
  const {width,height}=paperDimensions(layout);
  const contentWidth=Number((width-2*layout.margin).toFixed(3));
  const page=ticket?'@page{size:80mm 200mm;margin:0}':'@page{size:'+(layout.paper==='carta'?'letter':layout.paper)+' '+layout.orientation+';margin:'+layout.margin+'mm}';
- const receipt='.receipt{width:'+contentWidth+'mm;max-width:100%;margin:0 auto;padding:'+(ticket?layout.margin:0)+'mm 0}';
+ const receipt='.receipt{width:'+contentWidth+'mm;max-width:100%;margin:0 auto;padding:0}';
  // On screen, draw the paper margins outside the same content box used by @page.
  const screen='@media screen{body{width:'+width+'mm;min-height:'+(ticket?0:height)+'mm;margin:0 auto;padding:'+(ticket?0:layout.margin)+'mm}}';
  const editor=selectedId===undefined?'':'@media screen{.fl-field{outline:1px dashed #b8c6c2;cursor:pointer}.fl-field:hover,.fl-selected{outline:2px solid #168568;background:#e8f7f0}}';
@@ -272,7 +273,7 @@ export async function printInvoiceDocument(settings:ErpSettings,key:PrintDesignK
  const layout=layoutFor(settings,key);
  const html=renderLayoutHtml(layout,data);
  const printer=invoicePrinterFor(settings,layout.paper);
- if(!printer){await printSheetHtml(html,data.title);return null;}
+ if(!printer){const pageHtml=layout.paper==='ticket'?(await prepareThermalPage(html)).html:html;await printSheetHtml(pageHtml,data.title);return null;}
  const copies=Math.max(1,Math.min(10,Math.floor(settings.printOptions?.copies||1)));
  if(layout.paper==='ticket')return printThermalReceipt(html,data.values.number||data.title,printer,copies);
  return printLetterInvoice(html,data.title,printer,layout.paper,layout.orientation,layout.margin,copies);
@@ -281,5 +282,6 @@ export async function printDocument(settings:ErpSettings,key:PrintDesignKey,data
  if(key==='standard'||key==='factura'||key==='pos-ticket'||key==='pos-letter'||key==='order'||key==='order-ticket'){
   await printInvoiceDocument(settings,key,data);return;
  }
- await printSheetHtml(renderLayoutHtml(layoutFor(settings,key),data),data.title);
+ const layout=layoutFor(settings,key),html=renderLayoutHtml(layout,data);
+ await printSheetHtml(layout.paper==='ticket'?(await prepareThermalPage(html)).html:html,data.title);
 }
