@@ -227,7 +227,7 @@ export function Settings({settings,setSettings,saveDocumentSettings,userEmail,us
   ] as const;
 
   return <div className="content settings-page">
-    <div className="page-head"><div><span className="pill">ADMINISTRACIÓN DEL ERP</span><h2>Configuración</h2><p>Personaliza los documentos, los datos de DIFARMÁS y los permisos de acceso.</p></div><span className="settings-save-state"><ShieldCheck size={16}/> Guardado con el ERP</span></div>
+
     <div className="settings-tabs" role="tablist">
       <button className={tab==='documentos'?'active':''} onClick={()=>setTab('documentos')}><FileText size={17}/> Formatos de documentos</button>
       <button className={tab==='empresa'?'active':''} onClick={()=>setTab('empresa')}><Building2 size={17}/> Datos de empresa</button>
