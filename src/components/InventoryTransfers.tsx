@@ -30,7 +30,7 @@ export function InventoryTransfers({products,transfers,onCreate,onReceive,canWri
       <div className="modal-actions"><button type="submit" className="primary" disabled={!canWrite||!product||locationOptions.length===0||!locationOptions.some(item=>item.value===origin)||!locationOptions.some(item=>item.value===destination)||Number(quantity)<1||Number(quantity)>product.stock||origin===destination}><Truck size={16}/> Registrar salida</button></div>
       {locationOptions.length===0&&<p className="inventory-transfer-note">Primero registra y activa sucursales y almacenes en Configuración.</p>}{!canWrite&&<p className="inventory-transfer-note">Espera a que el sistema esté sincronizado para registrar traslados.</p>}
     </form>
-
+    <InventoryTransferHistory transfers={transfers} onReceive={onReceive} canWrite={canWrite}/>
   </div>;
 }
 export function InventoryTransferHistory({transfers,onReceive,canWrite}:{transfers:InventoryTransfer[];onReceive:(id:string)=>boolean;canWrite:boolean}){

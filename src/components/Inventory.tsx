@@ -7,7 +7,7 @@ import { QuickSupplierModal } from './QuickSupplierModal';
 import JsBarcode from 'jsbarcode';
 import { Search, Plus, Pencil, History, X, AlertTriangle, Printer, Barcode, Image as ImageIcon, CalendarClock, ChevronDown, Trash2, Package, Pill, DollarSign, Info, Truck, Tags, FileSpreadsheet, TrendingUp } from 'lucide-react';
 import type { InventoryLot, InventoryMovement, LotKardexMovement, Product, Supplier, InventoryTransfer, BranchConfig, WarehouseConfig, ErpSettings, ProductCatalogs } from '../domain/types';
-import { InventoryTransferHistory, InventoryTransfers } from './InventoryTransfers';
+import { InventoryTransfers } from './InventoryTransfers';
 import { InventoryLotsKardex } from './InventoryLotsKardex';
 import { dateKey, isValidDateOnly, localDateKey } from '../utils/dates';
 import { knownPackageUnits, fractionExpiryValid } from '../services/fractionService';
@@ -238,7 +238,6 @@ export function Inventory({canManagePriority=false,products, allProducts, search
         </div>}
       </section>
     </div>}
-    {activeInventoryTab==='movements' && <InventoryTransferHistory transfers={transfers} onReceive={onReceiveTransfer} canWrite={canWriteTransfers}/>}
     {activeInventoryTab==='transfers' && <InventoryTransfers products={allProducts} transfers={transfers} onCreate={onCreateTransfer} onReceive={onReceiveTransfer} canWrite={canWriteTransfers} branches={branches} warehouses={warehouses}/>}
     {fractionProduct&&<FractionInventoryModal product={fractionProduct} onClose={()=>setFractionProduct(null)} onConfirm={(packageQuantity,unitsPerPackage,presentationName,unitsPerPresentation,baseUnitName)=>{const ok=onFraction(fractionProduct.id,packageQuantity,unitsPerPackage,presentationName,unitsPerPresentation,baseUnitName);if(ok)setFractionProduct(null);return ok;}}/>}
     {detailProduct && !labelsOpen && <InventoryProductDetails product={detailProduct} onClose={()=>setDetailProduct(null)} onPrintLabel={(p)=>{setSelected([p.id]);setLabelsOpen(true);}} onEdit={(p)=>{setDetailProduct(null);onEdit(p);}}/>}
