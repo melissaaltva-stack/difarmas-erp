@@ -39,6 +39,23 @@ export function DocumentDesigner({settings,orders,customers,onSave}:{settings:Er
  const [renderedHeight,setRenderedHeight]=useState(0);
  const [previewOrderId,setPreviewOrderId]=useState('');
  const viewport=useRef<HTMLDivElement>(null);
+ const printFrame=useRef<HTMLIFrameElement>(null);
+ const lastSelectedField=useRef('');
+ const revealSelectedField=()=>{
+  const pane=viewport.current,frame=printFrame.current;
+  if(!pane||!frame||preview)return;
+  const field=Array.from(frame.contentDocument?.querySelectorAll<HTMLElement>('[data-layout-id]')??[]).find(element=>element.dataset.layoutId===selected);
+  if(!field)return;
+  const paneRect=pane.getBoundingClientRect(),frameRect=frame.getBoundingClientRect(),fieldRect=field.getBoundingClientRect();
+  const ratio=frameRect.width/(frame.clientWidth||1);
+  const top=frameRect.top+fieldRect.top*ratio-paneRect.top-pane.clientTop;
+  const bottom=top+fieldRect.height*ratio;
+  const available=pane.clientHeight;
+  if(top<8||bottom>available-8){
+   const target=fieldRect.height*ratio>available-16?top-8:top-(available-fieldRect.height*ratio)/2;
+   pane.scrollTop=Math.max(0,pane.scrollTop+target);
+  }
+ };
  useEffect(()=>{
   const element=viewport.current;
   if(!element)return;
@@ -67,7 +84,7 @@ export function DocumentDesigner({settings,orders,customers,onSave}:{settings:Er
    setLogoLoading(false);
   }
  };
- const pick=(k:PrintDesignKey)=>{if(k===key||logoLoading)return;if(dirty&&!window.confirm('¿Descartar cambios sin guardar?'))return;setLogoError('');setKey(k);setLayout(layoutFor(settings,k));setSelected('title');setDirty(false);setPreview(false)};
+ const pick=(k:PrintDesignKey)=>{if(k===key||logoLoading)return;if(dirty&&!window.confirm('¿Descartar cambios sin guardar?'))return;setLogoError('');lastSelectedField.current='';if(viewport.current)viewport.current.scrollTop=0;setKey(k);setLayout(layoutFor(settings,k));setSelected('title');setDirty(false);setPreview(false)};
  const reorder=(from:string,to:string)=>{const fields=[...layout.fields],a=fields.findIndex(f=>f.id===from),b=fields.findIndex(f=>f.id===to);if(a<0||b<0||a===b)return;const [f]=fields.splice(a,1);fields.splice(b,0,f);change({fields});setSelected(from)};
  const columnOrder=layout.columnOrder??Object.keys(layout.columns);
  const moveColumn=(index:number,direction:number)=>{
@@ -103,10 +120,11 @@ export function DocumentDesigner({settings,orders,customers,onSave}:{settings:Er
   <option value="">Datos de ejemplo</option>
   {pendingOrders.map(order=><option key={order.id} value={order.id}>{order.number}</option>)}
  </select></label>:<small>Datos de ejemplo</small>}</div>
- <div className="designer-paper-scroll" ref={viewport}>
+ <div className="designer-paper-scroll" ref={viewport} tabIndex={0} role="region" aria-label="Documento editable y vista previa">
  <iframe
   title={preview?'Vista previa de impresión':'Diseño de impresión'}
   className="designer-print-frame"
+  ref={printFrame}
   style={paperStyle}
   sandbox="allow-same-origin"
   srcDoc={renderLayoutHtml(documentLayout,data,preview?undefined:selected)}
@@ -114,6 +132,20 @@ export function DocumentDesigner({settings,orders,customers,onSave}:{settings:Er
    const doc=event.currentTarget.contentDocument;
    if(!doc?.body)return;
    setRenderedHeight(Math.ceil(doc.querySelector<HTMLElement>('.receipt')?.getBoundingClientRect().height??doc.body.offsetHeight));
+   if(!preview){
+    const selectionKey=key+':'+selected;
+    if(lastSelectedField.current!==selectionKey){lastSelectedField.current=selectionKey;requestAnimationFrame(revealSelectedField);}
+   }else lastSelectedField.current='';
+   // Wheel events inside an iframe do not reliably reach the outer paper pane.
+   doc.addEventListener('wheel',event=>{
+    const pane=viewport.current;
+    if(!pane||event.ctrlKey||event.metaKey)return;
+    const factor=event.deltaMode===1?16:event.deltaMode===2?pane.clientHeight:1;
+    const dy=event.deltaY*factor,dx=event.deltaX*factor;
+    const canY=(dy<0&&pane.scrollTop>0)||(dy>0&&pane.scrollTop+pane.clientHeight<pane.scrollHeight-1);
+    const canX=(dx<0&&pane.scrollLeft>0)||(dx>0&&pane.scrollLeft+pane.clientWidth<pane.scrollWidth-1);
+    if(canY||canX){event.preventDefault();pane.scrollBy({top:dy,left:dx,behavior:'instant'});}
+   },{passive:false});
    if(!preview)doc.addEventListener('click',event=>{
     const field=(event.target as Element|null)?.closest?.<HTMLElement>('[data-layout-id]');
     if(field?.dataset.layoutId)selectField(field.dataset.layoutId);
@@ -122,7 +154,7 @@ export function DocumentDesigner({settings,orders,customers,onSave}:{settings:Er
  />
  </div>
  </div>
- {!preview&&<aside className="designer-properties"><h4><Settings2 size={15}/> Propiedades de página</h4><label>Papel<select value={layout.paper} disabled={key==='pos-ticket'||key==='pos-letter'||key==='order-ticket'} onChange={e=>change({paper:e.target.value as DocumentLayout['paper'],margin:e.target.value==='ticket'?4:10,orientation:'portrait'})}>{(key==='standard'?['ticket','carta']:key==='pos-ticket'||key==='pos-letter'||key==='order-ticket'?[layout.paper]:['A4','A5','carta','ticket']).map(p=><option value={p} key={p}>{p==='ticket'?'Térmico 80 mm':p==='carta'?'Carta':p}</option>)}</select></label><label>{ticket?'Márgenes laterales (mm)':'Márgenes (mm)'}<input type="number" min={0} max={ticket?12:25} value={layout.margin} onChange={e=>change({margin:designMargins(Number(e.target.value),ticket?12:25)})}/></label><label>Fuente<select value={layout.font} onChange={e=>change({font:e.target.value as DocumentLayout['font']})}>{['Arial','Verdana','Georgia'].map(f=><option key={f}>{f}</option>)}</select></label>{!ticket&&<label>Orientación<select value={layout.orientation} onChange={e=>change({orientation:e.target.value as DocumentLayout['orientation']})}><option value="portrait">Vertical</option><option value="landscape">Horizontal</option></select></label>}
+ {!preview&&<aside className="designer-properties" tabIndex={0} aria-label="Opciones de edición de formato"><h4><Settings2 size={15}/> Propiedades de página</h4><label>Papel<select value={layout.paper} disabled={key==='pos-ticket'||key==='pos-letter'||key==='order-ticket'} onChange={e=>change({paper:e.target.value as DocumentLayout['paper'],margin:e.target.value==='ticket'?4:10,orientation:'portrait'})}>{(key==='standard'?['ticket','carta']:key==='pos-ticket'||key==='pos-letter'||key==='order-ticket'?[layout.paper]:['A4','A5','carta','ticket']).map(p=><option value={p} key={p}>{p==='ticket'?'Térmico 80 mm':p==='carta'?'Carta':p}</option>)}</select></label><label>{ticket?'Márgenes laterales (mm)':'Márgenes (mm)'}<input type="number" min={0} max={ticket?12:25} value={layout.margin} onChange={e=>change({margin:designMargins(Number(e.target.value),ticket?12:25)})}/></label><label>Fuente<select value={layout.font} onChange={e=>change({font:e.target.value as DocumentLayout['font']})}>{['Arial','Verdana','Georgia'].map(f=><option key={f}>{f}</option>)}</select></label>{!ticket&&<label>Orientación<select value={layout.orientation} onChange={e=>change({orientation:e.target.value as DocumentLayout['orientation']})}><option value="portrait">Vertical</option><option value="landscape">Horizontal</option></select></label>}
  {current&&<><hr/><h4>{fieldLabels[current.binding]}</h4><div className="designer-tools"><button type="button" className="secondary" onClick={()=>move(-1)}>↑ Subir</button><button type="button" className="secondary" onClick={()=>move(1)}>↓ Bajar</button></div><label className="designer-check"><input type="checkbox" disabled={locked} checked={current.visible} onChange={e=>update({visible:e.target.checked})}/> Visible</label>{editableTextBindings.has(current.binding)?<label>Texto<textarea rows={3} value={current.text} maxLength={500} onChange={e=>update({text:e.target.value})}/></label>:!['items','logo','line','signatures'].includes(current.binding)&&<label>Etiqueta<input value={current.label} maxLength={120} onChange={e=>update({label:e.target.value})}/></label>}
  <label>Ancho (%)<input type="number" min={10} max={100} value={current.width} onChange={e=>update({width:Math.max(10,Math.min(100,Number(e.target.value)||10))})}/></label><label>Tamaño de letra (pt)<input type="number" min={6} max={24} step={.5} value={current.size} onChange={e=>update({size:Math.max(6,Math.min(24,Number(e.target.value)||6))})}/></label><label>Alineación<select value={current.align} onChange={e=>update({align:e.target.value as LayoutField['align']})}><option value="left">Izquierda</option><option value="center">Centro</option><option value="right">Derecha</option></select></label><label>Espacio inferior (mm)<input type="number" min={0} max={15} value={current.space} onChange={e=>update({space:Math.max(0,Math.min(15,Number(e.target.value)||0))})}/></label><label className="designer-check"><input type="checkbox" checked={current.bold} onChange={e=>update({bold:e.target.checked})}/> Negrita</label>{current.binding==='logo'&&<>
   <p className="designer-logo-source">{layout.logoDataUrl?'Logotipo de este formato':'Logotipo de la empresa'}</p>

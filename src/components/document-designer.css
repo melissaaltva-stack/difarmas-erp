@@ -31,3 +31,53 @@
   margin: 0;
   font-size: 12px;
 }
+
+/* Keep the sheet and the editing controls in the same visible workspace.
+   Only the inner panes scroll, never a tall grid row that hides the document. */
+.full-designer .designer-layout{
+  height:min(850px,max(340px,calc(100dvh - 200px)));
+  grid-template-rows:minmax(0,1fr);
+  align-items:stretch;
+  min-height:0;
+}
+.full-designer .designer-sidebar,
+.full-designer .designer-properties{
+  min-height:0;
+  overflow:auto;
+  scrollbar-width:thin;
+  overscroll-behavior:contain;
+}
+.full-designer .designer-fields{max-height:none;overflow:visible}
+.full-designer .designer-workspace{
+  min-height:0;
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+}
+.full-designer .designer-canvas-title{flex:0 0 auto}
+.full-designer .designer-paper-scroll{
+  flex:1 1 0;
+  min-height:0;
+  min-width:0;
+  max-height:none;
+  overflow:auto;
+  overflow-anchor:none;
+  scrollbar-width:thin;
+  overscroll-behavior:contain;
+}
+.full-designer .designer-properties>*{flex-shrink:0}
+@media(min-width:651px) and (max-width:1050px){
+  .full-designer .designer-layout:not(.designer-preview-mode){
+    grid-template-columns:minmax(0,1fr) minmax(175px,230px);
+    grid-template-rows:minmax(0,120px) minmax(0,1fr);
+  }
+  .full-designer .designer-layout:not(.designer-preview-mode)>.designer-sidebar{grid-column:1/-1}
+  .full-designer .designer-layout:not(.designer-preview-mode)>.designer-properties{grid-column:2;display:flex}
+}
+@media(max-width:650px){
+  .full-designer .designer-layout{height:auto;grid-template-rows:auto;grid-template-columns:minmax(0,1fr)}
+  .full-designer .designer-sidebar{max-height:160px}
+  .full-designer .designer-workspace{height:clamp(200px,36dvh,360px)}
+  .full-designer .designer-properties{max-height:clamp(240px,45dvh,440px);display:flex}
+  .full-designer .designer-preview-mode .designer-workspace{height:65dvh}
+}
