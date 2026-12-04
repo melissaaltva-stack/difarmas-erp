@@ -8,7 +8,7 @@ describe('getExpiryAlert', () => {
     expect(getExpiryAlert('2026-11-01', today)).toMatchObject({ level: 'urgent', daysRemaining: 14 });
   });
 
-  it('flags products expiring in 31 to 90 days as warning', () => {
+  it('flags products expiring in 31 to 120 days as warning', () => {
     expect(getExpiryAlert('2026-12-01', today)).toMatchObject({ level: 'warning', daysRemaining: 44 });
   });
 
@@ -16,8 +16,13 @@ describe('getExpiryAlert', () => {
     expect(getExpiryAlert('2026-10-17', today)?.message).toMatch(/no vender/i);
   });
 
-  it('does not alert for products expiring after 90 days', () => {
-    expect(getExpiryAlert('2027-02-01', today)).toBeNull();
+  it('does not alert for products expiring after 120 days', () => {
+    expect(getExpiryAlert('2027-02-16', today)).toBeNull();
+  });
+
+  it('includes day 120 and excludes day 121', () => {
+    expect(getExpiryAlert('2027-02-15', today)).toMatchObject({level:'warning',daysRemaining:120});
+    expect(getExpiryAlert('2027-02-16', today)).toBeNull();
   });
 
   it('ignores empty or malformed dates', () => {

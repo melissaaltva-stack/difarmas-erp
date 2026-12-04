@@ -10,8 +10,8 @@ export function getExpiryAlert(expiry: string, now = new Date()): ExpiryAlert | 
   if (!Number.isFinite(expiration.getTime())) return null;
   const daysRemaining = Math.ceil((expiration.getTime() - today.getTime()) / 86400000);
   if (daysRemaining < 0) return { level: 'urgent', daysRemaining, message: 'PRODUCTO VENCIDO: no vender; revisar y retirar según el procedimiento de la farmacia.' };
-  if (daysRemaining <= 30) return { level: 'urgent', daysRemaining, message: '¡VENTA URGENTE! Vence en 30 días o menos. Verifica el lote y prioriza su rotación si es apto para la venta.' };
-  if (daysRemaining <= 90) return { level: 'warning', daysRemaining, message: 'ALERTA DE VENCIMIENTO: quedan 31–90 días. Revisa el lote y prioriza su rotación.' };
+  if (daysRemaining <= 30) return { level: 'urgent', daysRemaining, message: 'VENCIMIENTO URGENTE: vence en 30 días o menos. Verifica el lote y que la vigencia cubra el tratamiento antes de dispensar.' };
+  if (daysRemaining <= 120) return { level: 'warning', daysRemaining, message: 'ALERTA DE VENCIMIENTO: quedan 31–120 días. Revisa el lote y prioriza su rotación.' };
   return null;
 }
 

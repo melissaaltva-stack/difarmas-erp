@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import type {Product,InventoryLot,SaleRecord,SaleAdjustmentRecord} from '../domain/types';
-import {buildSalesPriorities,selectUrgentExpiryProducts} from './salesPriorityService';
-const product=(patch:Partial<Product>={}):Product=>({id:1,name:'Prueba',code:'X',category:'Medicamentos',laboratory:'',presentation:'Unidad',cost:1,retail:2,wholesale:1.5,stock:12,minStock:3,lot:'A',expiry:'2027-04-01',supplier:'',...patch});
+import {buildSalesPriorities,selectUrgentExpiryProducts,selectUpcomingExpiryProducts} from './salesPriorityService';
+const product=(patch:Partial<Product>={}):Product=>({id:1,name:'Prueba',code:'X',category:'Medicamentos',laboratory:'',presentation:'Unidad',cost:1,retail:2,wholesale:1.5,stock:12,minStock:3,lot:'A',expiry:'2027-04-02',supplier:'',...patch});
 const lot=(patch:Partial<InventoryLot>={}):InventoryLot=>({id:'a',productId:1,lotCode:'A',expiry:'2026-12-20',receivedAt:'2026-10-01',supplier:'',unitCost:1,quantityReceived:12,quantityRemaining:12,sourceReference:'',opening:true,...patch});
 const now=new Date('2026-12-02T12:00:00');
 const run=(p:Product,extra:Partial<Parameters<typeof buildSalesPriorities>[0]>={})=>buildSalesPriorities({products:[p],lots:[],fefoProductIds:[],sales:[],adjustments:[],movements:[],now,...extra});
@@ -29,4 +29,11 @@ describe('urgent expiry ticker',()=>{
   expect(selectUrgentExpiryProducts(priorities).map(p=>p.daysRemaining)).toEqual([18]);
   expect(selectUrgentExpiryProducts(run(product({expiry:'2027-01-10'})))).toEqual([]);
  });
+});
+
+it('includes 120 days and excludes 121 in upcoming alerts and ticker',()=>{
+ const p=product({expiry:'2027-04-01',minStock:0});
+ expect(run(p)[0].expiringLots[0].daysRemaining).toBe(120);
+ expect(selectUpcomingExpiryProducts(run(p))).toHaveLength(1);
+ expect(run({...p,expiry:'2027-04-02'})).toEqual([]);
 });

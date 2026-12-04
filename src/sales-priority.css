@@ -43,7 +43,7 @@
 #root .app .sales-expiry-dialog::backdrop{background:rgba(13,35,29,.46)}
 #root .app .sales-expiry-header,#root .app .sales-expiry-header>div{display:flex;align-items:center;gap:8px;justify-content:space-between;min-width:0}
 #root .app .sales-expiry-header h3{margin:0;font-size:16px!important}
-#root .app .sales-expiry-ranges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#root .app .sales-expiry-ranges{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 #root .app .sales-expiry-range{display:grid;justify-items:start;gap:3px;padding:9px;border:1px solid var(--farmi-ui-line);border-radius:8px;background:var(--farmi-ui-paper);color:var(--farmi-ui-ink);cursor:pointer;text-align:left}
 #root .app .sales-expiry-range[aria-pressed="true"]{border-color:var(--farmi-ui-primary,#16856b);box-shadow:0 0 0 1px var(--farmi-ui-primary,#16856b)}
 #root .app .sales-expiry-range strong{font-size:22px!important;font-variant-numeric:tabular-nums}
@@ -91,3 +91,5 @@
 #root .app .sales-expiry-ticker.is-empty .sales-expiry-ticker-label{border-color:var(--farmi-ui-line)}
 #root .app .sales-expiry-ticker-empty{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px!important}
 }
+
+@media(max-width:520px){#root .app .sales-expiry-ranges{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -1,7 +1,7 @@
 import {createContext,useContext,useEffect,useId,useMemo,useRef,useState,type ReactNode} from 'react';
 import {Flag,Search,Pencil,BellRing,CalendarClock,X,Clock,Pause,Play,ChevronRight} from 'lucide-react';
 import type {Product} from '../domain/types';
-import {selectUrgentExpiryProducts,type SalesPriority} from '../services/salesPriorityService';
+import {selectUpcomingExpiryProducts,type SalesPriority} from '../services/salesPriorityService';
 const PriorityContext=createContext<ReadonlyMap<number,SalesPriority>>(new Map());
 const PriorityReadyContext=createContext(false);
 export function SalesPriorityProvider({items,ready,children}:{items:SalesPriority[];ready:boolean;children:ReactNode}){
@@ -15,7 +15,7 @@ export function SalesPriorityMark({productId}:{productId:number}){
 }
 export function SalesExpiryTicker({onSearch}:{onSearch:(value:string)=>void}){
  const index=useContext(PriorityContext),ready=useContext(PriorityReadyContext);
- const items=useMemo(()=>selectUrgentExpiryProducts(index.values()),[index]);
+ const items=useMemo(()=>selectUpcomingExpiryProducts(index.values()),[index]);
  const identity=items.map(item=>item.product.id).join(',');
  const [step,setStep]=useState(0),[paused,setPaused]=useState(false),[hovered,setHovered]=useState(false),[focused,setFocused]=useState(false);
  const count=items.length;
@@ -27,12 +27,11 @@ export function SalesExpiryTicker({onSearch}:{onSearch:(value:string)=>void}){
  },[identity,count,paused,hovered,focused]);
  const current=items[step%Math.max(1,count)];
  if(!current){
-  const later=Array.from(index.values()).filter(p=>p.expiringLots.some(l=>l.daysRemaining>30&&l.daysRemaining<=90&&l.quantity>0)).length;
-  const message=!ready?'Verificando vencimientos…':later?'Sin vencimientos urgentes (1–30 días) · '+later+' producto'+(later===1?'':'s')+' entre 31 y 90 días':'Sin vencimientos verificables en los próximos 30 días';
-  return <div className="sales-expiry-ticker is-empty" role="region" aria-label="Vencimientos urgentes"><span className="sales-expiry-ticker-label"><Clock size={13} aria-hidden="true"/><span>Vence pronto</span></span><span className="sales-expiry-ticker-empty" title={message}>{message}</span></div>;
+  const message=!ready?'Verificando vencimientos…':'Sin vencimientos verificables en los próximos 120 días';
+  return <div className="sales-expiry-ticker is-empty" role="region" aria-label="Próximos vencimientos"><span className="sales-expiry-ticker-label"><Clock size={13} aria-hidden="true"/><span>Vence pronto</span></span><span className="sales-expiry-ticker-empty" title={message}>{message}</span></div>;
  }
  const name=current.product.name,days=current.daysRemaining;
- return <div className="sales-expiry-ticker" role="region" aria-label="Vencimientos urgentes" onMouseEnter={()=>setHovered(true)} onMouseLeave={()=>setHovered(false)} onFocus={()=>setFocused(true)} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setFocused(false);}}>
+ return <div className="sales-expiry-ticker" role="region" aria-label="Próximos vencimientos" onMouseEnter={()=>setHovered(true)} onMouseLeave={()=>setHovered(false)} onFocus={()=>setFocused(true)} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setFocused(false);}}>
   <span className="sales-expiry-ticker-label"><Clock size={13} aria-hidden="true"/><span>Vence pronto</span></span>
   <button type="button" className="sales-expiry-ticker-product" title={name+' · Vence en '+days+' días. Localizar producto'} aria-label={'Localizar '+name+'; vence en '+days+' días'} onClick={()=>onSearch(current.product.code||name)}>
    <span key={current.product.id} className="sales-expiry-ticker-name">{name}</span><span className="sales-expiry-ticker-days">{days} {days===1?'día':'días'}</span>
@@ -43,11 +42,11 @@ export function SalesExpiryTicker({onSearch}:{onSearch:(value:string)=>void}){
 export function SalesExpiryReminder({onSearch}:{onSearch:(value:string)=>void}){
  const index=useContext(PriorityContext);
  const ref=useRef<HTMLDialogElement>(null),id=useId();
- const [range,setRange]=useState<'all'|'30'|'60'|'90'>('all'),[query,setQuery]=useState('');
+ const [range,setRange]=useState<'all'|'30'|'60'|'90'|'120'>('all'),[query,setQuery]=useState('');
  const rows=useMemo(()=>Array.from(index.values()).flatMap(p=>p.expiringLots.map(lot=>({product:p.product,lot}))).sort((a,b)=>a.lot.daysRemaining-b.lot.daysRemaining||a.product.name.localeCompare(b.product.name,'es')||a.lot.key.localeCompare(b.lot.key)),[index]);
- const counts=[rows.filter(r=>r.lot.daysRemaining<=30).length,rows.filter(r=>r.lot.daysRemaining>30&&r.lot.daysRemaining<=60).length,rows.filter(r=>r.lot.daysRemaining>60).length];
+ const counts=[rows.filter(r=>r.lot.daysRemaining<=30).length,rows.filter(r=>r.lot.daysRemaining>30&&r.lot.daysRemaining<=60).length,rows.filter(r=>r.lot.daysRemaining>60&&r.lot.daysRemaining<=90).length,rows.filter(r=>r.lot.daysRemaining>90&&r.lot.daysRemaining<=120).length];
  const productCount=new Set(rows.map(r=>r.product.id)).size;
- const shown=rows.filter(({product,lot})=>(range==='all'||(range==='30'?lot.daysRemaining<=30:range==='60'?lot.daysRemaining>30&&lot.daysRemaining<=60:lot.daysRemaining>60))&&[product.name,product.code,lot.lotCode].join(' ').toLocaleLowerCase('es').includes(query.trim().toLocaleLowerCase('es')));
+ const shown=rows.filter(({product,lot})=>(range==='all'||(range==='30'?lot.daysRemaining<=30:range==='60'?lot.daysRemaining>30&&lot.daysRemaining<=60:range==='90'?lot.daysRemaining>60&&lot.daysRemaining<=90:lot.daysRemaining>90&&lot.daysRemaining<=120))&&[product.name,product.code,lot.lotCode].join(' ').toLocaleLowerCase('es').includes(query.trim().toLocaleLowerCase('es')));
  const close=()=>ref.current?.close();
  const open=()=>{setRange('all');setQuery('');ref.current?.showModal();};
  return <div className="sales-expiry-control">
@@ -55,7 +54,7 @@ export function SalesExpiryReminder({onSearch}:{onSearch:(value:string)=>void}){
   <dialog ref={ref} className="sales-expiry-dialog" aria-labelledby={id} onClick={e=>{if(e.target===e.currentTarget)close();}}>
    <header className="sales-expiry-header"><div><CalendarClock size={20} aria-hidden="true"/><h3 id={id}>Productos próximos a vencer</h3></div><button type="button" className="icon-button" aria-label="Cerrar recordatorio" onClick={close}><X size={18}/></button></header>
    <div className="sales-expiry-ranges" aria-label="Filtrar por vencimiento">
-    {([{key:'30',text:'1–30 días',count:counts[0]},{key:'60',text:'31–60 días',count:counts[1]},{key:'90',text:'61–90 días',count:counts[2]}] as const).map(r=><button type="button" key={r.key} className={'sales-expiry-range range-'+r.key} aria-pressed={range===r.key} onClick={()=>setRange(v=>v===r.key?'all':r.key)}><span>{r.text}</span><strong>{r.count}</strong><small>lotes</small></button>)}
+    {([{key:'30',text:'1–30 días',count:counts[0]},{key:'60',text:'31–60 días',count:counts[1]},{key:'90',text:'61–90 días',count:counts[2]},{key:'120',text:'91–120 días',count:counts[3]}] as const).map(r=><button type="button" key={r.key} className={'sales-expiry-range range-'+r.key} aria-pressed={range===r.key} onClick={()=>setRange(v=>v===r.key?'all':r.key)}><span>{r.text}</span><strong>{r.count}</strong><small>lotes</small></button>)}
    </div>
    <div className="sales-expiry-filter"><Search size={16} aria-hidden="true"/><input aria-label="Buscar en próximos a vencer" placeholder="Buscar producto, código o lote" value={query} onChange={e=>setQuery(e.target.value)}/><button type="button" className="secondary" onClick={()=>{setRange('all');setQuery('');}}>Ver todos</button></div>
    <div className="sales-expiry-summary">{productCount} productos · {rows.length} registros de vencimiento</div>

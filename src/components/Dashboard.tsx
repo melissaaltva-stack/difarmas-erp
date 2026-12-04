@@ -67,8 +67,8 @@ export function Dashboard({ products, sales, saleAdjustments, expenses, monthlyG
     ? (activeLotsByProduct.get(product.id) ?? []).some(lot => validExpiry(lot.expiry) && lot.expiry < todayKey)
     : product.stock > 0 && validExpiry(product.expiry) && product.expiry < todayKey;
   const hasSoonExpiry = (product: Product) => activeFefoIds.has(product.id)
-    ? (activeLotsByProduct.get(product.id) ?? []).some(lot => validExpiry(lot.expiry) && daysUntil(lot.expiry) >= 0 && daysUntil(lot.expiry) <= 90)
-    : product.stock > 0 && validExpiry(product.expiry) && daysUntil(product.expiry) >= 0 && daysUntil(product.expiry) <= 90;
+    ? (activeLotsByProduct.get(product.id) ?? []).some(lot => validExpiry(lot.expiry) && daysUntil(lot.expiry) >= 0 && daysUntil(lot.expiry) <= 120)
+    : product.stock > 0 && validExpiry(product.expiry) && daysUntil(product.expiry) >= 0 && daysUntil(product.expiry) <= 120;
   const expired = products.filter(hasExpiredStock);
   const expiringSoon = products.filter(hasSoonExpiry);
 
@@ -147,7 +147,7 @@ export function Dashboard({ products, sales, saleAdjustments, expenses, monthlyG
         <div className="card-title"><div><h3>Alertas operativas</h3><p>Inventario que requiere atención</p></div><AlertTriangle size={19} aria-hidden="true" /></div>
         <div className="alert"><div className="dot warning" /><div><strong>Stock bajo</strong><p>{lowStock.length ? `${lowStock.length} producto(s) en o por debajo del mínimo.` : 'No hay productos bajo el mínimo.'}</p></div></div>
         <div className="alert"><div className="dot danger" /><div><strong>Productos vencidos</strong><p>{expired.length ? `${expired.length} producto(s) tienen fecha de vencimiento anterior a hoy.` : 'No hay productos vencidos registrados.'}</p></div></div>
-        <div className="alert"><div className="dot warning" /><div><strong>Próximos vencimientos</strong><p>{expiringSoon.length ? `${expiringSoon.length} producto(s) vencen dentro de los próximos 90 días.` : 'No hay vencimientos en los próximos 90 días.'}</p></div></div>
+        <div className="alert"><div className="dot warning" /><div><strong>Próximos vencimientos</strong><p>{expiringSoon.length ? `${expiringSoon.length} producto(s) vencen dentro de los próximos 120 días.` : 'No hay vencimientos en los próximos 120 días.'}</p></div></div>
         <div className="alert"><div className="dot info" /><div><strong>Inventario valorizado</strong><p>{money(inventoryValue)} al costo {unreconciled?'(subtotal verificado)':''} · {products.length} productos registrados. {unreconciled?unreconciled+' producto(s) excluidos por lotes sin conciliar.':''}</p></div></div>
       </article>
     </section>

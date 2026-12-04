@@ -31,11 +31,11 @@ export function buildSalesPriorities({products,lots,fefoProductIds,sales,adjustm
    const eligible=group.filter(l=>positive(l.quantityRemaining)&&l.expiry>today&&!['Bloqueado','Vencido','Agotado'].includes(String((l as InventoryLot&{status?:string}).status??'')));
    available=eligible.reduce((n,l)=>n+l.quantityRemaining,0);if(!positive(available))continue;
    expiry=eligible.reduce((earliest,l)=>!earliest||l.expiry<earliest?l.expiry:earliest,'');
-   expiringLots=eligible.filter(l=>days(l.expiry,today)<=90).map(l=>({key:'lot:'+l.id,lotCode:l.lotCode,expiry:l.expiry,daysRemaining:days(l.expiry,today),quantity:l.quantityRemaining,source:'fefo'}));
+   expiringLots=eligible.filter(l=>days(l.expiry,today)<=120).map(l=>({key:'lot:'+l.id,lotCode:l.lotCode,expiry:l.expiry,daysRemaining:days(l.expiry,today),quantity:l.quantityRemaining,source:'fefo'}));
    expiringUnits=expiringLots.reduce((n,l)=>n+l.quantity,0);
-  }else{if(!valid(expiry)||expiry<=today)continue;if(days(expiry,today)<=90){expiringUnits=available;expiringLots=[{key:'product:'+product.id,lotCode:product.lot,expiry,daysRemaining:days(expiry,today),quantity:available,source:'product'}];}}
+  }else{if(!valid(expiry)||expiry<=today)continue;if(days(expiry,today)<=120){expiringUnits=available;expiringLots=[{key:'product:'+product.id,lotCode:product.lot,expiry,daysRemaining:days(expiry,today),quantity:available,source:'product'}];}}
   const remaining=days(expiry,today),reasons:PriorityReason[]=[];
-  if(remaining<=90)reasons.push({kind:'expiry',rank:remaining<=30?1:2,text:'Vence en '+remaining+' d · '+expiringUnits+' unidades por vencer'});
+  if(remaining<=120)reasons.push({kind:'expiry',rank:remaining<=30?1:2,text:'Vence en '+remaining+' d · '+expiringUnits+' unidades por vencer'});
   const manual=product.salesPriority,history=activity.get(product.id);let campaignUnits:number|undefined;
   if(manual?.active===true&&active(manual.startsAt,manual.endsAt,today)){reasons.push({kind:'manual',rank:3,text:'Prioridad de administración'});campaignUnits=(history?.net??[]).filter(n=>n.date>=manual.startsAt&&n.date<=manual.endsAt).reduce((n,x)=>n+x.qty,0);}
   if(history?.first&&days(today,history.first)>=60){
@@ -52,4 +52,9 @@ export function buildSalesPriorities({products,lots,fefoProductIds,sales,adjustm
 /** One entry per product, using only its closest eligible expiry. */
 export function selectUrgentExpiryProducts(items:Iterable<SalesPriority>):SalesPriority[]{
  return Array.from(items).filter(p=>p.expiringLots.some(l=>l.daysRemaining>=1&&l.daysRemaining<=30&&l.quantity>0)).sort((a,b)=>a.daysRemaining-b.daysRemaining||a.product.name.localeCompare(b.product.name,'es')||a.product.id-b.product.id).slice(0,10);
+}
+
+/** Up to ten closest eligible products, including early warnings up to 120 days. */
+export function selectUpcomingExpiryProducts(items:Iterable<SalesPriority>):SalesPriority[]{
+ return Array.from(items).filter(p=>p.expiringLots.some(l=>l.daysRemaining>=1&&l.daysRemaining<=120&&l.quantity>0)).sort((a,b)=>a.daysRemaining-b.daysRemaining||a.product.name.localeCompare(b.product.name,'es')||a.product.id-b.product.id).slice(0,10);
 }
