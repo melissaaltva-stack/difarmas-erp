@@ -1,0 +1,20 @@
+/* Compact product-request card, using the shared Farmi design tokens. */
+#root .app .pos-missing-form{margin:0 0 12px;padding:12px!important;display:grid;gap:12px;min-width:0}
+.pos-missing-heading{display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--farmi-ui-line,#dbe3e1)}
+.pos-missing-heading>div{flex:1;min-width:0}
+.pos-missing-heading h3{margin:0;font-size:13px;font-weight:700;color:var(--farmi-ui-ink,inherit)}
+.pos-missing-heading p{margin:3px 0 0;font-size:11px;color:var(--farmi-ui-caption,#708078)}
+.pos-missing-symbol{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:8px;color:var(--farmi-ui-secondary-ink,#168568);background:var(--farmi-ui-secondary-bg,#e7f3ed)}
+.pos-missing-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,0.42fr);gap:10px;align-items:start}
+.pos-missing-fields label{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:12px;min-width:0}
+.pos-missing-fields label>span{display:inline}
+.pos-missing-fields .pos-missing-name,.pos-missing-fields .pos-missing-notes{grid-column:1/-1}
+#root .app .pos-missing-fields :is(input,textarea){width:100%;min-width:0;margin:0;padding:7px 9px;border-radius:8px;box-sizing:border-box;font:inherit;font-weight:400;border:1px solid var(--farmi-ui-line,#dbe3e1);color:var(--farmi-ui-ink,inherit);background:var(--farmi-ui-field,var(--surface,#fff))}
+#root .app .pos-missing-fields input{height:34px;min-height:34px}
+#root .app .pos-missing-fields textarea{min-height:54px;resize:vertical}
+.pos-missing-footer{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;border-top:1px solid var(--farmi-ui-line,#dbe3e1);padding-top:10px}
+.pos-missing-form .form-error{margin:0}
+.pos-missing-success{display:flex;align-items:center;gap:8px;padding:8px 10px;margin-bottom:12px;border:1px solid var(--farmi-ui-line,#dbe3e1);border-radius:8px;color:var(--farmi-ui-secondary-ink,#168568);background:var(--farmi-ui-secondary-bg,#e7f3ed);font-size:12px}
+.pos-missing-success>span{flex:1}
+.pos-missing-success>svg{flex:none}
+@media(max-width:480px){.pos-missing-fields{grid-template-columns:minmax(0,1fr)}.pos-missing-footer>button{flex:1 1 auto}}
