@@ -1,3 +1,4 @@
+import {buildCatalogSearchIndex,searchCatalog} from '../services/catalogSearch';
 import {businessValues,printDocument,printDate} from '../services/printLayout';
 import { purchasePriceMargins, purchasePriceProposals } from '../services/inventoryService';
 import './purchase-pricing.css';
@@ -13,7 +14,8 @@ import { Suppliers } from './Suppliers';
 import { QuickSupplierModal } from './QuickSupplierModal';
 import { SupplierReturns } from './SupplierReturns';
 import type { SupplierReturnRecord } from '../domain/types';
-const money = (value: number) => new Intl.NumberFormat('es-HN', { style: 'currency', currency: 'HNL', maximumFractionDigits: 2 }).format(value);
+const moneyFormatter = new Intl.NumberFormat('es-HN', { style: 'currency', currency: 'HNL', maximumFractionDigits: 2 });
+const money=(value:number)=>moneyFormatter.format(value);
 const percent = (value:number) => `${value.toLocaleString('es-HN',{maximumFractionDigits:1,minimumFractionDigits:1})}%`;
 const replacementMargin = (price:number,cost:number) => price>0 ? percent((price-cost)/price*100) : '—';
 const purchaseDateKey=(record:Pick<PurchaseRecord,'date'|'invoiceDate'>)=>String(record.invoiceDate||record.date||'').slice(0,10);
@@ -33,7 +35,8 @@ export function Purchases({settings,products,sales,purchases,cart,setCart,search
   const [showPurchaseHistory,setShowPurchaseHistory]=useState(false);
   const [showSupplierReturnsModal,setShowSupplierReturnsModal]=useState(false);
   const [showCostComparison,setShowCostComparison]=useState(false);
-  const results=products.filter(p=>[p.code,p.name].join(' ').toLowerCase().includes(search.toLowerCase())).slice(0,6);
+  const searchIndex=useMemo(()=>buildCatalogSearchIndex(products,p=>[p.code,p.name]),[products]);
+  const results=useMemo(()=>searchCatalog(searchIndex,search,6),[searchIndex,search]);
   const purchaseTaxRate=(item:PurchaseItem)=>{const rate=item.purchaseTaxRate??(item.taxEnabled?Number(item.taxRate??15):0);return Number.isFinite(rate)&&rate>0?rate:0;};
   const linePurchaseTax=(item:PurchaseItem)=>item.unitCost*item.qty*purchaseTaxRate(item)/100;
   const itemsTotal=cart.reduce((sum,i)=>sum+i.unitCost*i.qty,0);

@@ -1,3 +1,4 @@
+import {buildCatalogSearchIndex,searchCatalog} from '../services/catalogSearch';
 import {validateStoredMixedPayment,defaultPosPaymentMethods,toCents} from '../services/mixedPaymentService';
 import { prepareReturn, matchesPreparedReturn } from '../services/returnIntegrityService';
 import type { FinancePatch } from '../services/financeService';
@@ -413,7 +414,8 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     }
   };
 
-  const filtered=useMemo(()=>products.filter(p=>[p.code,p.name,p.category,p.laboratory].join(' ').toLowerCase().includes(search.toLowerCase())),[products,search]);
+  const catalogSearchIndex=useMemo(()=>buildCatalogSearchIndex(products,p=>[p.code,p.name,p.category,p.laboratory]),[products]);
+  const filtered=useMemo(()=>searchCatalog(catalogSearchIndex,search),[catalogSearchIndex,search]);
 
   const recordMissingProduct=(request:Omit<MissingProductRequest,'id'|'requestedAt'|'status'>):boolean=>{
     if (!canWriteSnapshotNow()) return false;

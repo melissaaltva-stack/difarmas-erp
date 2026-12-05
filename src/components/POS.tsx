@@ -1,3 +1,4 @@
+import {buildCatalogSearchIndex,searchCatalog} from '../services/catalogSearch';
 import {printDocument,posReceiptData,type LayoutData} from '../services/printLayout';
 import {POSInvoiceHistory} from './POSInvoiceHistory';
 import {spanishTextProps} from '../services/spanishAccents';
@@ -5,7 +6,7 @@ import {SalesExpiryReminder,SalesPriorityMark,SalesExpiryTicker} from './SalesPr
 import {prepareMixedPayment,defaultPosPaymentMethods,toCents,type PaymentDraft} from '../services/mixedPaymentService';
 import { prepareReturn } from '../services/returnIntegrityService';
 import { type SaveFinance } from '../services/financeService';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { Barcode, Camera, Search, ShoppingCart, X, UserPlus, Pill, ExternalLink, FileText, Info, RotateCcw, ClipboardCheck, Activity, BadgePercent, PackagePlus, CheckCircle2 } from 'lucide-react';
 import type { CartItem, Customer, ErpSettings, Product, SaleRecord, SaleAdjustmentRecord, Receivable, PaymentTransaction, SalePayment, PosReceiptDetails } from '../domain/types';
@@ -18,7 +19,8 @@ import { nextCustomerCode } from '../services/customerCodeService';
 import { PharmacyAssistant } from './PharmacyAssistant';
 import './pos-missing-product.css';
 
-const money = (value: number) => new Intl.NumberFormat('es-HN', { style: 'currency', currency: 'HNL', maximumFractionDigits: 2 }).format(value);
+const moneyFormatter = new Intl.NumberFormat('es-HN', { style: 'currency', currency: 'HNL', maximumFractionDigits: 2 });
+const money=(value:number)=>moneyFormatter.format(value);
 
 type PosDraft = {
   id:string;
@@ -75,7 +77,8 @@ export function POS({products,fefoProductIds=[],customers,cart,setCart,saleType,
   const [presentationSelections,setPresentationSelections]=useState<Record<number,string>>(()=>initialDraft.presentationSelections);
   const selectedSaleUnit=(p:Product)=>saleUnitOptions(p).find(option=>option.name===(presentationSelections[p.id]??p.baseUnitName))??saleUnitOptions(p)[0];
   const priceForSaleUnit=(p:Product,option:ReturnType<typeof saleUnitOptions>[number])=>{if(option.unitsPerPresentation===1)return salePrice(p);const configured=saleType==='mayorista'?option.wholesalePrice:option.retailPrice;return configured>0?configured:(saleType==='mayorista'?p.wholesale:p.retail)*option.unitsPerPresentation;};
-  const results=products.filter(p=>[p.code,p.name,...(p.activeIngredients??[])].join(' ').toLowerCase().includes(search.toLowerCase())).slice(0,6);
+  const searchIndex=useMemo(()=>buildCatalogSearchIndex(products,p=>[p.code,p.name,...(p.activeIngredients??[])]),[products]);
+  const results=useMemo(()=>searchCatalog(searchIndex,search,6),[searchIndex,search]);
   const [lineDiscounts,setLineDiscounts]=useState<Record<string,number>>(()=>initialDraft.lineDiscounts);
   const [invoiceDiscount,setInvoiceDiscount]=useState(()=>initialDraft.invoiceDiscount);
   const cartLineKey=(item:CartItem,index:number)=>item.cartLineId??(String(item.id)+'-legacy-'+index);

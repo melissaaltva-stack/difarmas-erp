@@ -168,8 +168,8 @@ function ActiveApp({ userId, userEmail, userAppMetadata, signOut }: { userId: st
   const [purchaseRequestedSection,setPurchaseRequestedSection]=useState<'compras'|'proveedores'|'nueva-compra'|'lista-compras'>('compras');
   const goToPurchaseSection=(target:'nueva-compra'|'lista-compras')=>{setPurchaseRequestedSection(target);setPurchaseSectionRequest(n=>n+1);startTransition(()=>setActive('compras'));setPurchasesExpanded(true);setMobileMenuOpen(false);window.setTimeout(()=>document.getElementById(target==='nueva-compra'?'purchase-order':'purchases-panel')?.scrollIntoView({behavior:'smooth',block:'start'}),180);};
 
-  const lowStockCount=products.filter(product=>Number(product.stock??0)<=Number(product.minStock??0)).length;
-  const pendingOrderCount=orders.filter(order=>order.status==='Pendiente').length;
+  const lowStockCount=useMemo(()=>products.filter(product=>Number(product.stock??0)<=Number(product.minStock??0)).length,[products]);
+  const pendingOrderCount=useMemo(()=>orders.filter(order=>order.status==='Pendiente').length,[orders]);
   const todayLocal=new Date();todayLocal.setHours(0,0,0,0);
   const expiryLots=inventoryLots.filter(lot=>Number(lot.quantityRemaining)>0&&/^\d{4}-\d{2}-\d{2}$/.test(String(lot.expiry??''))).map(lot=>{const parts=String(lot.expiry).split('-').map(Number);const expiryDate=new Date(parts[0],parts[1]-1,parts[2]);expiryDate.setHours(0,0,0,0);return {lot,days:Math.round((expiryDate.getTime()-todayLocal.getTime())/86400000)};});
   const expiredLots=expiryLots.filter(item=>item.days<0);

@@ -1,6 +1,6 @@
 import {readProductImage} from '../services/productImage';
 import {SalesPriorityManager} from './SalesPriority';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ListExportActions } from './ListExportActions';
 import { ProductExcelImport } from './ProductExcelImport';
 import { QuickSupplierModal } from './QuickSupplierModal';
@@ -13,7 +13,8 @@ import { dateKey, isValidDateOnly, localDateKey } from '../utils/dates';
 import { knownPackageUnits, fractionExpiryValid } from '../services/fractionService';
 
 const productDisplayName = (product: Product) => product.laboratory?.trim() ? `${product.name} — ${product.laboratory.trim()}` : product.name;
-const money = (value: number) => new Intl.NumberFormat('es-HN', { style: 'currency', currency: 'HNL', maximumFractionDigits: 2 }).format(value);
+const moneyFormatter = new Intl.NumberFormat('es-HN', { style: 'currency', currency: 'HNL', maximumFractionDigits: 2 });
+const money = (value: number) => moneyFormatter.format(value);
 const margin = (price: number, cost: number) => price > 0 ? ((price - cost) / price) * 100 : 0;
 const normalizeMovementSearch = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es-HN');
 const formatMovementDate = (value: string) => {
@@ -40,27 +41,37 @@ const makeBarcode = (products: Product[]) => {
 };
 
 export function Inventory({canManagePriority=false,products, allProducts, search, setSearch, movements, lots, lotKardex, fefoProductIds, onAddOpeningLot, onActivateFefo, onAdjustLot, onFraction, transfers, onCreateTransfer, onReceiveTransfer, canWriteTransfers, branches, warehouses, onNew, onEdit, settings, setSettings, onImportProducts, onDelete}:{canManagePriority?:boolean;products:Product[];allProducts:Product[];search:string;setSearch:(v:string)=>void;movements:InventoryMovement[];lots:InventoryLot[];lotKardex:LotKardexMovement[];fefoProductIds:number[];onAddOpeningLot:(productId:number,lotCode:string,expiry:string,quantity:number,unitCost:number,supplier:string)=>boolean;onActivateFefo:(productId:number)=>boolean;onAdjustLot:(lotId:string,delta:number,note:string)=>boolean;onFraction:(sourceId:number,packageQuantity:number,unitsPerPackage:number,presentationName:string,unitsPerPresentation:number,baseUnitName:string)=>boolean;onNew:()=>void;onEdit:(p:Product)=>void;transfers:InventoryTransfer[];onCreateTransfer:(origin:string,destination:string,productId:number,quantity:number,note:string)=>InventoryTransfer|null;onReceiveTransfer:(id:string)=>boolean;canWriteTransfers:boolean;branches:BranchConfig[];warehouses:WarehouseConfig[];settings:ErpSettings;setSettings:(s:ErpSettings)=>void;onImportProducts:(rows:Array<Omit<Product,'id'>>)=>number;onDelete:(id:number)=>Promise<boolean>}) {
-  const lowStock = products.filter(p => p.itemType !== 'Servicio' && p.stock <= p.minStock);
-  const usesLotExpiry = (p: Product) => fefoProductIds.includes(p.id);
-  const productLotsForExpiry = (p: Product) => lots.filter(lot => lot.productId === p.id && lot.quantityRemaining > 0);
-  const productExpiryDays = (p: Product) => {
-    if (usesLotExpiry(p)) {
-      const activeLots = productLotsForExpiry(p);
-      const validDays = activeLots.map(lot => daysUntil(lot.expiry)).filter(Number.isFinite);
-      return validDays.length ? Math.min(...validDays) : Number.POSITIVE_INFINITY;
+  const [expiryDate,setExpiryDate]=useState(()=>localDateKey());
+  useEffect(()=>{const timer=window.setInterval(()=>setExpiryDate(localDateKey()),60000);return()=>window.clearInterval(timer);},[]);
+  const lowStock = useMemo(()=>products.filter(p => p.itemType !== 'Servicio' && p.stock <= p.minStock),[products]);
+  const managedIds=useMemo(()=>new Set(fefoProductIds),[fefoProductIds]);
+  const activeLotsByProduct=useMemo(()=>{
+    const index=new Map<number,InventoryLot[]>();
+    for(const lot of lots){if(lot.quantityRemaining<=0)continue;const group=index.get(lot.productId);if(group)group.push(lot);else index.set(lot.productId,[lot]);}
+    return index;
+  },[lots]);
+  const emptyLots=useMemo<InventoryLot[]>(()=>[],[]);
+  const usesLotExpiry=useCallback((p:Product)=>managedIds.has(p.id),[managedIds]);
+  const productLotsForExpiry=useCallback((p:Product)=>activeLotsByProduct.get(p.id)??emptyLots,[activeLotsByProduct,emptyLots]);
+  const expiryDayMap=useMemo(()=>{
+    const map=new Map<string,number>();
+    for(const value of [...products.map(p=>p.expiry),...lots.map(l=>l.expiry)]){
+      if(!map.has(value))map.set(value,daysUntil(value));
     }
-    return daysUntil(p.expiry);
-  };
-  const hasMissingLotExpiry = (p: Product) => usesLotExpiry(p) ? productLotsForExpiry(p).length === 0 || productLotsForExpiry(p).some(lot => !lot.expiry || !Number.isFinite(daysUntil(lot.expiry))) : !p.expiry || !Number.isFinite(daysUntil(p.expiry));
-  const hasExpiredLot = (p: Product) => usesLotExpiry(p)
-    ? productLotsForExpiry(p).some(lot => daysUntil(lot.expiry) < 0)
-    : daysUntil(p.expiry) < 0;
-  const hasExpiringLot = (p: Product, limit: number) => usesLotExpiry(p)
-    ? productLotsForExpiry(p).some(lot => daysUntil(lot.expiry) >= 0 && daysUntil(lot.expiry) <= limit)
-    : daysUntil(p.expiry) >= 0 && daysUntil(p.expiry) <= limit;
-  const expiring = products.filter(p => hasExpiringLot(p, 120));
-  const expired = products.filter(hasExpiredLot);
-  const lowMargin = products.filter(p => margin(p.retail, p.cost) < 15);
+    return map;
+  },[products,lots,expiryDate]);
+  const expiryDay=useCallback((value:string)=>expiryDayMap.get(value)??daysUntil(value),[expiryDayMap]);
+  const productExpiryDays=useCallback((p:Product)=>{
+    if(!usesLotExpiry(p))return expiryDay(p.expiry);
+    const validDays=productLotsForExpiry(p).map(lot=>expiryDay(lot.expiry)).filter(Number.isFinite);
+    return validDays.length?Math.min(...validDays):Number.POSITIVE_INFINITY;
+  },[usesLotExpiry,productLotsForExpiry,expiryDay]);
+  const hasMissingLotExpiry=useCallback((p:Product)=>usesLotExpiry(p)?productLotsForExpiry(p).length===0||productLotsForExpiry(p).some(lot=>!lot.expiry||!Number.isFinite(expiryDay(lot.expiry))):!p.expiry||!Number.isFinite(expiryDay(p.expiry)),[usesLotExpiry,productLotsForExpiry,expiryDay]);
+  const hasExpiredLot=useCallback((p:Product)=>usesLotExpiry(p)?productLotsForExpiry(p).some(lot=>expiryDay(lot.expiry)<0):expiryDay(p.expiry)<0,[usesLotExpiry,productLotsForExpiry,expiryDay]);
+  const hasExpiringLot=useCallback((p:Product,limit:number)=>usesLotExpiry(p)?productLotsForExpiry(p).some(lot=>expiryDay(lot.expiry)>=0&&expiryDay(lot.expiry)<=limit):expiryDay(p.expiry)>=0&&expiryDay(p.expiry)<=limit,[usesLotExpiry,productLotsForExpiry,expiryDay]);
+  const expiring=useMemo(()=>products.filter(p=>hasExpiringLot(p,120)),[products,hasExpiringLot]);
+  const expired=useMemo(()=>products.filter(hasExpiredLot),[products,hasExpiredLot]);
+  const lowMargin=useMemo(()=>products.filter(p=>margin(p.retail,p.cost)<15),[products]);
   const [inventoryView, setInventoryView] = useState<'products'|'lots'|'kardex'>('products');
   const [importOpen,setImportOpen]=useState(false);
   const [catalogModal,setCatalogModal]=useState<{key:keyof ProductCatalogs;title:string;value:string}|null>(null);
@@ -85,37 +96,39 @@ export function Inventory({canManagePriority=false,products, allProducts, search
   const detailClickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [labelSearch, setLabelSearch] = useState('');
-  const selectedProducts = useMemo(() => products.filter(p => selected.includes(p.id) && p.code.trim()), [products, selected]);
+  const selectedIds=useMemo(()=>new Set(selected),[selected]);
+  const selectedProducts = useMemo(() => products.filter(p => selectedIds.has(p.id) && p.code.trim()), [products, selectedIds]);
   const expiryDays = (p:Product) => productExpiryDays(p);
   const labelProducts = useMemo(() => products.filter(p => (p.name+' '+p.laboratory+' '+p.code+' '+p.category+' '+p.presentation).toLowerCase().includes(labelSearch.trim().toLowerCase())), [products, labelSearch]);
-  const selectLabelVisible = (checked:boolean) => setSelected(current => checked ? [...new Set([...current,...labelProducts.map(p=>p.id)])] : current.filter(id => !labelProducts.some(p=>p.id===id)));
-  const missingExpiry = products.filter(hasMissingLotExpiry);
-  const expiredValue = products.reduce((sum,p)=>sum+(usesLotExpiry(p) ? productLotsForExpiry(p).filter(lot=>daysUntil(lot.expiry)<0).reduce((value,lot)=>value+Math.max(0,lot.quantityRemaining)*Math.max(0,lot.unitCost),0) : (daysUntil(p.expiry)<0 ? Math.max(0,p.stock)*Math.max(0,p.cost) : 0)),0);
-  const upcomingValue = products.reduce((sum,p)=>sum+(usesLotExpiry(p) ? productLotsForExpiry(p).filter(lot=>daysUntil(lot.expiry)>=0&&daysUntil(lot.expiry)<=120).reduce((value,lot)=>value+Math.max(0,lot.quantityRemaining)*Math.max(0,lot.unitCost),0) : (daysUntil(p.expiry)>=0&&daysUntil(p.expiry)<=120 ? Math.max(0,p.stock)*Math.max(0,p.cost) : 0)),0);
+  const selectLabelVisible = (checked:boolean) => {const ids=new Set(labelProducts.map(p=>p.id));setSelected(current=>checked?[...new Set([...current,...ids])]:current.filter(id=>!ids.has(id)));};
+  const missingExpiry = useMemo(()=>products.filter(hasMissingLotExpiry),[products,hasMissingLotExpiry]);
+  const expiredValue = useMemo(()=>products.reduce((sum,p)=>sum+(usesLotExpiry(p) ? productLotsForExpiry(p).filter(lot=>expiryDay(lot.expiry)<0).reduce((value,lot)=>value+Math.max(0,lot.quantityRemaining)*Math.max(0,lot.unitCost),0) : (expiryDay(p.expiry)<0 ? Math.max(0,p.stock)*Math.max(0,p.cost) : 0)),0),[products,usesLotExpiry,productLotsForExpiry,expiryDay]);
+  const upcomingValue = useMemo(()=>products.reduce((sum,p)=>sum+(usesLotExpiry(p) ? productLotsForExpiry(p).filter(lot=>expiryDay(lot.expiry)>=0&&expiryDay(lot.expiry)<=120).reduce((value,lot)=>value+Math.max(0,lot.quantityRemaining)*Math.max(0,lot.unitCost),0) : (expiryDay(p.expiry)>=0&&expiryDay(p.expiry)<=120 ? Math.max(0,p.stock)*Math.max(0,p.cost) : 0)),0),[products,usesLotExpiry,productLotsForExpiry,expiryDay]);
+  const searchFields=useMemo(()=>new Map(products.map(p=>[p.id,[p.name,p.code,p.category,p.laboratory,p.presentation].map(value=>String(value??'').toLocaleLowerCase('es-HN'))])),[products]);
   const normalizedProductSearch = search.trim().toLocaleLowerCase('es-HN');
-  const visibleProducts = products.filter(p => {
-    const matchesSearch = !normalizedProductSearch || [p.name,p.code,p.category,p.laboratory,p.presentation].some(value => String(value ?? '').toLocaleLowerCase('es-HN').includes(normalizedProductSearch));
+  const visibleProducts = useMemo(()=>products.filter(p => {
+    const matchesSearch = !normalizedProductSearch || searchFields.get(p.id)?.some(value=>value.includes(normalizedProductSearch));
     if (!matchesSearch) return false;
     if(expiryFilter==='all') return true;
     if(expiryFilter==='missing') return hasMissingLotExpiry(p);
     if(expiryFilter==='expired') return hasExpiredLot(p);
     return hasExpiringLot(p, Number(expiryFilter));
-  });
+  }),[products,searchFields,normalizedProductSearch,expiryFilter,hasMissingLotExpiry,hasExpiredLot,hasExpiringLot]);
   const productPageCount = Math.max(1, Math.ceil(visibleProducts.length / productPageSize));
   const pagedProducts = visibleProducts.slice((productPage - 1) * productPageSize, productPage * productPageSize);
   const normalizedExpirySearch = expirySearch.trim().toLocaleLowerCase('es-HN');
-  const filteredExpiryProducts = products.filter(p => {
-    const matchesSearch = !normalizedExpirySearch || [p.name,p.code,p.category,p.laboratory,p.presentation].some(value => String(value ?? '').toLocaleLowerCase('es-HN').includes(normalizedExpirySearch));
+  const filteredExpiryProducts = useMemo(()=>products.filter(p => {
+    const matchesSearch = !normalizedExpirySearch || searchFields.get(p.id)?.some(value=>value.includes(normalizedExpirySearch));
     if (!matchesSearch) return false;
     if (expiryFilter === 'all') return true;
     if (expiryFilter === 'missing') return hasMissingLotExpiry(p);
     if (expiryFilter === 'expired') return hasExpiredLot(p);
     return hasExpiringLot(p, Number(expiryFilter));
-  });
+  }),[products,searchFields,normalizedExpirySearch,expiryFilter,hasMissingLotExpiry,hasExpiredLot,hasExpiringLot]);
   const expiryPageCount = Math.max(1, Math.ceil(filteredExpiryProducts.length / expiryPageSize));
   const pagedExpiryProducts = filteredExpiryProducts.slice((expiryPage - 1) * expiryPageSize, expiryPage * expiryPageSize);
   const toggle = (id:number, checked:boolean) => setSelected(current => checked ? [...new Set([...current,id])] : current.filter(x => x !== id));
-  const selectVisible = (checked:boolean) => setSelected(current => checked ? [...new Set([...current,...visibleProducts.map(p=>p.id)])] : current.filter(id => !visibleProducts.some(p=>p.id===id)));
+  const selectVisible = (checked:boolean) => {const ids=new Set(visibleProducts.map(p=>p.id));setSelected(current=>checked?[...new Set([...current,...ids])]:current.filter(id=>!ids.has(id)));};
   const movementIndex = useMemo(() => {
     const productsById = new Map(allProducts.map(product => [product.id, product]));
     return movements.map(movement => {
@@ -164,7 +177,7 @@ export function Inventory({canManagePriority=false,products, allProducts, search
       {expiring.length > 0 && <div className="card alert-card"><AlertTriangle size={18}/><div><strong>{expiring.length} vence(n) en 120 días</strong><small>{expiring.slice(0,3).map(p=>p.name).join(', ')}</small></div></div>}
       {lowMargin.length > 0 && <div className="card alert-card"><AlertTriangle size={18}/><div><strong>{lowMargin.length} con margen minorista menor a 15%</strong><small>Revisa precio o costo antes de modificarlo.</small></div></div>}
     </div>
-    <div className="card table-wrap inventory-products-card"><div className="card-title"><div><h3>Productos en inventario</h3><p>{visibleProducts.length} producto(s) · {expiryFilter==='all'?'Todos los vencimientos':expiryFilter==='expired'?'Solo vencidos':expiryFilter==='missing'?'Sin fecha registrada':`Próximos ${expiryFilter} días`}.</p></div><ListExportActions title="Productos en inventario" rows={visibleProducts} columns={[{title:'Producto',value:p=>productDisplayName(p)},{title:'Código',value:p=>p.code||'—'},{title:'Presentación',value:p=>p.presentation},{title:'Categoría',value:p=>p.category},{title:'Costo',value:p=>p.cost},{title:'Minorista',value:p=>p.retail},{title:'Mayorista',value:p=>p.wholesale},{title:'Stock',value:p=>p.stock},{title:'Vencimiento',value:p=>p.expiry||'Sin fecha'}]}/><CalendarClock size={20}/></div><div className="inventory-products-scroll" role="region" aria-label="Tabla de productos" tabIndex={0}><table className="inventory-products-table"><colgroup><col className="inventory-col-select"/><col className="inventory-col-product"/><col className="inventory-col-price"/><col className="inventory-col-price"/><col className="inventory-col-price"/><col className="inventory-col-stock"/><col className="inventory-col-expiry"/><col className="inventory-col-actions"/></colgroup><thead><tr><th><input aria-label="Seleccionar todos los productos visibles" type="checkbox" checked={visibleProducts.length>0&&visibleProducts.every(p=>selected.includes(p.id))} onChange={e=>selectVisible(e.target.checked)}/></th><th>Producto</th><th>Costo</th><th>Minorista</th><th>Mayorista</th><th>Stock</th><th className="inventory-expiry-cell">Vencimiento</th><th className="inventory-actions-cell">Acciones</th></tr></thead><tbody>{pagedProducts.map(p=><tr key={p.id} className="inventory-product-row" tabIndex={0} role="button" aria-label={"Ver información de "+productDisplayName(p)} title="Haz clic para ver la información del producto" onClick={e=>{if((e.target as HTMLElement).closest("button,input,select,a,label"))return;if(detailClickTimer.current)clearTimeout(detailClickTimer.current);detailClickTimer.current=setTimeout(()=>setDetailProduct(p),260);}} onDoubleClick={e=>{if((e.target as HTMLElement).closest("button,input,select,a,label"))return;if(detailClickTimer.current)clearTimeout(detailClickTimer.current);detailClickTimer.current=null;onEdit(p);}} onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==="Enter"||e.key===" ")){e.preventDefault();setDetailProduct(p);}}}><td onClick={e=>e.stopPropagation()}><input aria-label={"Seleccionar "+p.name} type="checkbox" checked={selected.includes(p.id)} onChange={e=>toggle(p.id,e.target.checked)}/></td><td><div className="product-cell">{p.imageUrl&&<img src={p.imageUrl} alt="" loading="lazy" decoding="async"/>}<div><strong>{productDisplayName(p)}</strong><small>{p.code||'Sin código'} · {p.presentation} · {p.category}</small></div></div></td><td>{money(p.cost)}</td><td>{money(p.retail)}</td><td>{money(p.wholesale)}</td><td><span className={p.stock<=p.minStock?'stock low':'stock'}>{p.stock}{p.unitInventoryEnabled?' '+(p.baseUnitName||'unidades'):''}</span><small>Mín. {p.minStock}{p.unitInventoryEnabled?' '+(p.baseUnitName||'unidades'):''}</small></td><td className="inventory-expiry-cell"><span className={hasExpiredLot(p)?'stock low':hasExpiringLot(p,120)?'stock low':'stock'}>{usesLotExpiry(p) ? (productLotsForExpiry(p).length ? (productLotsForExpiry(p).length===1 ? new Date(productLotsForExpiry(p)[0].expiry+'T00:00:00').toLocaleDateString('es-HN') : 'Varios lotes') : 'Sin lotes activos') : (p.expiry?new Date(p.expiry+'T00:00:00').toLocaleDateString('es-HN'):'Sin fecha')}</span></td><td className="inventory-actions-cell" onClick={e=>e.stopPropagation()}><div className="inventory-row-actions"><button type="button" className="icon-btn inventory-fraction-btn" title={fefoProductIds.includes(p.id)?"Desactiva FEFO antes de fraccionar":"Fraccionar producto"} aria-label={"Fraccionar "+p.name} disabled={fefoProductIds.includes(p.id)||p.itemType==="Servicio"||p.stock<1} onClick={()=>setFractionProduct(p)}><Package size={16}/></button><button className="icon-btn" title="Editar" aria-label={"Editar "+p.name} onClick={()=>onEdit(p)}><Pencil size={16}/></button><button type="button" className="icon-btn" title="Eliminar producto" aria-label={"Eliminar "+p.name} onClick={async()=>{if(window.confirm('¿Eliminar el producto “'+p.name+'”? Solo se permite sin existencias ni referencias históricas.')){if(await onDelete(p.id)){setSelected(current=>current.filter(id=>id!==p.id));if(detailProduct?.id===p.id)setDetailProduct(null);}}}}><Trash2 size={16}/></button></div></td></tr>)}</tbody></table></div><div className="inventory-movement-pagination"><span>Mostrando {visibleProducts.length===0?0:(productPage-1)*productPageSize+1}–{Math.min(productPage*productPageSize,visibleProducts.length)} de {visibleProducts.length} productos</span><div><button type="button" className="secondary" disabled={productPage<=1} onClick={()=>setProductPage(page=>Math.max(1,page-1))}>Anterior</button><span>Página {productPage} de {productPageCount}</span><button type="button" className="secondary" disabled={productPage>=productPageCount} onClick={()=>setProductPage(page=>Math.min(productPageCount,page+1))}>Siguiente</button></div></div></div>
+    <div className="card table-wrap inventory-products-card"><div className="card-title"><div><h3>Productos en inventario</h3><p>{visibleProducts.length} producto(s) · {expiryFilter==='all'?'Todos los vencimientos':expiryFilter==='expired'?'Solo vencidos':expiryFilter==='missing'?'Sin fecha registrada':`Próximos ${expiryFilter} días`}.</p></div><ListExportActions title="Productos en inventario" rows={visibleProducts} columns={[{title:'Producto',value:p=>productDisplayName(p)},{title:'Código',value:p=>p.code||'—'},{title:'Presentación',value:p=>p.presentation},{title:'Categoría',value:p=>p.category},{title:'Costo',value:p=>p.cost},{title:'Minorista',value:p=>p.retail},{title:'Mayorista',value:p=>p.wholesale},{title:'Stock',value:p=>p.stock},{title:'Vencimiento',value:p=>p.expiry||'Sin fecha'}]}/><CalendarClock size={20}/></div><div className="inventory-products-scroll" role="region" aria-label="Tabla de productos" tabIndex={0}><table className="inventory-products-table"><colgroup><col className="inventory-col-select"/><col className="inventory-col-product"/><col className="inventory-col-price"/><col className="inventory-col-price"/><col className="inventory-col-price"/><col className="inventory-col-stock"/><col className="inventory-col-expiry"/><col className="inventory-col-actions"/></colgroup><thead><tr><th><input aria-label="Seleccionar todos los productos visibles" type="checkbox" checked={visibleProducts.length>0&&visibleProducts.every(p=>selectedIds.has(p.id))} onChange={e=>selectVisible(e.target.checked)}/></th><th>Producto</th><th>Costo</th><th>Minorista</th><th>Mayorista</th><th>Stock</th><th className="inventory-expiry-cell">Vencimiento</th><th className="inventory-actions-cell">Acciones</th></tr></thead><tbody>{pagedProducts.map(p=><tr key={p.id} className="inventory-product-row" tabIndex={0} role="button" aria-label={"Ver información de "+productDisplayName(p)} title="Haz clic para ver la información del producto" onClick={e=>{if((e.target as HTMLElement).closest("button,input,select,a,label"))return;if(detailClickTimer.current)clearTimeout(detailClickTimer.current);detailClickTimer.current=setTimeout(()=>setDetailProduct(p),260);}} onDoubleClick={e=>{if((e.target as HTMLElement).closest("button,input,select,a,label"))return;if(detailClickTimer.current)clearTimeout(detailClickTimer.current);detailClickTimer.current=null;onEdit(p);}} onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==="Enter"||e.key===" ")){e.preventDefault();setDetailProduct(p);}}}><td onClick={e=>e.stopPropagation()}><input aria-label={"Seleccionar "+p.name} type="checkbox" checked={selectedIds.has(p.id)} onChange={e=>toggle(p.id,e.target.checked)}/></td><td><div className="product-cell">{p.imageUrl&&<img src={p.imageUrl} alt="" loading="lazy" decoding="async"/>}<div><strong>{productDisplayName(p)}</strong><small>{p.code||'Sin código'} · {p.presentation} · {p.category}</small></div></div></td><td>{money(p.cost)}</td><td>{money(p.retail)}</td><td>{money(p.wholesale)}</td><td><span className={p.stock<=p.minStock?'stock low':'stock'}>{p.stock}{p.unitInventoryEnabled?' '+(p.baseUnitName||'unidades'):''}</span><small>Mín. {p.minStock}{p.unitInventoryEnabled?' '+(p.baseUnitName||'unidades'):''}</small></td><td className="inventory-expiry-cell"><span className={hasExpiredLot(p)?'stock low':hasExpiringLot(p,120)?'stock low':'stock'}>{usesLotExpiry(p) ? (productLotsForExpiry(p).length ? (productLotsForExpiry(p).length===1 ? new Date(productLotsForExpiry(p)[0].expiry+'T00:00:00').toLocaleDateString('es-HN') : 'Varios lotes') : 'Sin lotes activos') : (p.expiry?new Date(p.expiry+'T00:00:00').toLocaleDateString('es-HN'):'Sin fecha')}</span></td><td className="inventory-actions-cell" onClick={e=>e.stopPropagation()}><div className="inventory-row-actions"><button type="button" className="icon-btn inventory-fraction-btn" title={fefoProductIds.includes(p.id)?"Desactiva FEFO antes de fraccionar":"Fraccionar producto"} aria-label={"Fraccionar "+p.name} disabled={fefoProductIds.includes(p.id)||p.itemType==="Servicio"||p.stock<1} onClick={()=>setFractionProduct(p)}><Package size={16}/></button><button className="icon-btn" title="Editar" aria-label={"Editar "+p.name} onClick={()=>onEdit(p)}><Pencil size={16}/></button><button type="button" className="icon-btn" title="Eliminar producto" aria-label={"Eliminar "+p.name} onClick={async()=>{if(window.confirm('¿Eliminar el producto “'+p.name+'”? Solo se permite sin existencias ni referencias históricas.')){if(await onDelete(p.id)){setSelected(current=>current.filter(id=>id!==p.id));if(detailProduct?.id===p.id)setDetailProduct(null);}}}}><Trash2 size={16}/></button></div></td></tr>)}</tbody></table></div><div className="inventory-movement-pagination"><span>Mostrando {visibleProducts.length===0?0:(productPage-1)*productPageSize+1}–{Math.min(productPage*productPageSize,visibleProducts.length)} de {visibleProducts.length} productos</span><div><button type="button" className="secondary" disabled={productPage<=1} onClick={()=>setProductPage(page=>Math.max(1,page-1))}>Anterior</button><span>Página {productPage} de {productPageCount}</span><button type="button" className="secondary" disabled={productPage>=productPageCount} onClick={()=>setProductPage(page=>Math.min(productPageCount,page+1))}>Siguiente</button></div></div></div>
 
 
     </>}
@@ -244,8 +257,8 @@ export function Inventory({canManagePriority=false,products, allProducts, search
     {labelsOpen && <div className="modal-backdrop label-backdrop"><div className="modal labels-modal" style={{width:"min(1180px, calc(100vw - 32px))",maxWidth:"1180px",maxHeight:"calc(100vh - 32px)",overflowY:"auto",boxSizing:"border-box"}}><div className="modal-head no-print"><div><h2>Selección múltiple de productos</h2><p>Marca los productos que deseas incluir en las etiquetas. Puedes buscar y cambiar la selección aquí.</p></div><button className="icon-btn" aria-label="Cerrar ventana" onClick={()=>setLabelsOpen(false)}><X/></button></div>
       <div className="label-picker no-print" style={{display:"grid",gridTemplateColumns:"minmax(0, 1fr) minmax(260px, 0.9fr)",gap:16,alignItems:"start",minWidth:0}}>
         <div className="label-picker-toolbar" style={{gridColumn:"1 / -1",display:"flex",gap:12,alignItems:"center",minWidth:0,flexWrap:"wrap"}}><div className="search label-picker-search" style={{flex:"1 1 280px",minWidth:0,width:"100%",boxSizing:"border-box"}}><Search size={17}/><input value={labelSearch} onChange={e=>setLabelSearch(e.target.value)} placeholder="Buscar por nombre, código o categoría..." aria-label="Buscar productos para etiquetas"/></div><span className="count">{selected.length} seleccionado(s)</span></div>
-        <div className="label-picker-bulk" style={{display:"flex",flexDirection:"column",alignItems:"stretch",gap:12,minWidth:0}}><label><input type="checkbox" checked={labelProducts.length>0&&labelProducts.every(p=>selected.includes(p.id))} onChange={e=>selectLabelVisible(e.target.checked)}/> Seleccionar todos los resultados ({labelProducts.length})</label><button type="button" className="secondary" onClick={()=>setSelected([])} disabled={selected.length===0}>Limpiar selección</button></div>
-        <div className="label-picker-list" style={{minWidth:0,width:"100%",maxHeight:"340px",overflowY:"auto",overflowX:"hidden",boxSizing:"border-box"}}>{labelProducts.map(p=><label key={p.id} className={selected.includes(p.id)?'label-picker-item is-selected':'label-picker-item'}><input type="checkbox" checked={selected.includes(p.id)} onChange={e=>toggle(p.id,e.target.checked)}/>{p.imageUrl?<img src={p.imageUrl} alt="" loading="lazy" decoding="async"/>:<span className="label-picker-placeholder"><Barcode size={18}/></span>}<span className="label-picker-details" style={{minWidth:0,flex:"1 1 auto",overflowWrap:"anywhere",wordBreak:"normal"}}><strong>{productDisplayName(p)}</strong><small>{p.code||'Sin código'} · {p.presentation||p.category}</small></span><span className="label-picker-price">{money(p.retail)}</span></label>)}{labelProducts.length===0&&<p className="label-picker-empty">No se encontraron productos con esa búsqueda.</p>}</div>
+        <div className="label-picker-bulk" style={{display:"flex",flexDirection:"column",alignItems:"stretch",gap:12,minWidth:0}}><label><input type="checkbox" checked={labelProducts.length>0&&labelProducts.every(p=>selectedIds.has(p.id))} onChange={e=>selectLabelVisible(e.target.checked)}/> Seleccionar todos los resultados ({labelProducts.length})</label><button type="button" className="secondary" onClick={()=>setSelected([])} disabled={selected.length===0}>Limpiar selección</button></div>
+        <div className="label-picker-list" style={{minWidth:0,width:"100%",maxHeight:"340px",overflowY:"auto",overflowX:"hidden",boxSizing:"border-box"}}>{labelProducts.map(p=><label key={p.id} className={selectedIds.has(p.id)?'label-picker-item is-selected':'label-picker-item'}><input type="checkbox" checked={selectedIds.has(p.id)} onChange={e=>toggle(p.id,e.target.checked)}/>{p.imageUrl?<img src={p.imageUrl} alt="" loading="lazy" decoding="async"/>:<span className="label-picker-placeholder"><Barcode size={18}/></span>}<span className="label-picker-details" style={{minWidth:0,flex:"1 1 auto",overflowWrap:"anywhere",wordBreak:"normal"}}><strong>{productDisplayName(p)}</strong><small>{p.code||'Sin código'} · {p.presentation||p.category}</small></span><span className="label-picker-price">{money(p.retail)}</span></label>)}{labelProducts.length===0&&<p className="label-picker-empty">No se encontraron productos con esa búsqueda.</p>}</div>
         <p className="label-picker-note" style={{minWidth:0,margin:0,overflowWrap:"anywhere"}}>{selectedProducts.length} producto(s) seleccionado(s) con código listo para imprimir. Los productos sin código necesitan que se les asigne uno antes de generar etiquetas.</p>
       </div>
       {selectedProducts.length>0 ? <div className="print-labels" style={{display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(240px, 1fr))",gap:12,minWidth:0,marginTop:16}}>{selectedProducts.map(p=><BarcodeLabel key={p.id} product={p}/>)}</div> : <div className="form-error no-print">Selecciona al menos un producto que tenga código de barras para preparar las etiquetas.</div>}
