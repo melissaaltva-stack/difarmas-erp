@@ -232,7 +232,7 @@ export function Purchases({settings,products,sales,purchases,cart,setCart,search
     <div className="purchase-detail-heading">
       <div>
         <h3>Detalle de compra</h3>
-        <p>{cart.length} {cart.length===1?'producto agregado':'productos agregados'}</p>
+        <span className="purchase-detail-heading-count">{cart.length} {cart.length===1?'producto':'productos'}</span>
       </div>
       <button type="button" className="secondary purchase-add-product" onClick={onOpenNewProduct}><Plus size={15}/>Agregar producto</button>
     </div>
@@ -250,20 +250,23 @@ export function Purchases({settings,products,sales,purchases,cart,setCart,search
           <div className="purchase-detail-list">
             {cart.map(i=><div className="purchase-row purchase-row-expiry" key={purchaseLineId(i)}>
               <div className="purchase-detail-product">
-                <button type="button" className="purchase-product-edit-link" style={{border:0,background:"transparent",padding:0,color:"inherit",font:"inherit",textAlign:"left",cursor:"pointer"}} onClick={()=>onEditProduct(products.find(product=>product.id===i.id)??i)} title={`Editar ${i.name}`}><strong>{i.name}</strong></button><small>{i.code||'Sin código'}</small><label className="helper" style={{display:'grid',gap:3}}>N.º de lote<input maxLength={80} value={i.lot??''} onChange={e=>updateLot(purchaseLineId(i),e.target.value)} placeholder="Lote indicado por proveedor" aria-label={`Número de lote de ${i.name}`}/></label>{i.unitInventoryEnabled&&<label className="helper" style={{display:'grid',gap:3}}>Presentación de compra<select value={i.purchaseUnit??i.baseUnitName??'Unidad'} onChange={e=>changePurchaseUnit(purchaseLineId(i),e.target.value)}>{purchaseOptions(i).map(option=><option key={option.name} value={option.name}>{option.name} · {option.unitsPerPresentation} {i.baseUnitName||'unidades'}</option>)}</select></label>}<small>{i.baseUnitsPerPurchase&&i.baseUnitsPerPurchase>1?`Equivale a ${i.baseUnitsPerPurchase} ${i.baseUnitName||'unidades'} por empaque`:i.purchaseUnit||i.presentation}</small>
+                <button type="button" className="purchase-product-edit-link" onClick={()=>onEditProduct(products.find(product=>product.id===i.id)??i)} title={`Editar ${i.name}`}><strong>{i.name}</strong></button>
+                <small className="purchase-product-meta">{i.code||'Sin código'} · {i.baseUnitsPerPurchase&&i.baseUnitsPerPurchase>1?`${i.baseUnitsPerPurchase} ${i.baseUnitName||'unidades'} por empaque`:i.purchaseUnit||i.presentation}</small>
+                <label className="purchase-compact-field"><span>Lote</span><input maxLength={80} value={i.lot??''} onChange={e=>updateLot(purchaseLineId(i),e.target.value)} placeholder="N.º de lote" aria-label={`Número de lote de ${i.name}`}/></label>
+                {i.unitInventoryEnabled&&<label className="purchase-compact-field"><span>Presentación</span><select value={i.purchaseUnit??i.baseUnitName??'Unidad'} onChange={e=>changePurchaseUnit(purchaseLineId(i),e.target.value)} aria-label={`Presentación de compra de ${i.name}`}>{purchaseOptions(i).map(option=><option key={option.name} value={option.name}>{option.name} · {option.unitsPerPresentation} {i.baseUnitName||'unidades'}</option>)}</select></label>}
               </div>
               <div className="purchase-detail-expiry-cell">
                 <label className="purchase-expiry-label">
-                  
+                  <span className="purchase-mobile-caption">Vencimiento</span>
                   <input type="date" value={i.expiry||''} onChange={e=>updateExpiry(purchaseLineId(i),e.target.value)} aria-label={`Fecha de vencimiento de ${i.name}`}/>
                 </label>
               </div>
               <label className="purchase-cost-label">
-                
+                <span className="purchase-mobile-caption">Costo unitario</span>
                 <input type="number" min="0" step="0.01" value={i.unitCost} onChange={e=>updateCost(purchaseLineId(i),Number(e.target.value))} aria-label={`Costo unitario de ${i.name}`}/>
               </label>
               <label className="purchase-isv-label">
-                
+                <span className="purchase-mobile-caption">ISV</span>
                 <select value={purchaseTaxRate(i)} onChange={e=>updatePurchaseTax(purchaseLineId(i),Number(e.target.value))} aria-label={`ISV de compra de ${i.name}`}>
                   <option value={0}>Exento</option><option value={15}>15%</option><option value={18}>18%</option>
                 </select>
@@ -285,9 +288,7 @@ export function Purchases({settings,products,sales,purchases,cart,setCart,search
         <span>Productos <strong>{cart.length}</strong></span>
         <span>Unidades base <strong>{cart.reduce((sum,item)=>sum+item.qty*(item.baseUnitsPerPurchase??1),0)}</strong></span>
       </div>
-      <div className="purchase-detail-totals">
-      </div>
-    </div>
+     </div>
   </div></section><aside className="card checkout" id="purchase-reception"><h3>Resumen y recepción</h3>
     <div className="purchase-invoice-summary"><span>Factura proveedor</span><strong>{invoiceNumber.trim()||'Sin número registrado'}</strong><small>{invoiceDate?new Date(invoiceDate+'T12:00:00').toLocaleDateString('es-HN'):'Fecha no indicada'}</small></div><div className="summary-line"><span>Subtotal de productos</span><strong>{money(itemsTotal)}</strong></div><div className="summary-line"><span>ISV</span><strong>{money(purchaseTaxTotal)}</strong></div><div className="summary-line"><span>Términos de pago</span><strong>{paymentTerms}</strong></div>{creditTerm&&<div className="summary-line"><span>Fecha de crédito</span><strong>{dueDate?new Date(dueDate+'T12:00:00').toLocaleDateString('es-HN'):'—'}</strong></div>}<div className="summary-line"><span>Unidades mínimas</span><strong>{cart.reduce((s,i)=>s+i.qty*(i.baseUnitsPerPurchase??1),0)}</strong></div><div className="grand"><span>Total factura</span><strong>{money(total)}</strong></div>{incompleteLot&&<p className="form-error" role="alert">Completa el número de lote y la fecha de vencimiento de los productos con control FEFO.</p>}{error&&!priceReviewOpen&&<p className="form-error" role="alert">{error}</p>}<button type="button" className="secondary" disabled={!cart.length||!supplier.trim()||receiving} onClick={printPurchaseOrder}><Printer size={16}/> Imprimir orden de compra</button><button type="button" ref={receiveButtonRef} className="primary checkout-btn" disabled={!canReceive} aria-haspopup={priceProposals.length?'dialog':undefined} onClick={requestReceipt}>{receiving?'Confirmando guardado…':'Recibir mercancía'}</button></aside></div>
   <label className="purchase-notes-label purchase-detail-notes purchase-page-notes">
