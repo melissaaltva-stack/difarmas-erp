@@ -1,14 +1,14 @@
 import {readProductImage} from '../services/productImage';
 import {SalesPriorityManager} from './SalesPriority';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ListExportActions } from './ListExportActions';
-import { ProductExcelImport } from './ProductExcelImport';
+const ProductExcelImport=lazy(()=>import('./ProductExcelImport').then(m=>({default:m.ProductExcelImport})));
 import { QuickSupplierModal } from './QuickSupplierModal';
 import JsBarcode from 'jsbarcode';
 import { Search, Plus, Pencil, History, X, AlertTriangle, Printer, Barcode, Image as ImageIcon, CalendarClock, ChevronDown, Trash2, Package, Pill, DollarSign, Info, Truck, Tags, FileSpreadsheet, TrendingUp } from 'lucide-react';
 import type { InventoryLot, InventoryMovement, LotKardexMovement, Product, Supplier, InventoryTransfer, BranchConfig, WarehouseConfig, ErpSettings, ProductCatalogs } from '../domain/types';
-import { InventoryTransfers } from './InventoryTransfers';
-import { InventoryLotsKardex } from './InventoryLotsKardex';
+const InventoryTransfers=lazy(()=>import('./InventoryTransfers').then(m=>({default:m.InventoryTransfers})));
+const InventoryLotsKardex=lazy(()=>import('./InventoryLotsKardex').then(m=>({default:m.InventoryLotsKardex})));
 import { dateKey, isValidDateOnly, localDateKey } from '../utils/dates';
 import { knownPackageUnits, fractionExpiryValid } from '../services/fractionService';
 
@@ -170,7 +170,7 @@ export function Inventory({canManagePriority=false,products, allProducts, search
     {activeInventoryTab==='inventory' && <>
     <div className="inventory-view-switch"><label htmlFor="inventory-section-select">Vista</label><select id="inventory-section-select" value={inventoryView} onChange={e=>setInventoryView(e.target.value as 'products'|'lots'|'kardex')}><option value="products">Productos</option><option value="lots">Lotes</option><option value="kardex">Kardex FEFO</option></select></div>
     {inventoryView==='products' && <>
-    <div className="inventory-toolbar card"><div className="search"><Search size={17}/><input value={search} onChange={e=>{setSearch(e.target.value);setProductPage(1);}} placeholder="Buscar por código, producto, categoría..." /></div><span className="count">{products.length} productos</span><button type="button" className="secondary" onClick={()=>setImportOpen(true)}><FileSpreadsheet size={16}/> Cargar desde Excel</button></div>{importOpen&&<ProductExcelImport products={allProducts} catalogs={catalogs} onImport={onImportProducts} onClose={()=>setImportOpen(false)}/>}
+    <div className="inventory-toolbar card"><div className="search"><Search size={17}/><input value={search} onChange={e=>{setSearch(e.target.value);setProductPage(1);}} placeholder="Buscar por código, producto, categoría..." /></div><span className="count">{products.length} productos</span><button type="button" className="secondary" onClick={()=>setImportOpen(true)}><FileSpreadsheet size={16}/> Cargar desde Excel</button></div>{importOpen&&<Suspense fallback={<span role="status" className="muted" style={{padding:12}}>Cargando…</span>}><ProductExcelImport products={allProducts} catalogs={catalogs} onImport={onImportProducts} onClose={()=>setImportOpen(false)}/></Suspense>}
     <div className="inventory-alerts">
       {lowStock.length > 0 && <div className="card alert-card"><AlertTriangle size={18}/><div><strong>{lowStock.length} con stock bajo</strong><small>{lowStock.slice(0,3).map(p=>p.name).join(', ')}</small></div></div>}
       {expired.length > 0 && <div className="card alert-card danger"><AlertTriangle size={18}/><div><strong>{expired.length} vencido(s)</strong><small>{expired.slice(0,3).map(p=>p.name).join(', ')}</small></div></div>}
@@ -181,7 +181,7 @@ export function Inventory({canManagePriority=false,products, allProducts, search
 
 
     </>}
-    {inventoryView!=='products' && <InventoryLotsKardex view={inventoryView} products={allProducts} lots={lots} kardex={lotKardex} fefoProductIds={fefoProductIds} onAddOpeningLot={onAddOpeningLot} onActivate={onActivateFefo} onAdjustLot={onAdjustLot}/>}
+    {inventoryView!=='products' && <Suspense fallback={<span role="status" className="muted" style={{padding:12}}>Cargando…</span>}><InventoryLotsKardex view={inventoryView} products={allProducts} lots={lots} kardex={lotKardex} fefoProductIds={fefoProductIds} onAddOpeningLot={onAddOpeningLot} onActivate={onActivateFefo} onAdjustLot={onAdjustLot}/></Suspense>}
     </>}
     {activeInventoryTab==='expiry' && <div className="inventory-tab-panel">
       <div className="inventory-toolbar card">
@@ -251,7 +251,7 @@ export function Inventory({canManagePriority=false,products, allProducts, search
         </div>}
       </section>
     </div>}
-    {activeInventoryTab==='transfers' && <InventoryTransfers products={allProducts} transfers={transfers} onCreate={onCreateTransfer} onReceive={onReceiveTransfer} canWrite={canWriteTransfers} branches={branches} warehouses={warehouses}/>}
+    {activeInventoryTab==='transfers' && <Suspense fallback={<span role="status" className="muted" style={{padding:12}}>Cargando…</span>}><InventoryTransfers products={allProducts} transfers={transfers} onCreate={onCreateTransfer} onReceive={onReceiveTransfer} canWrite={canWriteTransfers} branches={branches} warehouses={warehouses}/></Suspense>}
     {fractionProduct&&<FractionInventoryModal product={fractionProduct} onClose={()=>setFractionProduct(null)} onConfirm={(packageQuantity,unitsPerPackage,presentationName,unitsPerPresentation,baseUnitName)=>{const ok=onFraction(fractionProduct.id,packageQuantity,unitsPerPackage,presentationName,unitsPerPresentation,baseUnitName);if(ok)setFractionProduct(null);return ok;}}/>}
     {detailProduct && !labelsOpen && <InventoryProductDetails product={detailProduct} onClose={()=>setDetailProduct(null)} onPrintLabel={(p)=>{setSelected([p.id]);setLabelsOpen(true);}} onEdit={(p)=>{setDetailProduct(null);onEdit(p);}}/>}
     {labelsOpen && <div className="modal-backdrop label-backdrop"><div className="modal labels-modal" style={{width:"min(1180px, calc(100vw - 32px))",maxWidth:"1180px",maxHeight:"calc(100vh - 32px)",overflowY:"auto",boxSizing:"border-box"}}><div className="modal-head no-print"><div><h2>Selección múltiple de productos</h2><p>Marca los productos que deseas incluir en las etiquetas. Puedes buscar y cambiar la selección aquí.</p></div><button className="icon-btn" aria-label="Cerrar ventana" onClick={()=>setLabelsOpen(false)}><X/></button></div>
