@@ -1,5 +1,5 @@
 import {memo,useMemo,useState} from 'react';
-import {ChevronDown,PackagePlus,Search} from 'lucide-react';
+import {Search} from 'lucide-react';
 import type {MissingProductRequest} from '../domain/types';
 import './purchase-requested-products.css';
 
@@ -7,12 +7,10 @@ const normalize=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/
 const formatDate=(value:string)=>{const date=new Date(value);return Number.isNaN(date.getTime())?'—':date.toLocaleDateString('es-HN');};
 const pageSize=10;
 
-export const PurchaseRequestedProducts=memo(function PurchaseRequestedProducts({requests,ready,onSearchProduct,disabled=false}:{requests:readonly MissingProductRequest[];ready:boolean;onSearchProduct:(name:string)=>void;disabled?:boolean}){
- const [open,setOpen]=useState(false);
+export const PurchaseRequestedProducts=memo(function PurchaseRequestedProducts({open,requests,ready,onSearchProduct,disabled=false}:{open:boolean;requests:readonly MissingProductRequest[];ready:boolean;onSearchProduct:(name:string)=>void;disabled?:boolean}){
  const [query,setQuery]=useState('');
  const [status,setStatus]=useState<MissingProductRequest['status']|'all'>('all');
  const [page,setPage]=useState(1);
- const pending=useMemo(()=>requests.filter(r=>r.status==='Pendiente').length,[requests]);
  const filtered=useMemo(()=>{
   const term=normalize(query);
   return requests.filter(r=>(status==='all'||r.status===status)&&(!term||normalize([r.name,r.presentation,r.notes].join(' ')).includes(term))).sort((a,b)=>String(b.requestedAt).localeCompare(String(a.requestedAt))||b.id-a.id);
@@ -20,13 +18,10 @@ export const PurchaseRequestedProducts=memo(function PurchaseRequestedProducts({
  const pages=Math.max(1,Math.ceil(filtered.length/pageSize));
  const currentPage=Math.min(page,pages);
  const rows=filtered.slice((currentPage-1)*pageSize,currentPage*pageSize);
- return <section className="card purchase-requested-products" aria-labelledby="purchase-requested-heading">
-  <button type="button" className="purchase-requested-toggle" aria-expanded={open} aria-controls="purchase-requested-content" onClick={()=>setOpen(v=>!v)}>
-   <PackagePlus size={19} aria-hidden="true"/><strong id="purchase-requested-heading">Productos solicitados</strong>
-   {ready&&<span className="purchase-requested-count">{pending} pendientes · {requests.length} registros</span>}
-   <ChevronDown size={16} className={open?'is-open':''} aria-hidden="true"/>
-  </button>
-  {open&&<div id="purchase-requested-content" className="purchase-requested-content">
+ if(!open)return null;
+ return <section className="card purchase-requested-products" id="purchase-requested-content" aria-labelledby="purchase-requested-heading">
+  <h3 id="purchase-requested-heading" className="purchase-requested-heading">Productos solicitados</h3>
+  <div className="purchase-requested-content">
    {!ready?<p role="status">Datos pendientes de sincronización o sin acceso.</p>:<>
     <div className="purchase-requested-filters">
      <div className="search"><Search size={16}/><input aria-label="Buscar productos solicitados" placeholder="Buscar producto, presentación o nota..." value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/></div>
@@ -38,6 +33,6 @@ export const PurchaseRequestedProducts=memo(function PurchaseRequestedProducts({
     </tbody></table></div>
     {pages>1&&<div className="purchase-list-pagination"><button className="secondary" type="button" disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)}>Anterior</button><span>Página {currentPage} de {pages}</span><button className="secondary" type="button" disabled={currentPage>=pages} onClick={()=>setPage(currentPage+1)}>Siguiente</button></div>}
    </>}
-  </div>}
+  </div>
  </section>;
 });

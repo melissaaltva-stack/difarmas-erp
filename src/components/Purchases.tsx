@@ -8,7 +8,7 @@ import { ListExportActions } from './ListExportActions';
 import { PurchaseRequestedProducts } from './PurchaseRequestedProducts';
 import type { MissingProductRequest } from '../domain/types';
 import type { Dispatch, SetStateAction } from 'react';
-import { ShoppingCart, Search, Boxes, History, TrendingUp, TrendingDown, Minus, AlertTriangle, Sparkles, Plus, Trash2, UserPlus, ClipboardList, Printer } from 'lucide-react';
+import { ShoppingCart, Search, Boxes, History, TrendingUp, TrendingDown, Minus, AlertTriangle, Sparkles, Plus, Trash2, UserPlus, ClipboardList, Printer, PackagePlus } from 'lucide-react';
 import type { ErpSettings, PurchaseItem, Product, Supplier, PurchaseCostHistoryEntry, SaleRecord, PurchaseRecord } from '../domain/types';
 import { buildPurchaseRecommendations } from '../services/purchaseRecommendationService';
 import { isValidDateOnly, localDateKey } from '../utils/dates';
@@ -36,6 +36,8 @@ export function Purchases({settings,products,sales,purchases,cart,setCart,search
   const [showSuggestedPurchases,setShowSuggestedPurchases]=useState(false);
   const [showPurchaseHistory,setShowPurchaseHistory]=useState(false);
   const [showSupplierReturnsModal,setShowSupplierReturnsModal]=useState(false);
+  const [showRequestedProducts,setShowRequestedProducts]=useState(false);
+  const pendingRequests=useMemo(()=>missingProductRequests.filter(request=>request.status==='Pendiente').length,[missingProductRequests]);
   const [showCostComparison,setShowCostComparison]=useState(false);
   const searchIndex=useMemo(()=>buildCatalogSearchIndex(products,p=>[p.code,p.name]),[products]);
   const results=useMemo(()=>searchCatalog(searchIndex,search,6),[searchIndex,search]);
@@ -210,9 +212,10 @@ export function Purchases({settings,products,sales,purchases,cart,setCart,search
   return <div className="content">
   <div className="page-intro standard-invoice-shortcuts">
     <button type="button" className="orders-pending-shortcut" onClick={()=>setShowSupplierReturnsModal(true)} aria-label="Cambios y devoluciones"><span className="orders-pending-shortcut-icon"><ClipboardList size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Cambios y devoluciones</strong><small>Gestiona devoluciones a proveedores</small></span></button>
+    <button type="button" className="orders-pending-shortcut" onClick={()=>setShowRequestedProducts(open=>!open)} aria-label="Productos solicitados" aria-expanded={showRequestedProducts} aria-controls={showRequestedProducts?'purchase-requested-content':undefined}><span className="orders-pending-shortcut-icon"><PackagePlus size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Productos solicitados</strong><small>{requestsReady?`${pendingRequests} pendientes · ${missingProductRequests.length} registros`:'Consultar solicitudes de POS'}</small></span></button>
   </div>
   <div id="purchases-panel">
-  <PurchaseRequestedProducts requests={missingProductRequests} ready={requestsReady} onSearchProduct={name=>{setSearch(name);document.getElementById('purchase-order')?.scrollIntoView({block:'start',behavior:'smooth'});}} disabled={receiving}/>
+  <PurchaseRequestedProducts open={showRequestedProducts} requests={missingProductRequests} ready={requestsReady} onSearchProduct={name=>{setSearch(name);document.getElementById('purchase-order')?.scrollIntoView({block:'start',behavior:'smooth'});}} disabled={receiving}/>
   <div className="ai-purchase-launch" id="purchase-ai"><button className="primary" type="button" onClick={()=>setShowSuggestedPurchases(open=>!open)}><Sparkles size={17}/>{showSuggestedPurchases?'Ocultar compras sugeridas con IA':'Compras sugeridas con IA'}</button></div>
   {showSuggestedPurchases&&<section className="card ai-purchase-recommendations">
     <div className="ai-purchase-heading"><div className="ai-purchase-icon"><Sparkles size={20}/></div><div><h3>Compras sugeridas inteligentes</h3><p>Analiza ventas de los últimos 60 días, existencia, stock mínimo y cobertura estimada. No genera pedidos automáticamente.</p></div><span className="ai-purchase-count">{recommendations.length} sugerencia(s)</span></div>
