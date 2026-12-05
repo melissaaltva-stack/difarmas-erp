@@ -10,7 +10,7 @@ import { fractionPlan } from '../services/fractionService';
 import { buildSaleRecord, createReceivableFromSale } from '../services/salesService';
 import { createPayableFromPurchase } from '../services/purchaseService';
 import { createInventoryMovementsForPurchase, createInventoryMovementsForSale } from '../services/inventoryMovementService';
-import { loadErpSnapshot, saveErpSnapshot, saveQuotesForUser, saveProductDelta, savePurchaseDelta, snapshotFieldsEqual, sharedInventoryEnabled, acceptSharedSnapshotBaseline, getCentralInvoiceNumber, type ErpSnapshot } from '../services/remoteErpState';
+import { loadErpSnapshot, saveErpSnapshot, saveQuotesForUser, saveProductDelta, savePurchaseDelta, snapshotFieldsEqual, recoveryRevision, verifyRecoveryRevision, sharedInventoryEnabled, acceptSharedSnapshotBaseline, getCentralInvoiceNumber, type ErpSnapshot } from '../services/remoteErpState';
 import { ensureCustomerCodes } from '../services/customerCodeService';
 import { canWriteSnapshot, guardSnapshotSetter } from '../services/snapshotWriteGuard';
 import { isExpiryAtLeastSixMonths } from '../services/expiryService';
@@ -219,6 +219,11 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   const [remoteReady, setRemoteReady] = useState(false);
   const [syncStatus, setSyncStatus] = useState<'loading'|'saving'|'synced'|'error'>('loading');
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [recoveryCandidate,setRecoveryCandidate]=useState<{userId:string;revision:string;snapshot:ErpSnapshot}|null>(null);
+  const [recoveryChecking,setRecoveryChecking]=useState(false);
+  const [recoveryRequest,setRecoveryRequest]=useState(0);
+  const [readRetry,setReadRetry]=useState(0);
+  const readAttempts=useRef(0);
   const syncStateRef = useRef<{remoteReady:boolean;syncStatus:'loading'|'saving'|'synced'|'error'}>({remoteReady:false,syncStatus:'loading'});
   syncStateRef.current = {remoteReady, syncStatus};
   const numberingInProgress = useRef(false);
@@ -289,6 +294,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   useEffect(() => {
     if (demoMode || hrOnly) { setRemoteReady(true); setSyncStatus('synced'); setSyncError(null); return; }
     let activeRequest = true;
+    setRecoveryCandidate(null);
     setRemoteReady(false);
     setSyncStatus('loading');
     setSyncError(null);
@@ -329,6 +335,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
         setMonthlyGoal(remote.monthlyGoal);
         setFixedExpenses(remote.fixedExpenses);
       }
+      readAttempts.current=0;
       setRemoteReady(true);
       setSyncStatus(readOnly?'synced':'saving');
       setSyncError(null);
@@ -340,7 +347,59 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       setSyncError(error instanceof Error ? error.message : 'No se pudieron leer los datos de Supabase. Verifica la conexión y la configuración.');
     });
     return () => { activeRequest = false; };
-  }, [userId, demoMode, readOnly, hrOnly]);
+  }, [userId, demoMode, readOnly, hrOnly, readRetry]);
+
+  // Initial reads may be retried; they do not replay a commercial write.
+  useEffect(()=>{
+    if(demoMode||hrOnly||remoteReady||syncStatus!=='error')return;
+    const retry=()=>{readAttempts.current++;setReadRetry(n=>n+1);};
+    const online=()=>{readAttempts.current=0;retry();};
+    window.addEventListener('online',online);
+    const delays=[2000,5000,12000];
+    const timer=readAttempts.current<delays.length&&navigator.onLine!==false?window.setTimeout(retry,delays[readAttempts.current]):undefined;
+    return ()=>{window.removeEventListener('online',online);if(timer!==undefined)window.clearTimeout(timer);};
+  },[userId,demoMode,hrOnly,remoteReady,syncStatus,readRetry]);
+
+  // A transactional failure leaves the visible snapshot untouched. Unlock only
+  // if the server still reports the exact pre-write revision. A changed revision
+  // can mean another session wrote, or our failed request actually committed.
+  useEffect(()=>{
+    if(!recoveryCandidate||syncStatus!=='error'||demoMode||readOnly||hrOnly)return;
+    if(recoveryCandidate.userId!==userId||recoveryCandidate.snapshot!==snapshot){
+      setRecoveryCandidate(null);return;
+    }
+    let cancelled=false,running=false,attempt=0,timer:number|undefined;
+    const delays=[1500,4000,10000];
+    const schedule=()=>{if(!cancelled&&attempt<delays.length&&navigator.onLine!==false)timer=window.setTimeout(()=>void check(),delays[attempt]);};
+    const check=async()=>{
+      if(cancelled||running||navigator.onLine===false)return;
+      if(timer!==undefined){window.clearTimeout(timer);timer=undefined;}
+      running=true;attempt++;setRecoveryChecking(true);
+      try{
+        const unchanged=await verifyRecoveryRevision(userId,recoveryCandidate.revision);
+        if(cancelled)return;
+        setRecoveryCandidate(null);
+        if(unchanged){
+          syncStateRef.current={remoteReady:true,syncStatus:'synced'};
+          setSyncError(null);setSyncStatus('synced');
+        }else{
+          setSyncError('La versión guardada cambió. Verifica el historial y sincroniza antes de repetir la operación.');
+        }
+      }catch{if(!cancelled)schedule();}
+      finally{running=false;if(!cancelled)setRecoveryChecking(false);}
+    };
+    const online=()=>{attempt=0;void check();};
+    window.addEventListener('online',online);
+    if(recoveryRequest>0)void check();else schedule();
+    return ()=>{cancelled=true;window.removeEventListener('online',online);if(timer!==undefined)window.clearTimeout(timer);};
+  },[recoveryCandidate,recoveryRequest,snapshot,syncStatus,userId,demoMode,readOnly,hrOnly]);
+  useEffect(()=>{if(!recoveryCandidate||syncStatus!=='error')setRecoveryChecking(false);},[recoveryCandidate,syncStatus]);
+  const retrySync=()=>{
+    if(syncStatus!=='error'||recoveryChecking)return;
+    if(!remoteReady){readAttempts.current=0;setReadRetry(n=>n+1);}
+    else if(recoveryCandidate)setRecoveryRequest(n=>n+1);
+  };
+  const canRetrySync=syncStatus==='error'&&(!remoteReady||Boolean(recoveryCandidate));
 
   useEffect(() => {
     if (!remoteReady || demoMode || readOnly || hrOnly) return;
@@ -388,6 +447,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       setQuotes(nextQuotes);
       return quote;
     }
+    const priorRevision=recoveryRevision(userId);
     // Cancel a delayed autosave captured before this edit. Any save already
     // queued completes first; the quote update then merges only the quotes field.
     if (autoSaveTimerRef.current !== null) {
@@ -410,6 +470,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       const message = error instanceof Error ? error.message : 'No se pudo guardar la cotización en Supabase.';
       setSyncStatus('error');
       setSyncError(message);
+      if(priorRevision){setRecoveryRequest(0);setRecoveryCandidate({userId,revision:priorRevision,snapshot});}
       throw new Error(message);
     }
   };
@@ -565,6 +626,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   // Never mutate visible commercial state or acknowledge printing before the database responds.
   const confirmSaleSnapshot=async(next:ErpSnapshot,apply:()=>void,persist:()=>Promise<void>=()=>saveErpSnapshot(userId,next)):Promise<boolean>=>{
     if(saleInProgress.current||!canWriteSnapshotNow())return false;
+    const priorRevision=demoMode?null:recoveryRevision(userId);
     saleInProgress.current=true;
     syncStateRef.current={remoteReady:true,syncStatus:'saving'};
     if(autoSaveTimerRef.current!==null){window.clearTimeout(autoSaveTimerRef.current);autoSaveTimerRef.current=null;}
@@ -577,6 +639,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     }catch(error){
       syncStateRef.current={remoteReady:true,syncStatus:'error'};
       setSyncStatus('error');setSyncError(error instanceof Error?error.message:'No se confirmó el guardado. Recarga y verifica el historial antes de repetir.');
+      if(priorRevision){setRecoveryRequest(0);setRecoveryCandidate({userId,revision:priorRevision,snapshot});}
       return false;
     }finally{saleInProgress.current=false;}
   };
@@ -1133,5 +1196,5 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   const guardedSetPurchaseLogistics=guardSnapshotSetter(setPurchaseLogistics,canWriteSnapshotNow);
   const guardedSetSaleAdjustments = guardSnapshotSetter(setSaleAdjustments, canWriteSnapshotNow);
 
-  return {active,setActive,saveAccounting,saveFinance,saveDocumentSettings,inventoryTransfers,createInventoryTransfer,receiveInventoryTransfer,fractionInventoryProduct,purchaseLogistics,setPurchaseLogistics:guardedSetPurchaseLogistics,inventoryLots,lotKardex,fefoProductIds,registerOpeningLot,activateFefo,adjustInventoryLot,hrEmployees,setHrEmployees:guardedSetHrEmployees,hrAttendance,setHrAttendance:guardedSetHrAttendance,hrLeaveRequests,setHrLeaveRequests:guardedSetHrLeaveRequests,accountingAccounts,setAccountingAccounts:guardedSetAccountingAccounts,accountingEntries,setAccountingEntries:guardedSetAccountingEntries,orders,saveOrder,updateOrder,deleteOrder,customers,setCustomers:guardedSetCustomers,quotes,setQuotes:guardedSetQuotes,saveQuote,suppliers,createSupplier,setSuppliers:guardedSetSuppliers,products,setProducts:guardedSetProducts,search,setSearch,monthlyGoal,setMonthlyGoal:guardedSetMonthlyGoal,fixedExpenses,setFixedExpenses:guardedSetFixedExpenses,settings,setSettings:guardedSetSettings,showForm,setShowForm,editing,setEditing,cart,setCart,saleType,setSaleType,payment,setPayment,saleSearch,setSaleSearch,purchaseCart,setPurchaseCart,purchaseSearch,setPurchaseSearch,purchaseSupplier,setPurchaseSupplier,sales,setSales:guardedSetSales,purchases,purchaseCostHistory,receivePurchaseLogistics,expenses,setExpenses:guardedSetExpenses,receivables,setReceivables:guardedSetReceivables,payables,setPayables:guardedSetPayables,inventoryMovements,cashClosures,setCashClosures:guardedSetCashClosures,cashMovements,setCashMovements:guardedSetCashMovements,cashOpenings,setCashOpenings:guardedSetCashOpenings,paymentTransactions,setPaymentTransactions:guardedSetPaymentTransactions,missingProductRequests,setMissingProductRequests:guardedSetMissingProductRequests,supplierReturns,setSupplierReturns:guardedSetSupplierReturns,saleAdjustments,setSaleAdjustments:guardedSetSaleAdjustments,recordSupplierDispatch,resolveSupplierReturn,recordSaleAdjustment,recordMissingProduct,filtered,recordSale,updateStandardInvoice,saveProduct,importProducts,deleteProduct,receivePurchase,syncStatus,syncError,remoteReady};
+  return {active,setActive,saveAccounting,saveFinance,saveDocumentSettings,inventoryTransfers,createInventoryTransfer,receiveInventoryTransfer,fractionInventoryProduct,purchaseLogistics,setPurchaseLogistics:guardedSetPurchaseLogistics,inventoryLots,lotKardex,fefoProductIds,registerOpeningLot,activateFefo,adjustInventoryLot,hrEmployees,setHrEmployees:guardedSetHrEmployees,hrAttendance,setHrAttendance:guardedSetHrAttendance,hrLeaveRequests,setHrLeaveRequests:guardedSetHrLeaveRequests,accountingAccounts,setAccountingAccounts:guardedSetAccountingAccounts,accountingEntries,setAccountingEntries:guardedSetAccountingEntries,orders,saveOrder,updateOrder,deleteOrder,customers,setCustomers:guardedSetCustomers,quotes,setQuotes:guardedSetQuotes,saveQuote,suppliers,createSupplier,setSuppliers:guardedSetSuppliers,products,setProducts:guardedSetProducts,search,setSearch,monthlyGoal,setMonthlyGoal:guardedSetMonthlyGoal,fixedExpenses,setFixedExpenses:guardedSetFixedExpenses,settings,setSettings:guardedSetSettings,showForm,setShowForm,editing,setEditing,cart,setCart,saleType,setSaleType,payment,setPayment,saleSearch,setSaleSearch,purchaseCart,setPurchaseCart,purchaseSearch,setPurchaseSearch,purchaseSupplier,setPurchaseSupplier,sales,setSales:guardedSetSales,purchases,purchaseCostHistory,receivePurchaseLogistics,expenses,setExpenses:guardedSetExpenses,receivables,setReceivables:guardedSetReceivables,payables,setPayables:guardedSetPayables,inventoryMovements,cashClosures,setCashClosures:guardedSetCashClosures,cashMovements,setCashMovements:guardedSetCashMovements,cashOpenings,setCashOpenings:guardedSetCashOpenings,paymentTransactions,setPaymentTransactions:guardedSetPaymentTransactions,missingProductRequests,setMissingProductRequests:guardedSetMissingProductRequests,supplierReturns,setSupplierReturns:guardedSetSupplierReturns,saleAdjustments,setSaleAdjustments:guardedSetSaleAdjustments,recordSupplierDispatch,resolveSupplierReturn,recordSaleAdjustment,recordMissingProduct,filtered,recordSale,updateStandardInvoice,saveProduct,importProducts,deleteProduct,receivePurchase,syncStatus,syncError,remoteReady,retrySync,canRetrySync,recoveryChecking};
 }

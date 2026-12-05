@@ -346,3 +346,27 @@ export function savePurchaseDelta(userId:string,nextSnapshot:ErpSnapshot):Promis
  void next.finally(()=>{if(saveQueues.get(userId)===next)saveQueues.delete(userId);}).catch(()=>undefined);
  return next;
 }
+
+/** A failed request may have committed. Capture the pre-write revision and verify
+ * it without changing baselines, adopting a newer revision or replaying writes. */
+export function recoveryRevision(userId:string):string|null{
+ if(sharedInventoryEnabled()){
+  const revision=sharedRevisions.get(userId);
+  return revision?JSON.stringify(['shared',revision.inventory_revision,revision.personal_revision]):null;
+ }
+ const revision=lastSeenRevision.get(userId);
+ return revision?JSON.stringify(['personal',revision]):null;
+}
+export async function verifyRecoveryRevision(userId:string,expected:string):Promise<boolean>{
+ if(recoveryRevision(userId)!==expected||saveQueues.has(userId))return false;
+ const client=requireSupabase();
+ if(sharedInventoryEnabled()){
+  const {data,error}=await client.rpc('farmi_shared_inventory_read');
+  if(error)throw new Error(error.message);
+  if(!isRecord(data)||typeof data.inventory_revision!=='string'||(data.personal_revision!==null&&typeof data.personal_revision!=='string'))throw new Error('No se pudo verificar la revisión compartida.');
+  return recoveryRevision(userId)===expected&&!saveQueues.has(userId)&&JSON.stringify(['shared',data.inventory_revision,data.personal_revision])===expected;
+ }
+ const {data,error}=await client.from('erp_state').select('user_id,updated_at').eq('user_id',userId).maybeSingle();
+ if(error)throw error;
+ return recoveryRevision(userId)===expected&&!saveQueues.has(userId)&&data?.user_id===userId&&typeof data.updated_at==='string'&&JSON.stringify(['personal',data.updated_at])===expected;
+}

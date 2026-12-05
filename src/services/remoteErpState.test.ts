@@ -181,3 +181,26 @@ describe('catalog delta transport',()=>{
   expect(snapshotFieldsEqual(before,{...before,quotes:[]})).toBe(false);
  });
 });
+
+describe('safe synchronization recovery',()=>{
+ beforeEach(()=>{vi.resetModules();vi.clearAllMocks();chainQuery();vi.stubEnv('VITE_FARMI_SHARED_INVENTORY','false');});
+ it('verifies an unchanged revision without issuing a write',async()=>{
+  const {loadErpSnapshot,recoveryRevision,verifyRecoveryRevision}=await import('./remoteErpState');
+  const revision='2026-12-01T00:00:00Z';
+  mocks.query.maybeSingle.mockResolvedValueOnce({data:{user_id:'recovery-test',updated_at:revision,state:emptySnapshot},error:null}).mockResolvedValueOnce({data:{user_id:'recovery-test',updated_at:revision},error:null});
+  await loadErpSnapshot('recovery-test');
+  expect(await verifyRecoveryRevision('recovery-test',recoveryRevision('recovery-test')!)).toBe(true);
+  expect(mocks.query.update).not.toHaveBeenCalled();
+  expect(mocks.query.insert).not.toHaveBeenCalled();
+  vi.unstubAllEnvs();
+ });
+ it('does not adopt a newer revision after an uncertain write',async()=>{
+  const {loadErpSnapshot,recoveryRevision,verifyRecoveryRevision}=await import('./remoteErpState');
+  mocks.query.maybeSingle.mockResolvedValueOnce({data:{user_id:'recovery-test',updated_at:'2026-12-01T00:00:00Z',state:emptySnapshot},error:null}).mockResolvedValueOnce({data:{user_id:'recovery-test',updated_at:'2026-12-01T00:01:00Z'},error:null});
+  await loadErpSnapshot('recovery-test');
+  const expected=recoveryRevision('recovery-test')!;
+  expect(await verifyRecoveryRevision('recovery-test',expected)).toBe(false);
+  expect(recoveryRevision('recovery-test')).toBe(expected);
+  vi.unstubAllEnvs();
+ });
+});
