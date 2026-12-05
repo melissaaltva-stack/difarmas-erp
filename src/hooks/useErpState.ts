@@ -9,7 +9,7 @@ import { fractionPlan } from '../services/fractionService';
 import { buildSaleRecord, createReceivableFromSale } from '../services/salesService';
 import { createPayableFromPurchase } from '../services/purchaseService';
 import { createInventoryMovementsForPurchase, createInventoryMovementsForSale } from '../services/inventoryMovementService';
-import { loadErpSnapshot, saveErpSnapshot, saveQuotesForUser, saveProductDelta, sharedInventoryEnabled, acceptSharedSnapshotBaseline, getCentralInvoiceNumber, type ErpSnapshot } from '../services/remoteErpState';
+import { loadErpSnapshot, saveErpSnapshot, saveQuotesForUser, saveProductDelta, savePurchaseDelta, sharedInventoryEnabled, acceptSharedSnapshotBaseline, getCentralInvoiceNumber, type ErpSnapshot } from '../services/remoteErpState';
 import { ensureCustomerCodes } from '../services/customerCodeService';
 import { canWriteSnapshot, guardSnapshotSetter } from '../services/snapshotWriteGuard';
 import { isExpiryAtLeastSixMonths } from '../services/expiryService';
@@ -1024,9 +1024,10 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     const nextPayables=paymentMethod==='Crédito'?[...payables,{...createPayableFromPurchase(items,receivingSupplier,dueDate,new Date(),referenceId,invoiceNumber,nextPayableId()),total}]:payables;
     purchaseInProgress.current=true;
     try{
-      return await confirmSaleSnapshot({...snapshot,products:updated,inventoryMovements:nextMovements,purchases:nextPurchases,inventoryLots:nextLots,lotKardex:nextKardex,purchaseCostHistory:nextHistory,payables:nextPayables},()=>{
+      const nextSnapshot={...snapshot,products:updated,inventoryMovements:nextMovements,purchases:nextPurchases,inventoryLots:nextLots,lotKardex:nextKardex,purchaseCostHistory:nextHistory,payables:nextPayables};
+      return await confirmSaleSnapshot(nextSnapshot,()=>{
         setProducts(updated);setInventoryMovements(nextMovements);setPurchases(nextPurchases);setInventoryLots(nextLots);setLotKardex(nextKardex);setPurchaseCostHistory(nextHistory);setPayables(nextPayables);
-      });
+      },()=>savePurchaseDelta(userId,nextSnapshot));
     }finally{purchaseInProgress.current=false;}
   };
 

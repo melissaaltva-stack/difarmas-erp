@@ -289,3 +289,32 @@ export function saveProductDelta(userId:string,product:Product,isNew:boolean,mov
  void next.finally(()=>{if(saveQueues.get(userId)===next)saveQueues.delete(userId);}).catch(()=>undefined);
  return next;
 }
+
+/** Send only changed catalog rows for a purchase; preserve the atomic server validation. */
+export function savePurchaseDelta(userId:string,nextSnapshot:ErpSnapshot):Promise<void>{
+ const previous=saveQueues.get(userId)??Promise.resolve();
+ const next=previous.catch(()=>undefined).then(async()=>{
+  if(!sharedInventoryEnabled()){await saveErpSnapshotNow(userId,nextSnapshot);return;}
+  const revision=sharedRevisions.get(userId),baseline=sharedBaselines.get(userId);
+  if(!revision||!baseline)throw new Error('No se ha cargado el inventario compartido.');
+  const patch=buildSnapshotPatch(baseline,nextSnapshot);
+  const allowed=new Set(['products','purchases','purchaseCostHistory','inventoryMovements','inventoryLots','lotKardex','payables']);
+  if(!patch.products||!patch.purchases||Object.keys(patch).some(key=>!allowed.has(key))){await saveSharedSnapshot(userId,nextSnapshot);return;}
+  const before=new Map(baseline.products.map(p=>[p.id,p]));
+  if(before.size!==baseline.products.length||nextSnapshot.products.length!==before.size||new Set(nextSnapshot.products.map(p=>p.id)).size!==before.size||nextSnapshot.products.some(p=>!before.has(p.id))){await saveSharedSnapshot(userId,nextSnapshot);return;}
+  const changed=nextSnapshot.products.filter(p=>JSON.stringify(before.get(p.id))!==JSON.stringify(p));
+  if(!changed.length){await saveSharedSnapshot(userId,nextSnapshot);return;}
+  delete patch.products;
+  const {data,error}=await requireSupabase().rpc('farmi_save_purchase_delta',{p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision,p_changed_products:changed,p_patch:patch});
+  if(error?.code==='PGRST202'){await saveSharedSnapshot(userId,nextSnapshot);return;}
+  if(error?.code==='40001')throw new Error('Otra sesión modificó el inventario. Recarga antes de confirmar la compra.');
+  if(error?.code==='23505')throw new Error('La factura o identificador ya está registrado. Verifica el historial.');
+  if(error)throw new Error(error.message);
+  if(!isRecord(data)||typeof data.inventory_revision!=='string'||(data.personal_revision!==null&&typeof data.personal_revision!=='string'))throw new Error('No se confirmó la revisión de la compra.');
+  sharedRevisions.set(userId,{inventory_revision:data.inventory_revision,personal_revision:data.personal_revision as string|null});
+  sharedBaselines.set(userId,structuredClone(nextSnapshot));
+ });
+ saveQueues.set(userId,next);
+ void next.finally(()=>{if(saveQueues.get(userId)===next)saveQueues.delete(userId);}).catch(()=>undefined);
+ return next;
+}
