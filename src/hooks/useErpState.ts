@@ -14,6 +14,7 @@ import { ensureCustomerCodes } from '../services/customerCodeService';
 import { canWriteSnapshot, guardSnapshotSetter } from '../services/snapshotWriteGuard';
 import { isExpiryAtLeastSixMonths } from '../services/expiryService';
 import { isValidDateOnly } from '../utils/dates';
+import { compactCatalogCache, scheduleCatalogCache, sharedCatalogCacheKey } from '../services/catalogCache';
 
 const initialProducts: Product[] = [
   { id: 1, code: '750100000001', name: 'Eutirox 50 mcg', category: 'Medicamentos', laboratory: 'Merck', presentation: 'Caja x 50 tabletas', cost: 250, retail: 330, wholesale: 310, stock: 18, minStock: 8, lot: 'EUT-2607', expiry: '2027-07-31', supplier: 'Distribuidora Nacional' },
@@ -100,7 +101,13 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   const setCustomers=(value:Customer[]|((current:Customer[])=>Customer[]))=>setCustomersRaw(current=>ensureCustomerCodes(typeof value==='function'?value(current):value,current));
   const [quotes,setQuotes]=useState<QuoteRecord[]>(()=>loadJson<QuoteRecord[]>('difarmas_quotes',[]));
   const [suppliers,setSuppliers]=useState<Supplier[]>(()=>loadJson<Supplier[]>('difarmas_suppliers',[]));
-  const [products, setProducts] = useState<Product[]>(() => loadJson<Product[]>('difarmas_products',demoMode?initialProducts:[]));
+  const [products, setProducts] = useState<Product[]>(() => {
+    if(!demoMode&&!hrOnly&&sharedInventoryEnabled()){
+      const cached=loadStoredJson<Product[]|null>(scopedKey(sharedCatalogCacheKey),null);
+      if(Array.isArray(cached))return cached;
+    }
+    return loadJson<Product[]>('difarmas_products',demoMode?initialProducts:[]);
+  });
   const [search, setSearch] = useState('');
   const [monthlyGoal, setMonthlyGoal] = useState(() => loadNumber('difarmas_monthly_goal',100000));
   const [fixedExpenses, setFixedExpenses] = useState(() => loadNumber('difarmas_fixed_expenses',25000));
@@ -234,7 +241,14 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   useEffect(()=>{saveJson('difarmas_customers',customers)},[customers]);
   useEffect(()=>{saveJson('difarmas_quotes',quotes)},[quotes]);
   useEffect(()=>{saveJson('difarmas_suppliers',suppliers)},[suppliers]);
-  useEffect(()=>{saveJson('difarmas_products',products)},[products]);
+  useEffect(()=>{
+    // Local-only accounts retain their existing full persistence. Shared accounts
+    // are cloud-authoritative; cache confirmed metadata after the UI can paint.
+    if(demoMode||!sharedInventoryEnabled()){saveJson('difarmas_products',products);return;}
+    if(!remoteReady||syncStatus!=='synced'||!allowLocalWrite)return;
+    const key=scopedKey(sharedCatalogCacheKey);
+    return scheduleCatalogCache(()=>{saveStoredJson(key,compactCatalogCache(products));});
+  },[products,remoteReady,syncStatus,userId,demoMode,allowLocalWrite]);
   useEffect(()=>{saveNumber('difarmas_monthly_goal',monthlyGoal)},[monthlyGoal]);
   useEffect(()=>{saveNumber('difarmas_fixed_expenses',fixedExpenses)},[fixedExpenses]);
   useEffect(()=>{saveJson('difarmas_sales',sales)},[sales]);

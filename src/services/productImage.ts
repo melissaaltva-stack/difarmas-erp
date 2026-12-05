@@ -1,5 +1,18 @@
 const allowed=new Set(['image/png','image/jpeg','image/webp','image/gif','image/avif','image/bmp']);
 export const maxProductImageChars=120_000;
+const jpegPrefix='data:image/jpeg;base64,';
+function encodeJpeg(canvas:HTMLCanvasElement,quality:number):Promise<Blob|null>{
+ return new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+}
+function readDataUrl(blob:Blob):Promise<string>{
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=()=>typeof reader.result==='string'?resolve(reader.result):reject(new Error('No se pudo leer la imagen.'));
+  reader.onerror=()=>reject(new Error('No se pudo leer la imagen.'));
+  reader.onabort=()=>reject(new Error('La lectura de la imagen se canceló.'));
+  reader.readAsDataURL(blob);
+ });
+}
 /** Optimize a catalog photo before it becomes part of the synchronized product. */
 export async function readProductImage(file:File):Promise<string>{
  if(!allowed.has(file.type.toLowerCase()))throw new Error('Selecciona una imagen JPG, PNG, WebP, GIF, AVIF o BMP.');
@@ -16,8 +29,12 @@ export async function readProductImage(file:File):Promise<string>{
    canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
    context.fillStyle='#ffffff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(image,0,0,canvas.width,canvas.height);
    for(const quality of [.84,.72,.60]){
-    const source=canvas.toDataURL('image/jpeg',quality);
-    if(source.startsWith('data:image/jpeg;base64,')&&source.length<=maxProductImageChars)return source;
+    // Encode off the main synchronous path; base64 only the accepted candidate.
+    const blob=await encodeJpeg(canvas,quality);
+    if(blob?.type==='image/jpeg'&&jpegPrefix.length+4*Math.ceil(blob.size/3)<=maxProductImageChars){
+      const source=await readDataUrl(blob);
+      if(source.startsWith(jpegPrefix)&&source.length<=maxProductImageChars)return source;
+    }
    }
   }
   throw new Error('No se pudo reducir el tamaño de la imagen. Selecciona una foto más sencilla.');
