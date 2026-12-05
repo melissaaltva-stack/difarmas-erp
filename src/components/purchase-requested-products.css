@@ -1,4 +1,7 @@
-.purchase-requested-products.card{padding:9px 12px;margin:0 0 8px;min-width:0}
+.modal.purchase-requested-products{width:min(920px,calc(100vw - 24px));max-width:920px;max-height:min(78dvh,620px);min-height:0;min-width:0;margin:auto;padding:14px;box-sizing:border-box;overflow:auto;border:1px solid var(--farmi-ui-border,#dce7df);color:inherit}
+.purchase-requested-products::backdrop{background:rgb(15 32 29 / 58%)}
+.purchase-requested-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 6px}
+.purchase-requested-head .icon-btn{flex-shrink:0}
 .purchase-requested-content{padding-top:8px}
 .purchase-requested-filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
 .purchase-requested-filters .search{flex:1 1 240px;min-width:0}
@@ -10,5 +13,5 @@
 .purchase-requested-search{display:inline-flex;align-items:center;gap:4px;padding:4px 7px;min-height:28px;white-space:nowrap;font-size:11px}
 .purchase-requested-content>p{margin:4px 0;font-size:12px}
 
-.purchase-requested-heading{margin:0;font-size:13px;font-weight:700}
+.purchase-requested-head .purchase-requested-heading{margin:0;font-size:17px;font-weight:700}
 @media(max-width:520px){.purchase-requested-filters select{width:100%}}
