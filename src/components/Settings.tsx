@@ -1,7 +1,7 @@
 import { logoFileAccept, readCompanyLogo } from '../services/companyLogo';
 import { lazy, Suspense, useEffect, useState } from 'react';
 const DocumentDesigner=lazy(()=>import('./DocumentDesigner').then(m=>({default:m.DocumentDesigner})));
-import { FileText, ShieldCheck, Building2, Warehouse, MapPin, Save, Plus, Trash2, Users, Info, KeyRound, Mail, RefreshCw, UserPlus, Eye, EyeOff, CheckCircle2, Ban, Printer } from 'lucide-react';
+import { FileText, ShieldCheck, Building2, Warehouse, MapPin, Save, Plus, Trash2, Users, Info, KeyRound, Mail, RefreshCw, UserPlus, Eye, EyeOff, CheckCircle2, Ban, Printer, Coins } from 'lucide-react';
 import type { CurrencyConfig, Customer, DocumentTemplate, ErpSettings, Module, OrderRecord, PaymentMethodConfig, UserAccess } from '../domain/types';
 import { requireSupabase } from '../services/supabaseClient';
 import { getThermalPrinters } from '../services/thermalPrinter';
@@ -232,7 +232,7 @@ export function Settings({settings,setSettings,saveDocumentSettings,userEmail,us
       <button className={tab==='documentos'?'active':''} onClick={()=>setTab('documentos')}><FileText size={17}/> Formatos de documentos</button>
       <button className={tab==='empresa'?'active':''} onClick={()=>setTab('empresa')}><Building2 size={17}/> Datos de empresa</button>
       <button className={tab==='usuarios'?'active':''} onClick={()=>setTab('usuarios')}><Users size={17}/> Usuarios y permisos</button>
-      <button className={tab==='monedas'?'active':''} onClick={()=>setTab('monedas')}><Building2 size={17}/> Monedas y pagos</button>
+      <button className={tab==='monedas'?'active':''} onClick={()=>setTab('monedas')}><Coins size={17}/> Monedas y pagos</button>
       <button className={tab==='locations'?'active':''} onClick={()=>setTab('locations')}><Warehouse size={17}/> Sucursales y almacenes</button>
       <button className={tab==='sistema'?'active':''} onClick={()=>setTab('sistema')}><ShieldCheck size={17}/> Sistema</button>
     </div>
