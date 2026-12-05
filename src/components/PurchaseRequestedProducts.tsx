@@ -1,0 +1,43 @@
+import {memo,useMemo,useState} from 'react';
+import {ChevronDown,PackagePlus,Search} from 'lucide-react';
+import type {MissingProductRequest} from '../domain/types';
+import './purchase-requested-products.css';
+
+const normalize=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLocaleLowerCase('es-HN');
+const formatDate=(value:string)=>{const date=new Date(value);return Number.isNaN(date.getTime())?'—':date.toLocaleDateString('es-HN');};
+const pageSize=10;
+
+export const PurchaseRequestedProducts=memo(function PurchaseRequestedProducts({requests,ready,onSearchProduct,disabled=false}:{requests:readonly MissingProductRequest[];ready:boolean;onSearchProduct:(name:string)=>void;disabled?:boolean}){
+ const [open,setOpen]=useState(false);
+ const [query,setQuery]=useState('');
+ const [status,setStatus]=useState<MissingProductRequest['status']|'all'>('all');
+ const [page,setPage]=useState(1);
+ const pending=useMemo(()=>requests.filter(r=>r.status==='Pendiente').length,[requests]);
+ const filtered=useMemo(()=>{
+  const term=normalize(query);
+  return requests.filter(r=>(status==='all'||r.status===status)&&(!term||normalize([r.name,r.presentation,r.notes].join(' ')).includes(term))).sort((a,b)=>String(b.requestedAt).localeCompare(String(a.requestedAt))||b.id-a.id);
+ },[requests,query,status]);
+ const pages=Math.max(1,Math.ceil(filtered.length/pageSize));
+ const currentPage=Math.min(page,pages);
+ const rows=filtered.slice((currentPage-1)*pageSize,currentPage*pageSize);
+ return <section className="card purchase-requested-products" aria-labelledby="purchase-requested-heading">
+  <button type="button" className="purchase-requested-toggle" aria-expanded={open} aria-controls="purchase-requested-content" onClick={()=>setOpen(v=>!v)}>
+   <PackagePlus size={19} aria-hidden="true"/><strong id="purchase-requested-heading">Productos solicitados</strong>
+   {ready&&<span className="purchase-requested-count">{pending} pendientes · {requests.length} registros</span>}
+   <ChevronDown size={16} className={open?'is-open':''} aria-hidden="true"/>
+  </button>
+  {open&&<div id="purchase-requested-content" className="purchase-requested-content">
+   {!ready?<p role="status">Datos pendientes de sincronización o sin acceso.</p>:<>
+    <div className="purchase-requested-filters">
+     <div className="search"><Search size={16}/><input aria-label="Buscar productos solicitados" placeholder="Buscar producto, presentación o nota..." value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/></div>
+     <select aria-label="Estado de solicitud" value={status} onChange={e=>{setStatus(e.target.value as typeof status);setPage(1);}}><option value="all">Todos los estados</option><option value="Pendiente">Pendientes</option><option value="Comprado">Comprados</option><option value="Descartado">Descartados</option></select>
+    </div>
+    <div className="purchase-requested-table-wrap"><table className="purchase-record-table"><thead><tr><th>Fecha</th><th>Producto</th><th>Presentación</th><th>Cantidad</th><th>Observaciones</th><th>Estado</th><th>Acción</th></tr></thead><tbody>
+     {rows.map(r=><tr key={r.id}><td>{formatDate(r.requestedAt)}</td><td><strong>{r.name}</strong></td><td>{r.presentation||'—'}</td><td>{r.quantity}</td><td>{r.notes||'—'}</td><td>{r.status}</td><td><button className="secondary purchase-requested-search" type="button" disabled={disabled||!r.name.trim()} onClick={()=>onSearchProduct(r.name)} aria-label={'Buscar '+r.name+' en el catálogo'}><Search size={14}/> Buscar</button></td></tr>)}
+     {!rows.length&&<tr><td colSpan={7}>{requests.length?'No hay solicitudes para estos filtros.':'No hay productos solicitados registrados.'}</td></tr>}
+    </tbody></table></div>
+    {pages>1&&<div className="purchase-list-pagination"><button className="secondary" type="button" disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)}>Anterior</button><span>Página {currentPage} de {pages}</span><button className="secondary" type="button" disabled={currentPage>=pages} onClick={()=>setPage(currentPage+1)}>Siguiente</button></div>}
+   </>}
+  </div>}
+ </section>;
+});
