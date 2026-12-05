@@ -156,3 +156,28 @@ describe('quote revision safety', () => {
   expect(mocks.query.update).toHaveBeenCalledWith(expect.objectContaining({state:{...emptySnapshot,quotes:[]}}));
  });
 });
+
+describe('catalog delta transport',()=>{
+ const product=(id:number,stock:number)=>({id,stock,name:'Producto '+id} as import('../domain/types').Product);
+ it('includes only changed existing products',async()=>{
+  const {changedExistingProducts}=await import('./remoteErpState');
+  const first=product(1,4),second=product(2,7);
+  expect(changedExistingProducts([first,second],[{...first},{...second,stock:8}])).toEqual([{...second,stock:8}]);
+ });
+ it('falls back for inserted, deleted, reordered or duplicate product IDs',async()=>{
+  const {changedExistingProducts}=await import('./remoteErpState');
+  const a=product(1,4),b=product(2,7);
+  expect(changedExistingProducts([a,b],[b,a])).toBeNull();
+  expect(changedExistingProducts([a,b],[a])).toBeNull();
+  expect(changedExistingProducts([a],[a,b])).toBeNull();
+  expect(changedExistingProducts([a,a],[a,a])).toBeNull();
+ });
+ it('recognizes confirmed snapshots without dropping unrelated changes',async()=>{
+  const {snapshotFieldsEqual}=await import('./remoteErpState');
+  const before={...emptySnapshot,products:[product(1,5)]};
+  expect(snapshotFieldsEqual(before,{...before})).toBe(true);
+  expect(snapshotFieldsEqual(before,{...before,products:[product(1,6)]})).toBe(false);
+  expect(snapshotFieldsEqual(before,{...before,fixedExpenses:100})).toBe(false);
+  expect(snapshotFieldsEqual(before,{...before,quotes:[]})).toBe(false);
+ });
+});

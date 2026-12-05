@@ -9,7 +9,7 @@ import { fractionPlan } from '../services/fractionService';
 import { buildSaleRecord, createReceivableFromSale } from '../services/salesService';
 import { createPayableFromPurchase } from '../services/purchaseService';
 import { createInventoryMovementsForPurchase, createInventoryMovementsForSale } from '../services/inventoryMovementService';
-import { loadErpSnapshot, saveErpSnapshot, saveQuotesForUser, saveProductDelta, savePurchaseDelta, sharedInventoryEnabled, acceptSharedSnapshotBaseline, getCentralInvoiceNumber, type ErpSnapshot } from '../services/remoteErpState';
+import { loadErpSnapshot, saveErpSnapshot, saveQuotesForUser, saveProductDelta, savePurchaseDelta, snapshotFieldsEqual, sharedInventoryEnabled, acceptSharedSnapshotBaseline, getCentralInvoiceNumber, type ErpSnapshot } from '../services/remoteErpState';
 import { ensureCustomerCodes } from '../services/customerCodeService';
 import { canWriteSnapshot, guardSnapshotSetter } from '../services/snapshotWriteGuard';
 import { isExpiryAtLeastSixMonths } from '../services/expiryService';
@@ -217,7 +217,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   const canWriteSnapshotNow = () => !numberingInProgress.current && !readOnly && !hrOnly && canWriteSnapshot(syncStateRef.current.remoteReady, syncStateRef.current.syncStatus);
   const autoSaveTimerRef = useRef<number | null>(null);
   const saleInProgress = useRef(false);
-  const confirmedSnapshot = useRef<string | null>(null);
+  const confirmedSnapshot = useRef<ErpSnapshot | null>(null);
   const sharedHydrating=useRef(false);
   const orderSaveInProgress=useRef(false);
   const orderMutationInProgress=useRef<Set<number>>(new Set());
@@ -330,7 +330,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   useEffect(() => {
     if (!remoteReady || demoMode || readOnly || hrOnly) return;
     if(sharedHydrating.current){sharedHydrating.current=false;acceptSharedSnapshotBaseline(userId,snapshot);setSyncStatus('synced');return;}
-    if (confirmedSnapshot.current !== null && confirmedSnapshot.current === JSON.stringify(snapshot)) { confirmedSnapshot.current = null; return; }
+    if (confirmedSnapshot.current !== null && snapshotFieldsEqual(confirmedSnapshot.current,snapshot)) { confirmedSnapshot.current = null; return; }
     confirmedSnapshot.current = null;
     setSyncStatus('saving');
     setSyncError(null);
@@ -386,7 +386,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       await saveQuotesForUser(userId, nextQuotes, snapshot);
       if(sequence!==null)rememberQuoteSequence(sequence);
       lastQuoteId.current=Math.max(lastQuoteId.current,id);
-      confirmedSnapshot.current=JSON.stringify({...snapshot,quotes:nextQuotes});
+      confirmedSnapshot.current={...snapshot,quotes:nextQuotes};
       setQuotes(nextQuotes);
       setSyncStatus('synced');
       setSyncError(null);
@@ -554,7 +554,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     if(autoSaveTimerRef.current!==null){window.clearTimeout(autoSaveTimerRef.current);autoSaveTimerRef.current=null;}
     setSyncStatus('saving');setSyncError(null);
     try{
-      if(!demoMode){await persist();confirmedSnapshot.current=JSON.stringify(next);}
+      if(!demoMode){await persist();confirmedSnapshot.current=next;}
       apply();
       syncStateRef.current={remoteReady:true,syncStatus:'synced'};
       setSyncStatus('synced');return true;

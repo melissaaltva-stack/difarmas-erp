@@ -113,10 +113,30 @@ const sharedBaselines=new Map<string,ErpSnapshot>();
 export function acceptSharedSnapshotBaseline(userId:string,snapshot:ErpSnapshot){
  if(sharedInventoryEnabled()&&sharedRevisions.has(userId))sharedBaselines.set(userId,structuredClone(snapshot));
 }
+/** Return changed existing rows only when the catalog identity and order are unchanged.
+ * Insertions, deletions and reordering use the original full-catalog path. */
+export function changedExistingProducts(previous:Product[],next:Product[]):Product[]|null{
+ if(previous.length!==next.length)return null;
+ const seen=new Set<number>(),changed:Product[]=[];
+ for(let i=0;i<next.length;i++){
+  const before=previous[i],after=next[i];
+  if(before.id!==after.id||seen.has(after.id))return null;
+  seen.add(after.id);
+  if(before!==after&&JSON.stringify(before)!==JSON.stringify(after))changed.push(after);
+ }
+ return changed;
+}
+export function snapshotFieldsEqual(previous:ErpSnapshot,next:ErpSnapshot):boolean{
+ const keys=new Set([...Object.keys(previous),...Object.keys(next)] as (keyof ErpSnapshot)[]);
+ for(const key of keys){
+  if(previous[key]!==next[key]&&JSON.stringify(previous[key])!==JSON.stringify(next[key]))return false;
+ }
+ return true;
+}
 export function buildSnapshotPatch(previous:ErpSnapshot,next:ErpSnapshot):Record<string,unknown>{
  const patch:Record<string,unknown>={};
  for(const key of Object.keys(next) as (keyof ErpSnapshot)[]){
-  if(next[key]!==undefined && JSON.stringify(previous[key])!==JSON.stringify(next[key]))patch[key]=next[key];
+  if(next[key]!==undefined && previous[key]!==next[key] && JSON.stringify(previous[key])!==JSON.stringify(next[key]))patch[key]=next[key];
  }
  return patch;
 }
@@ -125,7 +145,17 @@ async function saveSharedSnapshot(userId:string,next:ErpSnapshot){
  if(!revision||!baseline)throw new Error('No se ha cargado el inventario compartido.');
  const patch=buildSnapshotPatch(baseline,next);
  if(!Object.keys(patch).length)return;
- const {data,error}=await requireSupabase().rpc('farmi_shared_inventory_commit',{p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision,p_patch:patch});
+ const client=requireSupabase();
+ const args={p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision};
+ const changed=patch.products===undefined?null:changedExistingProducts(baseline.products,next.products);
+ let result;
+ if(changed?.length){
+  const {products:_products,...rest}=patch;
+  result=await client.rpc('farmi_save_catalog_delta',{...args,p_changed_products:changed,p_patch:rest});
+  // Only an absent endpoint permits a compatibility fallback; never retry conflicts or timeouts.
+  if(result.error?.code==='PGRST202')result=await client.rpc('farmi_shared_inventory_commit',{...args,p_patch:patch});
+ }else result=await client.rpc('farmi_shared_inventory_commit',{...args,p_patch:patch});
+ const {data,error}=result;
  if(error?.code==='40001')throw new Error('Otra sesión cambió el inventario o tus registros. Recarga antes de repetir la operación.');
  if(error?.code==='23505')throw new Error('Correlativo o identificador duplicado. No se guardó la operación.');
  if(error)throw new Error(error.message);
@@ -300,10 +330,8 @@ export function savePurchaseDelta(userId:string,nextSnapshot:ErpSnapshot):Promis
   const patch=buildSnapshotPatch(baseline,nextSnapshot);
   const allowed=new Set(['products','purchases','purchaseCostHistory','inventoryMovements','inventoryLots','lotKardex','payables']);
   if(!patch.products||!patch.purchases||Object.keys(patch).some(key=>!allowed.has(key))){await saveSharedSnapshot(userId,nextSnapshot);return;}
-  const before=new Map(baseline.products.map(p=>[p.id,p]));
-  if(before.size!==baseline.products.length||nextSnapshot.products.length!==before.size||new Set(nextSnapshot.products.map(p=>p.id)).size!==before.size||nextSnapshot.products.some(p=>!before.has(p.id))){await saveSharedSnapshot(userId,nextSnapshot);return;}
-  const changed=nextSnapshot.products.filter(p=>JSON.stringify(before.get(p.id))!==JSON.stringify(p));
-  if(!changed.length){await saveSharedSnapshot(userId,nextSnapshot);return;}
+  const changed=changedExistingProducts(baseline.products,nextSnapshot.products);
+  if(!changed?.length){await saveSharedSnapshot(userId,nextSnapshot);return;}
   delete patch.products;
   const {data,error}=await requireSupabase().rpc('farmi_save_purchase_delta',{p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision,p_changed_products:changed,p_patch:patch});
   if(error?.code==='PGRST202'){await saveSharedSnapshot(userId,nextSnapshot);return;}
