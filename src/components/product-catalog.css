@@ -1,19 +1,55 @@
-.modal.catalog-config-dialog{width:min(760px,calc(100vw - 24px));max-width:760px;max-height:85dvh;margin:auto;padding:16px;overflow:auto;box-sizing:border-box;color:inherit;border:1px solid var(--farmi-ui-border,#dce7df)}
+/* Explicit modal layout: avoid generic ERP horizontal flex/grid rules. */
+#root .app dialog.modal.catalog-config-dialog[open]{
+ display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto auto minmax(0,1fr) auto!important;
+ flex-direction:column!important;align-items:stretch!important;justify-content:stretch!important;gap:12px!important;
+ position:fixed;inset:0;width:min(900px,calc(100vw - 32px))!important;max-width:calc(100vw - 32px)!important;
+ height:auto;max-height:calc(100dvh - 32px)!important;min-height:0;margin:auto!important;padding:16px!important;
+ box-sizing:border-box;overflow:hidden!important;background:var(--farmi-ui-paper,#fff);color:var(--farmi-ui-ink,#263b33);
+ border:1px solid var(--farmi-ui-line,#dce7df);border-radius:var(--farmi-modal-radius,14px);
+}
+#root .app dialog.catalog-config-dialog:not([open]){display:none!important}
 .catalog-config-dialog::backdrop{background:rgb(15 32 29 / 58%)}
-.catalog-config-dialog .modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
-.catalog-config-dialog .modal-head h2{font-size:17px;margin:0}
-.catalog-config-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.catalog-config-grid fieldset{display:grid;align-content:start;gap:7px;min-width:0;margin:0;border:1px solid var(--farmi-ui-border,#dce7df);border-radius:8px;padding:10px}
-.catalog-config-grid legend{font-weight:700;font-size:12px;padding:0 4px}
-.catalog-config-grid label{font-size:12px;min-width:0}
-.catalog-config-grid label:not(.catalog-check){display:grid;gap:4px}
-.catalog-config-grid select,.catalog-lab-tools input{min-width:0;width:100%;height:32px;min-height:32px;box-sizing:border-box;font-size:12px}
-.catalog-config-grid .catalog-check{display:flex;align-items:center;gap:7px;line-height:1.35}
-.catalog-config-grid .catalog-check input{width:15px;height:15px;min-height:0;margin:0;flex:0 0 15px}
-.catalog-lab-tools{display:flex;gap:5px;align-items:center}
-.catalog-lab-list{max-height:145px;overflow:auto;display:grid;gap:7px;padding:3px}
-.catalog-config-footer{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px}
-.catalog-config-footer strong{margin-right:auto;font-size:12px}
+#root .app .catalog-config-dialog>.catalog-config-header{
+ display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;
+ gap:12px;min-width:0;margin:0;padding:2px 0 10px;border-bottom:1px solid var(--farmi-ui-line,#dce7df);
+}
+.catalog-config-mark,.catalog-section-icon{display:inline-grid;place-items:center;flex-shrink:0;color:var(--farmi-ui-secondary-ink,#17664f);background:var(--farmi-ui-secondary-bg,#e6f4ee)}
+.catalog-config-mark{width:44px;height:44px;border-radius:11px}
+.catalog-config-title{flex:1;min-width:0;text-align:left}
+#root .app .catalog-config-title h2{margin:0;font-size:18px;line-height:1.25;text-align:left}
+#root .app .catalog-config-title p{margin:4px 0 0;font-size:12px;line-height:1.4;color:var(--farmi-ui-caption,#576d64);text-align:left}
+.catalog-config-close{flex-shrink:0;align-self:flex-start}
+#root .app .catalog-config-dialog>.catalog-config-summary{display:flex;align-items:center;gap:10px;padding:9px 12px;min-width:0;background:var(--farmi-ui-secondary-bg,#e6f4ee);color:var(--farmi-ui-secondary-ink,#17664f);border:1px solid var(--farmi-ui-line,#dce7df);border-radius:8px;font-size:13px;text-align:left}
+.catalog-config-summary>svg{flex-shrink:0}
+.catalog-config-summary strong{padding-left:10px;border-left:1px solid var(--farmi-ui-line,#dce7df);font-variant-numeric:tabular-nums}
+#root .app .catalog-config-dialog>.catalog-config-body{display:block;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain}
+#root .app .catalog-config-dialog .catalog-config-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px;align-items:stretch;min-width:0}
+#root .app .catalog-config-dialog .catalog-config-panel{display:flex;flex-direction:column;align-items:stretch;gap:9px;min-width:0;margin:0;padding:12px;border:1px solid var(--farmi-ui-line,#dce7df);border-radius:9px;background:var(--farmi-ui-paper,#fff);text-align:left}
+#root .app .catalog-config-panel h3{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;line-height:1.3;text-align:left}
+.catalog-section-icon{width:29px;height:29px;border-radius:7px}
+.catalog-config-panel h3 small{font-size:11px;color:var(--farmi-ui-caption,#576d64);font-weight:500}
+.catalog-config-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+#root .app .catalog-config-dialog .catalog-config-fields>label{display:flex!important;flex-direction:column;align-items:stretch!important;gap:4px;min-width:0;margin:0;font-size:12px;text-align:left!important}
+#root .app .catalog-config-dialog .catalog-config-fields select{display:block;width:100%!important;min-width:0;max-width:100%;height:34px!important;min-height:34px!important;margin:0;padding:4px 7px;font-size:12px;background-color:var(--farmi-ui-field,#fff);color:var(--farmi-ui-ink,#263b33)}
+.catalog-check-list{display:grid;gap:5px}
+#root .app .catalog-config-dialog .catalog-check{display:flex!important;align-items:center!important;justify-content:flex-start!important;flex-direction:row!important;gap:8px;min-width:0;margin:0;padding:2px 0;text-align:left!important;font-size:12px;line-height:1.4;cursor:pointer}
+#root .app .catalog-config-dialog .catalog-check input{flex:0 0 15px;width:15px!important;height:15px!important;min-height:0!important;margin:0!important;accent-color:var(--farmi-ui-primary,#16856b)}
+.catalog-lab-tools{display:flex;gap:7px;align-items:center;min-width:0}
+#root .app .catalog-config-dialog .catalog-lab-search{display:flex!important;align-items:center;flex:1 1 0;min-width:0;height:34px;min-height:34px;gap:6px;padding:0 8px}
+#root .app .catalog-lab-search input{width:100%;min-width:0;min-height:0;height:30px;margin:0;font-size:12px;padding:0}
+.catalog-lab-tools>button{flex-shrink:0;min-height:34px}
+.catalog-lab-list{height:148px;overflow:auto;display:flex;flex-direction:column;gap:3px;padding:6px 9px;border:1px solid var(--farmi-ui-line,#dce7df);border-radius:7px;background:var(--farmi-ui-field,#fff)}
+.catalog-lab-list .catalog-check{flex-shrink:0}
+.catalog-lab-list span{overflow-wrap:anywhere}
+.catalog-lab-list p{margin:4px 0;color:var(--farmi-ui-caption,#576d64);font-size:12px}
+#root .app .catalog-config-dialog>.catalog-config-footer{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-end!important;flex-wrap:wrap;gap:8px;margin:0;padding:12px 0 0;border-top:1px solid var(--farmi-ui-line,#dce7df)}
+.catalog-config-footer button{min-height:34px;white-space:nowrap}
 .catalog-result-count{align-self:end;font-size:12px;color:var(--farmi-ui-caption,#71827a)}
-@media(max-width:600px){.catalog-config-grid{grid-template-columns:1fr}}
-@media print{.catalog-config-dialog{display:none!important}}
+@media(max-width:650px){
+ #root .app dialog.modal.catalog-config-dialog[open]{width:calc(100vw - 16px)!important;max-width:calc(100vw - 16px)!important;max-height:calc(100dvh - 16px)!important;padding:12px!important;gap:8px!important}
+ #root .app .catalog-config-dialog .catalog-config-grid{grid-template-columns:minmax(0,1fr)!important}
+ #root .app .catalog-config-title h2{font-size:16px}
+ .catalog-config-mark{width:36px;height:36px}
+}
+@media(max-width:380px){.catalog-config-fields{grid-template-columns:minmax(0,1fr)}.catalog-config-footer .primary{width:100%}}
+@media print{#root .app dialog.catalog-config-dialog[open]{display:none!important}}
