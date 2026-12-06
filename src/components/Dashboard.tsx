@@ -1,5 +1,5 @@
 import { businessDateKey, salesEvents, summarizeSales, inventoryValuation, taxAdjustmentWarnings } from '../services/reportingService';
-import { AlertTriangle, CalendarDays, DollarSign, Package, ShoppingCart, TrendingUp, Wallet } from 'lucide-react';
+import { AlertTriangle, CalendarDays, DollarSign, LayoutDashboard, Target, Package, ShoppingCart, TrendingUp, Wallet } from 'lucide-react';
 import type { Product, SaleRecord, Expense, InventoryLot, SaleAdjustmentRecord } from '../domain/types';
 import { dateKey, localDateKey } from '../utils/dates';
 
@@ -74,15 +74,25 @@ export function Dashboard({ products, sales, saleAdjustments, expenses, monthlyG
 
   return <div className="content dashboard-content">
     <section className="hero dashboard-hero">
-      <div>
-        <span className="pill">DIFARMÁS · PANEL DE CONTROL</span>
-        <h2>Resumen de esta cuenta</h2>
-        <p>Ventas, gastos y metas de esta cuenta. El inventario es compartido. No son totales consolidados de la empresa.</p>
+      <div className="dashboard-hero-intro">
+        <div className="dashboard-hero-mark"><LayoutDashboard size={25} aria-hidden="true"/></div>
+        <div className="dashboard-hero-copy">
+          <span className="dashboard-hero-eyebrow">DIFARMÁS · PANEL DE CONTROL</span>
+          <h2>Resumen de esta cuenta</h2>
+          <p>Ventas, gastos y metas de esta cuenta.</p>
+          <small className="dashboard-hero-scope">Inventario compartido · No son totales consolidados de la empresa.</small>
+        </div>
       </div>
-      <div className="hero-goal">
-        <span>Meta mensual</span>
+      <div className="hero-goal dashboard-hero-target">
+        <div className="dashboard-target-top">
+          <span className="dashboard-target-label"><Target size={16} aria-hidden="true"/> Meta mensual</span>
+          <span className="dashboard-target-percent">{progress.toFixed(0)}%</span>
+        </div>
         <strong>{money(goal)}</strong>
-        <small>{money(dailyGoal)} por día · {progress.toFixed(0)}% alcanzado</small>
+        <div className="dashboard-target-track" role="progressbar" aria-label="Avance de la meta mensual" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+          <div style={{width:progress+'%'}}/>
+        </div>
+        <div className="dashboard-target-meta"><small>{money(dailyGoal)} por día</small><small>{progress.toFixed(0)}% alcanzado</small></div>
       </div>
     </section>
 

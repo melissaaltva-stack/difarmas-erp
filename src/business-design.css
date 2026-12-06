@@ -152,3 +152,34 @@
 }
 
 @media screen{#root .app .accounting-print-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}#root .app .accounting-print-actions button{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}}
+
+/* Dashboard summary: a compact, balanced account header with real goal progress. */
+@media screen {
+  #root .app .dashboard-content .dashboard-hero {
+    position:relative;display:grid!important;grid-template-columns:minmax(0,1fr) minmax(265px,340px);
+    align-items:center!important;gap:20px!important;padding:16px 18px!important;
+    background:linear-gradient(115deg,var(--farmi-pro-nav,#123f35) 15%,color-mix(in srgb,var(--farmi-pro-nav,#123f35) 82%,#16856b))!important;
+    border-radius:12px!important;border:1px solid #ffffff12;box-shadow:none;
+    color:#f0faf5!important;overflow:hidden;text-align:left!important;
+  }
+  #root .app .dashboard-content .dashboard-hero-intro{display:flex;align-items:center;gap:13px;min-width:0;text-align:left!important}
+  #root .app .dashboard-hero-mark{display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;border-radius:11px;background:#ffffff13;border:1px solid #ffffff24;color:#c7f1df}
+  #root .app .dashboard-hero-copy{display:grid;gap:4px;min-width:0;text-align:left!important}
+  #root .app .dashboard-hero-eyebrow{font-size:10px;font-weight:700;letter-spacing:.075em;color:#c8eadd!important;text-align:left!important}
+  #root .app .dashboard-content .dashboard-hero .dashboard-hero-copy h2{margin:0!important;font-size:21px!important;line-height:1.2;color:#fff!important;text-align:left!important;font-weight:750}
+  #root .app .dashboard-content .dashboard-hero .dashboard-hero-copy p{margin:0!important;text-align:left!important;color:#e1f3eb!important;font-size:13px!important}
+  #root .app .dashboard-hero-scope{font-size:11px;color:#bedbd0!important;line-height:1.4;text-align:left!important}
+  #root .app .dashboard-content .dashboard-hero .dashboard-hero-target{display:grid!important;gap:5px;width:100%;min-width:0;margin:0;padding:11px 14px!important;background:#ffffff0b!important;border:1px solid #ffffff30!important;border-radius:9px!important;box-shadow:none}
+  #root .app .dashboard-target-top,#root .app .dashboard-target-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
+  #root .app .dashboard-target-label{display:inline-flex!important;align-items:center;gap:6px;color:#d7eee2!important;font-size:12px!important;font-weight:600}
+  #root .app .dashboard-content .dashboard-hero .hero-goal .dashboard-target-percent{color:#e2fff0!important;font-size:12px!important;font-weight:750}
+  #root .app .dashboard-content .dashboard-hero .dashboard-hero-target>strong{display:block;margin:0!important;font-size:24px!important;font-weight:750;line-height:1.2;letter-spacing:-.02em;text-align:left!important;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  #root .app .dashboard-target-track{height:6px;border-radius:99px;background:#ffffff28;overflow:hidden;margin:2px 0}
+  #root .app .dashboard-target-track>div{height:100%;background:#79dfad;border-radius:inherit}
+  #root .app .dashboard-content .dashboard-hero .dashboard-target-meta small{font-size:11px!important;line-height:1.35;color:#d7eee2!important;text-align:left!important}
+  @media(max-width:740px){
+    #root .app .dashboard-content .dashboard-hero{grid-template-columns:minmax(0,1fr);gap:12px!important;padding:13px!important}
+    #root .app .dashboard-content .dashboard-hero .dashboard-hero-copy h2{font-size:19px!important}
+    #root .app .dashboard-hero-mark{width:40px;height:40px;flex-basis:40px}
+  }
+}
