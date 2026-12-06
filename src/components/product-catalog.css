@@ -101,3 +101,16 @@
 .catalog-download-copy small,.catalog-download-copy>span{font-size:12px;color:var(--farmi-ui-caption,#576d64);font-weight:400}
 #root .app .catalog-download-dialog>.catalog-config-footer{display:flex!important;justify-content:flex-end!important;flex-wrap:wrap;gap:8px;padding-top:10px;border-top:1px solid var(--farmi-ui-line,#dce7df)}
 @media print{#root .app dialog.catalog-download-dialog[open]{display:none!important}}
+
+/* Reports use the module title in the top bar; keep filters and actions together. */
+#root .app .report-compact-toolbar{display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px 12px;margin:0;padding:12px!important}
+#root .app .report-compact-fields{display:flex;flex-wrap:wrap;align-items:end;gap:8px;min-width:0}
+#root .app .report-compact-fields>label{display:flex;flex-direction:column;align-items:stretch;gap:4px;flex:1 1 155px;min-width:0;margin:0;text-align:left}
+#root .app .report-compact-fields>label:first-child{flex-basis:210px}
+#root .app .report-compact-fields :is(input,select){width:100%!important;min-width:0;min-height:36px;margin:0}
+#root .app .report-compact-toolbar .report-compact-actions{display:flex!important;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin:0!important;padding:0!important}
+#root .app .report-compact-actions>button{white-space:nowrap;min-height:36px}
+#root .app .report-compact-toolbar .catalog-result-count{grid-column:1/-1;text-align:left;margin:0}
+#root .app .report-compact-toolbar+.report-print{margin-top:10px}
+@media(max-width:1000px){#root .app .report-compact-toolbar{grid-template-columns:minmax(0,1fr)}#root .app .report-compact-toolbar .report-compact-actions{justify-content:flex-end}}
+@media print{#root .app .report-compact-toolbar{display:none!important}}
