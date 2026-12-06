@@ -15,6 +15,7 @@ export function useAccountWorkspace<T extends object>(userId:string,scope:Worksp
  const [attempt,setAttempt]=useState(0);
  const revision=useRef<string|null>(null),previous=useRef(''),queue=useRef(Promise.resolve()),blocked=useRef(false),mounted=useRef(false),pending=useRef(0);
  const opened=useRef(false);
+ const confirmedValue=useRef<T|null>(null);
  const readRequest=useRef<Promise<WorkspaceRow<T>|null>|null>(null);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  useEffect(()=>{
@@ -28,7 +29,7 @@ export function useAccountWorkspace<T extends object>(userId:string,scope:Worksp
    if(row&&!valid(row.payload))throw new Error('Los datos guardados no tienen el formato esperado. No se sobrescribieron.');
    revision.current=row?.revision??null;
    previous.current=row?JSON.stringify(row.payload):'';
-   if(row)setValue(row.payload);
+   if(row){confirmedValue.current=row.payload;setValue(row.payload);}
    setLoaded(true);setStatus('ready');
   }).catch(e=>{if(alive){blocked.current=true;setStatus('error');setError(e instanceof Error?e.message:'Error de sincronización.');}});
   return()=>{alive=false;};
@@ -44,11 +45,12 @@ export function useAccountWorkspace<T extends object>(userId:string,scope:Worksp
   // record or import local drafts until the operator actually opens it.
   if(!opened.current)return;
   const serialized=JSON.stringify(value);
-  if(serialized===previous.current)return;
+  if(serialized===previous.current){if(!pending.current&&confirmedValue.current!==null)confirmedValue.current=value;return;}
   previous.current=serialized;pending.current++;setStatus('saving');
   queue.current=queue.current.then(async()=>{
    if(blocked.current)return;
    revision.current=await writeWorkspace(userId,scope,value,revision.current);
+   confirmedValue.current=value;
   }).catch(e=>{
    blocked.current=true;
    if(mounted.current){setError(e instanceof Error?e.message:'Error de guardado.');setStatus('error');}
@@ -62,5 +64,5 @@ export function useAccountWorkspace<T extends object>(userId:string,scope:Worksp
   const guard=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
   window.addEventListener('beforeunload',guard);return()=>window.removeEventListener('beforeunload',guard);
  },[cloud,loaded,status]);
- return {value,setValue:setValue as Dispatch<SetStateAction<T>>,cloud,loaded,status,error,retryLoad};
+ return {value,setValue:setValue as Dispatch<SetStateAction<T>>,cloud,loaded,status,error,retryLoad,confirmed:!cloud||(loaded&&status==='ready'&&confirmedValue.current===value)};
 }
