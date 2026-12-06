@@ -183,3 +183,91 @@
     #root .app .dashboard-hero-mark{width:40px;height:40px;flex-basis:40px}
   }
 }
+
+/* Phone drawer: the tablet icon-only layout must not affect open mobile navigation. */
+@media screen and (max-width:560px) {
+  #root .app .sidebar {
+    width:min(304px,86vw);
+    min-width:0;
+    max-width:86vw;
+    margin:0;
+    padding:12px 12px calc(16px + env(safe-area-inset-bottom,0px));
+    gap:4px;
+    align-items:stretch;
+    overflow-y:auto;
+    overflow-x:hidden;
+    overscroll-behavior:contain;
+    box-sizing:border-box;
+  }
+  #root .app.sidebar-collapsed .sidebar {margin-left:0;margin-inline-start:0}
+  #root .app .sidebar .mobile-menu-close {
+    align-self:flex-end;
+    flex:0 0 40px;
+    width:40px;height:40px;
+    margin:0;
+  }
+  #root .app .sidebar .brand {
+    display:flex;
+    flex-direction:column;
+    align-items:flex-start;
+    justify-content:flex-start;
+    flex:0 0 auto;
+    gap:2px;
+    padding:0 11px 13px;
+    margin:0 0 4px;
+    text-align:left;
+  }
+  #root .app .sidebar .section-label {
+    text-align:left;
+    padding:7px 11px 5px;
+  }
+  #root .app .sidebar .nav-group {width:100%;flex:0 0 auto;gap:3px}
+  #root .app .sidebar button.nav {
+    display:flex;
+    align-items:center;
+    justify-content:flex-start!important;
+    width:100%;
+    flex:0 0 auto;
+    min-height:44px;
+    padding:10px 11px;
+    gap:12px;
+    font-size:14px!important;
+    line-height:1.35;
+    text-align:left!important;
+    white-space:normal;
+    border-radius:8px;
+  }
+  #root .app .sidebar button.nav > svg {
+    width:21px!important;height:21px!important;min-width:21px;
+    flex:0 0 21px!important;
+    margin:0!important;
+    stroke-width:2;
+  }
+  #root .app .sidebar button.nav > span:not(.nav-chevron) {
+    flex:1 1 auto;
+    min-width:0;
+    font-size:14px!important;
+    text-align:left;
+    overflow-wrap:anywhere;
+  }
+  #root .app .sidebar button.nav > .nav-chevron {
+    flex:0 0 14px;
+    margin:0 0 0 auto;
+    font-size:13px!important;
+    text-align:center;
+  }
+  #root .app .sidebar .nav-submenu {
+    flex:0 0 auto;
+    margin:2px 0 4px 21px;
+    padding:2px 0 2px 14px;
+    border-left:1px solid #ffffff26;
+  }
+  #root .app .sidebar .nav-submenu button {
+    min-height:40px;
+    text-align:left!important;
+    justify-content:flex-start;
+    white-space:normal;
+    font-size:13px!important;
+  }
+  #root .app .sidebar-footer {flex:0 0 auto}
+}
