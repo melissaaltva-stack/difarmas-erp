@@ -12,6 +12,7 @@ import { createPayableFromPurchase } from '../services/purchaseService';
 import { createInventoryMovementsForPurchase, createInventoryMovementsForSale } from '../services/inventoryMovementService';
 import { loadErpSnapshot, saveErpSnapshot, saveQuotesForUser, saveProductDelta, savePurchaseDelta, snapshotFieldsEqual, recoveryRevision, verifyRecoveryRevision, sharedInventoryEnabled, acceptSharedSnapshotBaseline, getCentralInvoiceNumber, type ErpSnapshot } from '../services/remoteErpState';
 import { ensureCustomerCodes } from '../services/customerCodeService';
+import { ensureSupplierCodes, nextSupplierCode } from '../services/supplierCodeService';
 import { canWriteSnapshot, guardSnapshotSetter } from '../services/snapshotWriteGuard';
 import { isExpiryAtLeastSixMonths } from '../services/expiryService';
 import { isValidDateOnly } from '../utils/dates';
@@ -101,7 +102,8 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   const [customers,setCustomersRaw]=useState<Customer[]>(()=>ensureCustomerCodes(loadJson<Customer[]>('difarmas_customers',[])));
   const setCustomers=(value:Customer[]|((current:Customer[])=>Customer[]))=>setCustomersRaw(current=>ensureCustomerCodes(typeof value==='function'?value(current):value,current));
   const [quotes,setQuotes]=useState<QuoteRecord[]>(()=>loadJson<QuoteRecord[]>('difarmas_quotes',[]));
-  const [suppliers,setSuppliers]=useState<Supplier[]>(()=>loadJson<Supplier[]>('difarmas_suppliers',[]));
+  const [suppliers,setSuppliersRaw]=useState<Supplier[]>(()=>ensureSupplierCodes(loadJson<Supplier[]>('difarmas_suppliers',[])));
+  const setSuppliers=(value:Supplier[]|((current:Supplier[])=>Supplier[]))=>setSuppliersRaw(current=>ensureSupplierCodes(typeof value==='function'?value(current):value,current));
   const [products, setProducts] = useState<Product[]>(() => {
     if(!demoMode&&!hrOnly&&sharedInventoryEnabled()){
       const cached=loadStoredJson<Product[]|null>(scopedKey(sharedCatalogCacheKey),null);
@@ -656,7 +658,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       throw new Error('Este RTN ya está registrado en otro proveedor.');
     }
     const id=suppliers.reduce((highest,supplier)=>Math.max(highest,Number(supplier.id)||0),Date.now())+1;
-    const created={...draft,id,name};
+    const created:Supplier={...draft,id,name,code:nextSupplierCode(suppliers)};
     const nextSuppliers=[created,...suppliers];
     const saved=await confirmSaleSnapshot({...snapshot,suppliers:nextSuppliers},()=>setSuppliers(nextSuppliers));
     if(!saved)throw new Error('No se confirmó el guardado del proveedor. Revisa la sincronización.');

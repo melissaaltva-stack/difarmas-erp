@@ -53,7 +53,7 @@ export function Purchases({settings,products,sales,purchases,cart,setCart,search
   const [paymentTerms,setPaymentTerms]=useState('Contado - Efectivo');
   const [showNewSupplierModal,setShowNewSupplierModal]=useState(false);
   const [supplierSearchOpen,setSupplierSearchOpen]=useState(false);
-  const matchingSuppliers=suppliers.filter(item=>item.active&&[item.name,item.contact,item.rtn].join(' ').toLocaleLowerCase('es-HN').includes(supplier.trim().toLocaleLowerCase('es-HN'))).slice(0,8);
+  const matchingSuppliers=suppliers.filter(item=>item.active&&[item.code,item.name,item.contact,item.rtn].join(' ').toLocaleLowerCase('es-HN').includes(supplier.trim().toLocaleLowerCase('es-HN'))).slice(0,8);
   const [invoiceNumber,setInvoiceNumber]=useState('');
   const [invoiceDate,setInvoiceDate]=useState(()=>localDateKey(new Date()));
   const [purchaseNotes,setPurchaseNotes]=useState('');
