@@ -1404,8 +1404,9 @@
  #root .app .directory-table .customer-avatar{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:8px;background:var(--farmi-ui-secondary-bg,#e4f2ed)!important;color:var(--farmi-ui-secondary-ink,#17664f)!important}
  #root .app .directory-table .customer-name-link{font-weight:700;color:var(--farmi-ui-ink,#263b33)!important}
  #root .app .directory-table td small{display:block;color:var(--farmi-ui-caption,#576d64);font-size:11px}
- #root .app .directory-table :is(.customer-actions,.supplier-actions){display:flex;align-items:center;justify-content:flex-end;gap:6px;white-space:nowrap}
- #root .app .directory-table :is(.customer-actions,.supplier-actions)>.icon-btn{width:30px!important;min-width:30px!important;height:30px!important;min-height:30px!important}
+ #root .app .directory-table :is(.customer-actions,.supplier-actions){display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:center;gap:6px;white-space:nowrap;min-width:66px}
+ #root .app .directory-table :is(th,td):last-child{min-width:86px;text-align:center}
+ #root .app .directory-table :is(.customer-actions,.supplier-actions)>.icon-btn{width:30px!important;min-width:30px!important;height:30px!important;min-height:30px!important;flex:0 0 30px;padding:0}
  #root .app .directory-table :is(.customer-actions,.supplier-actions)>.secondary{min-height:30px!important}
  @media(max-width:760px){
   #root .app .directory-search-toolbar>.customer-search-actions-row{grid-template-columns:minmax(0,1fr) auto}
