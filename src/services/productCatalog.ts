@@ -38,7 +38,7 @@ export function catalogFilterValues(products:readonly Product[],field:'laborator
 }
 export function selectCatalogProducts(products:readonly Product[],options:CatalogOptions,query:string){
  const labs=new Set(options.laboratories.map(normalize)),category=normalize(options.category),presentation=normalize(options.presentation),term=normalize(query);
- const result=products.filter(p=>(!labs.size||labs.has(normalize(p.laboratory)))&&(!category||normalize(p.category)===category)&&(!presentation||normalize(p.presentation)===presentation)&&(!options.stockOnly||p.stock>0)&&(!options.photoOnly||Boolean(catalogImageSource(p.imageUrl)))&&(!term||normalize([p.name,p.code,p.category,p.laboratory,p.presentation,...(p.activeIngredients??[])].join(' ')).includes(term)));
+ const result=products.filter(p=>!p.archivedAt&&(!labs.size||labs.has(normalize(p.laboratory)))&&(!category||normalize(p.category)===category)&&(!presentation||normalize(p.presentation)===presentation)&&(!options.stockOnly||p.stock>0)&&(!options.photoOnly||Boolean(catalogImageSource(p.imageUrl)))&&(!term||normalize([p.name,p.code,p.category,p.laboratory,p.presentation,...(p.activeIngredients??[])].join(' ')).includes(term)));
  const sortKey=options.sort;
  return result.sort((a,b)=>(sortKey==='name'?0:String(a[sortKey]??'').localeCompare(String(b[sortKey]??''),'es-HN'))||a.name.localeCompare(b.name,'es-HN')||a.id-b.id);
 }

@@ -252,7 +252,7 @@ export function POS({products,fefoProductIds=[],customers,cart,setCart,saleType,
   const scanOrSearch=(value:string)=>{
     const code=value.trim();
     if(!code)return;
-    const product=products.find(p=>String(p.code??'').trim().toLocaleLowerCase()===code.toLocaleLowerCase());
+    const product=products.find(p=>!p.archivedAt&&String(p.code??'').trim().toLocaleLowerCase()===code.toLocaleLowerCase());
     if(product){add(product);return;}
     setError(`No se encontró un producto con el código “${code}”. Revisa la etiqueta o búscalo por nombre.`);
   };

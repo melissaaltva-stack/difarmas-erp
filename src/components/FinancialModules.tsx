@@ -174,7 +174,7 @@ export function ReportsModule({lots,fefoProductIds,sales,saleAdjustments,purchas
   const saleTotals=summarizeSales(selectedSales);const totalSales=saleTotals.revenue,totalExpenses=expenses.filter(x=>inRange(x.date)).reduce((s,x)=>s+x.amount,0);
   const totalPurchases=purchases.filter(x=>inRange(x.date)).reduce((s,x)=>s+x.total,0);
   const catalogPresentations=useMemo(()=>configuredPresentations(settings.productCatalogs),[settings.productCatalogs]);
-  const catalogSource=useMemo(()=>kind==='catalogo'?catalogProductsWithConfiguredPresentations(products,catalogPresentations):[],[kind,products,catalogPresentations]);
+  const catalogSource=useMemo(()=>kind==='catalogo'?catalogProductsWithConfiguredPresentations(products.filter(p=>!p.archivedAt),catalogPresentations):[],[kind,products,catalogPresentations]);
   const catalogProducts=useMemo(()=>selectCatalogProducts(catalogSource,catalogOptions,query),[catalogSource,catalogOptions,query]);
   const catalogGroups=useMemo(()=>catalogOptions.sort==='laboratory'?catalogLaboratoryGroups(catalogProducts):[],[catalogOptions.sort,catalogProducts]);
   const groupedCatalog=kind==='catalogo'&&catalogOptions.sort==='laboratory'&&catalogGroups.length>0;

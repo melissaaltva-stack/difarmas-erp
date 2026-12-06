@@ -8,3 +8,10 @@ describe('catalog search',()=>{
  it('limits results and supports exact codes',()=>{expect(searchCatalog(index,'',1)).toEqual([products[0]]);expect(searchCatalog(index,'c3')).toEqual([products[2]]);});
  it('preserves live product references and returns no unmatched results',()=>{expect(searchCatalog(index,'A1')[0]).toBe(products[0]);expect(searchCatalog(index,'xyz')).toEqual([]);});
 });
+
+it('excludes archived products from new catalog searches without removing their underlying record',()=>{
+ const archived={...products[0],stock:12,archivedAt:'2026-12-05T00:00:00Z'};
+ const source=[archived,products[1]];
+ expect(searchCatalog(buildCatalogSearchIndex(source,p=>[p.code,p.name]),'')).toEqual([products[1]]);
+ expect(source[0].stock).toBe(12);
+});

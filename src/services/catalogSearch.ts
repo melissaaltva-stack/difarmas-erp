@@ -2,7 +2,7 @@ import type {Product} from '../domain/types';
 
 export type CatalogSearchEntry={product:Product;text:string};
 export function buildCatalogSearchIndex(products:readonly Product[],fields:(p:Product)=>readonly unknown[]):CatalogSearchEntry[]{
- return products.map(product=>({product,text:fields(product).join(' ').toLowerCase()}));
+ return products.filter(product=>!product.archivedAt).map(product=>({product,text:fields(product).join(' ').toLowerCase()}));
 }
 /** Stop at the visible result limit; preserve source order and original substring matching. */
 export function searchCatalog(index:readonly CatalogSearchEntry[],query:string,limit=Infinity):Product[]{

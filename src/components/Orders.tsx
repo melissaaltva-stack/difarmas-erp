@@ -41,7 +41,7 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
  const [invoiceDate]=useState(()=>initialPrintDetails?.date??(initialDate?dateKey(initialDate):localDateKey()));
  const [maxDate,setMaxDate]=useState(initialPrintDetails?.due??invoiceDate);
  useEffect(()=>{onDraftChange?.(items,customer,customerRtn);},[items,customer,customerRtn]);
- const results=useMemo(()=>products.filter(product=>product.stock>0&&[product.code,product.name,product.laboratory,product.category,product.presentation,...(product.activeIngredients??[])].join(' ').toLocaleLowerCase('es').includes(query.trim().toLocaleLowerCase('es'))).slice(0,8),[products,query]);
+ const results=useMemo(()=>products.filter(product=>!product.archivedAt&&product.stock>0&&[product.code,product.name,product.laboratory,product.category,product.presentation,...(product.activeIngredients??[])].join(' ').toLocaleLowerCase('es').includes(query.trim().toLocaleLowerCase('es'))).slice(0,8),[products,query]);
  const {subtotal,taxTotal,total}=orderAmounts(items);
  const addProduct=(product:Product)=>{setItems(current=>{const found=current.find(item=>item.id===product.id&&item.saleUnit===undefined);if(found)return current.map(item=>item===found?{...item,qty:item.qty+1}:item);return [...current,{...product,qty:1,price:priceList==='Precio de venta mayoreo'?product.wholesale:product.retail}];});setQuery('');};
  const updateLine=(index:number,patch:Partial<CartItem>)=>setItems(current=>current.map((item,i)=>i===index?{...item,...patch}:item));

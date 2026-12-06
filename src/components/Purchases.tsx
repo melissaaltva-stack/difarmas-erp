@@ -167,7 +167,7 @@ export function Purchases({settings,products,sales,purchases,cart,setCart,search
   const historyProducts=Array.from(new Map(cart.map(item=>[item.id,item])).values());
   const increases=priceChanges.filter(x=>x.delta>0.005);
   const marginWarnings=priceChanges.filter(x=>x.newMargin!==null&&x.newMargin<0);
-  const recommendations=useMemo(()=>buildPurchaseRecommendations(products,sales),[products,sales]);
+  const recommendations=useMemo(()=>buildPurchaseRecommendations(products.filter(p=>!p.archivedAt),sales),[products,sales]);
   if(section==='proveedores'&&showSuppliers)return <div className="content"><div id="suppliers-panel"><Suppliers suppliers={suppliers} setSuppliers={setSuppliers} products={products} purchases={purchases} costHistory={costHistory} records={records} setRecords={setRecords} onDispatch={onDispatch} onResolve={onResolve}/></div></div>;
   const addRecommended=(product:Product,quantity:number)=>{
     setCart([...cart,{...product,purchaseLineId:crypto.randomUUID(),expiry:'',lot:'',qty:quantity,unitCost:product.cost,purchaseUnit:product.baseUnitName||'Unidad',baseUnitsPerPurchase:1,purchaseTaxRate:product.taxEnabled?Number(product.taxRate??15):0}]);
