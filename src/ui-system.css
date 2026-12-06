@@ -1820,3 +1820,5 @@
  #root .app .farmi-mobile-page .mobile-order-footer button {min-height:44px;flex:1}
  }
 }
+
+@media screen{#root .app .store-publication .store-status,#root .app .store-publication .store-filters{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:12px 0}#root .app .store-publication small{display:block}#root .app .store-publication .store-filters input{flex:1;min-width:160px}#root .app .store-publication table{min-width:760px}}
