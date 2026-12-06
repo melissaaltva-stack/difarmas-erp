@@ -1705,3 +1705,25 @@
  @media(max-width:900px){#root .app .purchase-planner :is(.planner-controls,.planner-metrics){grid-template-columns:repeat(2,minmax(0,1fr))}}
  @media(max-width:360px){#root .app .purchase-planner :is(.planner-controls,.planner-metrics){grid-template-columns:minmax(0,1fr)}}
 }
+
+@media screen {
+ #root .app .farmi-notification-center .notification-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+ #root .app .farmi-notification-center .notification-metrics>div {border:1px solid var(--farmi-ui-line);border-radius:8px;padding:12px}
+ #root .app .farmi-notification-center .notification-metrics small {display:block;color:var(--farmi-ui-caption);margin-bottom:4px}
+ #root .app .farmi-notification-center .notification-metrics strong {font-size:22px}
+ #root .app .farmi-notification-center .notification-filters {display:grid;grid-template-columns:2fr repeat(3,minmax(100px,1fr)) auto;gap:8px;align-items:end;margin:12px 0}
+ #root .app .farmi-notification-center .notification-filters label {display:grid;gap:4px;font-size:12px;min-width:0}
+ #root .app .farmi-notification-center .notification-filters :is(input,select) {width:100%;min-width:0}
+ #root .app .farmi-notification-center table {min-width:720px}
+ #root .app .farmi-notification-center td small {display:block;margin-top:3px}
+ #root .app .notification-priority {display:inline-block;padding:3px 7px;border-radius:6px;white-space:nowrap;font-size:12px;font-weight:600}
+ #root .app .notification-priority.critical {color:#b42318;background:#fcecec}
+ #root .app .notification-priority.high {color:#8a4d10;background:#fff0d6}
+ #root .app .notification-priority.medium {color:var(--farmi-ui-secondary-ink);background:var(--farmi-ui-secondary-bg)}
+ #root .app .notification-row-actions {display:flex;gap:5px;flex-wrap:nowrap}
+ #root .app .farmi-notification-preview footer {display:flex;gap:6px;padding:8px;flex-wrap:wrap;border-top:1px solid var(--farmi-ui-line)}
+ #root .app .farmi-notification-preview header {display:flex;align-items:center;gap:8px}
+ #root .app .farmi-notification-preview .notification-unread-dot {height:7px;width:7px;border-radius:50%;background:var(--farmi-ui-primary);flex:0 0 7px}
+ @media(max-width:900px){#root .app .farmi-notification-center :is(.notification-filters,.notification-metrics){grid-template-columns:repeat(2,minmax(0,1fr))}}
+ @media(max-width:560px){#root .app .farmi-notification-preview {position:fixed;top:66px;right:10px;left:10px;width:auto;max-height:70dvh;overflow-y:auto}}
+}

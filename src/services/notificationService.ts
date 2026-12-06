@@ -1,0 +1,44 @@
+import type {Product,InventoryLot,OrderRecord,Receivable,Payable,Module} from '../domain/types';
+import {businessDateKey,receivableBalance,roundMoney} from './reportingService';
+export type AlertPriority='Crítica'|'Alta'|'Media';
+export type AlertCategory='Inventario'|'Pedidos'|'Finanzas'|'Rentabilidad'|'Sistema'|'Respaldos';
+export type FarmiAlert={id:string;version:string;title:string;description:string;priority:AlertPriority;category:AlertCategory;target:Module};
+export type BackupHealth={status:'failed'|'late';version:string;description:string}|null;
+export type AlertInput={products:Product[];lots:InventoryLot[];fefoIds:number[];orders:OrderRecord[];receivables:Receivable[];payables:Payable[];checkMargins:boolean;syncError:boolean;today:string;backupHealth?:BackupHealth};
+const money=(n:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'}).format(n);
+const valid=(s:string)=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
+const days=(a:string,b:string)=>(Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000;
+export function buildNotifications(input:AlertInput):FarmiAlert[]{
+ const {products,lots,fefoIds,orders,receivables,payables,checkMargins,syncError,today,backupHealth}=input;
+ const rows:FarmiAlert[]=[];
+ const add=(id:string,version:string,title:string,description:string,priority:AlertPriority,category:AlertCategory,target:Module)=>rows.push({id,version,title,description,priority,category,target});
+ const catalog=products.filter(p=>!p.archivedAt&&p.itemType!=='Servicio'),byId=new Map(catalog.map(p=>[p.id,p])),fefo=new Set(fefoIds);
+ function expiry(id:string,name:string,date:string,qty:number,lot:string){
+  if(qty<=0||!valid(date)||days(today,date)>120)return;
+  const left=days(today,date),expired=left<0;
+  add('expiry:'+id,date+':'+(expired?'expired':left<=30?'soon':'near'),expired?'Producto vencido':'Vencimiento próximo',name+(lot?' · Lote '+lot:'')+' · '+date+' · '+qty+' unidades',expired?'Crítica':left<=30?'Alta':'Media','Inventario','inventario');
+ }
+ for(const p of catalog){
+  if(Number.isFinite(p.stock)&&p.stock<=0&&p.minStock>0)add('stock:'+p.id,'out','Producto agotado',p.name+' · Existencia '+p.stock,'Alta','Inventario','inventario');
+  else if(p.minStock>0&&p.stock<=p.minStock)add('stock:'+p.id,'low','Existencia baja',p.name+' · '+p.stock+' de mínimo '+p.minStock,'Media','Inventario','inventario');
+  if(!fefo.has(p.id))expiry('p:'+p.id,p.name,p.expiry,p.stock,p.lot);
+  if(checkMargins&&p.cost>0){
+   const retail=p.retail>0?(p.retail-p.cost)/p.retail:null,wholesale=p.wholesale>0?(p.wholesale-p.cost)/p.wholesale:null;
+   if((retail!==null&&retail<.4)||(wholesale!==null&&wholesale<.2))add('margin:'+p.id,[p.cost,p.retail,p.wholesale].join(':'),'Margen bajo objetivo',p.name+' · Minorista '+(retail===null?'—':(retail*100).toFixed(1)+'%')+' · Mayorista '+(wholesale===null?'—':(wholesale*100).toFixed(1)+'%'),(retail!==null&&retail<0)||(wholesale!==null&&wholesale<0)?'Alta':'Media','Rentabilidad','inteligencia_360');
+  }
+ }
+ for(const l of lots){const p=byId.get(l.productId);if(p&&fefo.has(p.id))expiry('lot:'+l.id,p.name,l.expiry,l.quantityRemaining,l.lotCode);}
+ for(const o of orders)if(o.status==='Pendiente')add('order:'+o.id,o.updatedAt||o.date,'Pedido pendiente',o.number+' · '+(o.customer||'Cliente general')+' · '+money(o.total),'Media','Pedidos','pedidos');
+ function debt(id:string,name:string,due:string,balance:number,target:Module){
+  const date=businessDateKey(due);if(!valid(date)||!Number.isFinite(balance)||balance<=0)return;const left=days(today,date);if(left>7)return;
+  add(id,date+':'+roundMoney(balance)+':'+(left<0?'overdue':'due'),target==='cuentas_cobrar'?(left<0?'Cuenta por cobrar vencida':'Cobro próximo'):(left<0?'Cuenta por pagar vencida':'Pago próximo'),name+' · '+money(balance)+' · Vence '+date,left<0?'Alta':'Media','Finanzas',target);
+ }
+ for(const r of receivables)debt('receivable:'+r.id,r.customer,r.dueDate,receivableBalance(r),'cuentas_cobrar');
+ for(const p of payables)debt('payable:'+p.id,p.supplier,p.dueDate,roundMoney(p.total-p.paid),'cuentas_pagar');
+ if(syncError)add('sync','error','Error de sincronización','Revisa la conexión antes de continuar registrando operaciones.','Crítica','Sistema','dashboard');
+ if(backupHealth)add('backup',backupHealth.version,backupHealth.status==='failed'?'Respaldo automático fallido':'Respaldo automático atrasado',backupHealth.description,'Alta','Respaldos','configuracion');
+ const rank={'Crítica':0,Alta:1,Media:2};
+ return rows.sort((a,b)=>rank[a.priority]-rank[b.priority]||a.category.localeCompare(b.category)||a.id.localeCompare(b.id));
+}
+export const isRead=(row:FarmiAlert,read:Record<string,string>)=>read[row.id]===row.version;
+export function pruneRead(rows:FarmiAlert[],read:Record<string,string>){return Object.fromEntries(rows.filter(r=>isRead(r,read)).map(r=>[r.id,r.version]));}

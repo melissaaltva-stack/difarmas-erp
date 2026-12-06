@@ -1,0 +1,56 @@
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {AlertTriangle,Bell,Check,CheckCheck,ChevronRight,X} from 'lucide-react';
+import type {Module} from '../domain/types';
+import {businessDateKey} from '../services/reportingService';
+import {buildNotifications,isRead,pruneRead,type AlertInput,type BackupHealth,type FarmiAlert} from '../services/notificationService';
+import {requireSupabase} from '../services/supabaseClient';
+import {ListPagination,useListPagination} from './ListPagination';
+const keyFor=(id:string)=>'farmi-notification-read:'+id;
+function loadRead(id:string):Record<string,string>{try{const data=JSON.parse(localStorage.getItem(keyFor(id))||'{}');return data&&typeof data==='object'&&!Array.isArray(data)?Object.fromEntries(Object.entries(data).filter(([,v])=>typeof v==='string')) as Record<string,string>:{};}catch{return {};}}
+export function useFarmiNotifications(input:Omit<AlertInput,'today'|'backupHealth'>&{userId:string;ready:boolean;checkBackups:boolean}){
+ const {userId,ready,checkBackups,products,lots,fefoIds,orders,receivables,payables,checkMargins,syncError}=input;
+ const [today,setToday]=useState(()=>businessDateKey(new Date()));
+ const [readState,setReadState]=useState(()=>({userId,read:loadRead(userId)}));
+ const read=readState.userId===userId?readState.read:{};
+ const [backup,setBackup]=useState<{userId:string;health:BackupHealth}>({userId,health:null});
+ const backupHealth=checkBackups&&backup.userId===userId?backup.health:null;
+ useEffect(()=>{setReadState({userId,read:loadRead(userId)});},[userId]);
+ useEffect(()=>{const timer=window.setInterval(()=>setToday(businessDateKey(new Date())),60000);return()=>window.clearInterval(timer);},[]);
+ useEffect(()=>{
+  if(!checkBackups)return;
+  let cancelled=false,running=false;
+  async function check(){if(running)return;running=true;try{
+   const {data,error}=await requireSupabase().rpc('farmi_backup_history');
+   if(cancelled)return;if(error||!data){setBackup({userId,health:null});return;}
+   const latest=Array.isArray(data.backups)?data.backups.find((b:{kind:string})=>b.kind==='automatic'):undefined;
+   const last=latest?.created_at as string|undefined;
+   let health:BackupHealth=null;
+   if(data.lastAutomaticStatus==='failed')health={status:'failed',version:'failed:'+String(last??''),description:'La última ejecución programada falló. Revisa Configuración → Copias de seguridad.'};
+   else if(data.scheduled===true&&(!last||Date.now()-Date.parse(last)>8*3600000))health={status:'late',version:'late:'+String(last??''),description:'No se confirmó un respaldo automático en las últimas ocho horas.'};
+   setBackup({userId,health});
+  }catch{if(!cancelled)setBackup({userId,health:null});}finally{running=false;}}
+  void check();const timer=window.setInterval(check,300000);window.addEventListener('focus',check);return()=>{cancelled=true;window.clearInterval(timer);window.removeEventListener('focus',check);};
+ },[userId,checkBackups]);
+ const rows=useMemo(()=>buildNotifications({products:ready?products:[],lots:ready?lots:[],fefoIds,orders:ready?orders:[],receivables:ready?receivables:[],payables:ready?payables:[],checkMargins,syncError,today,backupHealth}),[ready,products,lots,fefoIds,orders,receivables,payables,checkMargins,syncError,today,backupHealth]);
+ const write=(next:Record<string,string>)=>{setReadState({userId,read:next});try{localStorage.setItem(keyFor(userId),JSON.stringify(next));}catch{/* session state remains available */}};
+ const mark=(row:FarmiAlert)=>write({...pruneRead(rows,read),[row.id]:row.version});
+ const markAll=()=>write(Object.fromEntries(rows.map(r=>[r.id,r.version])));
+ const unread=rows.filter(r=>!isRead(r,read));
+ return {rows,unread,read,mark,markAll,ready};
+}
+type Model=ReturnType<typeof useFarmiNotifications>;
+const priorityClass=(r:FarmiAlert)=>r.priority==='Crítica'?'critical':r.priority==='Alta'?'high':'medium';
+export function NotificationBell({model,onOpenCenter,onNavigate}:{model:Model;onOpenCenter?:()=>void;onNavigate:(m:Module)=>void}){
+ const [open,setOpen]=useState(false);
+ const ref=useRef<HTMLDivElement>(null);
+ useEffect(()=>{if(!open)return;const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setOpen(false);};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);},[open]);
+ const preview=[...model.unread,...model.rows.filter(r=>isRead(r,model.read))].slice(0,6);
+ return <div className="farmi-notifications" ref={ref}><button type="button" className="farmi-notifications-trigger" aria-label={'Notificaciones: '+model.unread.length+' sin leer'} aria-expanded={open} title="Notificaciones" onClick={()=>setOpen(v=>!v)}><Bell size={19}/>{model.unread.length>0&&<span className="farmi-notification-badge">{model.unread.length>99?'99+':model.unread.length}</span>}</button>{open&&<><button type="button" className="farmi-notifications-dismiss" aria-label="Cerrar notificaciones" onClick={()=>setOpen(false)}/><section className="farmi-notifications-panel farmi-notification-preview" role="dialog" aria-label="Notificaciones"><header><strong>Notificaciones</strong><span>{model.unread.length} sin leer</span><button type="button" className="icon-btn" aria-label="Cerrar notificaciones" onClick={()=>setOpen(false)}><X size={15}/></button></header>{preview.map(r=><button type="button" key={r.id} className={'farmi-notification-item '+(r.priority==='Crítica'?'is-error':'')} onClick={()=>{model.mark(r);setOpen(false);onNavigate(r.target);}}><AlertTriangle size={17}/><span><strong>{r.title}</strong><small>{r.description}</small></span>{!isRead(r,model.read)&&<i className="notification-unread-dot"/>}</button>)}{!preview.length&&<p className="farmi-notifications-empty">{model.ready?'No hay alertas activas.':'Consultando datos…'}</p>}<footer>{onOpenCenter&&<button type="button" className="secondary" onClick={()=>{setOpen(false);onOpenCenter();}}>Ver todas <ChevronRight size={15}/></button>}<button type="button" className="secondary" disabled={!model.unread.length} onClick={model.markAll}><CheckCheck size={15}/> Marcar leídas</button></footer></section></>}</div>;
+}
+export function NotificationCenter({model,onNavigate}:{model:Model;onNavigate:(m:Module)=>void}){
+ const [search,setSearch]=useState(''),[category,setCategory]=useState(''),[priority,setPriority]=useState(''),[status,setStatus]=useState('unread');
+ const rows=model.rows.filter(r=>(!category||r.category===category)&&(!priority||r.priority===priority)&&(status==='all'||(status==='unread'?!isRead(r,model.read):isRead(r,model.read)))&&[r.title,r.description].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
+ const pagination=useListPagination(rows,JSON.stringify([search,category,priority,status]));
+ return <div className="content farmi-notification-center"><section className="card"><div className="settings-section-head"><div><h3><Bell size={18}/> Centro de notificaciones</h3></div><button type="button" className="secondary" disabled={!model.unread.length} onClick={model.markAll}><CheckCheck size={16}/> Marcar todas como leídas</button></div><div className="notification-metrics">{[{name:'Alertas activas',value:model.rows.length},{name:'Sin leer',value:model.unread.length},{name:'Críticas',value:model.rows.filter(r=>r.priority==='Crítica').length},{name:'Prioridad alta',value:model.rows.filter(r=>r.priority==='Alta').length}].map(m=><div key={m.name}><small>{m.name}</small><strong>{m.value}</strong></div>)}</div><div className="notification-filters"><label>Buscar<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Producto, cliente o alerta"/></label><label>Tipo<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">Todos</option>{['Inventario','Pedidos','Finanzas','Rentabilidad','Sistema','Respaldos'].map(c=><option key={c}>{c}</option>)}</select></label><label>Prioridad<select value={priority} onChange={e=>setPriority(e.target.value)}><option value="">Todas</option>{['Crítica','Alta','Media'].map(p=><option key={p}>{p}</option>)}</select></label><label>Estado<select value={status} onChange={e=>setStatus(e.target.value)}><option value="unread">Sin leer</option><option value="read">Leídas</option><option value="all">Todas</option></select></label><button type="button" className="secondary" onClick={()=>{setSearch('');setCategory('');setPriority('');setStatus('all');}}>Limpiar</button></div>
+ <div className="table-wrap"><table><thead><tr><th>Notificación</th><th>Tipo</th><th>Prioridad</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>{pagination.rows.map(r=><tr key={r.id}><td><strong>{r.title}</strong><small>{r.description}</small></td><td>{r.category}</td><td><span className={'notification-priority '+priorityClass(r)}>{r.priority}</span></td><td>{isRead(r,model.read)?'Leída':'Sin leer'}</td><td><div className="notification-row-actions"><button type="button" className="icon-btn" title="Marcar como leída" aria-label={'Marcar como leída: '+r.title} disabled={isRead(r,model.read)} onClick={()=>model.mark(r)}><Check size={16}/></button><button type="button" className="icon-btn" title="Abrir módulo" aria-label={'Abrir módulo: '+r.title} onClick={()=>{model.mark(r);onNavigate(r.target);}}><ChevronRight size={16}/></button></div></td></tr>)}{!rows.length&&<tr><td colSpan={5}>{model.ready?'No hay alertas para los filtros seleccionados.':'Consultando datos…'}</td></tr>}</tbody></table></div><ListPagination {...pagination}/><p className="muted">Alertas activas según los datos y permisos de esta sesión. El estado de lectura se guarda en este navegador por usuario. Marcar como leída no resuelve la causa de la alerta.</p></section></div>;
+}
