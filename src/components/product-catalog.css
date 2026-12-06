@@ -87,3 +87,17 @@
  #root .app .catalog-laboratory-table .catalog-product{padding:8px;break-inside:avoid}
  #root .app .catalog-laboratory-table .catalog-product h4{font-size:13px}
 }
+
+#root .app dialog.modal.catalog-download-dialog[open]{display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;position:fixed;inset:0;width:min(520px,calc(100vw - 24px))!important;max-width:calc(100vw - 24px)!important;max-height:calc(100dvh - 24px)!important;margin:auto!important;padding:16px!important;gap:12px!important;overflow:auto;background:var(--farmi-ui-paper,#fff);color:var(--farmi-ui-ink,#263b33)}
+#root .app dialog.catalog-download-dialog:not([open]){display:none!important}
+.catalog-download-dialog::backdrop{background:rgb(15 32 29 / 58%)}
+#root .app .catalog-download-dialog>.catalog-config-header{display:flex!important;align-items:center!important;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--farmi-ui-line,#dce7df)}
+.catalog-download-options{display:grid;gap:8px;min-width:0}
+#root .app .catalog-download-dialog .catalog-download-option{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:10px;text-align:left!important;margin:0;padding:10px;border:1px solid var(--farmi-ui-line,#dce7df);border-radius:8px;cursor:pointer}
+#root .app .catalog-download-option.selected{border-color:var(--farmi-ui-primary,#16856b);background:var(--farmi-ui-secondary-bg,#e6f4ee)}
+#root .app .catalog-download-option input{width:15px!important;height:15px!important;min-height:0!important;margin:0!important;flex:0 0 15px;accent-color:var(--farmi-ui-primary,#16856b)}
+.catalog-download-copy{min-width:0;display:grid;gap:4px}
+.catalog-download-copy strong{font-size:13px}
+.catalog-download-copy small,.catalog-download-copy>span{font-size:12px;color:var(--farmi-ui-caption,#576d64);font-weight:400}
+#root .app .catalog-download-dialog>.catalog-config-footer{display:flex!important;justify-content:flex-end!important;flex-wrap:wrap;gap:8px;padding-top:10px;border-top:1px solid var(--farmi-ui-line,#dce7df)}
+@media print{#root .app dialog.catalog-download-dialog[open]{display:none!important}}
