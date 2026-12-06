@@ -1626,9 +1626,6 @@
 
 
 /* Product cost history: compact, searchable and paginated without changing other tabs. */
-#root .app .product-edit-modal.product-cost-history-modal {
-  height:auto!important;min-height:0!important;
-}
 #root .app .product-cost-history {min-width:0}
 #root .app .product-cost-history-card {display:grid;gap:8px;padding:10px!important;min-width:0}
 #root .app .product-cost-history-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
