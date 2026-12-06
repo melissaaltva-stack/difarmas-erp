@@ -1,3 +1,4 @@
+import { RecordFormHeader, RecordFormFooter } from './RecordForm';
 import {spanishTextProps} from '../services/spanishAccents';
 import { type SaveFinance, validMoney } from '../services/financeService';
 import {ListPagination,useListPagination} from './ListPagination';
@@ -63,7 +64,7 @@ function CustomerEditorFields({form,setForm,customers,editing}:{form:CustomerFor
     <div className="customer-form-layout">
       <div className="customer-form-main">
         <section className="customer-form-section">
-          <h3><UserRound size={17}/> Información personal</h3>
+          <h3><UserRound size={17}/> Información general y contacto</h3>
           <div className="customer-form-grid">
             <label className="customer-form-field"><span>Tipo de cliente</span><select value={form.customerType} onChange={e=>setForm(f=>({...f,customerType:e.target.value as CustomerForm['customerType']}))}><option>Persona natural</option><option>Persona jurídica</option></select></label>
             <label className="customer-form-field"><span>Tipo de documento *</span><select value={form.documentType} onChange={e=>setForm(f=>({...f,documentType:e.target.value as CustomerForm['documentType']}))}><option value="RTN">RTN</option><option value="Identidad">Identidad</option><option value="Pasaporte">Pasaporte</option><option value="Otro">Otro</option></select></label>
@@ -161,11 +162,11 @@ export function Customers({customers,setCustomers,receivables,setReceivables,tra
     </>:<CustomerReceivablesOverview customers={customers} receivables={receivables} setReceivables={setReceivables} transactions={transactions} setTransactions={setTransactions} saveFinance={saveFinance} query={query} canWrite={remoteReady&&syncStatus==='synced'}/>}
     {detailCustomer&&<div className="modal-backdrop customer-detail-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setDetailCustomer(null);}}><section className="modal customer-detail-modal" role="dialog" aria-modal="true" aria-label={"Información de "+detailCustomer.name}><header className="customer-detail-header"><div className="customer-detail-avatar"><UserRound size={23}/></div><div><h2>{detailCustomer.name}</h2><p>{detailCustomer.code??"Sin código"} · {detailCustomer.customerType==='Empresa'?"Persona jurídica":(detailCustomer.customerType??"Persona natural")}</p></div><button type="button" className="icon-btn" aria-label="Cerrar" onClick={()=>setDetailCustomer(null)}><X size={18}/></button></header><div className="customer-detail-grid"><div><small>Documento</small><strong>{detailCustomer.documentNumber||detailCustomer.rtn||"—"}</strong></div><div><small>RTN</small><strong>{detailCustomer.rtn||"—"}</strong></div><div><small>Teléfono</small><strong>{detailCustomer.phone||"—"}</strong></div><div><small>Correo electrónico</small><strong>{detailCustomer.email||"—"}</strong></div><div className="customer-detail-full"><small>Dirección</small><strong>{detailCustomer.address||"—"}</strong></div><div><small>Términos de pago</small><strong>{detailCustomer.paymentTerms??"Contado"}{detailCustomer.paymentTerms==="Crédito"&&detailCustomer.creditDays?" · "+detailCustomer.creditDays+" días":""}</strong></div><div><small>Límite de crédito</small><strong>{money(detailCustomer.creditLimit??0)}</strong></div><div><small>Estado</small><strong>{detailCustomer.active?"Activo":"Inactivo"}</strong></div><div><small>Vendedor asignado</small><strong>{detailCustomer.assignedSeller||"—"}</strong></div><div className="customer-detail-full"><small>Observaciones</small><strong className="customer-detail-notes">{detailCustomer.notes||"Sin observaciones"}</strong></div></div><CustomerReceivablesSection customer={detailCustomer} receivables={receivables} setReceivables={setReceivables} transactions={transactions} setTransactions={setTransactions} saveFinance={saveFinance} canWrite={remoteReady&&syncStatus==='synced'}/><div className="customer-detail-footer"><span><History size={16}/> {(detailCustomer.medicationInstructions??[]).length} indicaciones guardadas</span><button type="button" className="icon-btn customer-create-instruction" title="Crear indicación médica" aria-label="Crear indicación médica" onClick={()=>{setMedicationCustomer(detailCustomer);setDetailCustomer(null);}}><ClipboardPlus size={20}/></button></div></section></div>}
     {medicationCustomer&&<MedicationInstructions customers={customers} setCustomers={setCustomers} initialCustomerId={medicationCustomer.id} onClose={()=>setMedicationCustomer(null)}/>}
-    {showForm&&<div className="modal-backdrop customer-form-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)closeForm();}}><div className="modal customer-modal customer-form-modal" role="dialog" aria-modal="true" aria-label={editing?'Editar cliente':'Registrar nuevo cliente'}>
-      <div className="customer-form-header"><div className="customer-form-title-icon"><UserRound size={22}/></div><div><h2>{editing?'Editar cliente':'Registrar nuevo cliente'}</h2><p>Administra datos de contacto, información fiscal y condiciones de pago.</p></div><button className="icon-btn" type="button" onClick={closeForm} aria-label="Cerrar"><X size={18}/></button></div>
+    {showForm&&<div className="modal-backdrop customer-form-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)closeForm();}}><div className="modal customer-modal customer-form-modal farmi-record-form" role="dialog" aria-modal="true" aria-label={editing?'Editar cliente':'Registrar nuevo cliente'}>
+      <RecordFormHeader kind="customer" title={editing?'Editar cliente':'Registrar nuevo cliente'} description="Datos generales, contacto y condiciones de pago." onClose={closeForm}/>
       <CustomerEditorFields form={form} setForm={setForm} customers={customers} editing={editing}/>
       {error&&<p className="form-error" role="alert">{error}</p>}
-      <div className="customer-form-footer"><button className="secondary" type="button" onClick={closeForm}>Cancelar</button><button className="primary" type="button" onClick={save}><Save size={16}/> Guardar</button></div>
+      <RecordFormFooter onClose={closeForm} onSave={save} saveLabel="Guardar cliente"/>
     </div></div>}
   </div>;
 }
@@ -237,10 +238,10 @@ export function RegisterCustomerModal({customers,onClose,onSave}:{customers:Cust
     if(rtn&&customers.some(c=>(c.rtn??'').replace(/[^0-9A-Za-z]/g,'').toLowerCase()===rtn.replace(/[^0-9A-Za-z]/g,'').toLowerCase())){setError('Ya existe un cliente con ese RTN.');return;}
     onSave(toCustomer(form,nextCustomerId(),nextCustomerCode(customers)));
   };
-  return <div className="modal-backdrop customer-form-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><div className="modal customer-modal customer-form-modal" role="dialog" aria-modal="true" aria-label="Registrar nuevo cliente">
-    <div className="customer-form-header"><div className="customer-form-title-icon"><UserRound size={22}/></div><div><h2>Registrar nuevo cliente</h2><p>Completa los datos y condiciones de pago del cliente.</p></div><button className="icon-btn" type="button" onClick={onClose} aria-label="Cerrar"><X size={18}/></button></div>
+  return <div className="modal-backdrop customer-form-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><div className="modal customer-modal customer-form-modal farmi-record-form" role="dialog" aria-modal="true" aria-label="Registrar nuevo cliente">
+    <RecordFormHeader kind="customer" title="Registrar nuevo cliente" description="Datos generales, contacto y condiciones de pago." onClose={onClose}/>
     <CustomerEditorFields form={form} setForm={setForm} customers={customers} editing={null}/>
     {error&&<p className="form-error" role="alert">{error}</p>}
-    <div className="customer-form-footer"><button className="secondary" type="button" onClick={onClose}>Cancelar</button><button className="primary" type="button" onClick={save}><Save size={16}/> Guardar cliente</button></div>
+    <RecordFormFooter onClose={onClose} onSave={save} saveLabel="Guardar cliente"/>
   </div></div>;
 }
