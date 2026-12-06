@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import type {Product} from '../domain/types';
-import {defaultCatalogOptions,selectCatalogProducts,catalogColumns,catalogValues,catalogPrices,catalogDescription,catalogLaboratoryGroups,catalogProductRows} from './productCatalog';
+import {defaultCatalogOptions,selectCatalogProducts,catalogColumns,catalogValues,catalogPrices,catalogDescription,catalogLaboratoryGroups,catalogProductRows,buildCatalogHtml} from './productCatalog';
 const product=(id:number,name:string,laboratory:string,stock:number):Product=>({id,name,laboratory,stock,code:String(id),presentation:'Caja',category:'Medicamentos',cost:5,retail:10,wholesale:8,minStock:1,lot:'',expiry:'',supplier:''});
 const products=[product(1,'Zeta','Finlay',0),product(2,'Ácido','Finlay',5),product(3,'Beta','Otros',2)];
 describe('configurable product catalog',()=>{
@@ -20,5 +20,23 @@ describe('laboratory catalogue sections',()=>{
   const groups=catalogLaboratoryGroups(source);
   expect(groups.map(g=>catalogProductRows(g.products).map(row=>row.length))).toEqual([[3,3,1],[1]]);
   expect(groups.flatMap(g=>g.products.map(p=>p.id))).toEqual(source.map(p=>p.id));
+ });
+});
+
+describe('downloaded catalog document',()=>{
+ it('generates distinct laboratory sheets and repeated print headers with no unselected price',()=>{
+  const html=buildCatalogHtml(products,{...defaultCatalogOptions,sort:'laboratory',price:'wholesale'},'DIFARMÁS');
+  expect(html.match(/<section class="laboratory-sheet">/g)).toHaveLength(2);
+  expect(html.match(/<thead>/g)).toHaveLength(2);
+  expect(html).toContain('<div class="laboratory-heading">Finlay</div>');
+  expect(html).toContain('<div class="laboratory-heading">Otros</div>');
+  expect(html).toContain('.laboratory-sheet+.laboratory-sheet{break-before:page;page-break-before:always}');
+  expect(html).not.toContain('Minorista:');
+  expect(html).toContain('Mayorista:');
+ });
+ it('keeps the normal catalog layout when ordering by name',()=>{
+  const html=buildCatalogHtml(products,defaultCatalogOptions,'DIFARMÁS');
+  expect(html).toContain('<section class="catalog-sheet">');
+  expect(html).not.toContain('<section class="laboratory-sheet">');
  });
 });
