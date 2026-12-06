@@ -1,4 +1,3 @@
-import { RecordFormHeader, RecordFormFooter } from './RecordForm';
 import {spanishTextProps} from '../services/spanishAccents';
 import { type SaveFinance, validMoney } from '../services/financeService';
 import {ListPagination,useListPagination} from './ListPagination';
@@ -64,7 +63,7 @@ function CustomerEditorFields({form,setForm,customers,editing}:{form:CustomerFor
     <div className="customer-form-layout">
       <div className="customer-form-main">
         <section className="customer-form-section">
-          <h3><UserRound size={17}/> Información general y contacto</h3>
+          <h3><UserRound size={17}/> Información personal</h3>
           <div className="customer-form-grid">
             <label className="customer-form-field"><span>Tipo de cliente</span><select value={form.customerType} onChange={e=>setForm(f=>({...f,customerType:e.target.value as CustomerForm['customerType']}))}><option>Persona natural</option><option>Persona jurídica</option></select></label>
             <label className="customer-form-field"><span>Tipo de documento *</span><select value={form.documentType} onChange={e=>setForm(f=>({...f,documentType:e.target.value as CustomerForm['documentType']}))}><option value="RTN">RTN</option><option value="Identidad">Identidad</option><option value="Pasaporte">Pasaporte</option><option value="Otro">Otro</option></select></label>
@@ -75,7 +74,10 @@ function CustomerEditorFields({form,setForm,customers,editing}:{form:CustomerFor
           </div>
         </section>
 
-        
+        <section className="customer-form-section customer-form-observations">
+          <h3><FileText size={17}/> Observaciones</h3>
+          <label className="customer-form-field"><span>Notas internas del cliente</span><textarea rows={3} value={form.notes} {...spanishTextProps(value=>setForm(f=>({...f,notes:value})))} placeholder="Notas internas o información adicional del cliente..." maxLength={1000}/></label>
+        </section>
       </div>
       <aside className="customer-form-sidebar">
         <section className="customer-active-panel">
@@ -101,10 +103,6 @@ function CustomerEditorFields({form,setForm,customers,editing}:{form:CustomerFor
         </section>
       </aside>
     </div>
-    <section className="customer-form-section customer-form-observations">
-          <h3><FileText size={17}/> Observaciones</h3>
-          <label className="customer-form-field"><span>Notas internas del cliente</span><textarea rows={3} value={form.notes} {...spanishTextProps(value=>setForm(f=>({...f,notes:value})))} placeholder="Notas internas o información adicional del cliente..." maxLength={1000}/></label>
-        </section>
   </>;
 }
 
@@ -142,32 +140,32 @@ export function Customers({customers,setCustomers,receivables,setReceivables,tra
   };
   const toggleActive=(customer:Customer)=>setCustomers(current=>current.map(c=>c.id===customer.id?{...c,active:!c.active}:c));
   return <div className="content customers-page">
-    <div className="inventory-toolbar card customer-search-toolbar"><div className="customer-search-actions-row"><div className="search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar por nombre, RTN, teléfono o correo..."/></div><span className="count">{activeSection==='clientes'?filtered.length+' de '+customers.length+' clientes':receivables.filter(item=>item.total>item.paid).length+' cuentas pendientes'}</span><button className="primary" onClick={startNew}><Plus size={17}/> Nuevo cliente</button></div></div>
+    <div className="inventory-toolbar card customer-search-toolbar directory-search-toolbar"><div className="customer-search-actions-row"><div className="search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar por nombre, RTN, teléfono o correo..."/></div><span className="count">{activeSection==='clientes'?filtered.length+' de '+customers.length+' clientes':receivables.filter(item=>item.total>item.paid).length+' cuentas pendientes'}</span><button className="primary" onClick={startNew}><Plus size={17}/> Nuevo cliente</button></div></div>
     {activeSection==='clientes'?<>
-    <div className="card farmi-filter-bar">
+    <div className="card farmi-filter-bar directory-filter-bar">
       <label style={{fontSize:11,minWidth:145}}>Estado<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value as typeof statusFilter)} style={{display:'block',width:'100%',marginTop:5}}><option>Todos</option><option>Activo</option><option>Inactivo</option></select></label>
       <label style={{fontSize:11,minWidth:160}}>Tipo de cliente<select value={typeFilter} onChange={e=>setTypeFilter(e.target.value as typeof typeFilter)} style={{display:'block',width:'100%',marginTop:5}}><option>Todos</option><option>Persona natural</option><option>Empresa</option></select></label>
       <label style={{fontSize:11,minWidth:145}}>Términos de pago<select value={termsFilter} onChange={e=>setTermsFilter(e.target.value as typeof termsFilter)} style={{display:'block',width:'100%',marginTop:5}}><option>Todos</option><option>Contado</option><option>Crédito</option></select></label>
       <button type="button" className="secondary" onClick={()=>{setStatusFilter('Todos');setTypeFilter('Todos');setTermsFilter('Todos');setQuery('');}}>Limpiar filtros</button>
       <span className="count">{filtered.length} resultados</span>
     </div>
-    <div className="inventory-alerts">
+    <div className="inventory-alerts directory-metrics">
       <div className="card alert-card"><UsersRound size={18}/><div><strong>{customers.length} registrados</strong><small>Todos los clientes guardados en el ERP.</small></div></div>
       <div className="card alert-card"><CheckCircle2 size={18}/><div><strong>{customers.filter(c=>c.active).length} activos</strong><small>Disponibles para futuras operaciones.</small></div></div>
       <div className="card alert-card"><Ban size={18}/><div><strong>{customers.filter(c=>!c.active).length} inactivos</strong><small>Se conservan sus datos e historial.</small></div></div>
     </div>
-    <div className="customer-list-export"><ListExportActions title="Listado de clientes" rows={filtered} columns={[{title:'Código',value:c=>c.code},{title:'Cliente',value:c=>c.name},{title:'Tipo',value:c=>c.customerType},{title:'RTN / Identificación',value:c=>c.rtn||c.documentNumber},{title:'Términos de pago',value:c=>c.paymentTerms||'Contado'},{title:'Teléfono',value:c=>c.phone},{title:'Correo',value:c=>c.email},{title:'Límite de crédito',value:c=>c.creditLimit??0},{title:'Estado',value:c=>c.active?'Activo':'Inactivo'}]}/></div><div className="card table-wrap customer-table-wrap"><table><thead><tr><th>Código</th><th>Cliente</th><th>RTN / Identificación</th><th>Términos de pago</th><th>Teléfono</th><th>Correo</th><th>Límite de crédito</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+    <div className="customer-list-export"><ListExportActions title="Listado de clientes" rows={filtered} columns={[{title:'Código',value:c=>c.code},{title:'Cliente',value:c=>c.name},{title:'Tipo',value:c=>c.customerType},{title:'RTN / Identificación',value:c=>c.rtn||c.documentNumber},{title:'Términos de pago',value:c=>c.paymentTerms||'Contado'},{title:'Teléfono',value:c=>c.phone},{title:'Correo',value:c=>c.email},{title:'Límite de crédito',value:c=>c.creditLimit??0},{title:'Estado',value:c=>c.active?'Activo':'Inactivo'}]}/></div><div className="card table-wrap customer-table-wrap directory-table"><table><thead><tr><th>Código</th><th>Cliente</th><th>RTN / Identificación</th><th>Términos de pago</th><th>Teléfono</th><th>Correo</th><th>Límite de crédito</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
       {pagination.rows.map(customer=><tr key={customer.id} className="customer-clickable-row" tabIndex={0} role="button" aria-label={"Ver información de "+customer.name+". Doble clic para editar."} title="Clic para ver información · Doble clic para editar" onClick={e=>{if((e.target as HTMLElement).closest("button,a,input,select,textarea,label"))return;if(rowClickTimer.current)clearTimeout(rowClickTimer.current);rowClickTimer.current=setTimeout(()=>{setDetailCustomer(customer);rowClickTimer.current=null;},260);}} onDoubleClick={e=>{if((e.target as HTMLElement).closest("button,a,input,select,textarea,label"))return;if(rowClickTimer.current){clearTimeout(rowClickTimer.current);rowClickTimer.current=null;}setDetailCustomer(null);startEdit(customer);}} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();setDetailCustomer(customer);}}}><td><span className="customer-code">{customer.code}</span></td><td><div className="product-cell"><div className="customer-avatar"><UserRound size={18}/></div><div><span className="customer-name-link">{customer.name}</span><small>{customer.customerType==='Empresa'?'Persona jurídica':(customer.customerType??'Persona natural')}{customer.address?' · '+customer.address:''}</small></div></div></td><td>{customer.rtn||customer.documentNumber||'—'}</td><td><span className="customer-term">{customer.paymentTerms??'Contado'}{customer.paymentTerms==='Crédito'&&customer.creditDays?' · '+customer.creditDays+' días':''}</span></td><td>{customer.phone||'—'}</td><td>{customer.email||'—'}</td><td>{money(customer.creditLimit??0)}</td><td><span className={customer.active?'stock':'stock low'}>{customer.active?'Activo':'Inactivo'}</span></td><td><div className="customer-actions" onClick={e=>e.stopPropagation()}><button className="icon-btn" title="Editar cliente" aria-label={'Editar '+customer.name} onClick={()=>startEdit(customer)}><Pencil size={16}/></button><button className="secondary" onClick={()=>toggleActive(customer)}>{customer.active?'Desactivar':'Activar'}</button></div></td></tr>)}
       {filtered.length===0&&<tr><td colSpan={9}><div className="empty"><UserRound size={30}/><strong>{query||statusFilter!=='Todos'||typeFilter!=='Todos'||termsFilter!=='Todos'?'No se encontraron clientes':'Aún no hay clientes registrados'}</strong><p>{query||statusFilter!=='Todos'||typeFilter!=='Todos'||termsFilter!=='Todos'?'Cambia o limpia los filtros para ver más resultados.':'Pulsa “Nuevo cliente” para registrar el primero.'}</p></div></td></tr>}
     </tbody></table></div><ListPagination {...pagination}/>
     </>:<CustomerReceivablesOverview customers={customers} receivables={receivables} setReceivables={setReceivables} transactions={transactions} setTransactions={setTransactions} saveFinance={saveFinance} query={query} canWrite={remoteReady&&syncStatus==='synced'}/>}
     {detailCustomer&&<div className="modal-backdrop customer-detail-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setDetailCustomer(null);}}><section className="modal customer-detail-modal" role="dialog" aria-modal="true" aria-label={"Información de "+detailCustomer.name}><header className="customer-detail-header"><div className="customer-detail-avatar"><UserRound size={23}/></div><div><h2>{detailCustomer.name}</h2><p>{detailCustomer.code??"Sin código"} · {detailCustomer.customerType==='Empresa'?"Persona jurídica":(detailCustomer.customerType??"Persona natural")}</p></div><button type="button" className="icon-btn" aria-label="Cerrar" onClick={()=>setDetailCustomer(null)}><X size={18}/></button></header><div className="customer-detail-grid"><div><small>Documento</small><strong>{detailCustomer.documentNumber||detailCustomer.rtn||"—"}</strong></div><div><small>RTN</small><strong>{detailCustomer.rtn||"—"}</strong></div><div><small>Teléfono</small><strong>{detailCustomer.phone||"—"}</strong></div><div><small>Correo electrónico</small><strong>{detailCustomer.email||"—"}</strong></div><div className="customer-detail-full"><small>Dirección</small><strong>{detailCustomer.address||"—"}</strong></div><div><small>Términos de pago</small><strong>{detailCustomer.paymentTerms??"Contado"}{detailCustomer.paymentTerms==="Crédito"&&detailCustomer.creditDays?" · "+detailCustomer.creditDays+" días":""}</strong></div><div><small>Límite de crédito</small><strong>{money(detailCustomer.creditLimit??0)}</strong></div><div><small>Estado</small><strong>{detailCustomer.active?"Activo":"Inactivo"}</strong></div><div><small>Vendedor asignado</small><strong>{detailCustomer.assignedSeller||"—"}</strong></div><div className="customer-detail-full"><small>Observaciones</small><strong className="customer-detail-notes">{detailCustomer.notes||"Sin observaciones"}</strong></div></div><CustomerReceivablesSection customer={detailCustomer} receivables={receivables} setReceivables={setReceivables} transactions={transactions} setTransactions={setTransactions} saveFinance={saveFinance} canWrite={remoteReady&&syncStatus==='synced'}/><div className="customer-detail-footer"><span><History size={16}/> {(detailCustomer.medicationInstructions??[]).length} indicaciones guardadas</span><button type="button" className="icon-btn customer-create-instruction" title="Crear indicación médica" aria-label="Crear indicación médica" onClick={()=>{setMedicationCustomer(detailCustomer);setDetailCustomer(null);}}><ClipboardPlus size={20}/></button></div></section></div>}
     {medicationCustomer&&<MedicationInstructions customers={customers} setCustomers={setCustomers} initialCustomerId={medicationCustomer.id} onClose={()=>setMedicationCustomer(null)}/>}
-    {showForm&&<div className="modal-backdrop customer-form-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)closeForm();}}><div className="modal customer-modal customer-form-modal farmi-record-form" role="dialog" aria-modal="true" aria-label={editing?'Editar cliente':'Registrar nuevo cliente'}>
-      <RecordFormHeader kind="customer" title={editing?'Editar cliente':'Registrar nuevo cliente'} description="Datos generales, contacto y condiciones de pago." onClose={closeForm}/>
+    {showForm&&<div className="modal-backdrop customer-form-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)closeForm();}}><div className="modal customer-modal customer-form-modal" role="dialog" aria-modal="true" aria-label={editing?'Editar cliente':'Registrar nuevo cliente'}>
+      <div className="customer-form-header"><div className="customer-form-title-icon"><UserRound size={22}/></div><div><h2>{editing?'Editar cliente':'Registrar nuevo cliente'}</h2><p>Administra datos de contacto, información fiscal y condiciones de pago.</p></div><button className="icon-btn" type="button" onClick={closeForm} aria-label="Cerrar"><X size={18}/></button></div>
       <CustomerEditorFields form={form} setForm={setForm} customers={customers} editing={editing}/>
       {error&&<p className="form-error" role="alert">{error}</p>}
-      <RecordFormFooter onClose={closeForm} onSave={save} saveLabel="Guardar cliente"/>
+      <div className="customer-form-footer"><button className="secondary" type="button" onClick={closeForm}>Cancelar</button><button className="primary" type="button" onClick={save}><Save size={16}/> Guardar</button></div>
     </div></div>}
   </div>;
 }
@@ -239,10 +237,10 @@ export function RegisterCustomerModal({customers,onClose,onSave}:{customers:Cust
     if(rtn&&customers.some(c=>(c.rtn??'').replace(/[^0-9A-Za-z]/g,'').toLowerCase()===rtn.replace(/[^0-9A-Za-z]/g,'').toLowerCase())){setError('Ya existe un cliente con ese RTN.');return;}
     onSave(toCustomer(form,nextCustomerId(),nextCustomerCode(customers)));
   };
-  return <div className="modal-backdrop customer-form-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><div className="modal customer-modal customer-form-modal farmi-record-form" role="dialog" aria-modal="true" aria-label="Registrar nuevo cliente">
-    <RecordFormHeader kind="customer" title="Registrar nuevo cliente" description="Datos generales, contacto y condiciones de pago." onClose={onClose}/>
+  return <div className="modal-backdrop customer-form-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><div className="modal customer-modal customer-form-modal" role="dialog" aria-modal="true" aria-label="Registrar nuevo cliente">
+    <div className="customer-form-header"><div className="customer-form-title-icon"><UserRound size={22}/></div><div><h2>Registrar nuevo cliente</h2><p>Completa los datos y condiciones de pago del cliente.</p></div><button className="icon-btn" type="button" onClick={onClose} aria-label="Cerrar"><X size={18}/></button></div>
     <CustomerEditorFields form={form} setForm={setForm} customers={customers} editing={null}/>
     {error&&<p className="form-error" role="alert">{error}</p>}
-    <RecordFormFooter onClose={onClose} onSave={save} saveLabel="Guardar cliente"/>
+    <div className="customer-form-footer"><button className="secondary" type="button" onClick={onClose}>Cancelar</button><button className="primary" type="button" onClick={save}><Save size={16}/> Guardar cliente</button></div>
   </div></div>;
 }

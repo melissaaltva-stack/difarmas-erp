@@ -1378,51 +1378,38 @@
   #root .app .company-dashboard-grid > .card:is([aria-label="Consolidado empresarial"],[aria-label="Conciliación empresarial de cajas"]) > .card-title{min-height:80px}
 }
 
-/* Shared customer/supplier registration visual contract. */
+/* Customer and supplier directory lists only. Do not affect registration or detail windows. */
 @media screen {
- #root .app .modal.farmi-record-form{
-  width:min(960px,calc(100vw - 32px))!important;max-width:960px!important;
-  min-width:0!important;max-height:calc(100dvh - 32px)!important;
-  padding:16px!important;display:block!important;overflow-y:auto!important;
-  background:var(--farmi-ui-paper,#fff)!important;color:var(--farmi-ui-ink,#263b33)!important;
- }
- #root .app dialog.farmi-record-form:not([open]){display:none!important}
- #root .app dialog.farmi-record-form[open]{margin:auto!important}
- #root .app .farmi-record-form>.farmi-record-header{
-  display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:12px!important;
-  margin:0 0 12px!important;padding:12px!important;border:1px solid var(--farmi-ui-line,#dce7df)!important;border-radius:10px!important;background:var(--farmi-ui-secondary-bg,#e4f2ed)!important;
- }
- #root .app .farmi-record-header>.customer-form-title-icon{
-  display:grid!important;place-items:center;flex:0 0 42px!important;width:42px!important;height:42px!important;
-  border-radius:9px;background:var(--farmi-ui-paper,#fff)!important;color:var(--farmi-ui-secondary-ink,#17664f)!important;border:1px solid var(--farmi-ui-line,#dce7df)!important;
- }
- #root .app .farmi-record-heading{flex:1;min-width:0}
- #root .app .farmi-record-heading h2{color:var(--farmi-ui-ink,#263b33)!important;text-align:left!important;font-size:18px!important;line-height:1.3;margin:0!important}
- #root .app .farmi-record-heading p{margin:4px 0 0!important;font-size:12px!important;text-align:left!important;color:var(--farmi-ui-caption,#576d64)!important}
- #root .app .farmi-record-fieldset{border:0!important;padding:0!important;margin:0!important;min-width:0}
- #root .app .farmi-record-form .customer-form-top{grid-template-columns:minmax(155px,.75fr) minmax(0,1.65fr);margin:0 0 12px;gap:10px;padding:12px;border:1px solid var(--farmi-ui-line,#dce7df);border-radius:9px;background:var(--farmi-ui-paper,#fff)}
- #root .app .farmi-record-form .customer-form-layout{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:12px!important}
- #root .app .farmi-record-form :is(.customer-form-main,.customer-form-sidebar){display:flex;flex-direction:column;gap:10px;min-width:0}
- #root .app .farmi-record-form .customer-form-section{padding:12px!important;background:var(--farmi-ui-paper,#fff)!important;border:1px solid var(--farmi-ui-line,#dce7df)!important;border-radius:9px!important}
- #root .app .farmi-record-form .customer-form-section>h3{display:flex;align-items:center;gap:8px;margin:0 0 10px!important;padding-bottom:8px;border-bottom:1px solid var(--farmi-ui-line,#dce7df);font-size:13px!important;color:var(--farmi-ui-ink,#263b33)!important;text-align:left!important}
- #root .app .farmi-record-form .customer-form-section>h3 svg{color:var(--farmi-ui-secondary-ink,#17664f)!important;box-sizing:content-box;padding:5px;border-radius:6px;background:var(--farmi-ui-secondary-bg,#e4f2ed)}
- #root .app .farmi-record-form .customer-form-main>.customer-form-section{flex:1 1 auto}
- #root .app .farmi-record-form>.customer-form-observations{margin-top:12px}
- #root .app .farmi-record-form>.customer-form-observations textarea{min-height:60px!important}
- #root .app .farmi-record-form .customer-additional-section>.customer-form-field+.customer-form-field{margin-top:8px}
- #root .app .farmi-record-form .customer-form-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px!important}
- #root .app .farmi-record-form .customer-form-field{display:flex;flex-direction:column;align-items:stretch;min-width:0;gap:4px;margin:0;font-size:12px!important;color:var(--farmi-ui-caption,#576d64);text-align:left!important}
- #root .app .farmi-record-form .customer-form-field :is(input,select,textarea){width:100%!important;min-width:0;min-height:36px!important;margin:0!important;padding:7px 9px!important;font-size:13px!important;border:1px solid var(--farmi-ui-line,#dce7df)!important;border-radius:8px!important;background:var(--farmi-ui-field,#fff)!important;color:var(--farmi-ui-ink,#263b33)!important;text-align:left!important}
- #root .app .farmi-record-form .customer-form-field :is(input,select){height:36px!important}
- #root .app .farmi-record-form .customer-form-field input[readonly]{background:var(--farmi-ui-secondary-bg,#e4f2ed)!important}
- #root .app .farmi-record-form .customer-form-field textarea{resize:vertical;min-height:72px!important}
- #root .app .farmi-record-form .customer-form-field.customer-form-full{grid-column:1/-1}
- #root .app .farmi-record-form .customer-active-panel{border-color:var(--farmi-ui-line,#dce7df)!important;background:var(--farmi-ui-secondary-bg,#e4f2ed)!important}
- #root .app .farmi-record-form .customer-active-copy :is(strong,small){color:var(--farmi-ui-secondary-ink,#17664f)!important}
- #root .app .farmi-record-form .farmi-record-footer{display:flex!important;justify-content:flex-end!important;align-items:center!important;gap:8px!important;border-top:1px solid var(--farmi-ui-line,#dce7df)!important;margin:12px 0 0!important;padding:12px 0 0!important}
- #root .app .farmi-record-footer button{min-height:36px!important}
+ #root .app :is(.customers-page,.suppliers-page)>.directory-search-toolbar{display:block!important;padding:10px 12px!important;margin:0}
+ #root .app .directory-search-toolbar>.customer-search-actions-row{display:grid!important;grid-template-columns:minmax(0,1fr) auto auto;gap:8px!important;align-items:center}
+ #root .app .directory-search-toolbar .search{width:100%;min-width:0;max-width:none}
+ #root .app .directory-search-toolbar .count{white-space:nowrap}
+ #root .app .directory-search-toolbar .primary{margin:0!important;white-space:nowrap}
+ #root .app :is(.customers-page,.suppliers-page)>.directory-filter-bar{display:flex!important;flex-wrap:wrap;align-items:flex-end!important;gap:8px!important;padding:10px 12px!important;margin:0}
+ #root .app .directory-filter-bar>label{display:flex!important;flex-direction:column;gap:4px;min-width:145px;margin:0;font-size:12px!important}
+ #root .app .directory-filter-bar>label>select{display:block;width:100%;height:36px!important;min-height:36px!important;margin:0!important}
+ #root .app .directory-filter-bar>button{height:36px!important;min-height:36px!important}
+ #root .app .directory-filter-bar>.count{margin-left:auto;align-self:center}
+ #root .app :is(.customers-page,.suppliers-page)>.directory-metrics{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px!important;margin:0}
+ #root .app .directory-metrics>.alert-card{display:flex!important;align-items:center;gap:10px;min-height:64px;padding:10px 12px!important}
+ #root .app .directory-metrics>.alert-card>svg{flex-shrink:0;color:var(--farmi-ui-secondary-ink,#17664f)}
+ #root .app .directory-metrics>.alert-card>div{min-width:0;text-align:left}
+ #root .app .directory-metrics>.alert-card strong{display:block;font-size:14px!important}
+ #root .app .directory-metrics>.alert-card small{display:block;font-size:11px!important;color:var(--farmi-ui-caption,#576d64)}
+ #root .app :is(.customers-page,.suppliers-page)>.directory-table{overflow-x:auto;min-width:0;padding:0!important;margin:0}
+ #root .app .directory-table table{width:100%;border-collapse:collapse;min-width:780px}
+ #root .app .directory-table th{font-size:12px!important;white-space:nowrap;padding:9px 10px!important;background:var(--farmi-ui-secondary-bg,#e4f2ed)!important;color:var(--farmi-ui-ink,#263b33)!important}
+ #root .app .directory-table td{padding:9px 10px!important;vertical-align:middle!important;font-size:12px!important}
+ #root .app .directory-table .product-cell{display:flex;align-items:center;gap:8px;min-width:160px}
+ #root .app .directory-table .customer-avatar{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:8px;background:var(--farmi-ui-secondary-bg,#e4f2ed)!important;color:var(--farmi-ui-secondary-ink,#17664f)!important}
+ #root .app .directory-table .customer-name-link{font-weight:700;color:var(--farmi-ui-ink,#263b33)!important}
+ #root .app .directory-table td small{display:block;color:var(--farmi-ui-caption,#576d64);font-size:11px}
+ #root .app .directory-table :is(.customer-actions,.supplier-actions){display:flex;align-items:center;justify-content:flex-end;gap:6px;white-space:nowrap}
+ #root .app .directory-table :is(.customer-actions,.supplier-actions)>.icon-btn{width:30px!important;min-width:30px!important;height:30px!important;min-height:30px!important}
+ #root .app .directory-table :is(.customer-actions,.supplier-actions)>.secondary{min-height:30px!important}
  @media(max-width:760px){
-  #root .app .modal.farmi-record-form{width:calc(100vw - 16px)!important;max-width:calc(100vw - 16px)!important;max-height:calc(100dvh - 16px)!important;padding:12px!important}
-  #root .app .farmi-record-form .customer-form-top,#root .app .farmi-record-form .customer-form-layout,#root .app .farmi-record-form .customer-form-grid{grid-template-columns:minmax(0,1fr)!important}
+  #root .app .directory-search-toolbar>.customer-search-actions-row{grid-template-columns:minmax(0,1fr) auto}
+  #root .app .directory-search-toolbar .search{grid-column:1/-1}
+  #root .app :is(.customers-page,.suppliers-page)>.directory-metrics{grid-template-columns:minmax(0,1fr)}
  }
 }
