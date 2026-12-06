@@ -5,6 +5,7 @@ import './purchase-pricing.css';
 import {spanishTextProps} from '../services/spanishAccents';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ListExportActions } from './ListExportActions';
+import { ListPagination, useListPagination } from './ListPagination';
 import { PurchaseRequestedProducts } from './PurchaseRequestedProducts';
 import type { MissingProductRequest } from '../domain/types';
 import type { Dispatch, SetStateAction } from 'react';
@@ -30,8 +31,6 @@ export function Purchases({settings,products,sales,purchases,cart,setCart,search
   const [purchaseListPayment,setPurchaseListPayment]=useState('');
   const [purchaseListFrom,setPurchaseListFrom]=useState('');
   const [purchaseListTo,setPurchaseListTo]=useState('');
-  const [purchaseListPage,setPurchaseListPage]=useState(1);
-  const purchaseListPageSize=25;
   useEffect(()=>{setSection(requestedSection==='proveedores'?'proveedores':requestedSection==='lista-compras'?'lista-compras':'compras');},[sectionRequest,requestedSection]);
   const [showSuggestedPurchases,setShowSuggestedPurchases]=useState(false);
   const [showPurchaseHistory,setShowPurchaseHistory]=useState(false);
@@ -168,6 +167,17 @@ export function Purchases({settings,products,sales,purchases,cart,setCart,search
   const increases=priceChanges.filter(x=>x.delta>0.005);
   const marginWarnings=priceChanges.filter(x=>x.newMargin!==null&&x.newMargin<0);
   const recommendations=useMemo(()=>buildPurchaseRecommendations(products.filter(p=>!p.archivedAt),sales),[products,sales]);
+  const normalizedSearch=purchaseListSearch.trim().toLocaleLowerCase('es-HN');
+  const filteredPurchases=[...purchases].filter(record=>{
+    const searchable=[record.supplier,record.invoiceNumber,record.notes].join(' ').toLocaleLowerCase('es-HN');
+    const date=purchaseDateKey(record);
+    return (!normalizedSearch||searchable.includes(normalizedSearch))
+      &&(!purchaseListSupplier||record.supplier===purchaseListSupplier)
+      &&(!purchaseListPayment||record.paymentMethod===purchaseListPayment)
+      &&(!purchaseListFrom||date>=purchaseListFrom)
+      &&(!purchaseListTo||date<=purchaseListTo);
+  }).sort((a,b)=>purchaseDateKey(b).localeCompare(purchaseDateKey(a))||b.id-a.id);
+  const purchasePagination=useListPagination(filteredPurchases,JSON.stringify([purchaseListSearch,purchaseListSupplier,purchaseListPayment,purchaseListFrom,purchaseListTo]));
   if(section==='proveedores'&&showSuppliers)return <div id="suppliers-panel"><Suppliers suppliers={suppliers} setSuppliers={setSuppliers} products={products} purchases={purchases} costHistory={costHistory} records={records} setRecords={setRecords} onDispatch={onDispatch} onResolve={onResolve}/></div>;
   const addRecommended=(product:Product,quantity:number)=>{
     setCart([...cart,{...product,purchaseLineId:crypto.randomUUID(),expiry:'',lot:'',qty:quantity,unitCost:product.cost,purchaseUnit:product.baseUnitName||'Unidad',baseUnitsPerPurchase:1,purchaseTaxRate:product.taxEnabled?Number(product.taxRate??15):0}]);
@@ -177,35 +187,23 @@ export function Purchases({settings,products,sales,purchases,cart,setCart,search
 
   if(section==='lista-compras') {
     const suppliersInList=[...new Set(purchases.map(record=>record.supplier).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
-    const normalizedSearch=purchaseListSearch.trim().toLocaleLowerCase('es-HN');
-    const filteredPurchases=[...purchases].filter(record=>{
-      const searchable=[record.supplier,record.invoiceNumber,record.notes].join(' ').toLocaleLowerCase('es-HN');
-      const date=purchaseDateKey(record);
-      return (!normalizedSearch||searchable.includes(normalizedSearch))
-        &&(!purchaseListSupplier||record.supplier===purchaseListSupplier)
-        &&(!purchaseListPayment||record.paymentMethod===purchaseListPayment)
-        &&(!purchaseListFrom||date>=purchaseListFrom)
-        &&(!purchaseListTo||date<=purchaseListTo);
-    }).sort((a,b)=>purchaseDateKey(b).localeCompare(purchaseDateKey(a))||b.id-a.id);
-    const pageCount=Math.max(1,Math.ceil(filteredPurchases.length/purchaseListPageSize));
-    const currentPage=Math.min(purchaseListPage,pageCount);
-    const visiblePurchases=filteredPurchases.slice((currentPage-1)*purchaseListPageSize,currentPage*purchaseListPageSize);
-    const resetPurchaseFilters=()=>{setPurchaseListSearch('');setPurchaseListSupplier('');setPurchaseListPayment('');setPurchaseListFrom('');setPurchaseListTo('');setPurchaseListPage(1);};
+    const visiblePurchases=purchasePagination.rows;
+    const resetPurchaseFilters=()=>{setPurchaseListSearch('');setPurchaseListSupplier('');setPurchaseListPayment('');setPurchaseListFrom('');setPurchaseListTo('');purchasePagination.setPage(1);};
     return <div className="content"><div id="purchases-panel">
       <div className="purchase-page-heading purchase-list-heading"><div><h2>Lista de compras</h2><p>Busca y filtra los registros sin cargar todo el historial en pantalla.</p></div><button type="button" className="primary" onClick={()=>setSection('compras')}><Plus size={16}/> Nueva compra</button></div>
       <section className="card purchase-list-filters" aria-label="Filtros de compras">
-        <div className="purchase-list-filter-search"><Search size={16}/><input value={purchaseListSearch} onChange={e=>{setPurchaseListSearch(e.target.value);setPurchaseListPage(1);}} placeholder="Buscar proveedor, factura o nota..." aria-label="Buscar compras"/></div>
-        <label>Proveedor<select value={purchaseListSupplier} onChange={e=>{setPurchaseListSupplier(e.target.value);setPurchaseListPage(1);}}><option value="">Todos los proveedores</option>{suppliersInList.map(name=><option key={name} value={name}>{name}</option>)}</select></label>
-        <label>Forma de pago<select value={purchaseListPayment} onChange={e=>{setPurchaseListPayment(e.target.value);setPurchaseListPage(1);}}><option value="">Todas</option><option value="Efectivo">Efectivo</option><option value="Transferencia">Transferencia</option><option value="Crédito">Crédito</option></select></label>
-        <label>Desde<input type="date" value={purchaseListFrom} max={purchaseListTo||undefined} onChange={e=>{setPurchaseListFrom(e.target.value);setPurchaseListPage(1);}}/></label>
-        <label>Hasta<input type="date" value={purchaseListTo} min={purchaseListFrom||undefined} onChange={e=>{setPurchaseListTo(e.target.value);setPurchaseListPage(1);}}/></label>
+        <div className="purchase-list-filter-search"><Search size={16}/><input value={purchaseListSearch} onChange={e=>{setPurchaseListSearch(e.target.value);purchasePagination.setPage(1);}} placeholder="Buscar proveedor, factura o nota..." aria-label="Buscar compras"/></div>
+        <label>Proveedor<select value={purchaseListSupplier} onChange={e=>{setPurchaseListSupplier(e.target.value);purchasePagination.setPage(1);}}><option value="">Todos los proveedores</option>{suppliersInList.map(name=><option key={name} value={name}>{name}</option>)}</select></label>
+        <label>Forma de pago<select value={purchaseListPayment} onChange={e=>{setPurchaseListPayment(e.target.value);purchasePagination.setPage(1);}}><option value="">Todas</option><option value="Efectivo">Efectivo</option><option value="Transferencia">Transferencia</option><option value="Crédito">Crédito</option></select></label>
+        <label>Desde<input type="date" value={purchaseListFrom} max={purchaseListTo||undefined} onChange={e=>{setPurchaseListFrom(e.target.value);purchasePagination.setPage(1);}}/></label>
+        <label>Hasta<input type="date" value={purchaseListTo} min={purchaseListFrom||undefined} onChange={e=>{setPurchaseListTo(e.target.value);purchasePagination.setPage(1);}}/></label>
         <button type="button" className="secondary purchase-list-clear" onClick={resetPurchaseFilters}>Limpiar filtros</button>
       </section>
-      <div className="purchase-list-summary"><span>{filteredPurchases.length} {filteredPurchases.length===1?'compra encontrada':'compras encontradas'}</span><span>Mostrando {filteredPurchases.length?((currentPage-1)*purchaseListPageSize+1):0}–{Math.min(currentPage*purchaseListPageSize,filteredPurchases.length)} de {filteredPurchases.length}</span></div><ListExportActions title="Lista de compras" rows={filteredPurchases} columns={[{title:'Fecha',value:r=>formatPurchaseDate(r.invoiceDate||r.date)},{title:'Proveedor',value:r=>r.supplier||'—'},{title:'N.º de factura',value:r=>r.invoiceNumber||'—'},{title:'Condiciones de pago',value:r=>r.paymentTerms||r.paymentMethod||'—'},{title:'Total',value:r=>r.total}]}/>
+      <div className="purchase-list-summary"><span>{filteredPurchases.length} {filteredPurchases.length===1?'compra encontrada':'compras encontradas'}</span></div><ListExportActions title="Lista de compras" rows={filteredPurchases} columns={[{title:'Fecha',value:r=>formatPurchaseDate(r.invoiceDate||r.date)},{title:'Proveedor',value:r=>r.supplier||'—'},{title:'N.º de factura',value:r=>r.invoiceNumber||'—'},{title:'Condiciones de pago',value:r=>r.paymentTerms||r.paymentMethod||'—'},{title:'Total',value:r=>r.total}]}/>
       <section className="card purchase-record-list">
         {visiblePurchases.length===0?<div className="purchase-detail-empty"><ShoppingCart size={24}/><strong>{purchases.length?'No hay resultados para estos filtros':'No hay compras registradas'}</strong><span>{purchases.length?'Cambia los filtros o utiliza «Limpiar filtros».':'Las compras aparecerán aquí después de confirmar su recepción.'}</span></div>:<div className="purchase-record-table-wrap"><table className="purchase-record-table"><thead><tr><th>Fecha</th><th>Proveedor</th><th>N.º de factura</th><th>Condiciones de pago</th><th>Total</th></tr></thead><tbody>{visiblePurchases.map(record=><tr key={record.id}><td>{formatPurchaseDate(record.invoiceDate||record.date)}</td><td>{record.supplier||'—'}</td><td>{record.invoiceNumber||'—'}</td><td>{record.paymentTerms||record.paymentMethod||'—'}</td><td><strong>{money(record.total)}</strong></td></tr>)}</tbody></table></div>}
       </section>
-      {filteredPurchases.length>purchaseListPageSize&&<div className="purchase-list-pagination"><button type="button" className="secondary" disabled={currentPage<=1} onClick={()=>setPurchaseListPage(page=>Math.max(1,page-1))}>Anterior</button><span>Página {currentPage} de {pageCount}</span><button type="button" className="secondary" disabled={currentPage>=pageCount} onClick={()=>setPurchaseListPage(page=>Math.min(pageCount,page+1))}>Siguiente</button></div>}
+      <ListPagination {...purchasePagination}/>
     </div></div>;
   }
 
