@@ -1,0 +1,76 @@
+import { useEffect, useRef, useState } from 'react';
+import { DatabaseBackup, Download, RefreshCw, ShieldCheck } from 'lucide-react';
+import { requireSupabase } from '../services/supabaseClient';
+import { ListPagination, useListPagination } from './ListPagination';
+
+type BackupRow={id:string;created_at:string;kind:'automatic'|'manual';expires_at:string;bytes:number;checksum:string};
+type BackupHistory={backups:BackupRow[];scheduled:boolean;lastAutomaticStatus:string|null;storedBytes:number;limitBytes:number};
+const formatDate=(value:string)=>new Date(value).toLocaleString('es-HN',{timeZone:'America/Tegucigalpa',dateStyle:'short',timeStyle:'short'});
+const formatSize=(value:number)=>(value/1048576).toFixed(2)+' MiB';
+const errorText=(error:unknown)=>{
+ const details=error as {code?:string;message?:string}|null;
+ if(details?.code==='PGRST202'||details?.code==='42883')return 'Los respaldos todavía no están habilitados en esta base de datos.';
+ if(details?.code==='42501')return 'No tienes autorización para gestionar respaldos.';
+ return details?.message||'No se pudo completar la operación de respaldo.';
+};
+export function BackupSettings(){
+ const [history,setHistory]=useState<BackupHistory|null>(null);
+ const [busy,setBusy]=useState('');
+ const [error,setError]=useState('');
+ const [notice,setNotice]=useState('');
+ const [kind,setKind]=useState('all');
+ const [from,setFrom]=useState('');
+ const [to,setTo]=useState('');
+ const running=useRef(false);
+ const mounted=useRef(true);
+ const load=async()=>{
+  const {data,error}=await requireSupabase().rpc('farmi_backup_history');
+  if(error)throw error;
+  if(!data||!Array.isArray(data.backups))throw new Error('Respuesta de respaldos inválida.');
+  if(mounted.current)setHistory(data as BackupHistory);
+ };
+ const run=async(action:string,operation:()=>Promise<void>)=>{
+  if(running.current)return;
+  running.current=true;setBusy(action);setError('');setNotice('');
+  try{await operation();}catch(cause){if(mounted.current)setError(errorText(cause));}
+  finally{running.current=false;if(mounted.current)setBusy('');}
+ };
+ useEffect(()=>{mounted.current=true;void run('history',load);return()=>{mounted.current=false;};},[]);
+ const create=()=>run('create',async()=>{
+  const {error}=await requireSupabase().rpc('farmi_create_backup');
+  if(error)throw error;
+  if(mounted.current)setNotice('Respaldo manual creado correctamente.');
+  await load();
+ });
+ const download=(row:BackupRow)=>{
+  if(!window.confirm('Este archivo contiene datos comerciales y personales. Guárdalo en un lugar seguro y no lo compartas sin autorización. ¿Descargar respaldo?'))return;
+  void run(row.id,async()=>{
+   const {data,error}=await requireSupabase().rpc('farmi_download_backup',{p_id:row.id});
+   if(error)throw error;
+   if(!data||data.id!==row.id||data.checksum!==row.checksum||!data.payload)throw new Error('No se confirmó la integridad del respaldo.');
+   const blob=new Blob([JSON.stringify(data)],{type:'application/json'});
+   const url=URL.createObjectURL(blob);
+   const anchor=document.createElement('a');anchor.href=url;anchor.download='Farmi-respaldo-'+row.created_at.slice(0,10)+'-'+row.id+'.json';
+   document.body.appendChild(anchor);anchor.click();anchor.remove();window.setTimeout(()=>URL.revokeObjectURL(url),60000);
+   if(mounted.current)setNotice('Respaldo preparado para descargar.');
+  });
+ };
+ const rows=(history?.backups??[]).filter(row=>{
+  const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Tegucigalpa',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(row.created_at));
+  return (kind==='all'||row.kind===kind)&&(!from||date>=from)&&(!to||date<=to);
+ });
+ const pagination=useListPagination(rows,JSON.stringify([kind,from,to]));
+ return <section className="card settings-editor farmi-backup-settings">
+  <div className="settings-section-head"><div><h3><DatabaseBackup size={18}/> Copias de seguridad</h3></div><div className="backup-actions"><button type="button" className="secondary" disabled={!!busy} onClick={()=>void run('history',load)} title="Actualizar historial"><RefreshCw size={15}/> Actualizar</button><button type="button" className="primary" disabled={!!busy||!history} onClick={()=>void create()}><DatabaseBackup size={15}/>{busy==='create'?'Creando respaldo…':'Crear respaldo'}</button></div></div>
+  {error&&<p className="form-error" role="alert">{error}</p>}{notice&&<p className="settings-notice" role="status">{notice}</p>}
+  {busy==='history'&&!history&&<p role="status" className="muted">Consultando respaldos…</p>}
+  {history&&<><div className="backup-summary">
+   <div><small>Respaldo automático</small><strong>{history.scheduled?'Cada 6 horas':'Desactivado'}</strong></div>
+   <div><small>Último respaldo</small><strong>{history.backups[0]?formatDate(history.backups[0].created_at):'Sin respaldos'}</strong></div>
+   <div><small>Almacenamiento</small><strong>{formatSize(history.storedBytes)} / {formatSize(history.limitBytes)}</strong></div>
+   <div><small>Última ejecución automática</small><strong>{history.lastAutomaticStatus==='succeeded'?'Completada':history.lastAutomaticStatus==='failed'?'Fallida':history.lastAutomaticStatus??'Sin ejecución programada'}</strong></div>
+  </div><div className="backup-filters"><label>Tipo<select value={kind} onChange={e=>setKind(e.target.value)}><option value="all">Todos</option><option value="automatic">Automático</option><option value="manual">Manual</option></select></label><label>Desde<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>Hasta<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label><button type="button" className="secondary" onClick={()=>{setKind('all');setFrom('');setTo('');}}>Limpiar</button></div>
+  <div className="table-wrap"><table><thead><tr><th>Fecha y hora</th><th>Tipo</th><th>Tamaño</th><th>Disponible hasta</th><th>Acciones</th></tr></thead><tbody>{pagination.rows.map(row=><tr key={row.id}><td>{formatDate(row.created_at)}</td><td>{row.kind==='automatic'?'Automático':'Manual'}</td><td>{formatSize(row.bytes)}</td><td>{formatDate(row.expires_at)}</td><td><button type="button" className="icon-btn" title="Descargar respaldo" aria-label="Descargar respaldo" disabled={!!busy} onClick={()=>download(row)}><Download size={16}/></button>{busy===row.id&&<small>Preparando…</small>}</td></tr>)}{!rows.length&&<tr><td colSpan={5}>No hay respaldos para los filtros seleccionados.</td></tr>}</tbody></table></div><ListPagination {...pagination}/></>}
+  <p className="settings-hint"><ShieldCheck size={16}/> Copia lógica en la misma base de datos. Retención automática: 7 días; manual: 30 días. Descarga una copia y almacénala de forma independiente y cifrada. La restauración no está habilitada desde esta pantalla.</p>
+ </section>;
+}
