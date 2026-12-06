@@ -1414,3 +1414,60 @@
   #root .app :is(.customers-page,.suppliers-page)>.directory-metrics{grid-template-columns:minmax(0,1fr)}
  }
 }
+
+
+/* Shared customer and supplier directory layout. Overrides obsolete fixed-width customer table rules. */
+#root .app .content.directory-page {
+  padding:24px calc(2 * var(--farmi-compact-page,16px)) 20px !important;
+  width:100%;
+  max-width:none;
+  min-width:0;
+  box-sizing:border-box;
+}
+#root .app .directory-page > .directory-search-toolbar,
+#root .app .directory-page > .directory-filter-bar,
+#root .app .directory-page > .directory-metrics,
+#root .app .directory-page > .directory-table {
+  width:100%;
+  box-sizing:border-box;
+  margin-inline:0!important;
+}
+#root .app .directory-page > .directory-filter-bar {margin-block:0!important}
+#root .app .directory-page > .directory-metrics {margin-block:8px 0!important}
+#root .app .directory-page > .customer-list-export {margin-block:8px 0!important}
+#root .app .directory-page > .directory-table {
+  overflow-x:auto!important;
+  min-width:0;
+}
+#root .app .directory-page > .directory-table table {
+  table-layout:auto!important;
+  width:100%;
+  min-width:960px!important;
+}
+#root .app .customers-page.directory-page > .directory-table table {min-width:1060px!important}
+#root .app .directory-page > .directory-table :is(th,td):nth-child(n) {
+  display:table-cell;
+  width:auto!important;
+  max-width:none!important;
+  box-sizing:border-box;
+  padding:9px 10px!important;
+  vertical-align:middle;
+  overflow-wrap:normal;
+}
+#root .app .directory-page > .directory-table th {white-space:nowrap!important;letter-spacing:normal}
+#root .app .directory-page > .directory-table td {line-height:1.4}
+#root .app .directory-page > .directory-table :is(th,td):nth-child(1) {min-width:112px}
+#root .app .directory-page > .directory-table :is(th,td):nth-child(2) {min-width:190px}
+#root .app .directory-page > .directory-table :is(th,td):nth-last-child(2) {min-width:84px;white-space:nowrap!important}
+#root .app .directory-page > .directory-table :is(th,td):last-child {min-width:86px;text-align:center}
+#root .app .directory-page > .directory-table .product-cell {gap:8px;min-width:0}
+#root .app .directory-page > .directory-table .product-cell > div:last-child {min-width:0;overflow-wrap:anywhere}
+#root .app .directory-page > .directory-table .customer-avatar {display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:8px}
+#root .app .directory-page > .directory-table .customer-code {padding:5px 8px;white-space:nowrap!important;font-size:12px!important}
+#root .app .directory-page > .directory-table :is(.stock,.customer-term) {display:inline-flex;align-items:center;padding:5px 8px;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;font-size:12px!important}
+#root .app .directory-page > .directory-table td small {overflow-wrap:anywhere;font-size:11px!important;line-height:1.4}
+#root .app .directory-page > .directory-table :is(.customer-actions,.supplier-actions) {flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:center;gap:6px}
+@media(max-width:760px) {
+  #root .app .content.directory-page {padding:12px var(--farmi-compact-page,10px) 20px!important}
+  #root .app .directory-page .directory-metrics .alert-card small {display:block}
+}
