@@ -22,7 +22,7 @@ export function buildCommercialCRM(customers:Customer[],sales:SaleRecord[],adjus
  for(const e of salesEvents(validSales,validAdjustments)){const id=eventCustomer.get(e.key);if(id===undefined)continue;const r=get(id);r.revenue+=e.revenue;r.profit+=e.profit;if(dayDiff(businessDateKey(e.date),today)<90)r.last90+=e.revenue;}
  for(const r of receivables){const id=matched.get(r.saleId)??(saleIds.has(r.saleId)?undefined:match(r.customer));if(id!==undefined)get(id).balance+=receivableBalance(r);}
  const rows=customers.filter(c=>c.active).map(customer=>{
-  const r=get(customer.id),dates=[...new Set(r.dates)].sort(),last=dates.at(-1)??'',elapsed=last?dayDiff(last,today):null;
+  const r=get(customer.id),dates=[...new Set(r.dates)].sort(),last=dates[dates.length-1]??'',elapsed=last?dayDiff(last,today):null;
   const interval=dates.length>=2?dayDiff(dates[0],last)/(dates.length-1):null;
   const pending=(customer.commercialFollowUps??[]).filter(f=>f.status==='Pendiente').sort((a,b)=>a.nextDate.localeCompare(b.nextDate));
   const overdue=pending.filter(f=>f.nextDate<=today);
