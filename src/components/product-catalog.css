@@ -53,3 +53,37 @@
 }
 @media(max-width:380px){.catalog-config-fields{grid-template-columns:minmax(0,1fr)}.catalog-config-footer .primary{width:100%}}
 @media print{#root .app dialog.catalog-config-dialog[open]{display:none!important}}
+
+/* Laboratory catalogue: a separate printable table for each laboratory.
+   Repeating table headers retain the laboratory name on continuation sheets. */
+#root .app .catalog-laboratory-groups{display:block;min-width:0}
+#root .app .catalog-laboratory-group{display:block;min-width:0;margin:0 0 18px}
+#root .app .catalog-laboratory-table{width:100%;table-layout:fixed!important;border-collapse:separate!important;border-spacing:8px;border:0!important}
+#root .app .catalog-laboratory-table th,#root .app .catalog-laboratory-table td{padding:0!important;border:0!important;vertical-align:top;background:transparent!important;white-space:normal!important;overflow-wrap:anywhere}
+#root .app .catalog-laboratory-table th{text-align:center;padding-bottom:4px!important}
+.catalog-laboratory-brand{font-size:19px;font-weight:750;color:var(--farmi-ui-secondary-ink,#17664f)}
+.catalog-laboratory-subtitle{font-size:12px;font-weight:400;margin:3px 0 9px;color:var(--farmi-ui-caption,#576d64)}
+#root .app .catalog-laboratory-heading{margin:0;padding:9px 12px;border:1px solid var(--farmi-ui-primary,#16856b);border-radius:7px;background:var(--farmi-ui-action,#167c70);color:#fff!important;font-size:15px;text-align:left;overflow-wrap:anywhere}
+.catalog-laboratory-table .catalog-product{height:auto;overflow-wrap:anywhere}
+@media screen and (max-width:650px){
+ #root .app .catalog-laboratory-table,#root .app .catalog-laboratory-table thead,#root .app .catalog-laboratory-table tbody{display:block}
+ #root .app .catalog-laboratory-table thead tr{display:block}
+ #root .app .catalog-laboratory-table thead th{display:block}
+ #root .app .catalog-laboratory-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+ #root .app .catalog-laboratory-table td{display:block}
+ #root .app .catalog-laboratory-table td.catalog-laboratory-empty{display:none}
+}
+@media print{
+ #root .app .catalog-laboratory-group{margin:0;break-inside:auto;page-break-inside:auto}
+ #root .app .catalog-laboratory-group+.catalog-laboratory-group{break-before:page;page-break-before:always}
+ #root .app .catalog-laboratory-table{display:table!important;border-spacing:5px;table-layout:fixed!important}
+ #root .app .catalog-laboratory-table thead{display:table-header-group!important;position:static!important;break-inside:avoid}
+ #root .app .catalog-laboratory-table tbody{display:table-row-group!important}
+ #root .app .catalog-laboratory-table tr{display:table-row!important;break-inside:avoid;page-break-inside:avoid}
+ #root .app .catalog-laboratory-table :is(td,th){display:table-cell!important;position:static!important;border:0!important;padding:0!important}
+ #root .app .catalog-laboratory-brand{color:#17664f!important}
+ #root .app .catalog-laboratory-subtitle{color:#576d64!important}
+ #root .app .catalog-laboratory-heading{color:#fff!important;background:#167c70!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ #root .app .catalog-laboratory-table .catalog-product{padding:8px;break-inside:avoid}
+ #root .app .catalog-laboratory-table .catalog-product h4{font-size:13px}
+}

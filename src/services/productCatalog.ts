@@ -26,3 +26,21 @@ export function catalogDescription(product:Product,options:CatalogOptions){retur
 export function catalogPrices(product:Product,options:CatalogOptions){const result:{label:string;value:number}[]=[];if(options.price==='retail'||options.price==='both')result.push({label:'Minorista',value:product.retail});if(options.price==='wholesale'||options.price==='both')result.push({label:'Mayorista',value:product.wholesale});return result;}
 export function catalogColumns(options:CatalogOptions){return ['Producto',...catalogFields.filter(f=>options.fields.includes(f.key)).map(f=>f.label),...(options.price==='retail'||options.price==='both'?['Precio minorista']:[]),...(options.price==='wholesale'||options.price==='both'?['Precio mayorista']:[])];}
 export function catalogValues(product:Product,options:CatalogOptions){return [product.name,...catalogFields.filter(f=>options.fields.includes(f.key)).map(f=>fieldValue(product,f.key)),...catalogPrices(product,options).map(p=>String(p.value))];}
+
+export type CatalogLaboratoryGroup={key:string;name:string;products:Product[]};
+export function catalogLaboratoryGroups(products:readonly Product[]):CatalogLaboratoryGroup[]{
+ const groups=new Map<string,CatalogLaboratoryGroup>();
+ for(const product of products){
+  const name=String(product.laboratory??'').trim();
+  const key=normalize(name);
+  let group=groups.get(key);
+  if(!group){group={key,name:name||'Sin laboratorio registrado',products:[]};groups.set(key,group);}
+  group.products.push(product);
+ }
+ return [...groups.values()].sort((a,b)=>a.key===''?1:b.key===''?-1:a.name.localeCompare(b.name,'es-HN')).map(group=>({...group,products:group.products.sort((a,b)=>a.name.localeCompare(b.name,'es-HN')||a.id-b.id)}));
+}
+export function catalogProductRows(products:readonly Product[]):Product[][]{
+ const rows:Product[][]=[];
+ for(let index=0;index<products.length;index+=3)rows.push(products.slice(index,index+3));
+ return rows;
+}
