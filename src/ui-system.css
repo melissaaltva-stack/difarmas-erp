@@ -1770,3 +1770,21 @@
  #root .app .audit-field-changed td:last-child {font-weight:650;color:var(--farmi-ui-primary-dark)}
  @media(max-width:900px){#root .app .operations-audit .audit-filters {grid-template-columns:repeat(2,minmax(0,1fr))}}
 }
+
+@media screen {
+ #root .app .physical-inventory .physical-controls {display:grid;gap:12px;margin:12px 0}
+ #root .app .physical-inventory .physical-controls form,#root .app .physical-inventory .physical-manual,#root .app .physical-inventory .physical-confirm {display:flex;flex-wrap:wrap;align-items:end;gap:8px}
+ #root .app .physical-inventory label {display:grid;gap:4px;flex:1 1 160px;min-width:0;font-size:12px}
+ #root .app .physical-inventory :is(input,select) {width:100%;min-width:0}
+ #root .app .physical-inventory .physical-metrics {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0}
+ #root .app .physical-inventory .physical-metrics button {display:grid;gap:3px;text-align:left;padding:9px;white-space:normal}
+ #root .app .physical-inventory .physical-metrics button.is-selected {outline:2px solid var(--farmi-ui-primary)}
+ #root .app .physical-inventory .physical-metrics strong {font-size:20px}
+ #root .app .physical-inventory table {min-width:850px}
+ #root .app .physical-inventory td small {display:block}
+ #root .app .physical-inventory td input {width:90px}
+ #root .app .physical-inventory .physical-warning {display:flex;align-items:center;gap:5px;color:var(--farmi-ui-caption)}
+ #root .app .physical-inventory .physical-warning svg {flex-shrink:0;color:#b45309}
+ #root .app .physical-inventory .physical-confirm {margin:12px 0}
+ @media(max-width:760px){#root .app .physical-inventory .physical-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}}
+}
