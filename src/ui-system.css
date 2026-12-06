@@ -1688,3 +1688,20 @@
  @media(max-width:760px){#root .app .intelligence360-panels {grid-template-columns:minmax(0,1fr)}}
  @media(max-width:360px){#root .app .intelligence360-page .intelligence360-metrics {grid-template-columns:minmax(0,1fr)}}
 }
+
+@media screen {
+ #root .app .purchase-planner {margin:0 0 12px}
+ #root .app .purchase-planner .planner-controls {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end;margin:12px 0}
+ #root .app .purchase-planner .planner-controls label {display:grid;gap:4px;min-width:0;font-size:12px}
+ #root .app .purchase-planner .planner-controls :is(input,select) {width:100%;min-width:0}
+ #root .app .purchase-planner .planner-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+ #root .app .purchase-planner .planner-metrics>div {border:1px solid var(--farmi-ui-line);border-radius:8px;padding:12px;min-width:0}
+ #root .app .purchase-planner .planner-metrics small {display:block;color:var(--farmi-ui-caption);margin-bottom:5px}
+ #root .app .purchase-planner .planner-metrics strong {font-size:18px;overflow-wrap:anywhere}
+ #root .app .purchase-planner table {min-width:980px}
+ #root .app .purchase-planner td small {display:block;margin-top:3px}
+ #root .app .purchase-planner .planner-risk {display:flex;align-items:center;gap:4px;color:#b45309}
+ #root .app .purchase-planner details summary {cursor:pointer}
+ @media(max-width:900px){#root .app .purchase-planner :is(.planner-controls,.planner-metrics){grid-template-columns:repeat(2,minmax(0,1fr))}}
+ @media(max-width:360px){#root .app .purchase-planner :is(.planner-controls,.planner-metrics){grid-template-columns:minmax(0,1fr)}}
+}
