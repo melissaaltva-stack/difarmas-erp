@@ -1664,3 +1664,27 @@
  #root .app .farmi-backup-settings table {min-width:650px}
  #root .app .farmi-backup-settings .settings-hint {margin-top:12px;align-items:flex-start}
 }
+
+@media screen {
+ #root .app .intelligence360-page {display:grid;gap:14px}
+ #root .app .intelligence360-page .intelligence360-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+ #root .app .intelligence360-metrics .card {display:grid;gap:6px;min-width:0}
+ #root .app .intelligence360-metrics svg {color:var(--farmi-ui-primary)}
+ #root .app .intelligence360-metrics small,#root .app .intelligence360-metrics span {color:var(--farmi-ui-caption);font-size:12px}
+ #root .app .intelligence360-metrics strong {font-size:21px;overflow-wrap:anywhere}
+ #root .app .intelligence360-panels {display:grid;grid-template-columns:1.2fr 1fr;gap:12px;min-width:0}
+ #root .app .intelligence360-chart {display:grid;gap:12px;margin:12px 0}
+ #root .app .intelligence360-bar-row {display:grid;grid-template-columns:62px minmax(0,1fr) minmax(90px,auto);align-items:center;gap:8px;font-size:12px}
+ #root .app .intelligence360-bar-row strong {text-align:right;font-size:12px}
+ #root .app .intelligence360-track {height:12px;border-radius:4px;background:var(--farmi-ui-secondary-bg);overflow:hidden}
+ #root .app .intelligence360-track>div {height:100%;background:var(--farmi-ui-primary);border-radius:4px}
+ #root .app .intelligence360-recs {display:grid;gap:8px;margin-top:12px}
+ #root .app .intelligence360-recs button {display:flex;align-items:center;justify-content:flex-start;text-align:left;white-space:normal}
+ #root .app .intelligence360-recs button svg {flex-shrink:0}
+ #root .app .intelligence360-toolbar {display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0}
+ #root .app .intelligence360-toolbar input {flex:1 1 200px;min-width:0}
+ #root .app .intelligence360-detail table {min-width:560px}
+ @media(max-width:1000px){#root .app .intelligence360-page .intelligence360-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}}
+ @media(max-width:760px){#root .app .intelligence360-panels {grid-template-columns:minmax(0,1fr)}}
+ @media(max-width:360px){#root .app .intelligence360-page .intelligence360-metrics {grid-template-columns:minmax(0,1fr)}}
+}
