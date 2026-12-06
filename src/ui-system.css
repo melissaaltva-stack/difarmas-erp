@@ -1322,3 +1322,30 @@
 @media print {
   .list-export-actions,.report-actions {display:none!important}
 }
+
+/* Unified window-close control — use the same compact X as the catalog dialog.
+   Scope to window/modal controls, not row deletion, tabs, or navigation. */
+@media screen {
+  :root #root .app :is(dialog,[role="dialog"],.modal,.modal-backdrop,.customer-modal,.social-modal,.medication-modal,.pos-receivables-modal,.farmi-assistant-popover,.modal-head,.customer-form-header,.medication-modal-header,.inventory-detail-head,.pos-cash-closure-header) button:is([aria-label^="Cerrar"],[title^="Cerrar"],.close-btn,.modal-close,.close-button,.dialog-close,[class$="-modal-close"],[class$="-dialog-close"]):is(.icon-btn,.icon-button,.close-btn,.modal-close,.close-button,.dialog-close,[class$="-modal-close"],[class$="-dialog-close"],:has(>svg.lucide-x)):not(.orders-tab-close):not([aria-label="Cerrar aviso"]):not(.mobile-menu-close):not(.mobile-menu-backdrop) {
+    box-sizing:border-box!important;
+    display:inline-flex!important;align-items:center!important;justify-content:center!important;
+    width:34px!important;min-width:34px!important;max-width:34px!important;
+    height:34px!important;min-height:34px!important;max-height:34px!important;
+    flex:0 0 34px!important;padding:0!important;gap:0!important;
+    border:0!important;border-radius:8px!important;
+    background:var(--farmi-ui-secondary-bg,#e4f2ed)!important;
+    color:var(--farmi-ui-secondary-ink,#17664f)!important;
+    font-size:0!important;line-height:1!important;box-shadow:none!important;
+    cursor:pointer;
+  }
+  :root #root .app :is(dialog,[role="dialog"],.modal,.modal-backdrop,.customer-modal,.social-modal,.medication-modal,.pos-receivables-modal,.farmi-assistant-popover,.modal-head,.customer-form-header,.medication-modal-header,.inventory-detail-head,.pos-cash-closure-header) button:is([aria-label^="Cerrar"],[title^="Cerrar"],.close-btn,.modal-close,.close-button,.dialog-close,[class$="-modal-close"],[class$="-dialog-close"]):is(.icon-btn,.icon-button,.close-btn,.modal-close,.close-button,.dialog-close,[class$="-modal-close"],[class$="-dialog-close"],:has(>svg.lucide-x)):not(.orders-tab-close):not([aria-label="Cerrar aviso"]):not(.mobile-menu-close):not(.mobile-menu-backdrop) > svg {display:none!important}
+  :root #root .app :is(dialog,[role="dialog"],.modal,.modal-backdrop,.customer-modal,.social-modal,.medication-modal,.pos-receivables-modal,.farmi-assistant-popover,.modal-head,.customer-form-header,.medication-modal-header,.inventory-detail-head,.pos-cash-closure-header) button:is([aria-label^="Cerrar"],[title^="Cerrar"],.close-btn,.modal-close,.close-button,.dialog-close,[class$="-modal-close"],[class$="-dialog-close"]):is(.icon-btn,.icon-button,.close-btn,.modal-close,.close-button,.dialog-close,[class$="-modal-close"],[class$="-dialog-close"],:has(>svg.lucide-x)):not(.orders-tab-close):not([aria-label="Cerrar aviso"]):not(.mobile-menu-close):not(.mobile-menu-backdrop)::before {
+    content:"";display:block;width:16px;height:16px;flex:0 0 16px;
+    background-color:currentColor;
+    -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6L6 18' stroke='black' stroke-width='2' stroke-linecap='round' fill='none'/%3E%3C/svg%3E") center/contain no-repeat;
+    mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6L6 18' stroke='black' stroke-width='2' stroke-linecap='round' fill='none'/%3E%3C/svg%3E") center/contain no-repeat;
+  }
+  :root #root .app :is(dialog,[role="dialog"],.modal,.modal-backdrop,.customer-modal,.social-modal,.medication-modal,.pos-receivables-modal,.farmi-assistant-popover,.modal-head,.customer-form-header,.medication-modal-header,.inventory-detail-head,.pos-cash-closure-header) button:is([aria-label^="Cerrar"],[title^="Cerrar"],.close-btn,.modal-close,.close-button,.dialog-close,[class$="-modal-close"],[class$="-dialog-close"]):is(.icon-btn,.icon-button,.close-btn,.modal-close,.close-button,.dialog-close,[class$="-modal-close"],[class$="-dialog-close"],:has(>svg.lucide-x)):not(.orders-tab-close):not([aria-label="Cerrar aviso"]):not(.mobile-menu-close):not(.mobile-menu-backdrop):hover:not(:disabled) {background:var(--farmi-ui-hover,#d5eae2)!important;transform:none!important;box-shadow:none!important}
+  :root #root .app :is(dialog,[role="dialog"],.modal,.modal-backdrop,.customer-modal,.social-modal,.medication-modal,.pos-receivables-modal,.farmi-assistant-popover,.modal-head,.customer-form-header,.medication-modal-header,.inventory-detail-head,.pos-cash-closure-header) button:is([aria-label^="Cerrar"],[title^="Cerrar"],.close-btn,.modal-close,.close-button,.dialog-close,[class$="-modal-close"],[class$="-dialog-close"]):is(.icon-btn,.icon-button,.close-btn,.modal-close,.close-button,.dialog-close,[class$="-modal-close"],[class$="-dialog-close"],:has(>svg.lucide-x)):not(.orders-tab-close):not([aria-label="Cerrar aviso"]):not(.mobile-menu-close):not(.mobile-menu-backdrop):focus-visible {outline:2px solid var(--farmi-ui-primary,#16856b)!important;outline-offset:2px}
+  :root #root .app :is(dialog,[role="dialog"],.modal,.modal-backdrop,.customer-modal,.social-modal,.medication-modal,.pos-receivables-modal,.farmi-assistant-popover,.modal-head,.customer-form-header,.medication-modal-header,.inventory-detail-head,.pos-cash-closure-header) button:is([aria-label^="Cerrar"],[title^="Cerrar"],.close-btn,.modal-close,.close-button,.dialog-close,[class$="-modal-close"],[class$="-dialog-close"]):is(.icon-btn,.icon-button,.close-btn,.modal-close,.close-button,.dialog-close,[class$="-modal-close"],[class$="-dialog-close"],:has(>svg.lucide-x)):not(.orders-tab-close):not([aria-label="Cerrar aviso"]):not(.mobile-menu-close):not(.mobile-menu-backdrop):disabled {opacity:.5;cursor:not-allowed}
+}
