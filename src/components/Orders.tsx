@@ -23,7 +23,7 @@ function OrderPrintDialog({settings,data,onClose,onPrinted}:{settings:ErpSetting
  const submit=async()=>{if(lock.current)return;lock.current=true;setPrinting(true);setError('');try{await printDocument(settings,format,data);onClose();onPrinted?.();}catch(cause){setError(cause instanceof Error?cause.message:'No se pudo imprimir el pedido.');}finally{lock.current=false;setPrinting(false);}};
  return <div className="modal-backdrop payment-modal-backdrop" role="presentation" style={{zIndex:1400}}><section className="modal payment-checkout-modal" role="dialog" aria-modal="true" aria-label="Imprimir pedido"><div className="modal-head"><h2>Imprimir pedido</h2><button type="button" className="icon-btn" aria-label="Cerrar impresión" disabled={printing} onClick={onClose}><X size={18}/></button></div><label className="checkout-label">Formato de impresión<select value={format} disabled={printing} onChange={e=>setFormat(e.target.value as 'order'|'order-ticket')}><option value="order">{paperLabel} · formato habitual</option><option value="order-ticket">Ticket de pedido (80 mm)</option></select></label>{error&&<p className="form-error" role="alert">{error}</p>}<div className="modal-actions"><button type="button" className="secondary" disabled={printing} onClick={onClose}>Cancelar</button><button type="button" className="primary" disabled={printing} onClick={()=>void submit()}><Printer size={15}/>{printing?'Enviando…':'Imprimir'}</button></div></section></div>;
 }
-function OrderEditor({settings,products,customers,initialItems,initialCustomer='',initialRtn='',initialDate,initialPrintDetails,orderNumber='',saveLabel='Guardar pedido',onSave,onCancel,onPrinted,onDraftChange,onCreateCustomer}:{settings:ErpSettings;products:Product[];customers:Customer[];initialItems:CartItem[];initialCustomer?:string;initialRtn?:string;initialDate?:string;initialPrintDetails?:OrderPrintDetails;orderNumber?:string;saveLabel?:string;onSave:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails)=>boolean;onCancel?:()=>void;onPrinted?:()=>void;onDraftChange?:(items:CartItem[],customer:string,rtn:string)=>void;onCreateCustomer:(customer:Customer)=>void}){
+function OrderEditor({settings,products,customers,initialItems,initialCustomer='',initialRtn='',initialDate,initialPrintDetails,initialPriceList,orderNumber='',saveLabel='Guardar pedido',onSave,onCancel,onPrinted,onDraftChange,onCreateCustomer}:{settings:ErpSettings;products:Product[];customers:Customer[];initialItems:CartItem[];initialCustomer?:string;initialRtn?:string;initialDate?:string;initialPrintDetails?:OrderPrintDetails;initialPriceList?:OrderDraft['priceList'];orderNumber?:string;saveLabel?:string;onSave:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails)=>boolean;onCancel?:()=>void;onPrinted?:()=>void;onDraftChange?:(items:CartItem[],customer:string,rtn:string,priceList:NonNullable<OrderDraft['priceList']>)=>void;onCreateCustomer:(customer:Customer)=>void}){
  const [items,setItems]=useState<CartItem[]>(()=>initialItems.map(item=>({...item})));
  const [customer,setCustomer]=useState(initialCustomer);
  const [customerSearch,setCustomerSearch]=useState(initialCustomer);
@@ -34,13 +34,13 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
  const [newCustomer,setNewCustomer]=useState(false);
  const [printData,setPrintData]=useState<LayoutData|null>(null);
  const [seller,setSeller]=useState(initialPrintDetails?.seller??'General');
- const [priceList,setPriceList]=useState('Precio de venta 1');
+ const [priceList,setPriceList]=useState<NonNullable<OrderDraft['priceList']>>(initialPriceList??'Precio de venta 1');
  const [payment,setPayment]=useState(initialPrintDetails?.payment??'Efectivo');
  const [notes,setNotes]=useState(initialPrintDetails?.notes??'');
  const [includeNotes,setIncludeNotes]=useState(initialPrintDetails?.includeNotes??true);
  const [invoiceDate]=useState(()=>initialPrintDetails?.date??(initialDate?dateKey(initialDate):localDateKey()));
  const [maxDate,setMaxDate]=useState(initialPrintDetails?.due??invoiceDate);
- useEffect(()=>{onDraftChange?.(items,customer,customerRtn);},[items,customer,customerRtn]);
+ useEffect(()=>{onDraftChange?.(items,customer,customerRtn,priceList);},[items,customer,customerRtn,priceList]);
  const results=useMemo(()=>products.filter(product=>!product.archivedAt&&product.stock>0&&[product.code,product.name,product.laboratory,product.category,product.presentation,...(product.activeIngredients??[])].join(' ').toLocaleLowerCase('es').includes(query.trim().toLocaleLowerCase('es'))).slice(0,8),[products,query]);
  const {subtotal,taxTotal,total}=orderAmounts(items);
  const addProduct=(product:Product)=>{setItems(current=>{const found=current.find(item=>item.id===product.id&&item.saleUnit===undefined);if(found)return current.map(item=>item===found?{...item,qty:item.qty+1}:item);return [...current,{...product,qty:1,price:priceList==='Precio de venta mayoreo'?product.wholesale:product.retail}];});setQuery('');};
@@ -81,7 +81,7 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
      </CustomerSearchInput>
     </div>
     <div className="invoice-bottom-fields-row">
-     <div className="invoice-field invoice-field-price"><label className="field-label">Precio de venta</label><select value={priceList} onChange={e=>setPriceList(e.target.value)}><option>Precio de venta 1</option><option>Precio de venta mayoreo</option></select></div>
+     <div className="invoice-field invoice-field-price"><label className="field-label">Precio de venta</label><select value={priceList} onChange={e=>setPriceList(e.target.value as NonNullable<OrderDraft['priceList']>)}><option>Precio de venta 1</option><option>Precio de venta mayoreo</option></select></div>
      <div className="invoice-field invoice-field-address"><label className="field-label">Dirección</label><input value={printDetails.customerAddress??''} readOnly placeholder="Dirección del cliente"/></div>
      <div className="invoice-field invoice-field-phone"><label className="field-label">Teléfono</label><input value={printDetails.customerPhone??''} readOnly placeholder="Teléfono del cliente"/></div>
      <div className="invoice-field invoice-field-rtn"><label className="field-label">RTN</label><input value={customerRtn} onChange={e=>setCustomerRtn(e.target.value)} placeholder="RTN del cliente"/></div>
@@ -180,7 +180,7 @@ function OrdersEditor({settings,orders,onDelete,onInvoice,userId,products,custom
     <button type="button" className="orders-tab-add" onClick={addDraft} disabled={!remoteReady}><Plus size={15}/> Nuevo</button>
    </div>
    <div className="orders-tab-content">
-    {newDrafts.map(draft=><div key={'new:'+draft.id} className="orders-tab-panel" hidden={activeTab!=='new:'+draft.id}><OrderEditor settings={settings} products={products} customers={customers} initialItems={draft.items} initialCustomer={draft.customer} initialRtn={draft.customerRtn} onDraftChange={(items,customer,customerRtn)=>setNewDrafts(current=>current.map(item=>item.id===draft.id?{...item,items,customer,customerRtn}:item))} onCreateCustomer={onCreateCustomer} onPrinted={addDraft} onCancel={()=>{if(window.confirm('¿Cancelar y descartar este borrador de pedido?'))closeTab('new:'+draft.id);}} onSave={(items,customer,rtn,total,details)=>{
+    {newDrafts.map(draft=><div key={'new:'+draft.id} className="orders-tab-panel" hidden={activeTab!=='new:'+draft.id}><OrderEditor settings={settings} products={products} customers={customers} initialItems={draft.items} initialCustomer={draft.customer} initialRtn={draft.customerRtn} initialPriceList={draft.priceList} onDraftChange={(items,customer,customerRtn,priceList)=>setNewDrafts(current=>current.map(item=>item.id===draft.id?{...item,items,customer,customerRtn,priceList}:item))} onCreateCustomer={onCreateCustomer} onPrinted={addDraft} onCancel={()=>{if(window.confirm('¿Cancelar y descartar este borrador de pedido?'))closeTab('new:'+draft.id);}} onSave={(items,customer,rtn,total,details)=>{
       const saved=onSaveOrder(items,customer,rtn,total,details);
       if(!saved)return false;
       const next=newDrafts.find(item=>item.id!==draft.id)??createDraft();

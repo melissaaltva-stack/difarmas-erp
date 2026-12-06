@@ -1,7 +1,7 @@
 import type {CartItem} from '../domain/types';
 import {useAccountWorkspace,type WorkspaceOptions} from './useAccountWorkspace';
 
-export type OrderDraft={id:string;tabTitle?:string;customer:string;customerRtn:string;items:CartItem[]};
+export type OrderDraft={id:string;tabTitle?:string;customer:string;customerRtn:string;items:CartItem[];priceList?:'Precio de venta 1'|'Precio de venta mayoreo'};
 export const draftKey=(userId:string)=>'farmi_orders_create_drafts_'+userId;
 export const tabTitleKey=(userId:string)=>'farmi_orders_tab_titles_'+userId;
 const readDrafts=(userId:string):OrderDraft[]=>{try{const value=JSON.parse(localStorage.getItem(draftKey(userId))||'[]');return Array.isArray(value)?value.filter(item=>item&&typeof item.id==='string'&&Array.isArray(item.items)):[];}catch{return [];}};

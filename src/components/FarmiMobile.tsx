@@ -1,0 +1,60 @@
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {Smartphone,Search,Plus,Minus,ShoppingCart,Trash2,ArrowRight,UsersRound} from 'lucide-react';
+import type {Product,Customer} from '../domain/types';
+import type {useOrderWorkspace,OrderDraft} from '../hooks/useSessionWorkspaces';
+import {draftKey} from '../hooks/useSessionWorkspaces';
+import {mobileOptions,mobileOrderItems,type MobileLine,type MobilePriceList} from '../services/mobileOrder';
+import {orderAmounts} from '../services/printLayout';
+import {WorkspaceStatus} from './WorkspaceStatus';
+const money=(n:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'}).format(n);
+const norm=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+type Draft={customerId:string;priceList:MobilePriceList;lines:MobileLine[]};
+const initial:Draft={customerId:'',priceList:'Precio de venta mayoreo',lines:[]};
+const storageKey=(id:string)=>'farmi-mobile-draft:'+id;
+function loadDraft(id:string):Draft{try{const d=JSON.parse(localStorage.getItem(storageKey(id))||'null');if(!d||!Array.isArray(d.lines))return initial;return {customerId:typeof d.customerId==='string'?d.customerId:'',priceList:d.priceList==='Precio de venta 1'?'Precio de venta 1':'Precio de venta mayoreo',lines:d.lines.filter((l:MobileLine)=>Number.isFinite(l.productId)&&typeof l.unitId==='string'&&Number.isSafeInteger(l.qty)&&l.qty>0)};}catch{return initial;}}
+export function FarmiMobile({userId,products,customers,workspace,remoteReady,onOpenOrders}:{userId:string;products:Product[];customers:Customer[];workspace:ReturnType<typeof useOrderWorkspace>;remoteReady:boolean;onOpenOrders:()=>void}){
+ const [draft,setDraft]=useState<Draft>(()=>loadDraft(userId)),[query,setQuery]=useState(''),[customerQuery,setCustomerQuery]=useState(''),[category,setCategory]=useState(''),[tab,setTab]=useState<'catalog'|'cart'>('catalog'),[limit,setLimit]=useState(24),[notice,setNotice]=useState(''),[error,setError]=useState(''),[pendingId,setPendingId]=useState('');
+ const locked=useRef(false);
+ useEffect(()=>{try{localStorage.setItem(storageKey(userId),JSON.stringify(draft));}catch{setError('No se pudo conservar el borrador en este navegador.');}},[userId,draft]);
+ const catalog=useMemo(()=>products.filter(p=>!p.archivedAt&&p.itemType!=='Servicio'),[products]);
+ const results=useMemo(()=>catalog.filter(p=>(!category||p.category===category)&&norm([p.name,p.code,p.laboratory,p.presentation,...(p.activeIngredients??[]),...(p.unitPresentations??[]).map(u=>u.barcode??'')].join(' ')).includes(norm(query))),[catalog,query,category]);
+ const customer=customers.find(c=>c.active&&String(c.id)===draft.customerId);
+ const matchingCustomers=customers.filter(c=>c.active&&(String(c.id)===draft.customerId||norm([c.name,c.code,c.rtn,c.phone].join(' ')).includes(norm(customerQuery)))).slice(0,100);
+ const plan=useMemo(()=>mobileOrderItems(products,draft.lines,draft.priceList),[products,draft.lines,draft.priceList]);
+ const totals=orderAmounts(plan.items);
+ const units=draft.lines.reduce((n,l)=>n+l.qty,0);
+ const waiting=!!pendingId;
+ const ready=remoteReady&&workspace.loaded&&workspace.status==='ready'&&!waiting;
+ useEffect(()=>{
+  if(!pendingId||workspace.status!=='ready'||!workspace.value.drafts.some(d=>d.id===pendingId))return;
+  if(!workspace.cloud){try{localStorage.setItem(draftKey(userId),JSON.stringify(workspace.value.drafts));}catch{setError('No se pudo guardar el espacio de pedidos local. El borrador móvil se conserva.');return;}}
+  setDraft(initial);setPendingId('');onOpenOrders();
+ },[pendingId,workspace.status,workspace.cloud,workspace.value.drafts,userId,onOpenOrders]);
+ function setQuantity(productId:number,unitId:string,delta:number){
+  if(waiting)return;setNotice('');setError('');
+  const existing=draft.lines.find(l=>l.productId===productId&&l.unitId===unitId);
+  const qty=(existing?.qty??0)+delta;
+  const lines=draft.lines.filter(l=>!(l.productId===productId&&l.unitId===unitId));
+  if(qty>0)lines.push({productId,unitId,qty});
+  if(delta>0&&mobileOrderItems(products,lines,draft.priceList).errors.length){setError('Revisa el precio y la existencia disponible antes de agregar más unidades.');return;}
+  setDraft(d=>({...d,lines}));
+ }
+ function chooseCustomer(id:string){const c=customers.find(c=>c.active&&String(c.id)===id);setDraft(d=>({...d,customerId:id,priceList:c?.priceList==='Precio de venta 1'?'Precio de venta 1':c?.priceList==='Precio de venta mayoreo'?'Precio de venta mayoreo':d.priceList}));}
+ function transfer(){
+  if(locked.current||!ready||!customer||!plan.items.length||plan.errors.length)return;
+  locked.current=true;setError('');
+  const id='mobile-'+crypto.randomUUID();
+  const order:OrderDraft={id,tabTitle:'Móvil · '+customer.name,customer:customer.name,customerRtn:customer.rtn??'',items:plan.items,priceList:draft.priceList};
+  setPendingId(id);workspace.setValue(current=>({...current,drafts:[order,...current.drafts]}));
+ }
+ return <div className="content farmi-mobile-page"><div className="page-intro"><div><h2><Smartphone size={20}/> Farmi Móvil</h2><p>Catálogo y preparación de pedidos</p></div><button type="button" className="secondary" onClick={onOpenOrders}><ShoppingCart size={16}/> Pedidos</button></div>
+ <WorkspaceStatus {...workspace}/>
+ <section className="card mobile-customer"><div className="mobile-field"><label><UsersRound size={15}/> Cliente</label><input value={customerQuery} placeholder="Buscar cliente, código o RTN" disabled={waiting} onChange={e=>setCustomerQuery(e.target.value)}/><select aria-label="Seleccionar cliente" value={draft.customerId} disabled={waiting} onChange={e=>chooseCustomer(e.target.value)}><option value="">Seleccionar cliente activo</option>{matchingCustomers.map(c=><option key={c.id} value={c.id}>{c.name} · {c.code??''}</option>)}</select>{customer&&<small>{customer.phone||'Sin teléfono'} · {customer.address||'Sin dirección'}</small>}</div><label className="mobile-field">Lista de precios<select value={draft.priceList} disabled={waiting} onChange={e=>setDraft(d=>({...d,priceList:e.target.value as MobilePriceList}))}><option>Precio de venta mayoreo</option><option>Precio de venta 1</option></select></label></section>
+ <div className="mobile-view-tabs"><button type="button" className={tab==='catalog'?'primary':'secondary'} onClick={()=>setTab('catalog')}><Search size={16}/> Catálogo</button><button type="button" className={tab==='cart'?'primary':'secondary'} onClick={()=>setTab('cart')}><ShoppingCart size={16}/> Pedido ({units})</button></div>
+ {error&&<p className="form-error" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
+ {tab==='catalog'?<><div className="card mobile-search"><label><Search size={16}/> Buscar producto<input value={query} onChange={e=>{setQuery(e.target.value);setLimit(24);}} placeholder="Nombre, código, laboratorio…"/></label><label>Categoría<select value={category} onChange={e=>{setCategory(e.target.value);setLimit(24);}}><option value="">Todas</option>{[...new Set(catalog.map(p=>p.category).filter(Boolean))].sort().map(c=><option key={c}>{c}</option>)}</select></label></div><div className="mobile-product-grid">{results.slice(0,limit).map(p=><article className="card mobile-product" key={p.id}><div className="mobile-product-heading">{p.imageUrl&&<img src={p.imageUrl} alt="" loading="lazy"/>}<div><strong>{p.name}</strong><small>{p.code} · {p.laboratory}</small><small>{p.stock} disponibles · {p.baseUnitName||p.presentation||'Unidad'}</small></div></div>{mobileOptions(p,draft.priceList).map(o=>{const qty=draft.lines.find(l=>l.productId===p.id&&l.unitId===o.id)?.qty??0;const used=draft.lines.filter(l=>l.productId===p.id).reduce((n,l)=>n+l.qty*(mobileOptions(p,draft.priceList).find(x=>x.id===l.unitId)?.units??1),0);return <div className="mobile-option" key={o.id}><div><small>{o.name}{o.units>1?' · '+o.units+' unidades':''}</small><strong>{money(o.price)}</strong></div><div className="mobile-stepper"><button type="button" className="icon-btn" disabled={waiting||qty===0} aria-label={'Quitar '+p.name+' '+o.name} onClick={()=>setQuantity(p.id,o.id,-1)}><Minus size={16}/></button><span>{qty}</span><button type="button" className="icon-btn" disabled={waiting||!Number.isFinite(o.price)||o.price<=0||used+o.units>p.stock} aria-label={'Agregar '+p.name+' '+o.name} onClick={()=>setQuantity(p.id,o.id,1)}><Plus size={16}/></button></div></div>;})}</article>)}</div>{!results.length&&<p className="muted">No hay productos para esta búsqueda.</p>}{results.length>limit&&<button type="button" className="secondary mobile-more" onClick={()=>setLimit(n=>n+24)}>Ver más ({results.length-limit})</button>}</>:<section className="card mobile-cart"><h3>Detalle del pedido</h3>{draft.lines.map(l=>{const p=products.find(x=>x.id===l.productId),o=p?mobileOptions(p,draft.priceList).find(x=>x.id===l.unitId):undefined;return <article key={l.productId+':'+l.unitId}><div><strong>{p?.name??'Producto no disponible'}</strong><small>{o?.name??'Presentación no disponible'} · {o?money(o.price):'—'}</small><strong>{o?money(o.price*l.qty):'—'}</strong></div><div className="mobile-stepper"><button type="button" className="icon-btn" disabled={waiting} aria-label="Reducir cantidad" onClick={()=>setQuantity(l.productId,l.unitId,-1)}><Minus size={16}/></button><span>{l.qty}</span><button type="button" className="icon-btn" disabled={waiting} aria-label="Aumentar cantidad" onClick={()=>setQuantity(l.productId,l.unitId,1)}><Plus size={16}/></button><button type="button" className="icon-btn" disabled={waiting} aria-label="Eliminar línea" onClick={()=>setDraft(d=>({...d,lines:d.lines.filter(x=>x.productId!==l.productId||x.unitId!==l.unitId)}))}><Trash2 size={16}/></button></div></article>;})}{!draft.lines.length&&<p className="muted">Agrega productos desde el catálogo.</p>}{plan.errors.map((e,i)=><p key={i} className="form-error">{e}</p>)}<div className="mobile-totals"><span>Subtotal <strong>{money(totals.subtotal)}</strong></span><span>ISV <strong>{money(totals.taxTotal)}</strong></span><span>Total <strong>{money(totals.total)}</strong></span></div></section>}
+ <div className="card mobile-order-footer"><div><small>{units} presentaciones · Total estimado</small><strong>{money(totals.total)}</strong></div><button type="button" className="primary" disabled={!ready||!customer||!plan.items.length||!!plan.errors.length} onClick={transfer}>{waiting?'Guardando borrador…':'Preparar pedido'} <ArrowRight size={16}/></button></div>
+ {waiting&&workspace.status==='error'&&<p className="form-error">No se confirmó la sincronización del borrador. Se conservan las líneas del teléfono; verifica Pedidos antes de repetir.</p>}
+ <p className="muted">El borrador móvil no reserva existencias. Revisa y guarda el pedido en el módulo Pedidos para confirmarlo. Los precios e inventario se consultan en la sesión actual; no se confirma una venta sin conexión.</p>
+ </div>;
+}

@@ -1788,3 +1788,35 @@
  #root .app .physical-inventory .physical-confirm {margin:12px 0}
  @media(max-width:760px){#root .app .physical-inventory .physical-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}}
 }
+
+@media screen {
+ #root .app .farmi-mobile-page {display:grid;gap:12px;max-width:1180px;margin:0 auto}
+ #root .app .farmi-mobile-page h2 {display:flex;gap:8px;align-items:center}
+ #root .app .farmi-mobile-page .mobile-customer,#root .app .farmi-mobile-page .mobile-search {display:grid;grid-template-columns:2fr 1fr;gap:10px;align-items:start}
+ #root .app .farmi-mobile-page .mobile-field,#root .app .farmi-mobile-page .mobile-search label {display:grid;gap:5px;font-size:12px;min-width:0}
+ #root .app .farmi-mobile-page .mobile-field>label {display:flex;align-items:center;gap:5px}
+ #root .app .farmi-mobile-page :is(input,select) {width:100%;min-width:0;min-height:40px}
+ #root .app .farmi-mobile-page .mobile-view-tabs {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ #root .app .farmi-mobile-page .mobile-product-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+ #root .app .farmi-mobile-page .mobile-product {display:grid;gap:8px;min-width:0;padding:12px;align-content:start}
+ #root .app .farmi-mobile-page .mobile-product-heading {display:flex;align-items:center;gap:9px;min-width:0}
+ #root .app .farmi-mobile-page .mobile-product-heading img {width:54px;height:54px;object-fit:contain;flex:0 0 54px;border-radius:6px;background:white}
+ #root .app .farmi-mobile-page .mobile-product-heading>div {min-width:0;overflow-wrap:anywhere}
+ #root .app .farmi-mobile-page small {display:block;font-size:12px;color:var(--farmi-ui-caption)}
+ #root .app .farmi-mobile-page .mobile-option,#root .app .farmi-mobile-page .mobile-cart article {display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--farmi-ui-line);padding:9px 0}
+ #root .app .farmi-mobile-page .mobile-stepper {display:flex;align-items:center;gap:5px;flex-shrink:0}
+ #root .app .farmi-mobile-page .mobile-stepper button {width:36px;height:36px;min-height:36px;flex:0 0 36px}
+ #root .app .farmi-mobile-page .mobile-stepper span {min-width:22px;text-align:center;font-variant-numeric:tabular-nums}
+ #root .app .farmi-mobile-page .mobile-order-footer {position:sticky;bottom:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px}
+ #root .app .farmi-mobile-page .mobile-order-footer strong {font-size:20px}
+ #root .app .farmi-mobile-page .mobile-totals {display:grid;gap:6px;padding-top:12px}
+ #root .app .farmi-mobile-page .mobile-totals span {display:flex;justify-content:space-between}
+ #root .app .farmi-mobile-page .mobile-more {justify-self:center}
+ @media(max-width:900px){#root .app .farmi-mobile-page .mobile-product-grid {grid-template-columns:repeat(2,minmax(0,1fr))}}
+ @media(max-width:600px){
+ #root .app .farmi-mobile-page .mobile-customer,#root .app .farmi-mobile-page .mobile-search,#root .app .farmi-mobile-page .mobile-product-grid {grid-template-columns:minmax(0,1fr)}
+ #root .app .farmi-mobile-page .mobile-stepper button {width:44px;height:44px;min-height:44px;flex-basis:44px}
+ #root .app .farmi-mobile-page .mobile-order-footer {bottom:env(safe-area-inset-bottom,0px);flex-wrap:wrap}
+ #root .app .farmi-mobile-page .mobile-order-footer button {min-height:44px;flex:1}
+ }
+}
