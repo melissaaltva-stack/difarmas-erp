@@ -1349,3 +1349,31 @@
   :root #root .app :is(dialog,[role="dialog"],.modal,.modal-backdrop,.customer-modal,.social-modal,.medication-modal,.pos-receivables-modal,.farmi-assistant-popover,.modal-head,.customer-form-header,.medication-modal-header,.inventory-detail-head,.pos-cash-closure-header) button:is([aria-label^="Cerrar"],[title^="Cerrar"],.close-btn,.modal-close,.close-button,.dialog-close,[class$="-modal-close"],[class$="-dialog-close"]):is(.icon-btn,.icon-button,.close-btn,.modal-close,.close-button,.dialog-close,[class$="-modal-close"],[class$="-dialog-close"],:has(>svg.lucide-x)):not(.orders-tab-close):not([aria-label="Cerrar aviso"]):not(.mobile-menu-close):not(.mobile-menu-backdrop):focus-visible {outline:2px solid var(--farmi-ui-primary,#16856b)!important;outline-offset:2px}
   :root #root .app :is(dialog,[role="dialog"],.modal,.modal-backdrop,.customer-modal,.social-modal,.medication-modal,.pos-receivables-modal,.farmi-assistant-popover,.modal-head,.customer-form-header,.medication-modal-header,.inventory-detail-head,.pos-cash-closure-header) button:is([aria-label^="Cerrar"],[title^="Cerrar"],.close-btn,.modal-close,.close-button,.dialog-close,[class$="-modal-close"],[class$="-dialog-close"]):is(.icon-btn,.icon-button,.close-btn,.modal-close,.close-button,.dialog-close,[class$="-modal-close"],[class$="-dialog-close"],:has(>svg.lucide-x)):not(.orders-tab-close):not([aria-label="Cerrar aviso"]):not(.mobile-menu-close):not(.mobile-menu-backdrop):disabled {opacity:.5;cursor:not-allowed}
 }
+
+/* Align the two read-only company dashboard summaries without changing
+   the layout of operational cards or the results of their queries. */
+@media screen and (min-width:761px){
+  #root .app .company-dashboard-grid > .card:is([aria-label="Consolidado empresarial"],[aria-label="Conciliación empresarial de cajas"]){
+    align-self:stretch!important;
+    display:flex!important;
+    flex-direction:column!important;
+    justify-content:flex-start!important;
+    gap:0!important;
+  }
+  #root .app .company-dashboard-grid > .card:is([aria-label="Consolidado empresarial"],[aria-label="Conciliación empresarial de cajas"]) > .card-title{
+    min-height:60px;
+    flex:0 0 auto;
+    margin:0!important;
+  }
+  #root .app .company-dashboard-grid > .card:is([aria-label="Consolidado empresarial"],[aria-label="Conciliación empresarial de cajas"]) > .expense-form{
+    flex:0 0 auto;
+    align-items:flex-end!important;
+    margin:8px 0 0!important;
+  }
+  #root .app .company-dashboard-grid > .card:is([aria-label="Consolidado empresarial"],[aria-label="Conciliación empresarial de cajas"]) > .expense-form :is(input,button){
+    height:36px!important;min-height:36px!important;
+  }
+}
+@media screen and (min-width:761px) and (max-width:1100px){
+  #root .app .company-dashboard-grid > .card:is([aria-label="Consolidado empresarial"],[aria-label="Conciliación empresarial de cajas"]) > .card-title{min-height:80px}
+}
