@@ -8,7 +8,8 @@ describe('catalog download formats',()=>{
   const sheets=catalogExportSheets([product(1,'Finlay'),product(2,'Denk')],{...defaultCatalogOptions,sort:'laboratory',price:'wholesale'});
   expect(sheets.map(s=>s.name)).toEqual(['Denk','Finlay']);
   expect(sheets[0].rows[0]).not.toContain('Precio minorista');
-  expect(sheets[0].rows[1].at(-1)).toBe(8);
+  const row=sheets[0].rows[1];
+  expect(row[row.length-1]).toBe(8);
  });
  it('keeps unique legal Excel sheet names',()=>{
   const sheets=catalogExportSheets([product(1,'Laboratorio A/B'),product(2,'Laboratorio A:B')],{...defaultCatalogOptions,sort:'laboratory'});
