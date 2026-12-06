@@ -41,13 +41,14 @@ export function Suppliers({suppliers,setSuppliers,products,purchases,costHistory
               {field('email','Correo electrónico','compras@empresa.com','email')}
               {field('address','Dirección','Dirección del proveedor','text',true)}
             </div></section>
-            <section className="customer-form-section customer-form-observations"><h3><FileText size={17}/> Observaciones</h3><label className="customer-form-field"><span>Notas internas del proveedor</span><textarea rows={3} value={form.notes} placeholder="Horario, descuentos, contacto alternativo..." {...spanishTextProps(value=>setForm({...form,notes:value}))}/></label></section>
+            
           </div>
           <aside className="customer-form-sidebar">
             <section className="customer-active-panel"><label className="customer-active-toggle"><input type="checkbox" checked={form.active} onChange={e=>setForm({...form,active:e.target.checked})}/><span className="customer-switch" aria-hidden="true"/><span className="customer-active-copy"><strong>Proveedor activo</strong><small>Disponible para las operaciones de compra.</small></span></label></section>
             <section className="customer-form-section customer-payment-section"><h3><CreditCard size={17}/> Términos de pago</h3><div className="customer-form-grid"><label className="customer-form-field"><span>Términos de pago</span><select value={form.paymentTerms==='Contado'?'Contado':'Credito'} onChange={e=>setForm({...form,paymentTerms:e.target.value==='Contado'?'Contado':'Crédito a 30 días'})}><option value="Contado">Contado</option><option value="Credito">Crédito</option></select></label>{form.paymentTerms!=='Contado'&&<label className="customer-form-field"><span>Días de crédito</span><select value={(form.paymentTerms.match(/(7|15|30|45|60)\s*días?/i)||[])[1]||'30'} onChange={e=>setForm({...form,paymentTerms:'Crédito a '+e.target.value+' días'})}><option value="7">7 días</option><option value="15">15 días</option><option value="30">30 días</option><option value="45">45 días</option><option value="60">60 días</option></select></label>}</div></section>
           </aside>
         </div>
+        <section className="customer-form-section customer-form-observations"><h3><FileText size={17}/> Observaciones</h3><label className="customer-form-field"><span>Notas internas del proveedor</span><textarea rows={3} value={form.notes} placeholder="Horario, descuentos, contacto alternativo..." {...spanishTextProps(value=>setForm({...form,notes:value}))}/></label></section>
         {error&&<p className="form-error" role="alert">{error}</p>}
         <RecordFormFooter onClose={()=>setModalOpen(false)} onSave={save} saveLabel="Guardar proveedor"/>
       </section>

@@ -75,10 +75,7 @@ function CustomerEditorFields({form,setForm,customers,editing}:{form:CustomerFor
           </div>
         </section>
 
-        <section className="customer-form-section customer-form-observations">
-          <h3><FileText size={17}/> Observaciones</h3>
-          <label className="customer-form-field"><span>Notas internas del cliente</span><textarea rows={3} value={form.notes} {...spanishTextProps(value=>setForm(f=>({...f,notes:value})))} placeholder="Notas internas o información adicional del cliente..." maxLength={1000}/></label>
-        </section>
+        
       </div>
       <aside className="customer-form-sidebar">
         <section className="customer-active-panel">
@@ -104,6 +101,10 @@ function CustomerEditorFields({form,setForm,customers,editing}:{form:CustomerFor
         </section>
       </aside>
     </div>
+    <section className="customer-form-section customer-form-observations">
+          <h3><FileText size={17}/> Observaciones</h3>
+          <label className="customer-form-field"><span>Notas internas del cliente</span><textarea rows={3} value={form.notes} {...spanishTextProps(value=>setForm(f=>({...f,notes:value})))} placeholder="Notas internas o información adicional del cliente..." maxLength={1000}/></label>
+        </section>
   </>;
 }
 
