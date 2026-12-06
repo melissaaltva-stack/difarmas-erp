@@ -134,20 +134,33 @@ export function snapshotFieldsEqual(previous:ErpSnapshot,next:ErpSnapshot):boole
  return true;
 }
 export function buildSnapshotPatch(previous:ErpSnapshot,next:ErpSnapshot):Record<string,unknown>{
+ return buildSnapshotPatchWithProductDelta(previous,next,null);
+}
+/** The catalog comparison is already complete when a non-null delta is supplied.
+ * Do not serialize the entire image-heavy product array a second time.
+ */
+function buildSnapshotPatchWithProductDelta(previous:ErpSnapshot,next:ErpSnapshot,changedProducts:Product[]|null):Record<string,unknown>{
  const patch:Record<string,unknown>={};
  for(const key of Object.keys(next) as (keyof ErpSnapshot)[]){
+  if(key==='products'&&changedProducts!==null){
+   if(changedProducts.length)patch.products=next.products;
+   continue;
+  }
   if(next[key]!==undefined && previous[key]!==next[key] && JSON.stringify(previous[key])!==JSON.stringify(next[key]))patch[key]=next[key];
  }
  return patch;
 }
+export function planSharedSnapshotWrite(previous:ErpSnapshot,next:ErpSnapshot){
+ const changedProducts=previous.products===next.products?[]:changedExistingProducts(previous.products,next.products);
+ return {patch:buildSnapshotPatchWithProductDelta(previous,next,changedProducts),changedProducts};
+}
 async function saveSharedSnapshot(userId:string,next:ErpSnapshot){
  const revision=sharedRevisions.get(userId),baseline=sharedBaselines.get(userId);
  if(!revision||!baseline)throw new Error('No se ha cargado el inventario compartido.');
- const patch=buildSnapshotPatch(baseline,next);
+ const {patch,changedProducts:changed}=planSharedSnapshotWrite(baseline,next);
  if(!Object.keys(patch).length)return;
  const client=requireSupabase();
  const args={p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision};
- const changed=patch.products===undefined?null:changedExistingProducts(baseline.products,next.products);
  let result;
  if(changed?.length){
   const {products:_products,...rest}=patch;

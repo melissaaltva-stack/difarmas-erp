@@ -172,6 +172,33 @@ describe('catalog delta transport',()=>{
   expect(changedExistingProducts([a],[a,b])).toBeNull();
   expect(changedExistingProducts([a,a],[a,a])).toBeNull();
  });
+ it('plans the same full patch and sends only the changed catalog rows',async()=>{
+  const {planSharedSnapshotWrite,buildSnapshotPatch}=await import('./remoteErpState');
+  const first={...product(1,4),imageUrl:'data:image/png;base64,'+'a'.repeat(10000)};
+  const second=product(2,7);
+  const before={...emptySnapshot,products:[first,second]};
+  const next={...before,products:[{...first},{...second,stock:6}],fixedExpenses:100};
+  const plan=planSharedSnapshotWrite(before,next);
+  expect(plan.patch).toEqual(buildSnapshotPatch(before,next));
+  expect(plan.changedProducts).toEqual([{...second,stock:6}]);
+ });
+ it('does not drop changes to product metadata or other snapshot fields',async()=>{
+  const {planSharedSnapshotWrite,buildSnapshotPatch}=await import('./remoteErpState');
+  const before={...emptySnapshot,products:[product(1,4)]};
+  const unchanged={...before,products:structuredClone(before.products),fixedExpenses:90};
+  expect(planSharedSnapshotWrite(before,unchanged)).toEqual({patch:{fixedExpenses:90},changedProducts:[]});
+  const next={...before,products:[{...before.products[0],name:'Nuevo nombre'}],fixedExpenses:100};
+  expect(planSharedSnapshotWrite(before,next).patch).toEqual(buildSnapshotPatch(before,next));
+  expect(planSharedSnapshotWrite(before,next).changedProducts).toEqual(next.products);
+ });
+ it('uses the original full patch for catalog insertions and reordering',async()=>{
+  const {planSharedSnapshotWrite,buildSnapshotPatch}=await import('./remoteErpState');
+  const before={...emptySnapshot,products:[product(1,4),product(2,7)]};
+  for(const products of [[...before.products,product(3,8)],[...before.products].reverse()]){
+   const next={...before,products};
+   expect(planSharedSnapshotWrite(before,next)).toEqual({patch:buildSnapshotPatch(before,next),changedProducts:null});
+  }
+ });
  it('recognizes confirmed snapshots without dropping unrelated changes',async()=>{
   const {snapshotFieldsEqual}=await import('./remoteErpState');
   const before={...emptySnapshot,products:[product(1,5)]};
