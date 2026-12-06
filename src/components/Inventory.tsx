@@ -1,3 +1,4 @@
+import { configuredPresentations } from '../services/productCatalog';
 import {readProductImage} from '../services/productImage';
 import {SalesPriorityManager} from './SalesPriority';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -75,7 +76,7 @@ export function Inventory({canManagePriority=false,products, allProducts, search
   const [inventoryView, setInventoryView] = useState<'products'|'lots'|'kardex'>('products');
   const [importOpen,setImportOpen]=useState(false);
   const [catalogModal,setCatalogModal]=useState<{key:keyof ProductCatalogs;title:string;value:string}|null>(null);
-  const catalogs:ProductCatalogs={categories:settings.productCatalogs?.categories??['Medicamentos','Vitaminas','Insumos','Cuidado personal'],presentations:settings.productCatalogs?.presentations??['Caja','Frasco','Ampolla','Blíster','Unidad'],laboratories:settings.productCatalogs?.laboratories??['Genérico']};
+  const catalogs:ProductCatalogs={categories:settings.productCatalogs?.categories??['Medicamentos','Vitaminas','Insumos','Cuidado personal'],presentations:configuredPresentations(settings.productCatalogs),laboratories:settings.productCatalogs?.laboratories??['Genérico']};
   const saveCatalogs=(next:ProductCatalogs)=>setSettings({...settings,productCatalogs:next});
   const addCatalogEntry=(key:keyof ProductCatalogs,value:string)=>{const name=value.trim();if(!name)return false;const current=catalogs[key];if(current.some(item=>item.toLocaleLowerCase('es-HN')===name.toLocaleLowerCase('es-HN')))return false;saveCatalogs({...catalogs,[key]:[...current,name].sort((a,b)=>a.localeCompare(b,'es-HN'))});return true;};
   const [activeInventoryTab, setActiveInventoryTab] = useState<'inventory'|'expiry'|'movements'|'transfers'|'catalogs'|'priority'>('inventory');

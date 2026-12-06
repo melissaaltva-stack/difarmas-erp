@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import type {Product} from '../domain/types';
-import {defaultCatalogOptions,selectCatalogProducts,catalogColumns,catalogValues,catalogPrices,catalogDescription,catalogLaboratoryGroups,catalogProductRows,buildCatalogHtml} from './productCatalog';
+import {defaultCatalogOptions,selectCatalogProducts,catalogColumns,catalogValues,catalogPrices,catalogDescription,catalogLaboratoryGroups,catalogProductRows,buildCatalogHtml,configuredPresentations,catalogProductsWithConfiguredPresentations} from './productCatalog';
 const product=(id:number,name:string,laboratory:string,stock:number):Product=>({id,name,laboratory,stock,code:String(id),presentation:'Caja',category:'Medicamentos',cost:5,retail:10,wholesale:8,minStock:1,lot:'',expiry:'',supplier:''});
 const products=[product(1,'Zeta','Finlay',0),product(2,'Ácido','Finlay',5),product(3,'Beta','Otros',2)];
 describe('configurable product catalog',()=>{
@@ -38,5 +38,26 @@ describe('downloaded catalog document',()=>{
   const html=buildCatalogHtml(products,defaultCatalogOptions,'DIFARMÁS');
   expect(html).toContain('<section class="catalog-sheet">');
   expect(html).not.toContain('<section class="laboratory-sheet">');
+ });
+});
+
+describe('inventory presentation registry',()=>{
+ it('uses the configured presentation list, including unused options and explicit empty lists',()=>{
+  expect(configuredPresentations({categories:[],laboratories:[],presentations:['Blíster','Caja x 100 tabletas','Ampolla']})).toEqual(['Blíster','Caja x 100 tabletas','Ampolla']);
+  expect(configuredPresentations({categories:[],laboratories:[],presentations:[]})).toEqual([]);
+ });
+ it('uses the exact registered spelling in downloadable HTML and CSV without changing inventory',()=>{
+  const original={...products[0],presentation:' blister '};
+  const source=catalogProductsWithConfiguredPresentations([original],['Blíster','Caja']);
+  const options={...defaultCatalogOptions,presentation:'Blíster'};
+  const filtered=selectCatalogProducts(source,options,'');
+  expect(filtered).toHaveLength(1);
+  expect(buildCatalogHtml(filtered,options,'DIFARMÁS')).toContain('Blíster');
+  expect(catalogValues(filtered[0],options)).toContain('Blíster');
+  expect(original.presentation).toBe(' blister ');
+ });
+ it('does not silently alter pack sizes or ambiguous presentations',()=>{
+  const historical={...products[0],presentation:'Caja x 100 tabletas'};
+  expect(catalogProductsWithConfiguredPresentations([historical],['Caja'])[0]).toBe(historical);
  });
 });

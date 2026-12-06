@@ -1,10 +1,31 @@
-import type {Product} from '../domain/types';
+import type {Product,ProductCatalogs} from '../domain/types';
 
 export type CatalogField='code'|'presentation'|'category'|'laboratory'|'ingredients';
 export type CatalogOptions={price:'none'|'retail'|'wholesale'|'both';laboratories:string[];category:string;presentation:string;stockOnly:boolean;photoOnly:boolean;photos:boolean;fields:CatalogField[];sort:'name'|'laboratory'|'category'};
 export const defaultCatalogOptions:CatalogOptions={price:'none',laboratories:[],category:'',presentation:'',stockOnly:false,photoOnly:false,photos:true,fields:['presentation','category','laboratory','ingredients'],sort:'name'};
 export const catalogFields:{key:CatalogField;label:string}[]=[{key:'code',label:'Código'},{key:'presentation',label:'Presentación'},{key:'category',label:'Categoría'},{key:'laboratory',label:'Laboratorio'},{key:'ingredients',label:'Principio activo'}];
 const normalize=(value:string|undefined)=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLocaleLowerCase('es-HN');
+/** Same presentation registry used by inventory and the commercial catalog. */
+export function configuredPresentations(catalogs?:ProductCatalogs):string[]{
+ return catalogs?.presentations??['Caja','Frasco','Ampolla','Blíster','Unidad'];
+}
+export function catalogProductsWithConfiguredPresentations(products:readonly Product[],presentations:readonly string[]):Product[]{
+ const exact=new Set(presentations);
+ const equivalents=new Map<string,string[]>();
+ for(const name of presentations){
+  const key=normalize(name);
+  if(!key)continue;
+  const matches=equivalents.get(key)??[];
+  if(!matches.includes(name))matches.push(name);
+  equivalents.set(key,matches);
+ }
+ return products.map(product=>{
+  if(exact.has(product.presentation))return product;
+  const matches=equivalents.get(normalize(product.presentation));
+  // Do not infer pack size or replace unmatched historical presentations.
+  return matches?.length===1?{...product,presentation:matches[0]}:product;
+ });
+}
 export const catalogImageSource=(value?:string)=>value&&(/^(https?:\/\/)/i.test(value)||/^data:image\/(?:png|jpeg|jpg|webp|gif|avif|bmp);base64,[a-z0-9+/=\s]+$/i.test(value))?value:'';
 export function catalogFilterValues(products:readonly Product[],field:'laboratory'|'category'|'presentation'):string[]{
  const values=new Map<string,string>();

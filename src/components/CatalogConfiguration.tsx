@@ -7,13 +7,12 @@ export function CatalogCard({product,options}:{product:Product;options:CatalogOp
  const source=catalogImageSource(product.imageUrl),description=catalogDescription(product,options);
  return <article className="catalog-product">{options.photos&&<div className="catalog-product-image">{source?<img src={source} alt={product.name} decoding="async" onError={e=>{e.currentTarget.style.display='none';}}/>:<span>Sin imagen</span>}</div>}<h4>{product.name}</h4>{description&&<p>{description}</p>}{catalogPrices(product,options).map(price=><strong key={price.label}>{price.label}: {money.format(price.value)}</strong>)}</article>;
 }
-export function CatalogConfiguration({products,options,query,onApply,onClose}:{products:Product[];options:CatalogOptions;query:string;onApply:(value:CatalogOptions)=>void;onClose:()=>void}){
+export function CatalogConfiguration({products,presentations,options,query,onApply,onClose}:{products:Product[];presentations:readonly string[];options:CatalogOptions;query:string;onApply:(value:CatalogOptions)=>void;onClose:()=>void}){
  const [draft,setDraft]=useState(options),[labQuery,setLabQuery]=useState('');
  const ref=useRef<HTMLDialogElement>(null);
  useEffect(()=>{const dialog=ref.current;if(dialog&&!dialog.open)dialog.showModal();return ()=>{if(dialog?.open)dialog.close();};},[]);
  const labs=useMemo(()=>catalogFilterValues(products,'laboratory'),[products]);
  const categories=useMemo(()=>catalogFilterValues(products,'category'),[products]);
- const presentations=useMemo(()=>catalogFilterValues(products,'presentation'),[products]);
  const count=useMemo(()=>selectCatalogProducts(products,draft,query).length,[products,draft,query]);
  const patch=(value:Partial<CatalogOptions>)=>setDraft(current=>({...current,...value}));
  const close=()=>{ref.current?.close();onClose();};
@@ -38,7 +37,7 @@ export function CatalogConfiguration({products,options,query,onApply,onClose}:{p
      <h3 id="catalog-filters-title"><span className="catalog-section-icon"><Filter size={17} aria-hidden="true"/></span>Filtros</h3>
      <div className="catalog-config-fields">
       <label>Categoría<select value={draft.category} onChange={e=>patch({category:e.target.value})}><option value="">Todas</option>{categories.map(v=><option key={v}>{v}</option>)}</select></label>
-      <label>Presentación<select value={draft.presentation} onChange={e=>patch({presentation:e.target.value})}><option value="">Todas</option>{presentations.map(v=><option key={v}>{v}</option>)}</select></label>
+      <label>Presentación<select value={draft.presentation} onChange={e=>patch({presentation:e.target.value})}><option value="">Todas</option>{draft.presentation&&!presentations.includes(draft.presentation)&&<option value={draft.presentation} disabled>{draft.presentation} (ya no registrada)</option>}{presentations.map(v=><option key={v} value={v}>{v}</option>)}</select></label>
      </div>
      <div className="catalog-check-list">
       <label className="catalog-check"><input type="checkbox" checked={draft.stockOnly} onChange={e=>patch({stockOnly:e.target.checked})}/>Solo productos con existencia</label>
