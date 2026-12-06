@@ -23,12 +23,13 @@ function OrderPrintDialog({settings,data,onClose,onPrinted}:{settings:ErpSetting
  const submit=async()=>{if(lock.current)return;lock.current=true;setPrinting(true);setError('');try{await printDocument(settings,format,data);onClose();onPrinted?.();}catch(cause){setError(cause instanceof Error?cause.message:'No se pudo imprimir el pedido.');}finally{lock.current=false;setPrinting(false);}};
  return <div className="modal-backdrop payment-modal-backdrop" role="presentation" style={{zIndex:1400}}><section className="modal payment-checkout-modal" role="dialog" aria-modal="true" aria-label="Imprimir pedido"><div className="modal-head"><h2>Imprimir pedido</h2><button type="button" className="icon-btn" aria-label="Cerrar impresión" disabled={printing} onClick={onClose}><X size={18}/></button></div><label className="checkout-label">Formato de impresión<select value={format} disabled={printing} onChange={e=>setFormat(e.target.value as 'order'|'order-ticket')}><option value="order">{paperLabel} · formato habitual</option><option value="order-ticket">Ticket de pedido (80 mm)</option></select></label>{error&&<p className="form-error" role="alert">{error}</p>}<div className="modal-actions"><button type="button" className="secondary" disabled={printing} onClick={onClose}>Cancelar</button><button type="button" className="primary" disabled={printing} onClick={()=>void submit()}><Printer size={15}/>{printing?'Enviando…':'Imprimir'}</button></div></section></div>;
 }
-function OrderEditor({settings,products,customers,initialItems,initialCustomer='',initialRtn='',initialDate,initialPrintDetails,initialPriceList,orderNumber='',saveLabel='Guardar pedido',onSave,onCancel,onPrinted,onDraftChange,onCreateCustomer}:{settings:ErpSettings;products:Product[];customers:Customer[];initialItems:CartItem[];initialCustomer?:string;initialRtn?:string;initialDate?:string;initialPrintDetails?:OrderPrintDetails;initialPriceList?:OrderDraft['priceList'];orderNumber?:string;saveLabel?:string;onSave:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails)=>boolean;onCancel?:()=>void;onPrinted?:()=>void;onDraftChange?:(items:CartItem[],customer:string,rtn:string,priceList:NonNullable<OrderDraft['priceList']>)=>void;onCreateCustomer:(customer:Customer)=>void}){
+function OrderEditor({settings,products,customers,initialItems,initialCustomer='',initialRtn='',initialDate,initialPrintDetails,initialPriceList,orderNumber='',saveLabel='Guardar pedido',onSave,onCancel,onPrinted,onDraftChange,onCreateCustomer}:{settings:ErpSettings;products:Product[];customers:Customer[];initialItems:CartItem[];initialCustomer?:string;initialRtn?:string;initialDate?:string;initialPrintDetails?:OrderPrintDetails;initialPriceList?:OrderDraft['priceList'];orderNumber?:string;saveLabel?:string;onSave:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails)=>boolean|Promise<boolean>;onCancel?:()=>void;onPrinted?:()=>void;onDraftChange?:(items:CartItem[],customer:string,rtn:string,priceList:NonNullable<OrderDraft['priceList']>)=>void;onCreateCustomer:(customer:Customer)=>void}){
  const [items,setItems]=useState<CartItem[]>(()=>initialItems.map(item=>({...item})));
  const [customer,setCustomer]=useState(initialCustomer);
  const [customerSearch,setCustomerSearch]=useState(initialCustomer);
  const [customerPickerOpen,setCustomerPickerOpen]=useState(false);
  const [customerRtn,setCustomerRtn]=useState(initialRtn);
+ const [savingOrder,setSavingOrder]=useState(false);const savingOrderRef=useRef(false);
  const [query,setQuery]=useState('');
  const [notice,setNotice]=useState('');
  const [newCustomer,setNewCustomer]=useState(false);
@@ -101,7 +102,7 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
     <button type="button" className="secondary" onClick={()=>{if(items.length&&window.confirm('¿Vaciar todos los productos del detalle?'))setItems([]);else if(!items.length)setItems([]);}}><Eraser size={15}/>Vaciar detalle</button>
     {onCancel&&<button type="button" className="secondary" onClick={onCancel}><X size={15}/>Cancelar</button>}
     <button type="button" className="secondary" disabled={!items.length} onClick={printOrder}><Printer size={15}/>Imprimir pedido</button>
-    <button type="button" className="primary" disabled={!items.length} onClick={()=>{setNotice('');if(onSave(items,customer,customerRtn.trim(),total,printDetails))setNotice('Pedido guardado correctamente.');else setNotice('No se pudo guardar. Revisa existencias y sincronización.');}}><Save size={15}/>{saveLabel}</button>
+    <button type="button" className="primary" disabled={!items.length||savingOrder} onClick={async()=>{if(savingOrderRef.current)return;savingOrderRef.current=true;setSavingOrder(true);setNotice('');try{if(await onSave(items,customer,customerRtn.trim(),total,printDetails))setNotice('Pedido guardado correctamente.');else setNotice('No se confirmó el pedido. Revisa existencias, sincronización e historial antes de repetir.');}catch{setNotice('No se confirmó el pedido. Revisa el historial antes de repetir.');}finally{savingOrderRef.current=false;setSavingOrder(false);}}}><Save size={15}/>{saveLabel}</button>
    </DocumentActions>
    {notice&&<p className="helper" role="status">{notice}</p>}
   </section>
@@ -111,13 +112,13 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
  </div>;
 }
 
-type OrdersProps={settings:ErpSettings;workspace:ReturnType<typeof useOrderWorkspace>;orders:OrderRecord[];onDelete:(id:number)=>boolean;onInvoice:(order:OrderRecord)=>void;userId:string;products:Product[];customers:Customer[];onCreateCustomer:(customer:Customer)=>void;remoteReady:boolean;onSaveOrder:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails)=>OrderRecord|null;onUpdateOrder:(id:number,items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails)=>boolean};
+type OrdersProps={settings:ErpSettings;workspace:ReturnType<typeof useOrderWorkspace>;orders:OrderRecord[];onDelete:(id:number)=>boolean;onInvoice:(order:OrderRecord)=>void;userId:string;products:Product[];customers:Customer[];onCreateCustomer:(customer:Customer)=>void;remoteReady:boolean;onSaveOrder:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails)=>OrderRecord|null;onSaveWebOrder:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails,webRequestId:string)=>Promise<OrderRecord|null>;onUpdateOrder:(id:number,items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails)=>boolean};
 export function Orders(props:OrdersProps){
  const workspace=props.workspace;
  if(!workspace.loaded)return workspace.status==='error'?<div className="content"><WorkspaceStatus {...workspace}/><button type="button" className="secondary" onClick={workspace.retryLoad}>Reintentar conexión</button></div>:<div className="farmi-workspace-loading" role="status" aria-label="Cargando espacio de trabajo" aria-busy="true"><span aria-hidden="true"/></div>;
  return <><WorkspaceStatus {...workspace}/><OrdersEditor {...props} workspace={workspace}/></>;
 }
-function OrdersEditor({settings,orders,onDelete,onInvoice,userId,products,customers,onSaveOrder,onUpdateOrder,onCreateCustomer,remoteReady,workspace}:OrdersProps){
+function OrdersEditor({settings,orders,onDelete,onInvoice,userId,products,customers,onSaveOrder,onSaveWebOrder,onUpdateOrder,onCreateCustomer,remoteReady,workspace}:OrdersProps){
  const [notice,setNotice]=useState('');
  const [pendingModalOpen,setPendingModalOpen]=useState(false);
  const [pendingSearch,setPendingSearch]=useState('');
@@ -180,8 +181,8 @@ function OrdersEditor({settings,orders,onDelete,onInvoice,userId,products,custom
     <button type="button" className="orders-tab-add" onClick={addDraft} disabled={!remoteReady}><Plus size={15}/> Nuevo</button>
    </div>
    <div className="orders-tab-content">
-    {newDrafts.map(draft=><div key={'new:'+draft.id} className="orders-tab-panel" hidden={activeTab!=='new:'+draft.id}><OrderEditor settings={settings} products={products} customers={customers} initialItems={draft.items} initialCustomer={draft.customer} initialRtn={draft.customerRtn} initialPriceList={draft.priceList} onDraftChange={(items,customer,customerRtn,priceList)=>setNewDrafts(current=>current.map(item=>item.id===draft.id?{...item,items,customer,customerRtn,priceList}:item))} onCreateCustomer={onCreateCustomer} onPrinted={addDraft} onCancel={()=>{if(window.confirm('¿Cancelar y descartar este borrador de pedido?'))closeTab('new:'+draft.id);}} onSave={(items,customer,rtn,total,details)=>{
-      const saved=onSaveOrder(items,customer,rtn,total,details);
+    {newDrafts.map(draft=><div key={'new:'+draft.id} className="orders-tab-panel" hidden={activeTab!=='new:'+draft.id}><OrderEditor settings={settings} products={products} customers={customers} initialItems={draft.items} initialCustomer={draft.customer} initialRtn={draft.customerRtn} initialPriceList={draft.priceList} onDraftChange={(items,customer,customerRtn,priceList)=>setNewDrafts(current=>current.map(item=>item.id===draft.id?{...item,items,customer,customerRtn,priceList}:item))} onCreateCustomer={onCreateCustomer} onPrinted={addDraft} onCancel={()=>{if(window.confirm('¿Cancelar y descartar este borrador de pedido?'))closeTab('new:'+draft.id);}} onSave={async(items,customer,rtn,total,details)=>{
+      const saved=draft.id.startsWith('web-')?await onSaveWebOrder(items,customer,rtn,total,details,draft.id.slice(4)):onSaveOrder(items,customer,rtn,total,details);
       if(!saved)return false;
       const next=newDrafts.find(item=>item.id!==draft.id)??createDraft();
       setNewDrafts(current=>{

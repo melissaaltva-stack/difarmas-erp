@@ -44,7 +44,7 @@ export type OrderPrintDetails = {
  customerPhone?:string;
  customerAddress?:string;
 };
-export type OrderRecord = { printDetails?:OrderPrintDetails; id:number; number:string; date:string; updatedAt:string; status:'Pendiente'|'Facturado'; customer?:string; customerRtn?:string; total:number; items:CartItem[]; invoiceId?:number; lotAllocations?:LotAllocation[] };
+export type OrderRecord = { webRequestId?:string; printDetails?:OrderPrintDetails; id:number; number:string; date:string; updatedAt:string; status:'Pendiente'|'Facturado'; customer?:string; customerRtn?:string; total:number; items:CartItem[]; invoiceId?:number; lotAllocations?:LotAllocation[] };
 export type SalePayment = { method:string; kind:'cash'|'other'; amount:number; received:number; reference?:string };
 export type PosReceiptDetails = {format:'ticket'|'carta';received?:number;change?:number;customerPhone?:string;customerAddress?:string;ingredients?:string[]};
 export type SaleRecord = { posReceipt?:PosReceiptDetails; payments?:SalePayment[]; id:number; total:number; cost:number; profit:number; payment:string; type:string; date:string; invoiceNumber?:string; customer?:string; customerRtn?:string; dueDate?:string; lotAllocations?:LotAllocation[]; items?:SaleLine[]; customerAddress?:string; customerPhone?:string; terms?:string; priceList?:string; seller?:string; invoiceDate?:string; maxDate?:string; notes?:string; discountTotal?:number; taxTotal?:number };
