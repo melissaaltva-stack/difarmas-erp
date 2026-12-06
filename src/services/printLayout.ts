@@ -269,8 +269,15 @@ export function renderLayoutHtml(layout:DocumentLayout,data:LayoutData,selectedI
 export function invoicePrinterFor(settings:ErpSettings,paper:DocumentLayout['paper']):string {
  return (paper==='ticket'?settings.thermalPrinterName:settings.letterPrinterName)?.trim()??'';
 }
-export async function printInvoiceDocument(settings:ErpSettings,key:PrintDesignKey,data:LayoutData):Promise<{printer:string;signed:boolean}|null>{
- const layout=layoutFor(settings,key);
+export type StandardInvoicePaper='ticket'|'carta';
+/** A per-print paper choice never overwrites the saved standard invoice design. */
+export function standardInvoiceLayout(settings:ErpSettings,paper?:StandardInvoicePaper):DocumentLayout {
+ const layout=layoutFor(settings,'standard');
+ if(!paper||paper===layout.paper)return layout;
+ return {...layout,paper,orientation:paper==='ticket'?'portrait':layout.orientation,margin:Math.min(layout.margin,paper==='ticket'?12:25)};
+}
+export async function printInvoiceDocument(settings:ErpSettings,key:PrintDesignKey,data:LayoutData,standardPaper?:StandardInvoicePaper):Promise<{printer:string;signed:boolean}|null>{
+ const layout=key==='standard'?standardInvoiceLayout(settings,standardPaper):layoutFor(settings,key);
  const html=renderLayoutHtml(layout,data);
  const printer=invoicePrinterFor(settings,layout.paper);
  if(!printer){const ticket=layout.paper==='ticket';await printSheetHtml(ticket?thermalBrowserPageHtml(html):html,data.title,ticket);return null;}

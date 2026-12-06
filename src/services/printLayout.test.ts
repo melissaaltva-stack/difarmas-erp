@@ -1,9 +1,33 @@
 import {describe,it,expect} from 'vitest';
 import {receiptHeightMm,thermalPageHtml,thermalBrowserPageHtml} from './thermalPage';
 import type {CartItem,ErpSettings,PrintDesignKey,SaleRecord} from '../domain/types';
-import {layoutFor,saveLayout,renderLayoutHtml,exampleData,standardData,orderData,paperDimensions} from './printLayout';
+import {layoutFor,saveLayout,renderLayoutHtml,exampleData,standardData,orderData,paperDimensions,standardInvoiceLayout,invoicePrinterFor} from './printLayout';
 const settings:ErpSettings={businessName:'Prueba',businessSubtitle:'',rtn:'',phone:'',email:'',address:'',primaryColor:'#168568',currency:'HNL',templates:[],users:[]};
 describe('Editable print layout',()=>{
+ it('allows a standard credit invoice to use either paper without changing its saved design',()=>{
+  const base=saveLayout(settings,'standard',{...layoutFor(settings,'standard'),paper:'ticket'});
+  const configured={...base,thermalPrinterName:'Ticket printer',letterPrinterName:'Letter printer'};
+  const sale={id:1,date:'2026-12-02',invoiceNumber:'CRED-001',customer:'Cliente',payment:'Crédito',terms:'Crédito',dueDate:'2026-12-30',total:100,items:[]} as SaleRecord;
+  const data=standardData(sale,configured);
+  const ticket=standardInvoiceLayout(configured,'ticket');
+  const letter=standardInvoiceLayout(configured,'carta');
+  expect(renderLayoutHtml(ticket,data)).toContain('@page{size:80mm');
+  expect(renderLayoutHtml(letter,data)).toContain('@page{size:letter');
+  expect(renderLayoutHtml(letter,data)).toContain('CRED-001');
+  expect(letter.fields).toEqual(ticket.fields);
+  expect(invoicePrinterFor(configured,letter.paper)).toBe('Letter printer');
+  expect(invoicePrinterFor(configured,ticket.paper)).toBe('Ticket printer');
+  expect(layoutFor(configured,'standard').paper).toBe('ticket');
+ });
+ it('keeps the configured letter format as default and permits ticket for one print',()=>{
+  const configured=saveLayout(settings,'standard',{...layoutFor(settings,'standard'),paper:'carta',orientation:'landscape',margin:18});
+  expect(standardInvoiceLayout(configured).paper).toBe('carta');
+  const ticket=standardInvoiceLayout(configured,'ticket');
+  expect(ticket.paper).toBe('ticket');
+  expect(ticket.orientation).toBe('portrait');
+  expect(ticket.margin).toBe(12);
+  expect(standardInvoiceLayout(configured).orientation).toBe('landscape');
+ });
  it('generates a complete preview and escapes custom text',()=>{const l=layoutFor(settings,'standard');l.fields.find(f=>f.binding==='title')!.text='<script>test</script>';const html=renderLayoutHtml(l,exampleData(settings,'standard'));expect(html).toContain('EJEMPLO-001');expect(html).toContain('L 130.00');expect(html).toContain('&lt;script&gt;');expect(html).not.toContain('<script>');});
  it('preserves required fields and independent formats',()=>{const l=layoutFor(settings,'standard');l.fields=l.fields.filter(f=>f.binding!=='total');l.paper='carta';const next=saveLayout(settings,'standard',l);expect(layoutFor(next,'standard').fields.some(f=>f.binding==='total'&&f.visible)).toBe(true);expect(next.standardPrintFormat?.paperSize).toBe('carta');expect(layoutFor(next,'pos-ticket').paper).toBe('ticket');expect(settings.documentLayouts).toBeUndefined();});
  it('prints real values rather than preview data',()=>{const l=layoutFor(settings,'standard');const sale={id:1,date:'2026-12-02',invoiceNumber:'REAL-001',customer:'Cliente real',total:99,discountTotal:1,taxTotal:10,payment:'Efectivo',items:[]} as unknown as SaleRecord;const html=renderLayoutHtml(l,standardData(sale,settings));expect(html).toContain('REAL-001');expect(html).toContain('Cliente real');expect(html).not.toContain('EJEMPLO-001');expect(html).toContain('No constituye una factura fiscal');});
