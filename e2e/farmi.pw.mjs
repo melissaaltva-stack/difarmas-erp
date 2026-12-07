@@ -1538,3 +1538,77 @@ test('the base invoice, purchase order, delivery order and quote use their saved
  await assertPrint(5,'Cotización personalizada','Descripción','@page{size:A5 landscape;margin:13mm}');
  expect(backend.commits()).toBe(0);
 });
+
+test('seller commission report deducts adjustments and exports filtered estimates',async({page})=>{
+ const dateParts=new Intl.DateTimeFormat('en-US',{timeZone:'America/Tegucigalpa',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+ const date=['year','month','day'].map(k=>dateParts.find(p=>p.type===k).value).join('-');
+ await setup(page,{fixture:{...empty,sales:[{id:12,date,seller:'Vendedor auditoría',total:115,taxTotal:15,cost:50,profit:50,payment:'Crédito',type:'Factura'}],saleAdjustments:[{id:22,saleId:12,date,invoiceNumber:'F-12',type:'Devolución parcial',reason:'Prueba',items:[],amount:23,netAmount:20,paymentMethod:'Efectivo',notes:''}]}});
+ await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ await page.getByRole('button',{name:'Inteligencia 360',exact:true}).click();
+ const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Comisiones y metas por vendedor',exact:true})});
+ await expect(panel).toBeVisible();
+ await panel.getByLabel('Comisión (%)').fill('5');
+ await panel.getByLabel('Meta individual (L)').fill('100');
+ const row=panel.getByRole('row').filter({hasText:'Vendedor auditoría'});
+ await expect(row).toContainText('80.0');
+ await expect(row).toContainText('4.0');
+ await expect(row).toContainText('80.0%');
+ await panel.getByRole('textbox',{name:'Buscar vendedor'}).fill('auditoría');
+ const downloadPromise=page.waitForEvent('download');
+ await panel.getByRole('button',{name:'Exportar CSV',exact:true}).click();
+ expect((await downloadPromise).suggestedFilename()).toBe('farmi-comisiones-'+date.slice(0,7)+'.csv');
+ await panel.getByRole('textbox',{name:'Buscar vendedor'}).fill('no coincide');
+ await expect(row).toHaveCount(0);
+});
+
+test('store delivery zones and manual payment confirmations use server acknowledgements',async({page})=>{
+ await setup(page);
+ const calls=[];
+ const zones=[];
+ const payment={id:'11111111-2222-4333-8444-555555555555',created_at:'2026-12-01T10:00:00Z',status:'Atendida',logistics_status:'Entregado',fulfillment_mode:'Domicilio',delivery:'Zona prueba',subtotal:100,delivery_fee:25,erp_invoice_number:'FAC-AUDIT',event_id:null,payment_status:null,method:null,amount:null,external_reference:null,event_at:null};
+ const methods=[{code:'transferencia',enabled:true},{code:'efectivo_retiro',enabled:true},{code:'efectivo_domicilio',enabled:true}];
+ let history=[];
+ await page.route(/farmi-e2e\.invalid\/rest\/v1\/rpc\/(farmi_delivery_zones_admin|farmi_delivery_zone_save|farmi_web_payment_methods_admin|farmi_web_payments_list|farmi_web_payment_history|farmi_web_payment_record|farmi_store_settings)$/,async route=>{
+  const headers={'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'*'};
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers,body:''});
+  const name=new URL(route.request().url()).pathname.split('/').pop(),body=route.request().postDataJSON()??{};
+  calls.push({name,body});
+  let data;
+  if(name==='farmi_store_settings')data={enabled:false,approvedIds:[]};
+  if(name==='farmi_delivery_zones_admin')data=zones;
+  if(name==='farmi_delivery_zone_save'){zones.push({id:'zone-audit',name:body.p_name,fee:body.p_fee,freeFrom:body.p_free_from,active:body.p_active,version:'v1'});data=zones;}
+  if(name==='farmi_web_payment_methods_admin')data=methods;
+  if(name==='farmi_web_payments_list')data={rows:[payment],total:1};
+  if(name==='farmi_web_payment_history')data=history;
+  if(name==='farmi_web_payment_record'){Object.assign(payment,{event_id:'event-audit',payment_status:'Confirmado',method:body.p_method,amount:body.p_amount});history=[{id:'event-audit',action:'Confirmado',method:body.p_method,amount:body.p_amount,reference:body.p_reference,reason:body.p_reason,createdAt:'2026-12-01T10:00:00Z'}];data='event-audit';}
+  return route.fulfill({status:200,headers,json:data});
+ });
+ page.on('dialog',dialog=>dialog.accept());
+ await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ await page.getByRole('button',{name:'Tienda en línea',exact:true}).click();
+ const zoneHeading=page.getByRole('heading',{name:'Zonas de entrega y tarifas',exact:true});
+ await zoneHeading.locator('..').getByRole('button',{name:'Abrir',exact:true}).click();
+ await page.getByRole('button',{name:'Nueva zona',exact:true}).click();
+ await page.getByLabel('Nombre de zona').fill('Zona auditoría');
+ await page.getByLabel('Tarifa de domicilio (L)',{exact:true}).fill('25');
+ await page.getByLabel('Envío gratuito desde (L, opcional)',{exact:true}).fill('500');
+ await page.getByLabel('Publicar zona').check();
+ await page.getByRole('button',{name:'Guardar zona',exact:true}).click();
+ await expect(page.getByRole('row').filter({hasText:'Zona auditoría'})).toContainText('25.00');
+ expect(calls.find(c=>c.name==='farmi_delivery_zone_save').body).toMatchObject({p_name:'Zona auditoría',p_fee:25,p_free_from:500,p_active:true,p_expected:null});
+ await page.getByRole('button',{name:'Abrir pagos',exact:true}).click();
+ const paymentRow=page.getByRole('row').filter({hasText:'FAC-AUDIT'});
+ await paymentRow.getByRole('button',{name:'Detalle',exact:true}).click();
+ const paymentPanel=page.locator('.card').filter({has:page.getByRole('heading',{name:'Solicitud 11111111',exact:true})}).last();
+ const method=paymentPanel.getByLabel('Método',{exact:true});
+ await expect(method.locator('option[value="efectivo_retiro"]')).toHaveCount(0);
+ await method.selectOption('transferencia');
+ await paymentPanel.getByLabel('Importe realmente recibido (L)').fill('125');
+ await paymentPanel.getByLabel('Referencia de operación (no incluyas cuentas ni datos de tarjeta)').fill('AUDIT-TRANSFER');
+ await paymentPanel.getByLabel('Evidencia de verificación (sin datos sensibles)').fill('Transferencia ficticia verificada');
+ await paymentPanel.getByRole('button',{name:'Confirmar recepción del dinero',exact:true}).click();
+ await expect(paymentRow).toContainText('Confirmado');
+ expect(calls.find(c=>c.name==='farmi_web_payment_record').body).toMatchObject({p_action:'Confirmado',p_method:'transferencia',p_amount:125,p_expected:null});
+});
