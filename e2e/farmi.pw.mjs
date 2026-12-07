@@ -1919,3 +1919,27 @@ test('store settings are separate from catalog and publication toggles require a
  await catalog.getByRole('button',{name:'Limpiar',exact:true}).click();
  await expect(catalog.getByRole('textbox',{name:'Buscar producto',exact:true})).toHaveValue('');
 });
+
+test('priority restock ranks out of stock sales and adds selected base units without receiving a purchase',async({page})=>{
+ const d=new Date();d.setDate(d.getDate()-10);const date=d.toISOString();
+ const products=[{...product,id:1,name:'Agotado popular',stock:0},{...product,id:2,code:'AG-2',name:'Agotado menor',stock:0},{...product,id:3,code:'AG-3',name:'Agotado sin ventas',stock:0},{...product,id:4,code:'AG-4',name:'Disponible',stock:10}];
+ const sales=[{id:1,date,total:500,payment:'Efectivo',type:'Factura',items:[{productId:1,qty:20,unitCost:10,unitPrice:20},{productId:2,qty:5,unitCost:10,unitPrice:20},{productId:4,qty:10,unitCost:10,unitPrice:20}]}];
+ const backend=await setup(page,{fixture:{...empty,products,sales}});backend.release();
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
+ const shortcut=page.getByRole('button',{name:'Reposición prioritaria',exact:true});
+ await expect(shortcut).toBeEnabled();await expect(shortcut).toContainText('2 agotados con demanda');await shortcut.click();
+ const dialog=page.getByRole('dialog',{name:'Reposición prioritaria',exact:true});
+ await expect(dialog.locator('tbody tr')).toHaveCount(2);await expect(dialog.locator('tbody tr').first()).toContainText('Agotado popular');
+ await dialog.getByRole('checkbox',{name:'Seleccionar Agotado popular',exact:true}).check();
+ await dialog.getByRole('spinbutton',{name:'Comprar Agotado popular',exact:true}).fill('2');
+ await dialog.getByRole('checkbox',{name:'Seleccionar Agotado menor',exact:true}).check();
+ await dialog.getByRole('spinbutton',{name:'Comprar Agotado menor',exact:true}).fill('1');
+ await dialog.getByRole('button',{name:'Agregar a la compra'}).click();await expect(dialog).toBeHidden();
+ await expect(page.getByRole('button',{name:'Quitar Agotado popular de la compra',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Quitar Agotado menor de la compra',exact:true})).toBeVisible();
+ expect(backend.commits()).toBe(0);
+ await shortcut.click();await expect(dialog.locator('tbody tr').first()).toContainText('Agotado popular');
+ const row=dialog.locator('tbody tr').first();await expect(row.locator('td').nth(4)).toHaveText('2');
+ await dialog.getByRole('button',{name:'Cerrar reposición prioritaria'}).click();
+});
