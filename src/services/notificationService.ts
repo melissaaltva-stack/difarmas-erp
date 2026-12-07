@@ -1,16 +1,16 @@
 import type {Product,InventoryLot,OrderRecord,Receivable,Payable,Module} from '../domain/types';
 import {businessDateKey,receivableBalance,roundMoney} from './reportingService';
 export type AlertPriority='Crítica'|'Alta'|'Media';
-export type AlertCategory='Inventario'|'Pedidos'|'Finanzas'|'Rentabilidad'|'Sistema'|'Respaldos';
+export type AlertCategory='Inventario'|'Pedidos'|'Finanzas'|'Rentabilidad'|'Sistema'|'Respaldos'|'Tienda en línea';
 export type FarmiAlert={id:string;version:string;title:string;description:string;priority:AlertPriority;category:AlertCategory;target:Module};
 export type BackupHealth={status:'failed'|'late';version:string;description:string}|null;
-export type AlertInput={products:Product[];lots:InventoryLot[];fefoIds:number[];orders:OrderRecord[];receivables:Receivable[];payables:Payable[];checkMargins:boolean;syncError:boolean;today:string;backupHealth?:BackupHealth};
+export type AlertInput={products:Product[];lots:InventoryLot[];fefoIds:number[];orders:OrderRecord[];receivables:Receivable[];payables:Payable[];checkMargins:boolean;syncError:boolean;today:string;backupHealth?:BackupHealth;storeAlerts?:FarmiAlert[]};
 const money=(n:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'}).format(n);
 const valid=(s:string)=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
 const days=(a:string,b:string)=>(Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000;
 export function buildNotifications(input:AlertInput):FarmiAlert[]{
  const {products,lots,fefoIds,orders,receivables,payables,checkMargins,syncError,today,backupHealth}=input;
- const rows:FarmiAlert[]=[];
+ const rows:FarmiAlert[]=[...(input.storeAlerts??[])];
  const add=(id:string,version:string,title:string,description:string,priority:AlertPriority,category:AlertCategory,target:Module)=>rows.push({id,version,title,description,priority,category,target});
  const catalog=products.filter(p=>!p.archivedAt&&p.itemType!=='Servicio'),byId=new Map(catalog.map(p=>[p.id,p])),fefo=new Set(fefoIds);
  function expiry(id:string,name:string,date:string,qty:number,lot:string){
@@ -40,5 +40,24 @@ export function buildNotifications(input:AlertInput):FarmiAlert[]{
  const rank={'Crítica':0,Alta:1,Media:2};
  return rows.sort((a,b)=>rank[a.priority]-rank[b.priority]||a.category.localeCompare(b.category)||a.id.localeCompare(b.id));
 }
+const storeAlertDefinitions:Record<string,{title:string;description:string;priority:AlertPriority}>={
+ new_requests:{title:'Nuevas solicitudes web',description:'solicitud(es) pendiente(s) de atención',priority:'Alta'},
+ review_requests:{title:'Solicitudes web en revisión',description:'solicitud(es) en revisión',priority:'Media'},
+ customer_approvals:{title:'Clientes pendientes de aprobación',description:'perfil(es) pendiente(s) de aprobación',priority:'Media'},
+ dispatch_pending:{title:'Pedidos pendientes de preparación o despacho',description:'solicitud(es) atendida(s) por preparar o despachar',priority:'Alta'},
+ delivery_pending:{title:'Entregas pendientes',description:'pedido(s) en camino o listo(s) para retiro',priority:'Alta'},
+ promotions_expiring:{title:'Promociones próximas a vencer',description:'promoción(es) publicada(s) que vencen en siete días o menos',priority:'Media'}
+};
+export function parseStoreAlerts(data:unknown):FarmiAlert[]{
+ if(!Array.isArray(data)||data.length!==Object.keys(storeAlertDefinitions).length)throw Error('Resumen comercial inválido');
+ const seen=new Set<string>(),rows:FarmiAlert[]=[];
+ for(const item of data){
+  if(!item||typeof item.code!=='string'||!Object.prototype.hasOwnProperty.call(storeAlertDefinitions,item.code)||seen.has(item.code)||!Number.isSafeInteger(item.count)||item.count<0||typeof item.version!=='string'||!/^[a-f0-9]{32}$/.test(item.version))throw Error('Resumen comercial inválido');
+  seen.add(item.code);if(item.count===0)continue;
+  const def=storeAlertDefinitions[item.code];rows.push({id:'store:'+item.code,version:item.version,title:def.title,description:item.count+' '+def.description,priority:def.priority,category:'Tienda en línea',target:'tienda_online'});
+ }
+ return rows;
+}
+
 export const isRead=(row:FarmiAlert,read:Record<string,string>)=>read[row.id]===row.version;
 export function pruneRead(rows:FarmiAlert[],read:Record<string,string>){return Object.fromEntries(rows.filter(r=>isRead(r,read)).map(r=>[r.id,r.version]));}
