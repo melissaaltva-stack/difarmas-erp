@@ -73,13 +73,16 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
   }
   if(url.pathname==='/rest/v1/rpc/farmi_shared_inventory_read')return json({state:fixture,inventory_revision:'audit-rev-1',personal_revision:null});
   if(url.pathname==='/rest/v1/rpc/farmi_next_invoice_number')return json({number:'FAC-00000001',sequence:1,kind:'pos'});
-  if(['/rest/v1/rpc/farmi_shared_inventory_commit','/rest/v1/rpc/farmi_save_catalog_delta','/rest/v1/rpc/farmi_save_purchase_delta','/rest/v1/rpc/farmi_save_shared_product_delta'].includes(url.pathname)){
+  if(['/rest/v1/rpc/farmi_shared_inventory_commit','/rest/v1/rpc/farmi_save_catalog_delta','/rest/v1/rpc/farmi_save_purchase_delta','/rest/v1/rpc/farmi_save_shared_product_delta','/rest/v1/rpc/farmi_save_pos_sale_delta'].includes(url.pathname)){
    const body=route.request().postDataJSON();
    // Exercise the current RPC contracts, recording the logical changes without bypassing server confirmation.
    let patch=body.p_patch;
    if(url.pathname.endsWith('_product_delta')){
     const next=body.p_is_new?[...fixture.products,body.p_product]:fixture.products.map(p=>p.id===body.p_product.id?body.p_product:p);
     patch={products:next,...(body.p_movement?{inventoryMovements:[body.p_movement]}:{})};
+   }else if(url.pathname.endsWith('_pos_sale_delta')){
+    if(!body.p_sale||!Array.isArray(body.p_movements)||body.p_patch||body.p_changed_products)return json({code:'22023',message:'Invalid POS delta'},400);
+    patch={sales:[...(fixture.sales??[]),body.p_sale],inventoryMovements:[...(fixture.inventoryMovements??[]),...body.p_movements],products:fixture.products.map(p=>{const movement=body.p_movements.find(m=>m.productId===p.id);return movement?{...p,stock:movement.stockAfter}:p;})};
    }else if(Array.isArray(body.p_changed_products)){
     patch={...patch,products:fixture.products.map(p=>body.p_changed_products.find(next=>next.id===p.id)??p)};
    }
