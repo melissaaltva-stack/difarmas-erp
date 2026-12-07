@@ -276,23 +276,34 @@ export function standardInvoiceLayout(settings:ErpSettings,paper?:StandardInvoic
  if(!paper||paper===layout.paper)return layout;
  return {...layout,paper,orientation:paper==='ticket'?'portrait':layout.orientation,margin:Math.min(layout.margin,paper==='ticket'?12:25)};
 }
+// Keep a single decoded logo warm while the cashier prepares payment. No sale
+// data or printable document is generated, and no print command is sent.
+let preparedLogo:{source:string;image:HTMLImageElement;ready:Promise<void>}|null=null;
+function prepareLogo(source:string|undefined):Promise<void>{
+ if(!source||typeof Image==='undefined'){preparedLogo=null;return Promise.resolve();}
+ if(preparedLogo?.source===source)return preparedLogo.ready;
+ const image=new Image();image.src=source;
+ const ready=image.decode().catch(()=>{if(preparedLogo?.image===image)preparedLogo=null;});
+ preparedLogo={source,image,ready};return ready;
+}
 export async function prepareInvoicePrinter(settings:ErpSettings,key:'pos-ticket'|'pos-letter'):Promise<void>{
  const layout=layoutFor(settings,key);
  const printer=invoicePrinterFor(settings,layout.paper);
- if(printer)await prepareThermalPrinter(printer);
+ const source=layout.fields.some(f=>f.visible&&f.binding==='logo')?(logoImageSource(layout.logoDataUrl)??logoImageSource(settings.logoDataUrl)):undefined;
+ await Promise.all([prepareLogo(source),printer?prepareThermalPrinter(printer):Promise.resolve()]);
 }
-export async function printInvoiceDocument(settings:ErpSettings,key:PrintDesignKey,data:LayoutData,standardPaper?:StandardInvoicePaper):Promise<{printer:string;signed:boolean}|null>{
+export async function printInvoiceDocument(settings:ErpSettings,key:PrintDesignKey,data:LayoutData,standardPaper?:StandardInvoicePaper,onDispatch?:(route:'directa'|'navegador')=>void):Promise<{printer:string;signed:boolean}|null>{
  const layout=key==='standard'?standardInvoiceLayout(settings,standardPaper):layoutFor(settings,key);
  const html=renderLayoutHtml(layout,data);
  const printer=invoicePrinterFor(settings,layout.paper);
- if(!printer){const ticket=layout.paper==='ticket';await printSheetHtml(ticket?thermalBrowserPageHtml(html):html,data.title,ticket);return null;}
+ if(!printer){const ticket=layout.paper==='ticket';await printSheetHtml(ticket?thermalBrowserPageHtml(html):html,data.title,ticket,()=>onDispatch?.('navegador'));return null;}
  const copies=Math.max(1,Math.min(10,Math.floor(settings.printOptions?.copies||1)));
- if(layout.paper==='ticket')return printThermalReceipt(html,data.values.number||data.title,printer,copies);
- return printLetterInvoice(html,data.title,printer,layout.paper,layout.orientation,layout.margin,copies);
+ if(layout.paper==='ticket')return printThermalReceipt(html,data.values.number||data.title,printer,copies,()=>onDispatch?.('directa'));
+ return printLetterInvoice(html,data.title,printer,layout.paper,layout.orientation,layout.margin,copies,()=>onDispatch?.('directa'));
 }
-export async function printDocument(settings:ErpSettings,key:PrintDesignKey,data:LayoutData):Promise<void>{
+export async function printDocument(settings:ErpSettings,key:PrintDesignKey,data:LayoutData,onDispatch?:(route:'directa'|'navegador')=>void):Promise<void>{
  if(key==='standard'||key==='factura'||key==='pos-ticket'||key==='pos-letter'||key==='order'||key==='order-ticket'){
-  await printInvoiceDocument(settings,key,data);return;
+  await printInvoiceDocument(settings,key,data,undefined,onDispatch);return;
  }
  const layout=layoutFor(settings,key),html=renderLayoutHtml(layout,data);
  const ticket=layout.paper==='ticket';

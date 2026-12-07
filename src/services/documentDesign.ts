@@ -17,7 +17,7 @@ export function printStyleCss(style:PrintDesignStyle,root:string,header:string,l
  const align=style.headerAlign==='left'||style.headerAlign==='right'?style.headerAlign:'center';
  return root+'{font-family:'+font+',sans-serif!important;font-size:'+size+'pt!important}'+root+' :is(p,small,td,th,.detail,.item-name,.item-lab,.item-meta,.item-total,.total-row,.payment,.notes){font-size:'+size+'pt!important}'+header+'{text-align:'+align+'!important}'+logo+'{display:block;margin-left:'+(align==='left'?'0':'auto')+'!important;margin-right:'+(align==='right'?'0':'auto')+'!important}';
 }
-export function printSheetHtml(html:string,frameTitle='Impresión de factura',thermal=false):Promise<void>{
+export function printSheetHtml(html:string,frameTitle='Impresión de factura',thermal=false,onDispatch?:()=>void):Promise<void>{
  return new Promise((resolve,reject)=>{
   const frame=document.createElement('iframe');frame.title=frameTitle;frame.setAttribute('data-farmi-document-print','');frame.style.cssText='position:fixed;left:-10000px;top:0;width:'+(thermal?'80mm':'1123px')+';height:1123px;border:0';
   let finished=false;
@@ -40,6 +40,7 @@ export function printSheetHtml(html:string,frameTitle='Impresión de factura',th
     if(finished)return;
     win.addEventListener('afterprint',cleanup,{once:true});
     win.focus();
+    onDispatch?.();
     win.print();
     finished=true;
     window.clearTimeout(timeout);

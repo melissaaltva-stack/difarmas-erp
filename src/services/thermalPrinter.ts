@@ -157,7 +157,7 @@ async function resolvePrinter(qz: QzApi, preferredPrinter?: string): Promise<str
   throw new Error('No hay una impresora predeterminada disponible. Selecciona una impresora en Configuración > Sistema.');
 }
 
-export async function printThermalReceipt(html: string, invoiceNumber: string, preferredPrinter?: string, copies = 1): Promise<{ printer: string; signed: boolean }> {
+export async function printThermalReceipt(html: string, invoiceNumber: string, preferredPrinter?: string, copies = 1, onDispatch?:()=>void): Promise<{ printer: string; signed: boolean }> {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     throw new Error('La impresión directa solo está disponible desde el navegador de la computadora.');
   }
@@ -180,6 +180,7 @@ export async function printThermalReceipt(html: string, invoiceNumber: string, p
     jobName: 'Factura ' + (invoiceNumber || ''),
   });
 
+  onDispatch?.();
   await qz.print(config, [{
     type: 'pixel',
     format: 'html',
@@ -197,7 +198,7 @@ export async function printThermalReceipt(html: string, invoiceNumber: string, p
 /** Sends the configured sheet layout to the explicitly selected Windows queue. */
 export async function printLetterInvoice(
   html: string, title: string, preferredPrinter: string,
-  paper: 'carta' | 'A4' | 'A5', orientation: 'portrait' | 'landscape', margin: number, copies = 1,
+  paper: 'carta' | 'A4' | 'A5', orientation: 'portrait' | 'landscape', margin: number, copies = 1, onDispatch?:()=>void,
 ): Promise<{ printer: string; signed: boolean }> {
   const {qz,signed,printer}=await connectPrinter(preferredPrinter);
   const sizes = { carta: {width:215.9,height:279.4}, A4: {width:210,height:297}, A5: {width:148,height:210} };
@@ -210,6 +211,7 @@ export async function printLetterInvoice(
     units:'mm', size, margins:margin, orientation, scaleContent:false, copies,
     jobName:title,
   });
+  onDispatch?.();
   await qz.print(config, [{
     type:'pixel', format:'html', flavor:'plain', data:pageHtml,
     options:{pageWidth:(width-2*margin)/25.4},
