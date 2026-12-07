@@ -1591,7 +1591,7 @@ test('store delivery zones and manual payment confirmations use server acknowled
  await page.getByRole('button',{name:'Tienda en línea',exact:true}).click();
  await page.getByRole('button',{name:'Entregas y pagos',exact:true}).click();
  const zoneHeading=page.getByRole('heading',{name:'Zonas de entrega y tarifas',exact:true});
- await zoneHeading.locator('..').getByRole('button',{name:'Abrir',exact:true}).click();
+ await expect(zoneHeading).toBeVisible();
  await page.getByRole('button',{name:'Nueva zona',exact:true}).click();
  await page.getByLabel('Nombre de zona').fill('Zona auditoría');
  await page.getByLabel('Tarifa de domicilio (L)',{exact:true}).fill('25');
@@ -1600,7 +1600,7 @@ test('store delivery zones and manual payment confirmations use server acknowled
  await page.getByRole('button',{name:'Guardar zona',exact:true}).click();
  await expect(page.getByRole('row').filter({hasText:'Zona auditoría'})).toContainText('25.00');
  expect(calls.find(c=>c.name==='farmi_delivery_zone_save').body).toMatchObject({p_name:'Zona auditoría',p_fee:25,p_free_from:500,p_active:true,p_expected:null});
- await page.getByRole('button',{name:'Abrir pagos',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Pagos de la tienda',exact:true})).toBeVisible();
  const paymentRow=page.getByRole('row').filter({hasText:'FAC-AUDIT'});
  await paymentRow.getByRole('button',{name:'Detalle',exact:true}).click();
  const paymentPanel=page.locator('.card').filter({has:page.getByRole('heading',{name:'Solicitud 11111111',exact:true})}).last();
@@ -1733,6 +1733,10 @@ test('store administration separates sections and preserves catalog filters on m
  for(const [name,heading] of [['Solicitudes','Solicitudes de la tienda'],['Clientes web','Clientes de la tienda'],['Entregas y pagos','Pagos de la tienda'],['Análisis comercial','Oportunidades comerciales'],['Configuración de tienda','Configuración de publicación']]){
   await nav.getByRole('button',{name,exact:true}).click();
   await expect(page.getByRole('heading',{name:heading,exact:true})).toBeVisible();
+  if(name==='Clientes web')await expect(page.locator('#store-panel-customers').getByRole('button',{name:'Actualizar',exact:true})).toBeVisible();
+  if(name==='Entregas y pagos'){await expect(page.getByRole('button',{name:'Nueva zona',exact:true})).toBeVisible();await expect(page.getByRole('heading',{name:'Métodos publicados',exact:true})).toBeVisible();}
+  if(name==='Análisis comercial'){await expect(page.getByRole('heading',{name:'Panel comercial de la tienda',exact:true})).toBeVisible();await expect(page.getByRole('heading',{name:'Reportes de comercio electrónico',exact:true})).toBeVisible();await expect(page.locator('#store-panel-analytics').getByLabel('Desde',{exact:true})).toBeVisible();}
+  await expect(page.locator('.store-admin-panel:visible').getByRole('button',{name:/^(Abrir|Ocultar)( pagos| oportunidades| reportes)?$/})).toHaveCount(0);
   await expect(search).not.toBeVisible();
  }
  await nav.getByRole('button',{name:'Catálogo y publicación'}).click();
