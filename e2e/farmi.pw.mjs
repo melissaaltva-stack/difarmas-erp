@@ -1725,6 +1725,9 @@ test('store administration separates sections and preserves catalog filters on m
  await page.getByRole('button',{name:'Tienda en línea',exact:true}).click();
  const nav=page.getByRole('navigation',{name:'Secciones de tienda en línea'});
  await expect(nav.getByRole('button',{name:'Catálogo y publicación'})).toHaveAttribute('aria-pressed','true');
+ await expect(nav).toHaveClass(/inventory-tabs-bar/);
+ await expect(nav.getByRole('button',{name:'Catálogo y publicación'})).toHaveClass(/orders-pending-shortcut inventory-tab active/);
+ await expect(page.locator('.store-admin-header')).toHaveCount(0);
  const search=page.getByRole('textbox',{name:'Buscar producto',exact:true});
  await search.fill('AUDIT-001');
  for(const [name,heading] of [['Solicitudes','Solicitudes de la tienda'],['Clientes web','Clientes de la tienda'],['Entregas y pagos','Pagos de la tienda'],['Análisis comercial','Oportunidades comerciales'],['Configuración de tienda','Configuración de publicación']]){
