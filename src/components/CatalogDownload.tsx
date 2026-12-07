@@ -5,7 +5,7 @@ import type {CatalogOptions} from '../services/productCatalog';
 import {downloadCatalog,type CatalogDownloadFormat} from '../services/catalogExport';
 import {downloadReport,type ReportDownloadData} from '../services/reportDownload';
 const formats=[{value:'pdf',label:'PDF',extension:'.pdf',description:'Catálogo visual con fotografías y páginas. Guardar desde el diálogo de impresión.',Icon:Printer},{value:'xlsx',label:'Excel',extension:'.xlsx',description:'Tabla editable, con una hoja por laboratorio cuando corresponda.',Icon:FileSpreadsheet},{value:'html',label:'Catálogo web',extension:'.html',description:'Documento visual con fotografías para abrir en el navegador.',Icon:Globe},{value:'csv',label:'CSV',extension:'.csv',description:'Datos en formato tabular, sin imágenes, para otros sistemas.',Icon:FileText}] as const;
-type DownloadProps=({products:Product[];options:CatalogOptions;businessName:string;report?:never}|{report:ReportDownloadData;products?:never;options?:never;businessName?:never})&{onClose:()=>void};
+type DownloadProps=({products:Product[];options:CatalogOptions;businessName:string;report?:never}|{report:ReportDownloadData;products?:never;options?:never;businessName?:never})&{onClose:()=>void;onPrint?:()=>boolean};
 export function CatalogDownload(props:DownloadProps){
  const {onClose}=props;
  const report=props.report;
@@ -17,7 +17,7 @@ export function CatalogDownload(props:DownloadProps){
  const close=()=>{ref.current?.close();onClose();};
  const submit=async()=>{
   if(busy||!allowDownload)return;
-  if(format==='pdf'){close();window.setTimeout(()=>window.print(),0);return;}
+  if(format==='pdf'){if(props.onPrint){try{if(props.onPrint())close();else setError('Permite las ventanas emergentes para generar el PDF.');}catch{setError('No se pudo preparar la impresión.');}return;}close();window.setTimeout(()=>window.print(),0);return;}
   setBusy(true);setError('');
   try{if(props.report)await downloadReport(format,props.report);else await downloadCatalog(format,props.products,props.options,props.businessName);close();}
   catch{setError('No se pudo generar el archivo. Intenta nuevamente.');}
