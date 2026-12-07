@@ -1602,12 +1602,14 @@ test('store delivery zones and manual payment confirmations use server acknowled
  const paymentRow=page.getByRole('row').filter({hasText:'FAC-AUDIT'});
  await paymentRow.getByRole('button',{name:'Detalle',exact:true}).click();
  const paymentPanel=page.locator('.card').filter({has:page.getByRole('heading',{name:'Solicitud 11111111',exact:true})}).last();
- const method=paymentPanel.getByLabel('Método',{exact:true});
+ const method=paymentPanel.getByRole('combobox').filter({has:page.locator('option[value="transferencia"]')});
+ await expect(method).toBeVisible();
  await expect(method.locator('option[value="efectivo_retiro"]')).toHaveCount(0);
  await method.selectOption('transferencia');
  await paymentPanel.getByLabel('Importe realmente recibido (L)').fill('125');
  await paymentPanel.getByLabel('Referencia de operación (no incluyas cuentas ni datos de tarjeta)').fill('AUDIT-TRANSFER');
  await paymentPanel.getByLabel('Evidencia de verificación (sin datos sensibles)').fill('Transferencia ficticia verificada');
+ await expect(paymentPanel.getByRole('button',{name:'Confirmar recepción del dinero',exact:true})).toBeEnabled();
  await paymentPanel.getByRole('button',{name:'Confirmar recepción del dinero',exact:true}).click();
  await expect(paymentRow).toContainText('Confirmado');
  expect(calls.find(c=>c.name==='farmi_web_payment_record').body).toMatchObject({p_action:'Confirmado',p_method:'transferencia',p_amount:125,p_expected:null});
