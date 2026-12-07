@@ -1943,3 +1943,29 @@ test('priority restock ranks out of stock sales and adds selected base units wit
  const row=dialog.locator('tbody tr').first();await expect(row.locator('td').nth(4)).toHaveText('2');
  await dialog.getByRole('button',{name:'Cerrar reposición prioritaria'}).click();
 });
+
+test('simple intelligent purchasing supports bulk selection, optional settings and preserves the draft',async({page})=>{
+ const d=new Date();d.setDate(d.getDate()-10);const date=d.toISOString();
+ const products=[{...product,id:1,name:'Agotado popular',stock:0},{...product,id:2,code:'AG-2',name:'Agotado menor',stock:0}];
+ const sales=[{id:1,date,total:500,payment:'Efectivo',type:'Factura',items:[{productId:1,qty:20,unitCost:10,unitPrice:20},{productId:2,qty:5,unitCost:10,unitPrice:20}]}];
+ const backend=await setup(page,{fixture:{...empty,products,sales}});backend.release();
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
+ await page.locator('#purchase-ai').getByRole('button',{name:'Compras inteligentes',exact:true}).click();
+ const planner=page.locator('.farmi-simple-planner');
+ await expect(planner).toBeVisible();await expect(planner.getByLabel('Historial de ventas')).toHaveCount(0);
+ await planner.getByRole('button',{name:'Ajustes',exact:true}).click();
+ const settings=page.getByRole('dialog',{name:'Ajustes de compras inteligentes'});
+ await expect(settings.getByLabel('Historial de ventas')).toHaveValue('60');
+ await settings.getByRole('button',{name:'Listo',exact:true}).click();
+ await planner.getByRole('checkbox',{name:'Seleccionar Agotado popular',exact:true}).check();
+ await planner.getByRole('spinbutton',{name:'Comprar Agotado popular',exact:true}).fill('2');
+ await planner.getByRole('checkbox',{name:'Seleccionar Agotado menor',exact:true}).check();
+ await planner.getByRole('spinbutton',{name:'Comprar Agotado menor',exact:true}).fill('1');
+ await planner.getByRole('button',{name:'Agregar a la compra',exact:true}).click();
+ await expect(planner.getByRole('status')).toContainText('Productos agregados al borrador');
+ await planner.getByRole('button',{name:/Ver borrador/}).click();
+ await expect(page.getByRole('button',{name:'Quitar Agotado popular de la compra',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Quitar Agotado menor de la compra',exact:true})).toBeVisible();
+ expect(backend.commits()).toBe(0);
+});
