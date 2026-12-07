@@ -31,7 +31,7 @@ export function allocateHistoricalBudget(rows:ReturnType<typeof simulateHistoric
  const plannedRows=rows.map(r=>{
   const unitCents=Math.round(estimateUnitCost(r.product)*100);
   const planned=!r.blocked&&Number.isSafeInteger(unitCents)&&unitCents>0&&Number.isSafeInteger(r.needed)&&r.needed>0?Math.min(r.needed,Math.floor(remaining/unitCents)):0;
-  const cents=planned*unitCents;remaining-=cents;totalCents+=cents;
+  const cents=planned>0?planned*unitCents:0;remaining-=cents;totalCents+=cents;
   return {...r,planned,plannedCost:cents/100};
  });
  return {rows:plannedRows,valid,total:totalCents/100,remaining:budget===null?null:remaining/100};
