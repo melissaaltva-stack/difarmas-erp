@@ -1,0 +1,7 @@
+-- Synthetic products; runs only in the isolated CI database.
+update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Administrador"}' where id='11111111-1111-4111-8111-111111111111';
+update private.farmi_shared_inventory set state=jsonb_set(state,'{products}',(state->'products')||'[{"id":999991,"name":"Previously hidden","retail":10,"stock":3},{"id":999992,"name":"New manual product","retail":12,"stock":4,"imageUrl":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"},{"id":999993,"name":"Previously visible","retail":9,"stock":1},{"id":999994,"name":"Service","itemType":"Servicio","retail":9,"stock":1},{"id":999995,"name":"Archived","archivedAt":"2026-12-01","retail":9,"stock":1}]'::jsonb) where singleton;
+insert into private.farmi_store_publication(product_id,approved_by) values('999991','11111111-1111-4111-8111-111111111111'),('999993','11111111-1111-4111-8111-111111111111');
+insert into private.farmi_store_sanitary_reviews(product_id,decision,evidence,valid_until,version,reviewed_by)
+select '999993','Producto no medicinal revisado','Synthetic evidence',(now() at time zone 'America/Tegucigalpa')::date+30,private.farmi_store_sanitary_version(p),'11111111-1111-4111-8111-111111111111' from private.farmi_shared_inventory i cross join lateral jsonb_array_elements(i.state->'products') p where i.singleton and p->>'id'='999993';
+update private.farmi_store_settings set enabled=true where singleton;

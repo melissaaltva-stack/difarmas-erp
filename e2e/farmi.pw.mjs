@@ -1784,3 +1784,26 @@ test('sanitary review opens in a compact dialog without shifting catalog and act
  const box=await action.boundingBox();
  expect(box.x+box.width).toBeLessThanOrEqual(394);
 });
+
+test('manual catalog authorization needs no sanitary review and waits for server approval',async({page})=>{
+ await setup(page);
+ let approved=false;
+ await page.route(/farmi-e2e\.invalid\/rest\/v1\/rpc\/(farmi_store_settings|farmi_store_set_product|farmi_web_intake_settings|farmi_web_requests_list)$/,async route=>{
+  const headers={'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'*'};
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers,body:''});
+  const name=new URL(route.request().url()).pathname.split('/').pop();
+  if(name==='farmi_store_set_product'){const body=route.request().postDataJSON();expect(body.p_product_id).toBe(String(product.id));approved=body.p_approved;}
+  return route.fulfill({status:200,headers,json:name==='farmi_web_intake_settings'?false:name==='farmi_web_requests_list'?{rows:[],total:0}:{enabled:true,publicationMode:'manual',approvedIds:approved?[String(product.id)]:[],pendingConfirmationIds:[]}});
+ });
+ page.on('dialog',d=>d.accept());
+ await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ await page.getByRole('button',{name:'Tienda en línea',exact:true}).click();
+ const row=page.locator('.store-catalog-table').getByRole('row').filter({hasText:product.name});
+ await expect(row.getByRole('button',{name:'Autorizar '+product.name,exact:true})).toBeEnabled();
+ await expect(page.getByRole('columnheader',{name:'Revisión sanitaria',exact:true})).toHaveCount(0);
+ await row.getByRole('button',{name:'Autorizar '+product.name,exact:true}).click();
+ await expect(row).toContainText('Publicación autorizada');
+ await row.getByRole('button',{name:'Retirar '+product.name,exact:true}).click();
+ await expect(row.getByRole('button',{name:'Autorizar '+product.name,exact:true})).toBeEnabled();
+});

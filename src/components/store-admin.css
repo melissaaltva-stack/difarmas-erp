@@ -158,3 +158,15 @@
   #root .app .store-admin-page .store-review-footer > button {flex:1;min-width:0;white-space:normal}
  }
 }
+
+@media screen {
+ #root .app .store-admin-page .store-manual-filters {grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+ #root .app .store-admin-page .store-publication .store-manual-catalog table {min-width:780px!important}
+ #root .app .store-admin-page .store-manual-catalog th:nth-child(1) {width:calc((100% - 80px)*.25)}
+ #root .app .store-admin-page .store-manual-catalog th:nth-child(2) {width:calc((100% - 80px)*.15)}
+ #root .app .store-admin-page .store-manual-catalog th:nth-child(3) {width:calc((100% - 80px)*.22)}
+ #root .app .store-admin-page .store-manual-catalog th:nth-child(4) {width:calc((100% - 80px)*.22)}
+ #root .app .store-admin-page .store-manual-catalog th:nth-child(5) {width:calc((100% - 80px)*.16)}
+ #root .app .store-admin-page .store-manual-catalog th:last-child {width:80px}
+ @media(max-width:650px){#root .app .store-admin-page .store-manual-filters {grid-template-columns:minmax(0,1fr)}}
+}

@@ -50,3 +50,11 @@ jobs:
       - name: Verify overlapping commercial operations using independent PostgreSQL sessions
         shell: bash
         run: bash supabase/tests/concurrent_operations.sh "${{ job.services.postgres.id }}"
+
+      - name: Verify manual store publication in disposable database
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in supabase/migrations/20261206165748_farmi_store_publication.sql supabase/migrations/20261206224202_farmi_store_product_photos.sql supabase/migrations/20261206232839_farmi_store_wholesale_offers.sql supabase/migrations/20261207000106_farmi_store_promotion_offers.sql supabase/migrations/20261207021517_farmi_store_sanitary_review.sql supabase/tests/store_manual_publication_fixture.sql supabase/migrations/20261207082000_farmi_manual_store_publication.sql supabase/tests/store_manual_publication.sql; do
+            docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 --single-transaction -d postgres -f - < "$file"
+          done
