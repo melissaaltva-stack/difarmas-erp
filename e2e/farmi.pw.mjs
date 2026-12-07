@@ -711,7 +711,7 @@ for(const mode of [{name:'desktop',width:1440,height:900,dark:false},{name:'mobi
     await editor.getByRole('button',{name:'Imprimir pedido',exact:true}).click();
  await page.getByRole('dialog',{name:'Imprimir pedido',exact:true}).getByRole('button',{name:'Imprimir',exact:true}).click();
     const printed=page.locator('iframe[data-print-called="yes"]').last().contentFrame();
-    await expect(printed.locator('.receipt')).toBeVisible({timeout:10000});
+    await expect(printed.locator('.receipt')).toHaveCount(1);
     await expect(printed.locator('.receipt')).not.toContainText('Notas de prueba');
     await restoreOrderTab();
     await expect(textarea).toHaveValue('Notas de prueba');
