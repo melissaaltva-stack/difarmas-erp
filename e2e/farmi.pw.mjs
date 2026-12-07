@@ -10,8 +10,8 @@ const printFormatFixture=(title,paper='A5')=>({
  paper,margin:paper==='ticket'?4:13,font:'Georgia',orientation:'landscape',logoWidth:30,columns:{},
 });
 const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
-async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,companyAccountingFixture=false}={}){
- let commits=0;const patches=[];const workspaceReads=[],workspaceWrites=[],workspaceSaved=[];const workspaceRows=new Map();let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
+async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,workspaceLoseAckOnce=false,companyAccountingFixture=false}={}){
+ let commits=0;let lostWorkspaceAck=false;const patches=[];const workspaceReads=[],workspaceWrites=[],workspaceSaved=[];const workspaceRows=new Map();let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
  const user={id:'11111111-1111-4111-8111-111111111111',aud:'authenticated',role:'authenticated',email:'audit@farmi.invalid',app_metadata:{farmi_active:true,farmi_role:hr?'RRHH':readOnly?'Solo lectura':'Administrador',farmi_permissions:hr?['rrhh']:['dashboard','ventas','inventario','facturacion_estandar']},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
  const token=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:user.id,aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600,app_metadata:user.app_metadata})+'.test';
  const session={access_token:token,refresh_token:'test-refresh-token',token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user};
@@ -64,6 +64,7 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
    if(route.request().method()==='PATCH'&&url.searchParams.get('revision')!=='eq.'+previous?.revision)return json(null);
    workspaceRows.set(writeScope,{user_id:user.id,scope:writeScope,payload:body.payload,revision:body.revision});
    workspaceSaved.push({scope:writeScope,body});
+   if(workspaceLoseAckOnce&&!lostWorkspaceAck&&writeScope==='order_drafts'&&body.payload.drafts.some(d=>d.id.startsWith('web-'))){lostWorkspaceAck=true;return json({code:'08006',message:'Simulated lost acknowledgement'},503);}
    return json({revision:body.revision});
   }
   if(url.pathname==='/rest/v1/rpc/farmi_company_accounting'&&companyAccountingFixture){
@@ -1657,5 +1658,53 @@ test('web request handoff opens orders only after cloud draft acknowledgement',a
  expect(rpcCalls.find(c=>c.name==='farmi_web_prepare_draft').body).toEqual({p_id:id,p_customer_id:String(customer.id)});
  const saved=backend.workspaceSaved.find(w=>w.scope==='order_drafts'&&w.body.payload.drafts.some(d=>d.id===draftId)).body.payload.drafts.find(d=>d.id===draftId);
  expect(saved).toMatchObject({customer:customer.name,items:[{id:product.id,qty:1,price:20}]});
+ expect(backend.commits()).toBe(0);
+});
+
+test('web request handoff recovers a lost acknowledgement without a duplicate draft',async({page})=>{
+ const id='22222222-3333-4444-8555-666666666666',draftId='web-'+id;
+ const customer={id:81,name:'Cliente web auditoría',phone:'00000000',rtn:'',creditLimit:0,active:true,notes:''};
+ const backend=await setup(page,{fixture:{...empty,customers:[customer]},workspaceLoseAckOnce:true});
+ const request={id,created_at:'2026-12-01T10:00:00Z',customer_name:customer.name,phone:customer.phone,delivery:'Consultar retiro en farmacia',items:[{id:String(product.id),name:product.name,presentation:product.presentation,qty:1,price:20}],subtotal:20,status:'Atendida',note:'',logistics_status:'Sin iniciar',fulfillment_mode:null,courier:'',draft_prepared_at:null,draft_prepared_by:null,draft_customer_id:null};
+ let preparations=0;
+ const rpcCalls=[];
+ await page.route(/farmi-e2e\.invalid\/rest\/v1\/rpc\/(farmi_store_settings|farmi_web_intake_settings|farmi_web_requests_list|farmi_web_order_link|farmi_web_logistics_history|farmi_web_prepare_draft)$/,async route=>{
+  const headers={'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'*'};
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers,body:''});
+  const name=new URL(route.request().url()).pathname.split('/').pop(),body=route.request().postDataJSON()??{};
+  rpcCalls.push({name,body});
+  let data;
+  if(name==='farmi_store_settings')data={enabled:false,approvedIds:[]};
+  if(name==='farmi_web_intake_settings')data=true;
+  if(name==='farmi_web_requests_list')data={rows:['Todos','Atendida'].includes(body.p_status)?[request]:[],total:['Todos','Atendida'].includes(body.p_status)?1:0};
+  if(name==='farmi_web_order_link')data={number:null,status:null,invoiceNumber:null};
+  if(name==='farmi_web_logistics_history')data=[];
+  if(name==='farmi_web_prepare_draft'){preparations++;if(preparations!==1)return route.fulfill({status:409,headers,json:{message:'Solicitud ya preparada'}});Object.assign(request,{draft_prepared_at:'2026-12-01T10:30:00Z',draft_customer_id:String(customer.id)});data=draftId;}
+  return route.fulfill({status:200,headers,json:data});
+ });
+ page.on('dialog',dialog=>dialog.accept());
+ await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ await page.getByRole('button',{name:'Tienda en línea',exact:true}).click();
+ await page.getByRole('combobox',{name:'Estado de solicitud',exact:true}).selectOption('Atendida');
+ const row=page.getByRole('row').filter({hasText:customer.name});
+ await row.getByRole('button',{name:'Ver detalle',exact:true}).click();
+ await page.getByRole('combobox',{name:'Cliente del pedido',exact:true}).selectOption(String(customer.id));
+ const prepare=page.getByRole('button',{name:'Preparar borrador de pedido',exact:true});
+ await expect(prepare).toBeEnabled();
+ await prepare.click();
+ await expect.poll(()=>backend.workspaceWrites.some(w=>w.scope==='order_drafts'&&w.body.payload.drafts.some(d=>d.id===draftId))).toBe(true);
+ await expect(page.getByRole('heading',{name:'Tienda en línea',level:1})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Reintentar guardado del pedido',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Abrir Pedidos',exact:true})).toBeDisabled();
+ await page.getByRole('button',{name:'Reintentar guardado del pedido',exact:true}).click();
+ await expect(prepare).toHaveCount(0);
+ await expect.poll(()=>backend.workspaceSaved.some(w=>w.scope==='order_drafts'&&w.body.payload.drafts.some(d=>d.id===draftId)),{timeout:10000}).toBe(true);
+ await expect(page.locator('.topbar h1')).toHaveText('Pedidos guardados');
+ expect(preparations).toBe(1);
+ expect(rpcCalls.find(c=>c.name==='farmi_web_prepare_draft').body).toEqual({p_id:id,p_customer_id:String(customer.id)});
+ const saved=backend.workspaceSaved.find(w=>w.scope==='order_drafts'&&w.body.payload.drafts.some(d=>d.id===draftId)).body.payload.drafts.find(d=>d.id===draftId);
+ expect(saved).toMatchObject({customer:customer.name,items:[{id:product.id,qty:1,price:20}]});
+ expect(backend.workspaceWrites.filter(w=>w.scope==='order_drafts'&&w.body.payload.drafts.some(d=>d.id===draftId))).toHaveLength(1);
  expect(backend.commits()).toBe(0);
 });
