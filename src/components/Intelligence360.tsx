@@ -4,6 +4,7 @@ import type {Customer,InventoryLot,Product,SaleAdjustmentRecord,SaleRecord} from
 import {businessDateKey} from '../services/reportingService';
 import {buildIntelligence360} from '../services/intelligence360';
 import {ListPagination,useListPagination} from './ListPagination';
+import {SellerCommissions} from './SellerCommissions';
 const money=(n:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL',maximumFractionDigits:2}).format(n);
 const pct=(n:number|null)=>n===null?'—':(n*100).toFixed(1)+'%';
 type Tab='profit'|'rotation'|'expiry'|'margins'|'clients';
@@ -11,13 +12,13 @@ export function Intelligence360({products,sales,adjustments,customers,lots,fefoI
  const today=businessDateKey(new Date());
  const model=useMemo(()=>buildIntelligence360({products,sales,adjustments,customers,lots,fefoIds,today,monthlyGoal}),[products,sales,adjustments,customers,lots,fefoIds,today,monthlyGoal]);
  const [tab,setTab]=useState<Tab>('profit'),[search,setSearch]=useState('');
- const tables:Record<Tab,{headers:string[];rows:{id:string;name:string;cells:string[]}[]}>={
+ const tables=useMemo<Record<Tab,{headers:string[];rows:{id:string;name:string;cells:string[]}[]}>>(()=>({
   profit:{headers:['Producto','Unidades netas','Ventas netas','Utilidad bruta'],rows:model.topProducts.map(r=>({id:String(r.id),name:r.name,cells:[String(r.units),money(r.revenue),money(r.profit)]}))},
   rotation:{headers:['Producto','Existencia','Valor al costo'],rows:model.slow.map(r=>({id:String(r.id),name:r.name,cells:[String(r.stock),r.value===null?'Sin conciliar':money(r.value)]}))},
   expiry:{headers:['Producto','Lote','Vencimiento','Existencia','Valor al costo'],rows:model.expiryRows.map(r=>({id:r.key,name:r.name,cells:[r.lot||'—',r.date,String(r.stock),money(r.value)]}))},
   margins:{headers:['Producto','Margen minorista','Margen mayorista'],rows:model.margins.map(r=>({id:String(r.id),name:r.name,cells:[pct(r.retail),pct(r.wholesale)]}))},
   clients:{headers:['Cliente','Última compra registrada'],rows:model.inactive.map(r=>({id:String(r.id),name:r.name,cells:[r.last]}))}
- };
+ }),[model]);
  const table=tables[tab],rows=table.rows.filter(r=>r.name.toLocaleLowerCase('es-HN').includes(search.trim().toLocaleLowerCase('es-HN')));
  const pagination=useListPagination(rows,JSON.stringify([tab,search]));
  const max=Math.max(1,...model.trend.map(r=>Math.abs(r.revenue)),monthlyGoal);
@@ -36,6 +37,7 @@ export function Intelligence360({products,sales,adjustments,customers,lots,fefoI
   {(!model.hasRotationData||model.missingDetail>0||model.unreconciled>0)&&<p className="settings-hint"><AlertTriangle size={16}/> {!model.hasRotationData?'El historial no permite confirmar una cobertura completa de 90 días. ':''}{model.missingDetail?model.missingDetail+' ventas sin detalle de productos. ':''}{model.unreconciled?model.unreconciled+' productos sin conciliación de lotes; su valor no se incluye en el capital estimado.':''}</p>}
   <section className="card intelligence360-detail"><div className="settings-tabs" role="tablist">{tabs.map(t=><button type="button" key={t.id} className={tab===t.id?'active':''} onClick={()=>{setTab(t.id);setSearch('');}}>{t.name}</button>)}</div><div className="intelligence360-toolbar"><input aria-label="Buscar registro" placeholder="Buscar por nombre" value={search} onChange={e=>setSearch(e.target.value)}/><span>{rows.length} registros</span><button type="button" className="secondary" onClick={tab==='clients'?onCustomers:onInventory}>{tab==='clients'?'Ver clientes':'Ver inventario'}</button></div>
   <div className="table-wrap"><table><thead><tr>{table.headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{pagination.rows.map(r=><tr key={r.id}><td>{r.name}</td>{r.cells.map((c,i)=><td key={i}>{c}</td>)}</tr>)}{!rows.length&&<tr><td colSpan={table.headers.length}>Sin registros para mostrar.</td></tr>}</tbody></table></div><ListPagination {...pagination}/></section>
+  <SellerCommissions sales={sales} adjustments={adjustments} today={today}/>
   <p className="muted">Los márgenes de precios son teóricos (precio menos costo, dividido entre precio); no representan utilidad neta. Los indicadores no consolidan ventas de otras cuentas.</p></>}
  </div>;
 }
