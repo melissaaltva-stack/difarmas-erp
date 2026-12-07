@@ -1350,7 +1350,7 @@ test('the saved order format is used to print drafts and reprint pending orders'
  await expect(page.locator('.topbar')).toBeVisible();
  await visualNavigate(page,'Configuración',null,'Configuración',false);
  const designer=page.locator('.full-designer');
- await designer.getByRole('button',{name:'Pedido de venta · formato',exact:true}).click();
+ await designer.getByRole('button',{name:'Pedido de venta · formato habitual',exact:true}).click();
  await designer.getByRole('textbox',{name:'Texto',exact:true}).fill('Pedido personalizado');
  await designer.getByRole('combobox',{name:'Papel',exact:true}).selectOption('A5');
  await designer.getByRole('button',{name:'Vista previa',exact:true}).click();
