@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import './store-admin.css';
-import {RefreshCw,Check,X,Store,ClipboardList,Users,Truck,Wallet,BarChart3,Tag,Percent,ShieldCheck,Search,Package,Settings2} from 'lucide-react';
+import {RefreshCw,Check,X,Store,ClipboardList,Users,Truck,Wallet,BarChart3,Tag,Percent,ShieldCheck,Search,Package,Settings2,ExternalLink} from 'lucide-react';
 import type {useOrderWorkspace} from '../hooks/useSessionWorkspaces';
 import type {Product,Customer} from '../domain/types';
 import {requireSupabase} from '../services/supabaseClient';
@@ -13,6 +13,13 @@ import {StoreOpportunities} from './StoreOpportunities';
 import {StoreCommercial} from './StoreCommercial';
 import {WebRequests} from './WebRequests';
 import {ListPagination,useListPagination} from './ListPagination';
+// Public storefront address; override for a custom domain or a newer deployment.
+const defaultStoreUrl='https://difarmas-tienda-preview-msj2lp62z-melissaaltva-2389.vercel.app/';
+function storefrontUrl(){
+ const configured=import.meta.env.VITE_STORE_URL?.trim();
+ if(configured){try{const url=new URL(configured);if(url.protocol==='https:'&&!url.username&&!url.password)return url.href;}catch{/* use the existing storefront URL */}}
+ return defaultStoreUrl;
+}
 const storeSections=[{id:'catalog',label:'Catálogo y publicación',description:'Productos y ofertas',Icon:Package},{id:'requests',label:'Solicitudes',description:'Pedidos de la tienda',Icon:ClipboardList},{id:'customers',label:'Clientes web',description:'Registros y acceso',Icon:Users},{id:'delivery',label:'Entregas',description:'Zonas y tarifas',Icon:Truck},{id:'payments',label:'Pagos',description:'Métodos y confirmaciones',Icon:Wallet},{id:'analytics',label:'Análisis comercial',description:'Indicadores y reportes',Icon:BarChart3},{id:'settings',label:'Configuración de tienda',description:'Publicación y permisos',Icon:Settings2}] as const;
 type StoreSection=typeof storeSections[number]['id'];
 type Settings={enabled:boolean;approvedIds:string[];wholesaleEnabled?:boolean;wholesaleRules?:Record<string,number>;promotionsEnabled?:boolean;promotionIds?:string[];publicationMode?:'manual';pendingConfirmationIds?:string[];sanitaryReviews?:Record<string,SanitaryReview>};
@@ -41,7 +48,7 @@ export function StorePublication({products,customers,workspace,remoteReady,onOpe
  async function saveRule(p:Product){const id=String(p.id),v=Number(minQty[id]??rules[id]??6);if(!Number.isInteger(v)||v<2||v>99){setError('La cantidad mínima debe ser un entero entre 2 y 99.');return;}if(window.confirm('¿Publicar precio mayorista de '+p.name+' a partir de '+v+' unidades, sujeto a cotización?')){if(await run('farmi_store_wholesale_rule',{p_product_id:id,p_min_qty:v}))clearRuleDraft(id);}}
  async function removeRule(p:Product){const id=String(p.id);if(window.confirm('¿Retirar el precio mayorista de '+p.name+' de la tienda?')){if(await run('farmi_store_wholesale_rule',{p_product_id:id,p_min_qty:null}))clearRuleDraft(id);}}
  return <div className="content store-admin-page store-native-layout">
- <div className="page-head inventory-page-head-compact"><div className="inventory-actions store-page-actions"><span className={'store-state-chip '+(settings?.enabled?'is-active':'is-neutral')}><span/>{!settings?'Estado no confirmado':settings.enabled?'Publicación activa':'Publicación desactivada'}</span><button type="button" className="secondary" disabled={busy} onClick={()=>void run('farmi_store_settings')}><RefreshCw size={17}/> Actualizar</button></div></div>
+ <div className="page-head inventory-page-head-compact"><div className="inventory-actions store-page-actions"><span className={'store-state-chip '+(settings?.enabled?'is-active':'is-neutral')}><span/>{!settings?'Estado no confirmado':settings.enabled?'Publicación activa':'Publicación desactivada'}</span><button type="button" className="secondary" disabled={busy} onClick={()=>void run('farmi_store_settings')}><RefreshCw size={17}/> Actualizar</button><a className="primary store-open-link" href={storefrontUrl()} target="_blank" rel="noopener noreferrer"><ExternalLink size={16}/> Abrir tienda</a></div></div>
  <nav className="inventory-tabs-bar standard-invoice-shortcuts" aria-label="Secciones de tienda en línea">{storeSections.map(({id,label,description,Icon})=><button type="button" className={'orders-pending-shortcut inventory-tab'+(section===id?' active':'')} key={id} aria-label={label} aria-pressed={section===id} aria-controls={'store-panel-'+id} onClick={()=>navigate(id)}><span className="orders-pending-shortcut-icon"><Icon size={18}/></span><span className="orders-pending-shortcut-copy"><strong>{label}</strong><small>{description}</small></span></button>)}</nav>
  {error&&<p className="form-error store-global-error" role="alert">{error}</p>}
  <div id="store-panel-catalog" className="store-admin-panel" hidden={section!=='catalog'}>

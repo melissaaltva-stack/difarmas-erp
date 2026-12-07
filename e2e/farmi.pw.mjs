@@ -1730,6 +1730,11 @@ test('store administration separates sections and preserves catalog filters on m
  await page.goto('/');
  await expect(page.locator('.topbar')).toBeVisible();
  await page.getByRole('button',{name:'Tienda en línea',exact:true}).click();
+ const storeLink=page.getByRole('link',{name:'Abrir tienda',exact:true});
+ await expect(storeLink).toBeVisible();
+ await expect(storeLink).toHaveAttribute('href',/^https:\/\//);
+ await expect(storeLink).toHaveAttribute('target','_blank');
+ await expect(storeLink).toHaveAttribute('rel','noopener noreferrer');
  const nav=page.getByRole('navigation',{name:'Secciones de tienda en línea'});
  await expect(nav.getByRole('button',{name:'Catálogo y publicación'})).toHaveAttribute('aria-pressed','true');
  await expect(nav).toHaveClass(/inventory-tabs-bar/);
