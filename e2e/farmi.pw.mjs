@@ -1844,3 +1844,33 @@ test('compact wholesale controls save only changed quantities and withdraw after
  await expect(input).toHaveValue('6');
  expect(writes[1]).toEqual({p_product_id:String(product.id),p_min_qty:null});
 });
+
+test('physical inventory count has aligned inputs, filterable metrics and no stock write before confirmation',async({page})=>{
+ const backend=await setup(page);
+ await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ await page.getByRole('button',{name:'Inventario',exact:true}).click();
+ await page.getByRole('tab',{name:/Inventario físico/}).click();
+ const panel=page.locator('.physical-count-page');
+ await expect(panel.getByRole('heading',{name:'Inventario físico inteligente',exact:true})).toBeVisible();
+ const scan=panel.getByPlaceholder('Escanea o escribe el código');
+ expect((await scan.boundingBox()).height).toBeGreaterThanOrEqual(36);
+ await scan.fill(product.code);
+ await panel.getByRole('button',{name:'Contar',exact:true}).click();
+ const row=panel.getByRole('row').filter({hasText:product.name});
+ await expect(row).toBeVisible();
+ const quantity=row.getByRole('spinbutton',{name:'Conteo de '+product.name,exact:true});
+ await expect(quantity).toHaveValue('1');
+ await expect(row).toContainText('Faltante');
+ await panel.getByRole('button',{name:/Faltantes/}).click();
+ await expect(row).toBeVisible();
+ await quantity.fill('5');
+ await expect(row).toHaveCount(0);
+ await panel.getByRole('button',{name:/Conciliados/}).click();
+ await expect(row).toContainText('Conciliado');
+ await expect(panel.getByRole('button',{name:/Aplicar diferencias/})).toBeDisabled();
+ expect(backend.commits()).toBe(0);
+ await page.setViewportSize({width:390,height:844});
+ await expect(panel.getByRole('heading',{name:'Inventario físico inteligente',exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
+});

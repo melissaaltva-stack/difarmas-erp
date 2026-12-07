@@ -1,0 +1,63 @@
+/* Scoped to the physical count screen. Shared Farmi palette and controls. */
+@media screen {
+ #root .app .physical-count-page {padding:14px!important;display:grid;gap:12px;min-width:0;text-align:left}
+ #root .app .physical-count-page :is(h3,h4,p){margin:0;text-align:left}
+ #root .app .physical-count-page :is(h3,h4){font-size:13px;font-weight:700;line-height:1.4}
+ #root .app .physical-count-page .physical-page-header {display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+ #root .app .physical-count-page .physical-page-title {display:flex;align-items:center;gap:10px;min-width:0}
+ #root .app .physical-count-page .physical-title-icon {width:40px;height:40px;display:grid;place-items:center;flex:none;border-radius:8px;background:var(--farmi-ui-field);border:1px solid var(--farmi-ui-line);color:var(--farmi-ui-primary)}
+ #root .app .physical-count-page .physical-page-title p {font-size:12px;color:var(--farmi-ui-caption);margin-top:3px}
+ #root .app .physical-count-page .physical-header-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ #root .app .physical-count-page .physical-local-status {display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--farmi-ui-caption)}
+ #root .app .physical-count-page .physical-local-status > span {width:7px;height:7px;border-radius:50%;background:currentColor}
+ #root .app .physical-count-page .physical-controls {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:0}
+ #root .app .physical-count-page .physical-entry-panel,#root .app .physical-count-page .physical-reconcile {padding:11px 12px;border:1px solid var(--farmi-ui-line);border-radius:8px;min-width:0}
+ #root .app .physical-count-page :is(.physical-entry-panel,.physical-reconcile) h4 {display:flex;align-items:center;gap:6px;margin-bottom:8px}
+ #root .app .physical-count-page .physical-entry-panel form,#root .app .physical-count-page .physical-manual,#root .app .physical-count-page .physical-confirm {display:flex;align-items:flex-end;gap:8px;margin:0;flex-wrap:wrap}
+ #root .app .physical-count-page label {display:grid;gap:4px;flex:1 1 160px;min-width:0;margin:0;text-align:left!important;font-size:12px;font-weight:600;color:var(--farmi-ui-caption)}
+ #root .app .physical-count-page :is(input,select) {box-sizing:border-box;width:100%;height:36px!important;min-height:36px!important;min-width:0;margin:0!important;padding:7px 10px!important;border:1px solid var(--farmi-ui-line)!important;border-radius:7px;background:var(--farmi-ui-field);color:var(--farmi-ui-ink);font:inherit;text-align:left}
+ #root .app .physical-count-page .physical-input-icon {position:relative;min-width:0}
+ #root .app .physical-count-page .physical-input-icon > svg {position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--farmi-ui-caption);pointer-events:none}
+ #root .app .physical-count-page .physical-input-icon > input {padding-left:34px!important}
+ #root .app .physical-count-page :is(.physical-controls,.physical-confirm) button {flex:none;min-height:36px!important;height:36px!important;white-space:nowrap;margin:0}
+ #root .app .physical-count-page .physical-metrics {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:0}
+ #root .app .physical-count-page .physical-metrics .physical-metric {display:flex;align-items:center;justify-content:flex-start;gap:9px;min-width:0;min-height:64px;padding:9px!important;border:1px solid var(--farmi-ui-line);border-radius:8px;background:var(--farmi-ui-field);color:var(--farmi-ui-ink);box-shadow:none;text-align:left!important;cursor:pointer}
+ #root .app .physical-count-page .physical-metrics .physical-metric.is-selected {outline:none;border-color:var(--farmi-ui-primary);box-shadow:inset 0 0 0 1px var(--farmi-ui-primary)}
+ #root .app .physical-count-page .physical-metric-icon {display:grid;place-items:center;width:32px;height:32px;border:1px solid var(--farmi-ui-line);border-radius:7px;flex:none;color:var(--farmi-ui-primary)}
+ #root .app .physical-count-page .physical-metric-short .physical-metric-icon,#root .app .physical-count-page .is-short {color:#b45309}
+ #root .app .physical-count-page .physical-metric-review .physical-metric-icon {color:#b45309}
+ #root .app .physical-count-page .physical-metric-copy {display:grid;gap:3px;min-width:0}
+ #root .app .physical-count-page .physical-metric-copy small {font-size:11px;line-height:1.3;color:var(--farmi-ui-caption);white-space:normal}
+ #root .app .physical-count-page .physical-metric-copy strong {font-size:21px!important;line-height:1.15;font-variant-numeric:tabular-nums}
+ #root .app .physical-count-page .physical-table-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+ #root .app .physical-count-page .physical-table-heading > div:first-child > span,#root .app .physical-count-page .physical-reconcile-heading > span {font-size:12px;color:var(--farmi-ui-caption)}
+ #root .app .physical-count-page .physical-table-heading .list-export-actions {margin:0;padding:0}
+ #root .app .physical-count-page .physical-count-table {overflow-x:auto;border:1px solid var(--farmi-ui-line);border-radius:8px;max-width:100%;min-width:0}
+ #root .app .physical-count-page .physical-count-table table {min-width:760px;width:100%;margin:0}
+ #root .app .physical-count-page .physical-count-table :is(th,td) {padding:9px 10px;text-align:left;vertical-align:middle}
+ #root .app .physical-count-page .physical-count-table :is(th,td):nth-child(2),#root .app .physical-count-page .physical-count-table :is(th,td):nth-child(3),#root .app .physical-count-page .physical-count-table :is(th,td):nth-child(4),#root .app .physical-count-page .physical-count-table :is(th,td):nth-child(5),#root .app .physical-count-page .physical-count-table :is(th,td):last-child {text-align:center}
+ #root .app .physical-count-page .physical-count-table td input {width:74px;max-width:100%;text-align:center}
+ #root .app .physical-count-page .physical-count-table td small {display:block;margin-top:3px;font-size:11px;color:var(--farmi-ui-caption)}
+ #root .app .physical-count-page .physical-count-table td strong {overflow-wrap:anywhere}
+ #root .app .physical-count-page .physical-count-table td .icon-btn {margin:auto}
+ #root .app .physical-count-page .physical-difference {font-weight:700;font-variant-numeric:tabular-nums}
+ #root .app .physical-count-page :is(.physical-difference,.physical-row-state).is-over {color:var(--farmi-ui-primary)}
+ #root .app .physical-count-page .physical-row-state {display:inline-block;border:1px solid var(--farmi-ui-line);border-radius:6px;padding:4px 7px;font-size:12px;white-space:nowrap}
+ #root .app .physical-count-page .physical-empty {display:grid;justify-items:center;gap:5px;padding:20px 10px;text-align:center;color:var(--farmi-ui-caption)}
+ #root .app .physical-count-page .physical-empty strong {color:var(--farmi-ui-ink)}
+ #root .app .physical-count-page .physical-empty span {font-size:12px}
+ #root .app .physical-count-page .physical-reconcile-heading {display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:9px}
+ #root .app .physical-count-page .physical-reconcile-heading h4 {margin:0}
+ #root .app .physical-count-page .physical-info {display:flex;align-items:flex-start;gap:7px;margin-top:10px;font-size:11px;color:var(--farmi-ui-caption);line-height:1.5;text-align:left!important}
+ #root .app .physical-count-page .physical-info svg {flex:none;margin-top:1px}
+ #root .app[data-theme="dark"] .physical-count-page .is-short,#root .app[data-theme="dark"] .physical-count-page :is(.physical-metric-short,.physical-metric-review) .physical-metric-icon {color:#f3be7e}
+ @media(max-width:900px){#root .app .physical-count-page .physical-metrics {grid-template-columns:repeat(3,minmax(0,1fr))}}
+ @media(max-width:650px){
+  #root .app .physical-count-page {padding:10px!important;gap:10px}
+  #root .app .physical-count-page .physical-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #root .app .physical-count-page .physical-metrics .physical-metric {gap:6px;padding:7px!important}
+  #root .app .physical-count-page .physical-metric-icon {width:28px;height:28px}
+  #root .app .physical-count-page :is(.physical-controls,.physical-confirm) label {flex-basis:100%}
+  #root .app .physical-count-page :is(.physical-controls,.physical-confirm) button {width:100%;min-height:40px!important}
+ }
+}
