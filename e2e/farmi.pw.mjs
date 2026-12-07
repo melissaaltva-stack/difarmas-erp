@@ -1995,3 +1995,37 @@ test('simple intelligent purchasing supports bulk selection, optional settings a
  await expect(page.getByRole('button',{name:'Quitar Agotado menor de la compra',exact:true})).toBeVisible();
  expect(backend.commits()).toBe(0);
 });
+
+test('Farmi Mobile catalog paginates filtered products without changing the order draft',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ const products=Array.from({length:53},(_,i)=>({...product,id:i+1,code:'MOV-'+String(i+1).padStart(3,'0'),name:'Móvil producto '+String(i+1).padStart(3,'0'),category:i<27?'Medicamentos':'Cuidado personal'}));
+ const backend=await setup(page,{fixture:{...empty,products}});backend.release();
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,'Farmi Móvil',null,'Farmi Móvil',true);
+ const catalog=page.locator('.mobile-product-grid');
+ const pager=page.getByRole('navigation',{name:'Paginación',exact:true});
+ const next=pager.getByRole('button',{name:'Siguiente',exact:true}),prev=pager.getByRole('button',{name:'Anterior',exact:true});
+ await expect(catalog.locator('.mobile-product')).toHaveCount(25);
+ await expect(pager).toContainText('Página 1 de 3');
+ await expect(prev).toBeDisabled();
+ await expect(page.getByRole('button',{name:/Ver más/})).toHaveCount(0);
+ await catalog.locator('.mobile-product').first().getByRole('button',{name:/Agregar/}).first().click();
+ await next.click();await expect(pager).toContainText('Página 2 de 3');
+ await expect(catalog.locator('.mobile-product')).toHaveCount(25);
+ await expect(catalog).toContainText('Móvil producto 26');
+ await expect(catalog.getByText('Móvil producto 01',{exact:true})).toHaveCount(0);
+ await next.click();await expect(catalog.locator('.mobile-product')).toHaveCount(3);
+ await expect(next).toBeDisabled();
+ await expect(pager).toContainText('Página 3 de 3');
+ await page.getByPlaceholder('Nombre, código, laboratorio…').fill('MOV-001');
+ await expect(catalog.locator('.mobile-product')).toHaveCount(1);
+ await expect(pager).toContainText('Página 1 de 1');
+ await page.getByPlaceholder('Nombre, código, laboratorio…').fill('');
+ await next.click();await expect(pager).toContainText('Página 2 de 3');
+ await page.locator('.mobile-search select').selectOption('Cuidado personal');
+ await expect(pager).toContainText('Página 1 de 2');
+ await expect(catalog.locator('.mobile-product')).toHaveCount(25);
+ await page.getByRole('button',{name:'Pedido (1)',exact:true}).click();
+ await expect(page.locator('.mobile-cart')).toContainText('Móvil producto 01');
+ expect(backend.commits()).toBe(0);
+});
