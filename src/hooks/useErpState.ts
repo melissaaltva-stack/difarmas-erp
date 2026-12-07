@@ -11,7 +11,7 @@ import { fractionPlan } from '../services/fractionService';
 import { buildSaleRecord, createReceivableFromSale } from '../services/salesService';
 import { createPayableFromPurchase } from '../services/purchaseService';
 import { createInventoryMovementsForPurchase, createInventoryMovementsForSale } from '../services/inventoryMovementService';
-import { loadErpSnapshot, saveErpSnapshot, saveQuotesForUser, saveProductDelta, savePurchaseDelta, snapshotFieldsEqual, recoveryRevision, verifyRecoveryRevision, sharedInventoryEnabled, acceptSharedSnapshotBaseline, getCentralInvoiceNumber, type ErpSnapshot } from '../services/remoteErpState';
+import { loadErpSnapshot, saveErpSnapshot, saveQuotesForUser, saveProductDelta, savePurchaseDelta, savePosSaleDelta, snapshotFieldsEqual, recoveryRevision, verifyRecoveryRevision, sharedInventoryEnabled, acceptSharedSnapshotBaseline, getCentralInvoiceNumber, type ErpSnapshot } from '../services/remoteErpState';
 import { ensureCustomerCodes } from '../services/customerCodeService';
 import { ensureSupplierCodes, nextSupplierCode } from '../services/supplierCodeService';
 import { canWriteSnapshot, guardSnapshotSetter } from '../services/snapshotWriteGuard';
@@ -779,7 +779,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       nextSettings={...settings,documentNumbering:{...numbering,factura:{...numbering.factura,prefix:numbering.factura?.prefix??'FAC-',nextNumber:posSequence+1}}};
     }
     const next={...snapshot,products:nextProducts,inventoryMovements:nextMovements,inventoryLots:nextLots,lotKardex:nextKardex,orders:nextOrders,sales:nextSales,receivables:nextReceivables,settings:nextSettings};
-    const ok=await confirmSaleSnapshot(next,()=>{setProducts(nextProducts);setInventoryMovements(nextMovements);setInventoryLots(nextLots);setLotKardex(nextKardex);setOrders(nextOrders);setSales(nextSales);setReceivables(nextReceivables);setSettings(nextSettings);});
+    const ok=await confirmSaleSnapshot(next,()=>{setProducts(nextProducts);setInventoryMovements(nextMovements);setInventoryLots(nextLots);setLotKardex(nextKardex);setOrders(nextOrders);setSales(nextSales);setReceivables(nextReceivables);setSettings(nextSettings);},()=>!invoiceDetails&&posSequence!==undefined?savePosSaleDelta(userId,next,sale,posSequence):saveErpSnapshot(userId,next));
     return ok?sale:false;
   };
 

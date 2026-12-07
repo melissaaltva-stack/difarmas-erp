@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => {
   const query: Record<string, ReturnType<typeof vi.fn>> = {};
   for (const method of ['select', 'eq', 'insert', 'update', 'maybeSingle', 'single']) query[method] = vi.fn();
-  return { query, client: { from: vi.fn(() => query) } };
+  return { query, client: { from: vi.fn(() => query), rpc: vi.fn() } };
 });
 
 vi.mock('./supabaseClient', () => ({ requireSupabase: () => mocks.client }));
@@ -238,6 +238,45 @@ describe('safe synchronization recovery',()=>{
   const expected=recoveryRevision('recovery-test')!;
   expect(await verifyRecoveryRevision('recovery-test',expected)).toBe(false);
   expect(recoveryRevision('recovery-test')).toBe(expected);
+  vi.unstubAllEnvs();
+ });
+});
+
+describe('POS sale delta integration',()=>{
+ const sequence=7;
+ const settings={documentNumbering:{factura:{prefix:'FAC-',nextNumber:sequence}}} as import('../domain/types').ErpSettings;
+ const product={id:1,stock:4,name:'Producto',cost:10,retail:20,imageUrl:'data:image/png;base64,'+'a'.repeat(10000)} as import('../domain/types').Product;
+ const sale={id:100,type:'minorista',payment:'Efectivo',invoiceNumber:'FAC-00000007',items:[{productId:1,qty:1,baseUnitsPerSale:1}],lotAllocations:[]} as import('../domain/types').SaleRecord;
+ const movement={id:101,productId:1,quantity:1,stockBefore:4,stockAfter:3,type:'Venta',referenceId:100} as import('../domain/types').InventoryMovement;
+ const baseline={...emptySnapshot,settings,products:[product]};
+ const next={...baseline,settings:{...settings,documentNumbering:{...settings.documentNumbering!,factura:{prefix:'FAC-',nextNumber:8}}},products:[{...product,stock:3}],sales:[sale],inventoryMovements:[movement]};
+ beforeEach(()=>{vi.resetModules();vi.clearAllMocks();vi.stubEnv('VITE_FARMI_SHARED_INVENTORY','true');});
+ it('selects only the sale and its stock movements, never catalog photos',async()=>{
+  const {planPosSaleDelta}=await import('./remoteErpState');
+  expect(planPosSaleDelta(baseline,next,sale,sequence)).toEqual({sale,movements:[movement]});
+  expect(planPosSaleDelta(baseline,{...next,fixedExpenses:100},sale,sequence)).toBeNull();
+  expect(planPosSaleDelta(baseline,{...next,products:[{...product,stock:3,name:'Different'}]},sale,sequence)).toBeNull();
+  expect(planPosSaleDelta({...baseline,fefoProductIds:[1]},next,sale,sequence)).toBeNull();
+  expect(planPosSaleDelta(baseline,next,{...sale,payment:'Crédito'},sequence)).toBeNull();
+  vi.unstubAllEnvs();
+ });
+ it('uses the dedicated RPC and adopts confirmed revisions',async()=>{
+  const {loadErpSnapshot,savePosSaleDelta,recoveryRevision}=await import('./remoteErpState');
+  mocks.client.rpc.mockResolvedValueOnce({data:{state:baseline,inventory_revision:'inv1',personal_revision:'personal1'},error:null})
+   .mockResolvedValueOnce({data:{inventory_revision:'inv2',personal_revision:'personal2'},error:null});
+  const loaded=(await loadErpSnapshot('pos-fast'))!;
+  const desired={...loaded,...next};
+  await savePosSaleDelta('pos-fast',desired,sale,sequence);
+  expect(mocks.client.rpc).toHaveBeenLastCalledWith('farmi_save_pos_sale_delta',{p_inventory_revision:'inv1',p_personal_revision:'personal1',p_sale:sale,p_movements:[movement]});
+  expect(recoveryRevision('pos-fast')).toBe(JSON.stringify(['shared','inv2','personal2']));
+  vi.unstubAllEnvs();
+ });
+ it('does not retry a conflict through the legacy save',async()=>{
+  const {loadErpSnapshot,savePosSaleDelta}=await import('./remoteErpState');
+  mocks.client.rpc.mockResolvedValueOnce({data:{state:baseline,inventory_revision:'inv1',personal_revision:'personal1'},error:null}).mockResolvedValueOnce({data:null,error:{code:'40001',message:'conflict'}});
+  const loaded=(await loadErpSnapshot('pos-conflict'))!;
+  await expect(savePosSaleDelta('pos-conflict',{...loaded,...next},sale,sequence)).rejects.toThrow(/Otra sesión/);
+  expect(mocks.client.rpc).toHaveBeenCalledTimes(2);
   vi.unstubAllEnvs();
  });
 });

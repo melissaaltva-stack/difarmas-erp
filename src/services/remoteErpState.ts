@@ -377,6 +377,54 @@ export function savePurchaseDelta(userId:string,nextSnapshot:ErpSnapshot):Promis
  return next;
 }
 
+/** Use the narrow POS RPC only if the entire desired snapshot is exactly the
+ * result of a simple sale. Never silently omit unsaved or unrelated changes. */
+export function planPosSaleDelta(baseline:ErpSnapshot,next:ErpSnapshot,sale:SaleRecord,sequence:number){
+ if(!['minorista','mayorista'].includes(sale.type)||!['Efectivo','Transferencia'].includes(sale.payment)||sale.payments||sale.dueDate||sale.lotAllocations?.length||!sale.items?.length||!Number.isSafeInteger(sequence)||sequence<1||!baseline.settings||!next.settings)return null;
+ const quantities=new Map<number,number>();
+ for(const line of sale.items){
+  if(quantities.has(line.productId))return null;
+  const qty=line.qty*(line.baseUnitsPerSale??1);
+  if(!Number.isSafeInteger(qty)||qty<1||baseline.fefoProductIds?.includes(line.productId)||baseline.inventoryLots?.some(lot=>lot.productId===line.productId))return null;
+  quantities.set(line.productId,qty);
+ }
+ if(baseline.sales.some(row=>row.id===sale.id))return null;
+ const movements=next.inventoryMovements.slice(baseline.inventoryMovements.length);
+ if(movements.length!==quantities.size||movements.some(m=>m.type!=='Venta'||m.referenceId!==sale.id||m.quantity!==quantities.get(m.productId)))return null;
+ if(new Set(movements.map(m=>m.productId)).size!==quantities.size)return null;
+ const products=baseline.products.map(product=>{
+  const qty=quantities.get(product.id);
+  return qty===undefined?product:{...product,stock:product.stock-qty};
+ });
+ const numbering=baseline.settings.documentNumbering??{factura:{prefix:'FAC-',nextNumber:1},orden_compra:{prefix:'OC-',nextNumber:1},nota_debito:{prefix:'ND-',nextNumber:1},nota_credito:{prefix:'NC-',nextNumber:1},orden_entrega:{prefix:'OE-',nextNumber:1}};
+ const settings={...baseline.settings,documentNumbering:{...numbering,factura:{...numbering.factura,prefix:numbering.factura?.prefix??'FAC-',nextNumber:sequence+1}}};
+ const expected={...baseline,products,sales:[...baseline.sales,sale],inventoryMovements:[...baseline.inventoryMovements,...movements],settings};
+ if(!snapshotFieldsEqual(expected,next))return null;
+ return {sale,movements};
+}
+export function savePosSaleDelta(userId:string,nextSnapshot:ErpSnapshot,sale:SaleRecord,sequence:number):Promise<void>{
+ const previous=saveQueues.get(userId)??Promise.resolve();
+ const next=previous.catch(()=>undefined).then(async()=>{
+  if(!sharedInventoryEnabled()){await saveErpSnapshotNow(userId,nextSnapshot);return;}
+  const revision=sharedRevisions.get(userId),baseline=sharedBaselines.get(userId);
+  if(!revision||!baseline)throw new Error('No se ha cargado el inventario compartido.');
+  const plan=planPosSaleDelta(baseline,nextSnapshot,sale,sequence);
+  if(!plan){await saveSharedSnapshot(userId,nextSnapshot);return;}
+  const {data,error}=await requireSupabase().rpc('farmi_save_pos_sale_delta',{p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision,p_sale:plan.sale,p_movements:plan.movements});
+  // Only a missing RPC permits fallback: a timeout or conflict may already have committed.
+  if(error?.code==='PGRST202'){await saveSharedSnapshot(userId,nextSnapshot);return;}
+  if(error?.code==='40001')throw new Error('Otra sesión modificó el inventario o el correlativo. Recarga antes de confirmar la venta.');
+  if(error?.code==='23505')throw new Error('La factura o identificador ya está registrado. Verifica el historial.');
+  if(error)throw new Error(error.message);
+  if(!isRecord(data)||typeof data.inventory_revision!=='string'||typeof data.personal_revision!=='string')throw new Error('No se confirmó la revisión de la venta.');
+  sharedRevisions.set(userId,{inventory_revision:data.inventory_revision,personal_revision:data.personal_revision});
+  sharedBaselines.set(userId,structuredClone(nextSnapshot));
+ });
+ saveQueues.set(userId,next);
+ void next.finally(()=>{if(saveQueues.get(userId)===next)saveQueues.delete(userId);}).catch(()=>undefined);
+ return next;
+}
+
 /** A failed request may have committed. Capture the pre-write revision and verify
  * it without changing baselines, adopting a newer revision or replaying writes. */
 export function recoveryRevision(userId:string):string|null{
