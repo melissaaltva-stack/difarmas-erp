@@ -11,7 +11,7 @@ const printFormatFixture=(title,paper='A5')=>({
 });
 const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
 async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,workspaceLoseAckOnce=false,companyAccountingFixture=false}={}){
- let commits=0;let lostWorkspaceAck=false;const patches=[];const workspaceReads=[],workspaceWrites=[],workspaceSaved=[];const workspaceRows=new Map();let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
+ let commits=0;let lostWorkspaceAck=false;const patches=[];const imageReads=[];const workspaceReads=[],workspaceWrites=[],workspaceSaved=[];const workspaceRows=new Map();let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
  const user={id:'11111111-1111-4111-8111-111111111111',aud:'authenticated',role:'authenticated',email:'audit@farmi.invalid',app_metadata:{farmi_active:true,farmi_role:hr?'RRHH':readOnly?'Solo lectura':'Administrador',farmi_permissions:hr?['rrhh']:['dashboard','ventas','inventario','facturacion_estandar']},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
  const token=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:user.id,aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600,app_metadata:user.app_metadata})+'.test';
  const session={access_token:token,refresh_token:'test-refresh-token',token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user};
@@ -72,6 +72,11 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
    return json({scope:'company-accounting',from:body.p_from,to:body.p_to,code:body.p_code,offset:body.p_offset,workspaces:2,issues:[],accounts:[{code:'1101',name:'Caja prueba',type:'Activo',nature:'Deudora',active:true,openingDebit:5,openingCredit:0,debit:20,credit:0,closingDebit:25,closingCredit:0}],rows:[{ownerId:'fixture',ownerLabel:'Cuenta prueba',entryId:'ASI-EMPRESA',date:body.p_from,description:'Movimiento consolidado',reference:'REF',code:'1101',lineDescription:'',debit:20,credit:0,ordinal:1,runningDebit:25,runningCredit:0}],totals:{debit:20,credit:20,opening_debit:5,opening_credit:0,closing_debit:25,closing_credit:0,income:20,costs:0,expenses:0,result:20,entries:1},lineCount:101});
   }
   if(['/rest/v1/rpc/farmi_shared_inventory_read','/rest/v1/rpc/farmi_shared_inventory_read_compact'].includes(url.pathname))return json({state:fixture,inventory_revision:'audit-rev-1',personal_revision:null});
+  if(url.pathname==='/rest/v1/rpc/farmi_catalog_image_read'){
+   const body=route.request().postDataJSON();imageReads.push(body);
+   const p=fixture.products.find(p=>p.id===body.p_product_id&&p.imageUrl===body.p_reference);
+   return json(p?'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7':null);
+  }
   if(url.pathname==='/rest/v1/rpc/farmi_next_invoice_number')return json({number:'FAC-00000001',sequence:1,kind:'pos'});
   if(['/rest/v1/rpc/farmi_shared_inventory_commit','/rest/v1/rpc/farmi_save_catalog_delta','/rest/v1/rpc/farmi_save_purchase_delta','/rest/v1/rpc/farmi_save_shared_product_delta','/rest/v1/rpc/farmi_save_pos_sale_delta'].includes(url.pathname)){
    const body=route.request().postDataJSON();
@@ -93,7 +98,7 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
   }
   return json(null);
  });
- return {commits:()=>commits,patches,workspaceReads,workspaceWrites,workspaceSaved,release:()=>{if(!released){released=true;resolveCommit();}}};
+ return {commits:()=>commits,patches,imageReads,workspaceReads,workspaceWrites,workspaceSaved,release:()=>{if(!released){released=true;resolveCommit();}}};
 }
 async function openPos(page){
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -2075,5 +2080,22 @@ test('POS compact sale summary keeps line and invoice discounts combined correct
  await page.setViewportSize({width:390,height:844});
  await expect(summary).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
+ expect(backend.commits()).toBe(0);
+});
+
+test('compact inventory loads photos only in product views without changing stored references',async({page})=>{
+ const reference='farmi-image:v1:'+'b'.repeat(64);
+ const backend=await setup(page,{fixture:{...empty,products:[{...product,imageUrl:reference}]}});
+ backend.release();
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ expect(backend.imageReads).toHaveLength(0);
+ await page.getByRole('button',{name:'Inventario',exact:true}).click();
+ await expect.poll(()=>backend.imageReads.length).toBeGreaterThan(0);
+ const photo=page.locator('.inventory-product-row .product-cell img').first();
+ await expect(photo).toHaveAttribute('src',/^data:image\/gif;base64,/);
+ expect(backend.imageReads[0]).toEqual({p_product_id:1,p_reference:reference});
+ await page.getByRole('button',{name:'Ver información de '+product.name,exact:true}).click();
+ await expect(page.locator('.inventory-detail-image img')).toHaveAttribute('src',/^data:image\/gif;base64,/);
  expect(backend.commits()).toBe(0);
 });
