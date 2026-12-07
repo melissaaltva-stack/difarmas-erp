@@ -53,7 +53,7 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
     await new Promise(resolve=>setTimeout(resolve,workspaceDelay));
     if(workspaceRows.has(scope))return json(workspaceRows.get(scope));
     if(workspaceMissing)return json(null);
-    const row={user_id:user.id,scope,revision:'audit-workspace-1',payload:scope==='order_drafts'?{drafts:[{id:'audit-draft',orderNumber:'PED-AUDIT-1',customer:'',customerRtn:'',items:[]}],titles:{}}:{leads:[],links:{whatsapp:'',instagram:'',facebook:'',tiktok:''}}};
+    const row={user_id:user.id,scope,revision:'audit-workspace-1',payload:scope==='order_drafts'?{drafts:[{id:'audit-draft',orderNumber:'PED-AUDIT-1',customer:'',customerRtn:'',items:[],priceList:'Precio de venta 1'}],titles:{}}:{leads:[],links:{whatsapp:'',instagram:'',facebook:'',tiktok:''}}};
     workspaceRows.set(scope,row);return json(row);
    }
    const body=route.request().postDataJSON(),writeScope=scope||body.scope;
@@ -1589,6 +1589,7 @@ test('store delivery zones and manual payment confirmations use server acknowled
  await page.goto('/');
  await expect(page.locator('.topbar')).toBeVisible();
  await page.getByRole('button',{name:'Tienda en línea',exact:true}).click();
+ await page.getByRole('button',{name:'Entregas y pagos',exact:true}).click();
  const zoneHeading=page.getByRole('heading',{name:'Zonas de entrega y tarifas',exact:true});
  await zoneHeading.locator('..').getByRole('button',{name:'Abrir',exact:true}).click();
  await page.getByRole('button',{name:'Nueva zona',exact:true}).click();
@@ -1641,6 +1642,7 @@ test('web request handoff opens orders only after cloud draft acknowledgement',a
  await page.goto('/');
  await expect(page.locator('.topbar')).toBeVisible();
  await page.getByRole('button',{name:'Tienda en línea',exact:true}).click();
+ await page.getByRole('button',{name:'Solicitudes',exact:true}).click();
  await page.getByRole('combobox',{name:'Estado de solicitud',exact:true}).selectOption('Atendida');
  const row=page.getByRole('row').filter({hasText:customer.name});
  await row.getByRole('button',{name:'Ver detalle',exact:true}).click();
@@ -1686,6 +1688,7 @@ test('web request handoff recovers a lost acknowledgement without a duplicate dr
  await page.goto('/');
  await expect(page.locator('.topbar')).toBeVisible();
  await page.getByRole('button',{name:'Tienda en línea',exact:true}).click();
+ await page.getByRole('button',{name:'Solicitudes',exact:true}).click();
  await page.getByRole('combobox',{name:'Estado de solicitud',exact:true}).selectOption('Atendida');
  const row=page.getByRole('row').filter({hasText:customer.name});
  await row.getByRole('button',{name:'Ver detalle',exact:true}).click();
@@ -1707,4 +1710,35 @@ test('web request handoff recovers a lost acknowledgement without a duplicate dr
  expect(saved).toMatchObject({customer:customer.name,items:[{id:product.id,qty:1,price:20}]});
  expect(backend.workspaceWrites.filter(w=>w.scope==='order_drafts'&&w.body.payload.drafts.some(d=>d.id===draftId))).toHaveLength(1);
  expect(backend.commits()).toBe(0);
+});
+
+test('store administration separates sections and preserves catalog filters on mobile and desktop',async({page})=>{
+ await setup(page);
+ await page.route(/farmi-e2e\.invalid\/rest\/v1\/rpc\/(farmi_store_settings|farmi_web_intake_settings|farmi_web_requests_list)$/,async route=>{
+  const headers={'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'*'};
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers,body:''});
+  const name=new URL(route.request().url()).pathname.split('/').pop();
+  return route.fulfill({status:200,headers,json:name==='farmi_store_settings'?{enabled:false,approvedIds:[]}:name==='farmi_web_intake_settings'?false:{rows:[],total:0}});
+ });
+ await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ await page.getByRole('button',{name:'Tienda en línea',exact:true}).click();
+ const nav=page.getByRole('navigation',{name:'Secciones de tienda en línea'});
+ await expect(nav.getByRole('button',{name:'Catálogo y publicación'})).toHaveAttribute('aria-pressed','true');
+ const search=page.getByRole('textbox',{name:'Buscar producto',exact:true});
+ await search.fill('AUDIT-001');
+ for(const [name,heading] of [['Solicitudes','Solicitudes de la tienda'],['Clientes web','Clientes de la tienda'],['Entregas y pagos','Pagos de la tienda'],['Análisis comercial','Oportunidades comerciales']]){
+  await nav.getByRole('button',{name,exact:true}).click();
+  await expect(page.getByRole('heading',{name:heading,exact:true})).toBeVisible();
+  await expect(search).not.toBeVisible();
+ }
+ await nav.getByRole('button',{name:'Catálogo y publicación'}).click();
+ await expect(search).toHaveValue('AUDIT-001');
+ await expect(page.getByRole('row').filter({hasText:'Producto de auditoría'})).toBeVisible();
+ await page.setViewportSize({width:390,height:844});
+ await expect(nav).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
+ await nav.getByRole('button',{name:'Solicitudes',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Solicitudes de la tienda',exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
 });

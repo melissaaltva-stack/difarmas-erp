@@ -40,3 +40,67 @@
   #root .app .store-admin-page .notification-metrics strong {font-size:18px}
  }
 }
+
+/* Compact management shell; preserve shared controls and dark-mode variables. */
+@media screen {
+ #root .app .store-admin-page .store-admin-header {padding:0;gap:0;overflow:hidden}
+ #root .app .store-admin-page .store-admin-heading {display:flex;align-items:center;gap:12px;padding:16px;flex-wrap:wrap}
+ #root .app .store-admin-page .store-admin-heading > div {flex:1 1 200px;min-width:0}
+ #root .app .store-admin-page .store-admin-heading h2 {font-size:17px;margin:0 0 3px;line-height:1.35;color:var(--farmi-ui-ink)}
+ #root .app .store-admin-page .store-admin-heading p {margin:0;color:var(--farmi-ui-caption);font-size:inherit}
+ #root .app .store-admin-page :is(.store-admin-symbol,.store-setting-icon) {display:inline-flex;align-items:center;justify-content:center;flex:none;width:40px;height:40px;border:1px solid var(--farmi-ui-line);border-radius:8px;background:var(--farmi-ui-field);color:var(--farmi-ui-ink)}
+ #root .app .store-admin-page .store-setting-icon {width:34px;height:34px}
+ #root .app .store-admin-page .store-admin-nav {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:7px 10px;border-top:1px solid var(--farmi-ui-line);background:var(--farmi-ui-field)}
+ #root .app .store-admin-page .store-nav-item {display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:0;padding:8px 10px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--farmi-ui-caption);font:inherit;font-weight:600;white-space:normal;text-align:center;line-height:1.25;cursor:pointer}
+ #root .app .store-admin-page .store-nav-item svg {flex:none}
+ #root .app .store-admin-page .store-nav-item:hover {color:var(--farmi-ui-ink);border-color:var(--farmi-ui-line)}
+ #root .app .store-admin-page .store-nav-item.active {background:var(--farmi-ui-line);color:var(--farmi-ui-ink);border-color:var(--farmi-ui-line);box-shadow:inset 0 -3px 0 #168568}
+ #root .app .store-admin-page .store-admin-panel {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+ #root .app .store-admin-page .store-publication-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
+ #root .app .store-admin-page .store-setting-card {display:grid;grid-template-columns:34px minmax(0,1fr);grid-template-rows:auto 1fr auto;align-items:start;gap:8px;padding:12px;border:1px solid var(--farmi-ui-line);border-radius:8px;margin:0}
+ #root .app .store-admin-page .store-setting-card > div {min-width:0;line-height:1.45}
+ #root .app .store-admin-page .store-setting-card strong {display:block;margin-bottom:4px}
+ #root .app .store-admin-page .store-setting-card small {color:var(--farmi-ui-caption);font-size:inherit}
+ #root .app .store-admin-page .store-setting-card > button {grid-column:1/-1;align-self:end;justify-self:start;margin-top:3px}
+ #root .app .store-admin-page .store-catalog-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:12px;border-top:1px solid var(--farmi-ui-line)}
+ #root .app .store-admin-page .store-catalog-heading h3 {margin:0;font:inherit;font-weight:700}
+ #root .app .store-admin-page .store-catalog-heading > span {color:var(--farmi-ui-caption)}
+ #root .app .store-admin-page .store-catalog-filters {display:grid;grid-template-columns:minmax(0,1.6fr) repeat(2,minmax(0,1fr));gap:8px}
+ #root .app .store-admin-page .store-search {position:relative;min-width:0}
+ #root .app .store-admin-page .store-search > svg {position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--farmi-ui-caption);pointer-events:none}
+ #root .app .store-admin-page .store-search > input {width:100%;padding-left:34px!important}
+ #root .app .store-admin-page .store-safety-note {display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border:1px solid var(--farmi-ui-line);background:var(--farmi-ui-field);border-radius:8px;color:var(--farmi-ui-caption);line-height:1.45}
+ #root .app .store-admin-page .store-safety-note svg {flex:none;margin-top:2px;color:var(--farmi-ui-ink)}
+ #root .app .store-admin-page .store-state-chip {display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 9px;border-radius:6px;border:1px solid var(--farmi-ui-line);font:inherit;font-weight:600;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+ #root .app .store-admin-page .store-state-chip > span {width:7px;height:7px;flex:none;border-radius:50%;background:currentColor}
+ #root .app .store-admin-page .store-state-chip.is-active {color:#116c50;background:#e4f4ec;border-color:#bddfce}
+ #root .app .store-admin-page .store-state-chip.is-neutral {color:var(--farmi-ui-caption);background:var(--farmi-ui-field)}
+ html[data-theme="dark"] #root .app .store-admin-page .store-state-chip.is-active {color:#9ee5c9;background:#123d32;border-color:#306752}
+ #root .app .store-admin-page .store-publication .store-catalog-table table {min-width:1040px;table-layout:fixed}
+ #root .app .store-admin-page .store-catalog-table th:nth-child(1) {width:19%}
+ #root .app .store-admin-page .store-catalog-table th:nth-child(2) {width:12%}
+ #root .app .store-admin-page .store-catalog-table th:nth-child(3) {width:19%}
+ #root .app .store-admin-page .store-catalog-table th:nth-child(4) {width:18%}
+ #root .app .store-admin-page .store-catalog-table th:nth-child(5) {width:17%}
+ #root .app .store-admin-page .store-catalog-table th:nth-child(6) {width:11%}
+ #root .app .store-admin-page .store-catalog-table th:nth-child(7) {width:4%}
+ #root .app .store-admin-page .store-catalog-table td small {display:block;margin-top:3px;color:var(--farmi-ui-caption);line-height:1.35}
+ #root .app .store-admin-page .store-product-name {display:block;line-height:1.4}
+ #root .app .store-admin-page .store-product-price {font-variant-numeric:tabular-nums}
+ #root .app .store-admin-page .store-catalog-table td:last-child {padding-inline:4px;text-align:center}
+ #root .app .store-admin-page .store-collapsed-head {margin:0}
+ @media(max-width:1050px) {
+  #root .app .store-admin-page .store-admin-nav {display:flex;overflow-x:auto;overscroll-behavior-x:contain}
+  #root .app .store-admin-page .store-nav-item {flex:1 0 auto;min-width:max-content}
+  #root .app .store-admin-page .store-publication-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+ }
+ @media(max-width:650px) {
+  #root .app .store-admin-page .store-admin-heading {padding:12px;gap:8px}
+  #root .app .store-admin-page .store-admin-heading h2 {font-size:16px}
+  #root .app .store-admin-page .store-admin-nav {padding:6px 8px;gap:4px}
+  #root .app .store-admin-page .store-nav-item {padding:8px 10px}
+  #root .app .store-admin-page .store-publication-grid,#root .app .store-admin-page .store-catalog-filters {grid-template-columns:minmax(0,1fr)}
+  #root .app .store-admin-page .store-setting-card {grid-template-rows:auto auto;gap:7px}
+  #root .app .store-admin-page .store-setting-card > button {justify-self:stretch}
+ }
+}
