@@ -72,9 +72,36 @@ async function requestCertificate(token:string):Promise<string|null>{
 
   return payload.certificate;
 }
-export async function prepareThermalPrinter():Promise<void>{
- const [,token]=await Promise.all([loadQz(),getAccessToken()]);
- if(token)await fetchCertificate(token);
+type PrinterConnection={qz:QzApi;printer:string;signed:boolean};
+type WarmPrinter={token:string;printer:string;expires:number;promise:Promise<PrinterConnection|null>};
+let warmPrinter:WarmPrinter|null=null;
+// Preflight only the explicitly selected queue, with authorized signing.
+// No document is submitted until the sale has been confirmed.
+export async function prepareThermalPrinter(preferredPrinter:string):Promise<void>{
+ const [qz,token]=await Promise.all([loadQz(),getAccessToken()]);
+ const printer=preferredPrinter.trim();
+ if(!token||!printer)return;
+ if(warmPrinter?.token===token&&warmPrinter.printer===printer&&warmPrinter.expires>Date.now()){await warmPrinter.promise;return;}
+ const promise=(async()=>{
+  if(!await configureSigning(qz,token))return null;
+  if(!qz.websocket.isActive())await qz.websocket.connect({retries:1,delay:1});
+  return {qz,printer:await resolvePrinter(qz,printer),signed:true};
+ })().catch(()=>null);
+ warmPrinter={token,printer,expires:Date.now()+30_000,promise};
+ const result=await promise;
+ if(!result&&warmPrinter?.promise===promise)warmPrinter=null;
+}
+async function connectPrinter(preferredPrinter?:string):Promise<PrinterConnection>{
+ const [qz,token]=await Promise.all([loadQz(),getAccessToken()]);
+ const prepared=warmPrinter;
+ if(prepared&&prepared.token===token&&prepared.printer===preferredPrinter?.trim()&&prepared.expires>Date.now()){
+  const connection=await prepared.promise;
+  if(warmPrinter===prepared)warmPrinter=null;
+  if(connection&&connection.qz.websocket.isActive())return connection;
+ }
+ const signed=await configureSigning(qz,token);
+ if(!qz.websocket.isActive())await qz.websocket.connect({retries:5,delay:1});
+ return {qz,signed,printer:await resolvePrinter(qz,preferredPrinter)};
 }
 async function configureSigning(qz:QzApi,token:string|null):Promise<boolean>{
  if(!token)return false;
@@ -137,13 +164,7 @@ export async function printThermalReceipt(html: string, invoiceNumber: string, p
 
   // Measure the exact rendered ticket while establishing the printer connection.
   const [connection,prepared]=await Promise.all([
-    (async()=>{
-      const [qz,token]=await Promise.all([loadQz(),getAccessToken()]);
-      const signed=await configureSigning(qz,token);
-      if(!qz.websocket.isActive())await qz.websocket.connect({retries:5,delay:1});
-      const printer=await resolvePrinter(qz,preferredPrinter);
-      return {qz,signed,printer};
-    })(),
+    connectPrinter(preferredPrinter),
     prepareThermalPage(html),
   ]);
   const {qz,signed,printer}=connection;
@@ -178,10 +199,7 @@ export async function printLetterInvoice(
   html: string, title: string, preferredPrinter: string,
   paper: 'carta' | 'A4' | 'A5', orientation: 'portrait' | 'landscape', margin: number, copies = 1,
 ): Promise<{ printer: string; signed: boolean }> {
-  const [qz, token] = await Promise.all([loadQz(), getAccessToken()]);
-  const signed = await configureSigning(qz, token);
-  if (!qz.websocket.isActive()) await qz.websocket.connect({ retries: 5, delay: 1 });
-  const printer = await resolvePrinter(qz, preferredPrinter);
+  const {qz,signed,printer}=await connectPrinter(preferredPrinter);
   const sizes = { carta: {width:215.9,height:279.4}, A4: {width:210,height:297}, A5: {width:148,height:210} };
   const size = sizes[paper];
   const width = orientation === 'landscape' ? size.height : size.width;

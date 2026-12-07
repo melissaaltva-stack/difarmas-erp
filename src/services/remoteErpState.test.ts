@@ -164,6 +164,16 @@ describe('catalog delta transport',()=>{
   const first=product(1,4),second=product(2,7);
   expect(changedExistingProducts([first,second],[{...first},{...second,stock:8}])).toEqual([{...second,stock:8}]);
  });
+ it('compares cloned image-heavy products without losing image or nested metadata edits',async()=>{
+  const {changedExistingProducts,snapshotFieldsEqual}=await import('./remoteErpState');
+  const first={...product(1,4),imageUrl:'data:image/png;base64,'+'a'.repeat(500000),activeIngredients:['A']};
+  const second=structuredClone(first);
+  expect(changedExistingProducts([first],[second])).toEqual([]);
+  expect(changedExistingProducts([first],[{...second,stock:3}])).toEqual([{...second,stock:3}]);
+  expect(changedExistingProducts([first],[{...second,imageUrl:'data:image/png;base64,b'}])).toHaveLength(1);
+  expect(changedExistingProducts([first],[{...second,activeIngredients:['B']}])).toHaveLength(1);
+  expect(snapshotFieldsEqual({...emptySnapshot,products:[first]},{...emptySnapshot,products:[second]})).toBe(true);
+ });
  it('falls back for inserted, deleted, reordered or duplicate product IDs',async()=>{
   const {changedExistingProducts}=await import('./remoteErpState');
   const a=product(1,4),b=product(2,7);

@@ -278,7 +278,8 @@ export function standardInvoiceLayout(settings:ErpSettings,paper?:StandardInvoic
 }
 export async function prepareInvoicePrinter(settings:ErpSettings,key:'pos-ticket'|'pos-letter'):Promise<void>{
  const layout=layoutFor(settings,key);
- if(invoicePrinterFor(settings,layout.paper))await prepareThermalPrinter();
+ const printer=invoicePrinterFor(settings,layout.paper);
+ if(printer)await prepareThermalPrinter(printer);
 }
 export async function printInvoiceDocument(settings:ErpSettings,key:PrintDesignKey,data:LayoutData,standardPaper?:StandardInvoicePaper):Promise<{printer:string;signed:boolean}|null>{
  const layout=key==='standard'?standardInvoiceLayout(settings,standardPaper):layoutFor(settings,key);

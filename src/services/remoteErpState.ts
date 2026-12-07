@@ -115,6 +115,22 @@ export function acceptSharedSnapshotBaseline(userId:string,snapshot:ErpSnapshot)
 }
 /** Return changed existing rows only when the catalog identity and order are unchanged.
  * Insertions, deletions and reordering use the original full-catalog path. */
+// Compare primitive fields directly (notably base64 photos) instead of
+// serializing entire product objects on every stock movement. Nested values
+// retain the existing JSON comparison, including presentation and promotion data.
+function productFieldsEqual(before:Product,after:Product):boolean{
+ if(before===after)return true;
+ const keys=new Set([...Object.keys(before),...Object.keys(after)] as (keyof Product)[]);
+ for(const key of keys){
+  const a=before[key],b=after[key];
+  if(a===b)continue;
+  if(a!==null&&b!==null&&typeof a==='object'&&typeof b==='object'){
+   if(JSON.stringify(a)===JSON.stringify(b))continue;
+  }
+  return false;
+ }
+ return true;
+}
 export function changedExistingProducts(previous:Product[],next:Product[]):Product[]|null{
  if(previous.length!==next.length)return null;
  const seen=new Set<number>(),changed:Product[]=[];
@@ -122,13 +138,14 @@ export function changedExistingProducts(previous:Product[],next:Product[]):Produ
   const before=previous[i],after=next[i];
   if(before.id!==after.id||seen.has(after.id))return null;
   seen.add(after.id);
-  if(before!==after&&JSON.stringify(before)!==JSON.stringify(after))changed.push(after);
+  if(!productFieldsEqual(before,after))changed.push(after);
  }
  return changed;
 }
 export function snapshotFieldsEqual(previous:ErpSnapshot,next:ErpSnapshot):boolean{
  const keys=new Set([...Object.keys(previous),...Object.keys(next)] as (keyof ErpSnapshot)[]);
  for(const key of keys){
+  if(key==='products'){const delta=changedExistingProducts(previous.products,next.products);if(delta===null||delta.length)return false;continue;}
   if(previous[key]!==next[key]&&JSON.stringify(previous[key])!==JSON.stringify(next[key]))return false;
  }
  return true;

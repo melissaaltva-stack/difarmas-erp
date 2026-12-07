@@ -141,6 +141,7 @@ test('authenticated simulated POS waits for confirmation before printing',async(
  backend.release();
  await expect(page.getByRole('heading',{name:'Factura lista'})).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>window.__auditPrints)).toBe(1);
+ await expect(page.getByRole('dialog',{name:'Cobro y emisión de factura'}).getByRole('status')).toContainText('Guardado:');
  const printed=page.locator('iframe[data-print-called="yes"]');
  const ticket=printed.first().contentFrame();
  await expect(ticket.locator('.receipt')).toContainText('Ticket de caja personalizado');
