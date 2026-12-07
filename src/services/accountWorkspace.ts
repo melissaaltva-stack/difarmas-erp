@@ -18,3 +18,25 @@ export async function writeWorkspace<T>(userId:string,scope:WorkspaceScope,paylo
  if(result.data?.revision!==revision)throw new Error('No se pudo confirmar la revisión guardada.');
  return revision;
 }
+
+/** Compare JSON payloads independent of PostgreSQL jsonb key order. */
+function canonical(value:unknown):string {
+ if(value===null||typeof value!=='object')return JSON.stringify(value)??'null';
+ if(Array.isArray(value))return '['+value.map(canonical).join(',')+']';
+ const object=value as Record<string,unknown>;
+ return '{'+Object.keys(object).filter(k=>object[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+canonical(object[k])).join(',')+'}';
+}
+export function workspaceRecoveryDecision<T>(remote:WorkspaceRow<T>|null,confirmed:T|null,desired:T):'confirmed'|'retry'|'conflict' {
+ if(remote&&canonical(remote.payload)===canonical(desired))return 'confirmed';
+ if(!remote)return confirmed===null?'retry':'conflict';
+ return confirmed!==null&&canonical(remote.payload)===canonical(confirmed)?'retry':'conflict';
+}
+export async function recoverWorkspaceWrite<T>(userId:string,scope:WorkspaceScope,confirmed:T|null,desired:T,valid:(value:T)=>boolean):Promise<string>{
+ const remote=await readWorkspace<T>(userId,scope);
+ if(remote&&!valid(remote.payload))throw new Error('El espacio remoto no tiene un formato válido. No se sobrescribió.');
+ if(!valid(desired))throw new Error('Los cambios pendientes no tienen un formato válido.');
+ const decision=workspaceRecoveryDecision(remote,confirmed,desired);
+ if(decision==='conflict')throw new Error('Otra sesión modificó el espacio de trabajo. Tus cambios siguen en esta pestaña; no se sobrescribió la información remota.');
+ if(decision==='confirmed'&&remote)return remote.revision;
+ return writeWorkspace(userId,scope,desired,remote?.revision??null);
+}

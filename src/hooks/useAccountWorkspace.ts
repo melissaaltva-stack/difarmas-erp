@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type Dispatch,type SetStateAction} from 'react';
-import {readWorkspace,writeWorkspace,type WorkspaceScope,type WorkspaceRow} from '../services/accountWorkspace';
+import {readWorkspace,writeWorkspace,recoverWorkspaceWrite,type WorkspaceScope,type WorkspaceRow} from '../services/accountWorkspace';
 export const cloudWorkspacesEnabled=(userId:string)=>userId!=='farmi-demo-local' && import.meta.env.VITE_FARMI_CLOUD_WORKSPACES==='true';
 export type WorkspaceOptions={enabled?:boolean;start?:boolean;active?:boolean};
 
@@ -12,7 +12,8 @@ export function useAccountWorkspace<T extends object>(userId:string,scope:Worksp
  const [loaded,setLoaded]=useState(!cloud);
  const [status,setStatus]=useState<'loading'|'ready'|'saving'|'error'>(cloud?'loading':'ready');
  const [error,setError]=useState('');
- const [attempt,setAttempt]=useState(0);
+ const [attempt,setAttempt]=useState(0),[saveAttempt,setSaveAttempt]=useState(0);
+ const recovering=useRef(false);
  const revision=useRef<string|null>(null),previous=useRef(''),queue=useRef(Promise.resolve()),blocked=useRef(false),mounted=useRef(false),pending=useRef(0);
  const opened=useRef(false);
  const confirmedValue=useRef<T|null>(null);
@@ -38,6 +39,21 @@ export function useAccountWorkspace<T extends object>(userId:string,scope:Worksp
   if(!cloud||loaded||status!=='error')return;
   blocked.current=false;readRequest.current=null;setError('');setStatus('loading');setAttempt(n=>n+1);
  };
+ const retrySave=async()=>{
+  if(!cloud||!loaded||status!=='error'||recovering.current)return;
+  recovering.current=true;setStatus('saving');setError('');
+  // Wait for the failed write queue to settle before comparing with the server.
+  // Keep the original local payload; only retry if remote still matches the last confirmed state.
+  try{
+   await queue.current;
+   if(!mounted.current)return;
+   revision.current=await recoverWorkspaceWrite(userId,scope,confirmedValue.current,value,valid);
+   if(!mounted.current)return;
+   previous.current=JSON.stringify(value);confirmedValue.current=value;blocked.current=false;
+   setStatus('ready');setSaveAttempt(n=>n+1);
+  }catch(e){if(mounted.current){blocked.current=true;setError(e instanceof Error?e.message:'No se pudo recuperar el guardado.');setStatus('error');}}
+  finally{recovering.current=false;}
+ };
  useEffect(()=>{
   if(!cloud||!loaded||blocked.current)return;
   if(active)opened.current=true;
@@ -58,11 +74,11 @@ export function useAccountWorkspace<T extends object>(userId:string,scope:Worksp
    pending.current--;
    if(mounted.current&&!blocked.current&&!pending.current)setStatus('ready');
   });
- },[cloud,loaded,value,userId,scope,active]);
+ },[cloud,loaded,value,userId,scope,active,saveAttempt]);
  useEffect(()=>{
   if(!cloud||!loaded||(status!=='saving'&&status!=='error'))return;
   const guard=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
   window.addEventListener('beforeunload',guard);return()=>window.removeEventListener('beforeunload',guard);
  },[cloud,loaded,status]);
- return {value,setValue:setValue as Dispatch<SetStateAction<T>>,cloud,loaded,status,error,retryLoad,confirmed:!cloud||(loaded&&status==='ready'&&confirmedValue.current===value)};
+ return {value,setValue:setValue as Dispatch<SetStateAction<T>>,cloud,loaded,status,error,retryLoad,retrySave,confirmed:!cloud||(loaded&&status==='ready'&&confirmedValue.current===value)};
 }
