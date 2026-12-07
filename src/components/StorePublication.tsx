@@ -14,7 +14,7 @@ import {StoreCommercial} from './StoreCommercial';
 import {WebRequests} from './WebRequests';
 import {ListPagination,useListPagination} from './ListPagination';
 // Public storefront address; override for a custom domain or a newer deployment.
-const defaultStoreUrl='https://difarmas-tienda-preview-msj2lp62z-melissaaltva-2389.vercel.app/';
+const defaultStoreUrl='https://difarmas-tienda-preview-git-feat-farmi-f6abd0-melissaaltva-2389.vercel.app/';
 function storefrontUrl(){
  const configured=import.meta.env.VITE_STORE_URL?.trim();
  if(configured){try{const url=new URL(configured);if(url.protocol==='https:'&&!url.username&&!url.password)return url.href;}catch{/* use the existing storefront URL */}}
