@@ -1614,3 +1614,48 @@ test('store delivery zones and manual payment confirmations use server acknowled
  await expect(paymentRow).toContainText('Confirmado');
  expect(calls.find(c=>c.name==='farmi_web_payment_record').body).toMatchObject({p_action:'Confirmado',p_method:'transferencia',p_amount:125,p_expected:null});
 });
+
+test('web request handoff opens orders only after cloud draft acknowledgement',async({page})=>{
+ const id='22222222-3333-4444-8555-666666666666',draftId='web-'+id;
+ const customer={id:81,name:'Cliente web auditoría',phone:'00000000',rtn:'',creditLimit:0,active:true,notes:''};
+ const backend=await setup(page,{fixture:{...empty,customers:[customer]},workspaceWriteDelay:1800});
+ const request={id,created_at:'2026-12-01T10:00:00Z',customer_name:customer.name,phone:customer.phone,delivery:'Consultar retiro en farmacia',items:[{id:String(product.id),name:product.name,presentation:product.presentation,qty:1,price:20}],subtotal:20,status:'Atendida',note:'',logistics_status:'Sin iniciar',fulfillment_mode:null,courier:'',draft_prepared_at:null,draft_prepared_by:null,draft_customer_id:null};
+ let preparations=0;
+ const rpcCalls=[];
+ await page.route(/farmi-e2e\.invalid\/rest\/v1\/rpc\/(farmi_store_settings|farmi_web_intake_settings|farmi_web_requests_list|farmi_web_order_link|farmi_web_logistics_history|farmi_web_prepare_draft)$/,async route=>{
+  const headers={'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'*'};
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers,body:''});
+  const name=new URL(route.request().url()).pathname.split('/').pop(),body=route.request().postDataJSON()??{};
+  rpcCalls.push({name,body});
+  let data;
+  if(name==='farmi_store_settings')data={enabled:false,approvedIds:[]};
+  if(name==='farmi_web_intake_settings')data=true;
+  if(name==='farmi_web_requests_list')data={rows:['Todos','Atendida'].includes(body.p_status)?[request]:[],total:['Todos','Atendida'].includes(body.p_status)?1:0};
+  if(name==='farmi_web_order_link')data={number:null,status:null,invoiceNumber:null};
+  if(name==='farmi_web_logistics_history')data=[];
+  if(name==='farmi_web_prepare_draft'){preparations++;if(preparations!==1)return route.fulfill({status:409,headers,json:{message:'Solicitud ya preparada'}});Object.assign(request,{draft_prepared_at:'2026-12-01T10:30:00Z',draft_customer_id:String(customer.id)});data=draftId;}
+  return route.fulfill({status:200,headers,json:data});
+ });
+ page.on('dialog',dialog=>dialog.accept());
+ await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ await page.getByRole('button',{name:'Tienda en línea',exact:true}).click();
+ await page.getByRole('combobox',{name:'Estado de solicitud',exact:true}).selectOption('Atendida');
+ const row=page.getByRole('row').filter({hasText:customer.name});
+ await row.getByRole('button',{name:'Ver detalle',exact:true}).click();
+ await page.getByRole('combobox',{name:'Cliente del pedido',exact:true}).selectOption(String(customer.id));
+ const prepare=page.getByRole('button',{name:'Preparar borrador de pedido',exact:true});
+ await expect(prepare).toBeEnabled();
+ await prepare.click();
+ await expect.poll(()=>backend.workspaceWrites.some(w=>w.scope==='order_drafts'&&w.body.payload.drafts.some(d=>d.id===draftId))).toBe(true);
+ await expect(page.getByRole('heading',{name:'Tienda en línea',level:1})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Abrir Pedidos',exact:true})).toBeDisabled();
+ await expect(prepare).toHaveCount(0);
+ await expect.poll(()=>backend.workspaceSaved.some(w=>w.scope==='order_drafts'&&w.body.payload.drafts.some(d=>d.id===draftId)),{timeout:10000}).toBe(true);
+ await expect(page.locator('.topbar h1')).toHaveText('Pedidos guardados');
+ expect(preparations).toBe(1);
+ expect(rpcCalls.find(c=>c.name==='farmi_web_prepare_draft').body).toEqual({p_id:id,p_customer_id:String(customer.id)});
+ const saved=backend.workspaceSaved.find(w=>w.scope==='order_drafts'&&w.body.payload.drafts.some(d=>d.id===draftId)).body.payload.drafts.find(d=>d.id===draftId);
+ expect(saved).toMatchObject({customer:customer.name,items:[{id:product.id,qty:1,price:20}]});
+ expect(backend.commits()).toBe(0);
+});
