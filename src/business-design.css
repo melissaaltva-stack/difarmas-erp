@@ -334,3 +334,38 @@
  #root .app .farmi-purchase-planner-body>.farmi-simple-planner{margin:0;min-width:0;box-shadow:none}
  @media(max-width:600px){#root .app dialog.farmi-purchase-planner-dialog{width:calc(100vw - 16px);max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}#root .app .farmi-purchase-planner-body{padding:8px}}
 }
+
+@media screen{
+ #root .app dialog.farmi-purchase-planner-dialog{width:min(1120px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:min(86dvh,780px);min-height:0}
+ #root .app .farmi-purchase-planner-dialog>.modal-head{display:flex;align-items:center;justify-content:space-between;min-height:0;height:auto;margin:0!important;padding:10px 14px!important;border-bottom:1px solid var(--farmi-ui-line);background:var(--farmi-ui-paper)}
+ #root .app .farmi-purchase-planner-dialog>.modal-head h2{margin:0;font-size:17px}
+ #root .app .farmi-purchase-planner-body{padding:10px 14px 0}
+ #root .app .farmi-purchase-planner-body>.farmi-simple-planner{padding:0!important;border:0!important;border-radius:0!important;background:transparent}
+ #root .app .farmi-planner-toolbar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 10px}
+ #root .app .farmi-planner-summary{display:flex;flex:1 1 400px;flex-wrap:wrap;gap:8px;min-width:0}
+ #root .app .farmi-planner-stat{display:flex;flex:1 1 120px;min-width:0;gap:3px;flex-direction:column;justify-content:center;padding:6px 10px;border:1px solid var(--farmi-ui-line);border-radius:var(--farmi-control-radius);background:var(--farmi-ui-paper)}
+ #root .app .farmi-planner-stat span{font-size:11px;color:var(--farmi-ui-caption)}
+ #root .app .farmi-planner-stat strong{font-size:18px;font-variant-numeric:tabular-nums}
+ #root .app .farmi-simple-planner .farmi-planner-filters{margin:0 0 8px;gap:8px}
+ #root .app .farmi-simple-planner .farmi-planner-filters>label:first-child{flex:2 1 240px}
+ #root .app .farmi-simple-planner .table-wrap{max-height:min(46dvh,430px);overflow:auto;border:1px solid var(--farmi-ui-line);border-radius:var(--farmi-control-radius)}
+ #root .app .farmi-simple-planner table{min-width:800px}
+ #root .app .farmi-simple-planner th{position:sticky;top:0;z-index:1;background:var(--farmi-pro-head);white-space:normal}
+ #root .app .farmi-simple-planner :is(th,td){padding:6px 8px!important;vertical-align:middle}
+ #root .app .farmi-simple-planner :is(th,td):first-child{width:36px;text-align:center}
+ #root .app .farmi-simple-planner input[type=checkbox]{width:16px!important;height:16px!important;min-height:0!important;margin:0!important;accent-color:var(--farmi-ui-primary)}
+ #root .app .farmi-simple-planner .farmi-planner-quantity{width:68px;min-height:32px!important;height:32px!important}
+ #root .app .farmi-simple-planner td small{line-height:1.35;margin:1px 0}
+ #root .app .farmi-simple-planner .farmi-planner-footer{position:sticky;bottom:0;z-index:2;background:var(--farmi-ui-paper);padding:8px 0;margin-top:8px}
+ #root .app .farmi-planner-selection,#root .app .farmi-planner-footer-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+ #root .app .farmi-planner-extra{margin:8px 0;color:var(--farmi-ui-caption)}
+ #root .app .farmi-planner-extra>summary{cursor:pointer}
+ @media(max-width:600px){
+ #root .app dialog.farmi-purchase-planner-dialog{width:calc(100vw - 16px);max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}
+ #root .app .farmi-purchase-planner-body{padding:8px 8px 0}
+ #root .app .farmi-planner-summary{flex-basis:100%}
+ #root .app .farmi-planner-stat{flex-basis:90px;padding:5px}
+ #root .app .farmi-planner-stat strong{font-size:15px}
+ #root .app .farmi-simple-planner .table-wrap{max-height:40dvh}
+ }
+}

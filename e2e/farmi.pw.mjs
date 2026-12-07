@@ -1972,9 +1972,17 @@ test('simple intelligent purchasing supports bulk selection, optional settings a
  const modal=page.getByRole('dialog',{name:'Compras inteligentes',exact:true});
  const planner=modal.locator('.farmi-simple-planner');
  await expect(modal).toBeVisible();await expect(planner).toBeVisible();await expect(planner.getByLabel('Historial de ventas')).toHaveCount(0);
+ await expect(modal.getByRole('button',{name:'Simulación histórica · Pruebas',exact:true})).toHaveCount(0);
+ await expect(modal.getByRole('button',{name:'Plan de compras',exact:true})).toHaveCount(0);
+ await expect(planner.getByRole('button',{name:'PDF',exact:true})).toHaveCount(0);
+ await planner.getByRole('checkbox',{name:'Seleccionar página',exact:true}).check();
+ await expect(planner.getByRole('checkbox',{name:'Seleccionar Agotado popular',exact:true})).toBeChecked();
+ await planner.getByRole('checkbox',{name:'Seleccionar página',exact:true}).uncheck();
+ await expect(planner.getByRole('checkbox',{name:'Seleccionar Agotado popular',exact:true})).not.toBeChecked();
  await planner.getByRole('button',{name:'Ajustes',exact:true}).click();
  const settings=page.getByRole('dialog',{name:'Ajustes de compras inteligentes'});
  await expect(settings.getByLabel('Historial de ventas')).toHaveValue('60');
+ await expect(settings.getByLabel('Presupuesto total (L)')).toBeVisible();
  await settings.getByRole('button',{name:'Listo',exact:true}).click();
  await planner.getByRole('checkbox',{name:'Seleccionar Agotado popular',exact:true}).check();
  await planner.getByRole('spinbutton',{name:'Comprar Agotado popular',exact:true}).fill('2');
