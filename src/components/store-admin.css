@@ -1,0 +1,42 @@
+/* Scoped to ecommerce; retain shared Farmi typography and theme tokens. */
+@media screen {
+ #root .app .store-admin-page {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+ #root .app .store-admin-page > *,#root .app .store-admin-page .card {min-width:0;max-width:100%}
+ #root .app .store-admin-page [hidden] {display:none!important}
+ #root .app .store-admin-page .settings-section-head {display:flex;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+ #root .app .store-admin-page .settings-section-head :is(h3,h4) {margin:0;min-width:0;overflow-wrap:anywhere}
+ #root .app .store-admin-page :is(.store-status,.store-filters) {display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;margin:10px 0}
+ #root .app .store-admin-page .store-status {justify-content:space-between}
+ #root .app .store-admin-page .store-status > div {flex:1 1 200px;min-width:0}
+ #root .app .store-admin-page .store-status small {display:block}
+ #root .app .store-admin-page .store-filters > :is(input,select) {flex:1 1 160px;min-width:0;max-width:100%}
+ #root .app .store-admin-page :is(.store-filters,.settings-section-head) > button {flex:0 1 auto;min-width:0;max-width:100%;white-space:normal}
+ #root .app .store-admin-page .notification-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin:12px 0}
+ #root .app .store-admin-page .notification-metrics > div {min-width:0;border:1px solid var(--farmi-ui-line);border-radius:8px;padding:12px;overflow-wrap:anywhere}
+ #root .app .store-admin-page .notification-metrics small {display:block;color:var(--farmi-ui-caption);margin-bottom:4px}
+ #root .app .store-admin-page .notification-metrics strong {display:block;font-size:20px;font-variant-numeric:tabular-nums}
+ #root .app .store-admin-page .table-wrap {width:100%;min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+ #root .app .store-admin-page .table-wrap table {min-width:480px}
+ #root .app .store-admin-page .store-publication .table-wrap table {min-width:1180px}
+ #root .app .store-admin-page td {overflow-wrap:anywhere;vertical-align:middle}
+ #root .app .store-admin-page td .store-filters {justify-content:flex-start;margin:5px 0;gap:5px}
+ #root .app .store-admin-page td .store-filters input[type=number] {flex:0 1 76px;width:76px;min-width:0}
+ #root .app .store-admin-page td button {white-space:normal}
+ #root .app .store-admin-page .form-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+ #root .app .store-admin-page label {min-width:0;overflow-wrap:anywhere;text-align:start}
+ #root .app .store-admin-page :is(input:not([type=checkbox]):not([type=radio]),select,textarea) {min-width:0;max-width:100%;color:var(--farmi-ui-ink);background:var(--farmi-ui-field);border:1px solid var(--farmi-ui-line);border-radius:8px;padding:8px}
+ #root .app .store-admin-page label > :is(input:not([type=checkbox]):not([type=radio]),select,textarea) {display:block;width:100%;margin-top:4px;text-align:start}
+ #root .app .store-admin-page textarea {min-height:72px;resize:vertical}
+ #root .app .store-admin-page input[type=checkbox] {width:auto;display:inline-block;margin:0 6px 0 0;vertical-align:middle}
+ #root .app .store-admin-page :is(p,small) {overflow-wrap:anywhere}
+ #root .app .store-admin-page :is(button,input,select,textarea):focus-visible {outline:2px solid currentColor;outline-offset:2px}
+ @media(max-width:650px){
+  #root .app .store-admin-page {gap:8px}
+  #root .app .store-admin-page .form-grid {grid-template-columns:minmax(0,1fr)!important}
+  #root .app .store-admin-page .store-filters > :is(input,select) {flex-basis:100%}
+  #root .app .store-admin-page .store-status > div {flex-basis:100%}
+  #root .app .store-admin-page .settings-section-head > .primary {width:auto}
+  #root .app .store-admin-page :is(button:not(.icon-btn),input:not([type=checkbox]),select) {min-height:40px}
+  #root .app .store-admin-page .notification-metrics strong {font-size:18px}
+ }
+}
