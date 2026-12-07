@@ -11,7 +11,7 @@ const printFormatFixture=(title,paper='A5')=>({
 });
 const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
 async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,workspaceLoseAckOnce=false,companyAccountingFixture=false}={}){
- let commits=0;let lostWorkspaceAck=false;const patches=[];const imageReads=[];const workspaceReads=[],workspaceWrites=[],workspaceSaved=[];const workspaceRows=new Map();let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
+ let commits=0;let lostWorkspaceAck=false;const patches=[];const imageReads=[];const historyReads=[];const workspaceReads=[],workspaceWrites=[],workspaceSaved=[];const workspaceRows=new Map();let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
  const user={id:'11111111-1111-4111-8111-111111111111',aud:'authenticated',role:'authenticated',email:'audit@farmi.invalid',app_metadata:{farmi_active:true,farmi_role:hr?'RRHH':readOnly?'Solo lectura':'Administrador',farmi_permissions:hr?['rrhh']:['dashboard','ventas','inventario','facturacion_estandar']},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
  const token=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:user.id,aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600,app_metadata:user.app_metadata})+'.test';
  const session={access_token:token,refresh_token:'test-refresh-token',token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user};
@@ -77,6 +77,13 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
    const p=fixture.products.find(p=>p.id===body.p_product_id&&p.imageUrl===body.p_reference);
    return json(p?'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7':null);
   }
+  if(url.pathname==='/rest/v1/rpc/farmi_pos_history_page'){
+   const body=route.request().postDataJSON();historyReads.push(body);
+   const term=String(body.p_search||'').toLowerCase();
+   const rows=(fixture.sales??[]).filter(s=>['minorista','mayorista'].includes(s.type)&&(!body.p_from||s.date.slice(0,10)>=body.p_from)&&(!body.p_to||s.date.slice(0,10)<=body.p_to)&&[s.invoiceNumber,s.customer,s.customerRtn,...(s.items??[]).map(i=>i.productName)].join(' ').toLowerCase().includes(term)).sort((a,b)=>new Date(b.date)-new Date(a.date));
+   const page=Math.min(body.p_page,Math.max(1,Math.ceil(rows.length/25)));
+   return json({total:rows.length,page,rows:rows.slice((page-1)*25,page*25)});
+  }
   if(url.pathname==='/rest/v1/rpc/farmi_next_invoice_number')return json({number:'FAC-00000001',sequence:1,kind:'pos'});
   if(['/rest/v1/rpc/farmi_shared_inventory_commit','/rest/v1/rpc/farmi_save_catalog_delta','/rest/v1/rpc/farmi_save_purchase_delta','/rest/v1/rpc/farmi_save_shared_product_delta','/rest/v1/rpc/farmi_save_pos_sale_delta'].includes(url.pathname)){
    const body=route.request().postDataJSON();
@@ -98,7 +105,7 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
   }
   return json(null);
  });
- return {commits:()=>commits,patches,imageReads,workspaceReads,workspaceWrites,workspaceSaved,release:()=>{if(!released){released=true;resolveCommit();}}};
+ return {commits:()=>commits,patches,imageReads,historyReads,workspaceReads,workspaceWrites,workspaceSaved,release:()=>{if(!released){released=true;resolveCommit();}}};
 }
 async function openPos(page){
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -2095,7 +2102,30 @@ test('compact inventory loads photos only in product views without changing stor
  const photo=page.locator('.inventory-product-row .product-cell img').first();
  await expect(photo).toHaveAttribute('src',/^data:image\/gif;base64,/);
  expect(backend.imageReads[0]).toEqual({p_product_id:1,p_reference:reference});
- await page.getByRole('button',{name:'Ver información de '+product.name,exact:true}).click();
+ await page.locator('.inventory-product-row .product-cell').first().click();
  await expect(page.locator('.inventory-detail-image img')).toHaveAttribute('src',/^data:image\/gif;base64,/);
  expect(backend.commits()).toBe(0);
+});
+
+test('POS invoice history requests bounded pages and filters from the server',async({page})=>{
+ const sales=Array.from({length:61},(_,i)=>({id:i+1,date:new Date(Date.UTC(2026,0,1,12,0,i)).toISOString(),type:'minorista',invoiceNumber:'PAGE-'+String(i+1).padStart(3,'0'),customer:'Cliente '+(i+1),payment:'Efectivo',total:20,cost:10,profit:10,items:[]}));
+ const backend=await setup(page,{fixture:{...empty,sales}});backend.release();
+ await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:/Historial de facturas/}).click();
+ const dialog=page.getByRole('dialog',{name:'Historial de facturas POS'});
+ await dialog.getByRole('button',{name:'Todo el historial',exact:true}).click();
+ await expect(dialog.getByText('1–25 de 61',{exact:true})).toBeVisible();
+ await expect(dialog.locator('tbody tr')).toHaveCount(25);
+ await dialog.getByRole('button',{name:'Siguiente',exact:true}).click();
+ await expect(dialog.getByText('26–50 de 61',{exact:true})).toBeVisible();
+ await dialog.getByRole('button',{name:'Siguiente',exact:true}).click();
+ await expect(dialog.getByText('51–61 de 61',{exact:true})).toBeVisible();
+ await expect(dialog.locator('tbody tr')).toHaveCount(11);
+ await dialog.getByRole('button',{name:'Anterior',exact:true}).click();
+ await expect(dialog.getByText('26–50 de 61',{exact:true})).toBeVisible();
+ await dialog.getByRole('textbox',{name:'Buscar factura'}).fill('PAGE-001');
+ await expect(dialog.getByText('1–1 de 1',{exact:true})).toBeVisible();
+ await dialog.getByRole('button',{name:'Ver detalle',exact:true}).click();
+ await expect(dialog.getByText('PAGE-001',{exact:true})).toBeVisible();
+ expect(backend.historyReads.map(x=>x.p_page)).toContain(3);expect(backend.commits()).toBe(0);
 });
