@@ -170,3 +170,21 @@
  #root .app .store-admin-page .store-manual-catalog th:last-child {width:80px}
  @media(max-width:650px){#root .app .store-admin-page .store-manual-filters {grid-template-columns:minmax(0,1fr)}}
 }
+
+/* Wholesale controls: one compact price/status line and aligned quantity/actions. */
+@media screen {
+ #root .app .store-admin-page .store-wholesale-cell {display:grid;gap:5px;min-width:0;text-align:left;align-content:center}
+ #root .app .store-admin-page .store-wholesale-head {display:flex;align-items:center;gap:5px;flex-wrap:wrap;line-height:1.35}
+ #root .app .store-admin-page .store-wholesale-head strong {font-variant-numeric:tabular-nums;white-space:nowrap}
+ #root .app .store-admin-page .store-wholesale-status {display:inline-flex;align-items:center;gap:4px;color:var(--farmi-ui-caption);font-size:11px;font-weight:600;white-space:nowrap}
+ #root .app .store-admin-page .store-wholesale-status::before {content:'';width:6px;height:6px;flex:none;border-radius:50%;background:currentColor}
+ #root .app .store-admin-page .store-wholesale-status.is-authorized {color:#116c50}
+ html[data-theme="dark"] #root .app .store-admin-page .store-wholesale-status.is-authorized {color:#9ee5c9}
+ #root .app .store-admin-page .store-wholesale-min {display:flex;align-items:center;gap:6px;margin:0;font:inherit;color:var(--farmi-ui-caption)}
+ #root .app .store-admin-page .store-wholesale-min > input[type=number] {display:inline-block;flex:0 0 56px;width:56px;min-width:0;max-width:56px;min-height:30px;height:30px;margin:0;padding:3px 5px;text-align:center;box-sizing:border-box;font:inherit}
+ #root .app .store-admin-page .store-wholesale-actions {display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+ #root .app .store-admin-page .store-wholesale-actions > button {min-width:0;width:auto;min-height:30px;height:30px;margin:0;padding:3px 9px;white-space:nowrap;font-size:12px;line-height:1}
+ #root .app .store-admin-page .store-wholesale-actions > .store-wholesale-remove {background:transparent;border:1px solid var(--farmi-ui-line);color:var(--farmi-ui-caption)}
+ #root .app .store-admin-page .store-wholesale-unavailable {font-size:12px;color:var(--farmi-ui-caption)}
+ @media(max-width:650px){#root .app .store-admin-page .store-wholesale-actions > button,#root .app .store-admin-page .store-wholesale-min > input[type=number] {height:36px;min-height:36px}}
+}

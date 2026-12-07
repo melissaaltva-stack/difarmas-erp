@@ -1807,3 +1807,40 @@ test('manual catalog authorization needs no sanitary review and waits for server
  await row.getByRole('button',{name:'Retirar '+product.name,exact:true}).click();
  await expect(row.getByRole('button',{name:'Autorizar '+product.name,exact:true})).toBeEnabled();
 });
+
+test('compact wholesale controls save only changed quantities and withdraw after acknowledgement',async({page})=>{
+ await setup(page);
+ let minimum=6;const writes=[];
+ await page.route(/farmi-e2e\.invalid\/rest\/v1\/rpc\/(farmi_store_settings|farmi_store_wholesale_rule|farmi_web_intake_settings|farmi_web_requests_list)$/,async route=>{
+  const headers={'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'*'};
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers,body:''});
+  const name=new URL(route.request().url()).pathname.split('/').pop();
+  if(name==='farmi_store_wholesale_rule'){const body=route.request().postDataJSON();writes.push(body);minimum=body.p_min_qty;}
+  return route.fulfill({status:200,headers,json:name==='farmi_web_intake_settings'?false:name==='farmi_web_requests_list'?{rows:[],total:0}:{enabled:true,publicationMode:'manual',approvedIds:[String(product.id)],pendingConfirmationIds:[],wholesaleEnabled:true,wholesaleRules:minimum===null?{}:{[String(product.id)]:minimum}}});
+ });
+ page.on('dialog',d=>d.accept());
+ await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ await page.getByRole('button',{name:'Tienda en línea',exact:true}).click();
+ const row=page.locator('.store-catalog-table').getByRole('row').filter({hasText:product.name});
+ const block=row.locator('.store-wholesale-cell');
+ const input=block.getByRole('spinbutton',{name:'Mínimo mayorista '+product.name,exact:true});
+ const save=block.getByRole('button',{name:'Guardar mayoreo de '+product.name,exact:true});
+ const remove=block.getByRole('button',{name:'Retirar mayoreo de '+product.name,exact:true});
+ await expect(input).toHaveValue('6');
+ await expect(save).toBeDisabled();
+ await input.fill('1');
+ await expect(save).toBeDisabled();
+ await input.fill('8');
+ await expect(save).toBeEnabled();
+ await save.click();
+ await expect(save).toBeDisabled();
+ expect(writes[0]).toEqual({p_product_id:String(product.id),p_min_qty:8});
+ await expect(input).toHaveValue('8');
+ const a=await save.boundingBox(),b=await remove.boundingBox();
+ expect(Math.abs(a.y-b.y)).toBeLessThan(3);
+ await remove.click();
+ await expect(block.getByRole('button',{name:'Autorizar mayoreo de '+product.name,exact:true})).toBeVisible();
+ await expect(input).toHaveValue('6');
+ expect(writes[1]).toEqual({p_product_id:String(product.id),p_min_qty:null});
+});
