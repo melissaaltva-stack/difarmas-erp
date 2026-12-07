@@ -4,11 +4,12 @@ import type {Customer,InventoryLot,Product,SaleAdjustmentRecord,SaleRecord} from
 import {businessDateKey} from '../services/reportingService';
 import {buildIntelligence360} from '../services/intelligence360';
 import {ListPagination,useListPagination} from './ListPagination';
+import {HistoricalDemandSimulation} from './HistoricalDemandSimulation';
 import {SellerCommissions} from './SellerCommissions';
 const money=(n:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL',maximumFractionDigits:2}).format(n);
 const pct=(n:number|null)=>n===null?'—':(n*100).toFixed(1)+'%';
 type Tab='profit'|'rotation'|'expiry'|'margins'|'clients';
-export function Intelligence360({products,sales,adjustments,customers,lots,fefoIds,monthlyGoal,remoteReady,onInventory,onCustomers}:{products:Product[];sales:SaleRecord[];adjustments:SaleAdjustmentRecord[];customers:Customer[];lots:InventoryLot[];fefoIds:number[];monthlyGoal:number;remoteReady:boolean;onInventory:()=>void;onCustomers:()=>void}){
+export function Intelligence360({historicalSimulation=false,products,sales,adjustments,customers,lots,fefoIds,monthlyGoal,remoteReady,onInventory,onCustomers}:{historicalSimulation?:boolean;products:Product[];sales:SaleRecord[];adjustments:SaleAdjustmentRecord[];customers:Customer[];lots:InventoryLot[];fefoIds:number[];monthlyGoal:number;remoteReady:boolean;onInventory:()=>void;onCustomers:()=>void}){
  const today=businessDateKey(new Date());
  const model=useMemo(()=>buildIntelligence360({products,sales,adjustments,customers,lots,fefoIds,today,monthlyGoal}),[products,sales,adjustments,customers,lots,fefoIds,today,monthlyGoal]);
  const [tab,setTab]=useState<Tab>('profit'),[search,setSearch]=useState('');
@@ -37,6 +38,7 @@ export function Intelligence360({products,sales,adjustments,customers,lots,fefoI
   {(!model.hasRotationData||model.missingDetail>0||model.unreconciled>0)&&<p className="settings-hint"><AlertTriangle size={16}/> {!model.hasRotationData?'El historial no permite confirmar una cobertura completa de 90 días. ':''}{model.missingDetail?model.missingDetail+' ventas sin detalle de productos. ':''}{model.unreconciled?model.unreconciled+' productos sin conciliación de lotes; su valor no se incluye en el capital estimado.':''}</p>}
   <section className="card intelligence360-detail"><div className="settings-tabs" role="tablist">{tabs.map(t=><button type="button" key={t.id} className={tab===t.id?'active':''} onClick={()=>{setTab(t.id);setSearch('');}}>{t.name}</button>)}</div><div className="intelligence360-toolbar"><input aria-label="Buscar registro" placeholder="Buscar por nombre" value={search} onChange={e=>setSearch(e.target.value)}/><span>{rows.length} registros</span><button type="button" className="secondary" onClick={tab==='clients'?onCustomers:onInventory}>{tab==='clients'?'Ver clientes':'Ver inventario'}</button></div>
   <div className="table-wrap"><table><thead><tr>{table.headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{pagination.rows.map(r=><tr key={r.id}><td>{r.name}</td>{r.cells.map((c,i)=><td key={i}>{c}</td>)}</tr>)}{!rows.length&&<tr><td colSpan={table.headers.length}>Sin registros para mostrar.</td></tr>}</tbody></table></div><ListPagination {...pagination}/></section>
+  {historicalSimulation&&<HistoricalDemandSimulation products={products} lots={lots} fefoIds={fefoIds} mode="rotation"/>}
   <SellerCommissions sales={sales} adjustments={adjustments} today={today}/>
   <p className="muted">Los márgenes de precios son teóricos (precio menos costo, dividido entre precio); no representan utilidad neta. Los indicadores no consolidan ventas de otras cuentas.</p></>}
  </div>;
