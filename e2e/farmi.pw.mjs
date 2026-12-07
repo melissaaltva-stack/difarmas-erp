@@ -1930,8 +1930,11 @@ test('intelligent purchasing shortcut replaces priority restock and ranks out of
  const shortcut=page.getByRole('button',{name:'Compras inteligentes',exact:true});
  await expect(shortcut).toHaveCount(1);await expect(shortcut).toBeEnabled();
  await expect(page.getByRole('button',{name:'Reposición prioritaria',exact:true})).toHaveCount(0);
+ await page.getByPlaceholder('N.º de factura',{exact:true}).fill('BORRADOR-123');
  await shortcut.click();
- const planner=page.locator('.farmi-simple-planner');
+ const modal=page.getByRole('dialog',{name:'Compras inteligentes',exact:true});
+ await expect(modal).toBeVisible();
+ const planner=modal.locator('.farmi-simple-planner');
  await expect(planner).toBeVisible();
  await planner.getByLabel('Ver',{exact:true}).selectOption('agotados');
  await expect(planner.locator('tbody tr')).toHaveCount(2);
@@ -1948,6 +1951,13 @@ test('intelligent purchasing shortcut replaces priority restock and ranks out of
  expect(backend.commits()).toBe(0);
  await shortcut.click();
  await expect(planner.getByRole('button',{name:'Ver borrador (2)',exact:true})).toBeVisible();
+ await modal.getByRole('button',{name:'Cerrar compras inteligentes',exact:true}).click();
+ await expect(modal).toBeHidden();
+ await expect(shortcut).toBeFocused();
+ await expect(page.getByPlaceholder('N.º de factura',{exact:true})).toHaveValue('BORRADOR-123');
+ await shortcut.click();await expect(modal).toBeVisible();
+ await page.keyboard.press('Escape');await expect(modal).toBeHidden();
+ await expect(page.getByRole('button',{name:'Quitar Agotado popular de la compra',exact:true})).toBeVisible();
  expect(backend.commits()).toBe(0);
 });
 
@@ -1959,8 +1969,9 @@ test('simple intelligent purchasing supports bulk selection, optional settings a
  await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
  await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
  await page.getByRole('button',{name:'Compras inteligentes',exact:true}).click();
- const planner=page.locator('.farmi-simple-planner');
- await expect(planner).toBeVisible();await expect(planner.getByLabel('Historial de ventas')).toHaveCount(0);
+ const modal=page.getByRole('dialog',{name:'Compras inteligentes',exact:true});
+ const planner=modal.locator('.farmi-simple-planner');
+ await expect(modal).toBeVisible();await expect(planner).toBeVisible();await expect(planner.getByLabel('Historial de ventas')).toHaveCount(0);
  await planner.getByRole('button',{name:'Ajustes',exact:true}).click();
  const settings=page.getByRole('dialog',{name:'Ajustes de compras inteligentes'});
  await expect(settings.getByLabel('Historial de ventas')).toHaveValue('60');
