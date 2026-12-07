@@ -143,7 +143,10 @@ test('authenticated simulated POS waits for confirmation before printing',async(
  const ticket=printed.first().contentFrame();
  await expect(ticket.locator('.receipt')).toContainText('Ticket de caja personalizado');
  await expect(ticket.locator('.receipt')).toContainText(product.name);
- expect(await ticket.locator('style').textContent()).toContain('@page{size:80mm 200mm');
+ const ticketCss=await ticket.locator('style').textContent();
+ expect(ticketCss).toContain('@page{size:auto;margin:0}');
+ expect(ticketCss).toContain('.receipt{width:72mm;');
+ expect(ticketCss).toContain('body{width:80mm;min-height:0mm');
  const dialog=page.getByRole('dialog',{name:'Cobro y emisión de factura'});
  await dialog.getByLabel('Formato de factura').selectOption('carta');
  await dialog.getByRole('button',{name:'Imprimir factura',exact:true}).click();
@@ -670,6 +673,20 @@ for(const mode of [{name:'desktop',width:1440,height:900,dark:false},{name:'mobi
   for(const [parent,child,title] of visualRoutes.slice(2,5)){
    await visualNavigate(page,parent,child,title,mode.width<600);
    const editor=page.locator('.sales-document-page');
+   const orderTabs=page.getByRole('tablist',{name:'Pedidos abiertos'});
+   const printDialog=page.getByRole('dialog',{name:'Imprimir pedido',exact:true});
+   const originalOrderTab=orderTabs.getByRole('tab').filter({has:page.locator('input[value="Geometría auditoría"]')});
+   if(title==='Pedidos guardados'){
+    await orderTabs.getByRole('tab',{selected:true}).getByRole('textbox').fill('Geometría auditoría');
+   }
+   const restoreOrderTab=async()=>{
+    await expect(printDialog).toHaveCount(0);
+    await expect(orderTabs.getByRole('tab',{selected:true}).getByRole('textbox')).toHaveValue('');
+    await expect(editor.locator('.sales-document-line:visible')).toHaveCount(0);
+    await originalOrderTab.getByRole('textbox').click();
+    await expect(originalOrderTab).toHaveAttribute('aria-selected','true');
+    await expect(editor.locator('.sales-document-line:visible')).toHaveCount(1);
+   };
    await expect(editor.locator('.invoice-header-card:visible').first()).toBeVisible();
    const search=editor.getByRole('textbox',{name:'Buscar producto',exact:true});
    await search.fill(product.name);
@@ -694,7 +711,11 @@ for(const mode of [{name:'desktop',width:1440,height:900,dark:false},{name:'mobi
     await editor.getByRole('button',{name:'Imprimir pedido',exact:true}).click();
  await page.getByRole('dialog',{name:'Imprimir pedido',exact:true}).getByRole('button',{name:'Imprimir',exact:true}).click();
     const printed=page.locator('iframe[data-print-called="yes"]').last().contentFrame();
+    await expect(printed.locator('.receipt')).toBeVisible({timeout:10000});
     await expect(printed.locator('.receipt')).not.toContainText('Notas de prueba');
+    await restoreOrderTab();
+    await expect(textarea).toHaveValue('Notas de prueba');
+    await expect(include).not.toBeChecked();
    }
    await include.click();await expect(include).toBeChecked();
    if(title==='Pedidos guardados'){
@@ -703,6 +724,9 @@ for(const mode of [{name:'desktop',width:1440,height:900,dark:false},{name:'mobi
     await expect(page.locator('iframe[data-print-called="yes"]')).toHaveCount(2);
     const printed=page.locator('iframe[data-print-called="yes"]').last().contentFrame();
     await expect(printed.locator('.receipt')).toContainText('Notas de prueba');
+    await restoreOrderTab();
+    await expect(textarea).toHaveValue('Notas de prueba');
+    await expect(include).toBeChecked();
    }
    await textarea.fill('');
    const measured=await editor.evaluate(root=>{
@@ -1326,7 +1350,7 @@ test('the saved order format is used to print drafts and reprint pending orders'
  await expect(page.locator('.topbar')).toBeVisible();
  await visualNavigate(page,'Configuración',null,'Configuración',false);
  const designer=page.locator('.full-designer');
- await designer.getByRole('button',{name:/^Pedido de venta/}).click();
+ await designer.getByRole('button',{name:'Pedido de venta · formato',exact:true}).click();
  await designer.getByRole('textbox',{name:'Texto',exact:true}).fill('Pedido personalizado');
  await designer.getByRole('combobox',{name:'Papel',exact:true}).selectOption('A5');
  await designer.getByRole('button',{name:'Vista previa',exact:true}).click();
@@ -1383,8 +1407,9 @@ test('the saved order format is used to print drafts and reprint pending orders'
   await expect(frames).toHaveCount(0);
   expect(await printFrame.getAttribute('srcdoc')).toBe(previewHtml);
  }finally{await page.evaluate(()=>window.__releaseOrderLogo());}
+ await expect(frames).toHaveCount(1);
  const savedPrint=frames.first().contentFrame();
- expect(await savedPrint.getByRole('img',{name:'Logotipo'}).evaluate(image=>image.naturalWidth)).toBe(40);
+ await expect.poll(()=>savedPrint.getByRole('img',{name:'Logotipo'}).evaluate(image=>image.naturalWidth)).toBe(40);
  await expect(savedPrint.locator('.receipt')).toContainText('Pedido personalizado');
  await expect(savedPrint.locator('.receipt')).toContainText('PED-FORMATO-43');
  await expect(savedPrint.locator('.receipt')).toContainText('Producto del pedido guardado');
@@ -1409,7 +1434,10 @@ test('the saved order format is used to print drafts and reprint pending orders'
  await expect(draftPrint.locator('.receipt')).toContainText('Observación del borrador');
  expect(backend.commits()).toBe(1);
 
- await page.getByRole('button',{name:'Nuevo',exact:true}).click();
+ await expect(page.getByRole('dialog',{name:'Imprimir pedido',exact:true})).toHaveCount(0);
+ const tabs=page.getByRole('tablist',{name:'Pedidos abiertos'});
+ await expect(editor.locator('.sales-document-line')).toHaveCount(0);
+ await tabs.getByRole('tab',{selected:true}).getByRole('textbox').fill('Pedido para guardar');
  await editor.getByRole('textbox',{name:'Buscar producto',exact:true}).fill(product.code);
  await editor.locator('.invoice-product-add:visible').first().click();
  await editor.getByRole('textbox',{name:'Notas del pedido',exact:true}).fill('Entregar en recepción');
@@ -1426,6 +1454,12 @@ test('the saved order format is used to print drafts and reprint pending orders'
   return copy.innerHTML;
  });
  const beforeSaving=await layoutWithoutNumber(draftReceipt);
+ await expect(page.getByRole('dialog',{name:'Imprimir pedido',exact:true})).toHaveCount(0);
+ await expect(editor.locator('.sales-document-line')).toHaveCount(0);
+ const draftToSave=tabs.getByRole('tab').filter({has:page.locator('input[value="Pedido para guardar"]')});
+ await draftToSave.getByRole('textbox').click();
+ await expect(draftToSave).toHaveAttribute('aria-selected','true');
+ await expect(editor.getByRole('textbox',{name:'Notas del pedido',exact:true})).toHaveValue('Entregar en recepción');
 
  await editor.getByRole('button',{name:'Guardar pedido',exact:true}).click();
  const savedOrder=()=>backend.patches.flatMap(patch=>patch.orders??[]).find(order=>order.printDetails?.notes==='Entregar en recepción');
