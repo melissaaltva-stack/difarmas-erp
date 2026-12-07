@@ -93,7 +93,10 @@ async function checkout(page){
  const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
  await search.fill('AUDIT-001');await search.press('Enter');
  await page.getByRole('button',{name:'Cobrar',exact:true}).click();
- await page.getByRole('button',{name:/Exacto/}).click();
+ // Fixture: one unit at L 20. The current checkout requires an explicit amount.
+ const amount=page.getByRole('spinbutton',{name:'Monto entregado por el cliente',exact:true});
+ await expect(amount).toBeVisible();
+ await amount.fill('20');
  await page.getByRole('button',{name:'Confirmar cobro',exact:true}).click();
 }
 test('desktop light/dark and mobile demo navigation',async({page})=>{
@@ -239,7 +242,7 @@ const visualRoutes=[
  ['Facturación','Cotizaciones','Cotizaciones'],
  ['Facturación','Redes sociales','Redes sociales / Ventas'],
  ['Inventario',null,'Inventario'],
- ['Clientes','Registro de nuevo cliente','Clientes'],
+ ['Clientes','Registros de clientes','Clientes'],
  ['Compras','Nueva compra','Nueva compra'],
  ['Compras','Proveedores','Proveedores'],
  ['Finanzas','Resumen financiero','Resumen financiero'],
@@ -406,7 +409,7 @@ for(const mode of [{name:'desktop-dark',width:1440,height:900,dark:true},{name:'
   await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
   if(mode.dark)await page.getByRole('switch').click();
   const mobile=mode.width<600;
-  await visualNavigate(page,'Clientes','Registro de nuevo cliente','Clientes',mobile);
+  await visualNavigate(page,'Clientes','Registros de clientes','Clientes',mobile);
   await page.getByRole('button',{name:'Nuevo cliente',exact:true}).click();
   await inspectDialog(page,testInfo,mode,'cliente','.customer-form-modal','Cancelar');
   await visualNavigate(page,'Compras','Proveedores','Proveedores',mobile);
@@ -531,7 +534,7 @@ test.describe('inventory movement history',()=>{
   await visualNavigate(page,'Inventario',null,'Inventario',false);
   await page.getByRole('tab',{name:/Historial de movimientos/}).click();
   const history=page.getByRole('region',{name:'Historial de movimientos',exact:true});
-  const search=history.getByRole('searchbox',{name:'Buscar movimientos',exact:true});
+  const search=history.getByRole('textbox',{name:'Buscar movimientos',exact:true});
   const rows=history.locator('tbody tr');
   await expect(rows).toHaveCount(2);
   await search.fill('  COMPRA   capsulas  ');
