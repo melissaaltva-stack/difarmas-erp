@@ -9,10 +9,13 @@ import { ListPagination, useListPagination } from './ListPagination';
 import { PurchaseRequestedProducts } from './PurchaseRequestedProducts';
 import type { MissingProductRequest } from '../domain/types';
 import type { Dispatch, SetStateAction } from 'react';
-import { ShoppingCart, Search, Boxes, History, TrendingUp, TrendingDown, Minus, AlertTriangle, Sparkles, Plus, Trash2, UserPlus, ClipboardList, Printer, PackagePlus } from 'lucide-react';
-import type { ErpSettings, PurchaseItem, Product, Supplier, PurchaseCostHistoryEntry, SaleRecord, PurchaseRecord } from '../domain/types';
+import { ShoppingCart, Search, Boxes, History, TrendingUp, TrendingDown, Minus, AlertTriangle, Sparkles, Plus, Trash2, UserPlus, ClipboardList, Printer, PackagePlus, PackageSearch } from 'lucide-react';
+import type { ErpSettings, PurchaseItem, Product, Supplier, PurchaseCostHistoryEntry, SaleRecord, PurchaseRecord, PurchaseLogisticsRecord } from '../domain/types';
 import {HistoricalDemandSimulation} from './HistoricalDemandSimulation';
 import { PurchasePlanner } from './PurchasePlanner';
+import {PriorityRestockDialog} from './PriorityRestockDialog';
+import {buildPurchaseRecommendations} from '../services/purchaseRecommendationService';
+import {pendingPurchaseQuantities,priorityRestockRows} from '../services/purchasePlanner';
 import type {InventoryLot,SaleAdjustmentRecord} from '../domain/types';
 import { isValidDateOnly, localDateKey } from '../utils/dates';
 import { Suppliers } from './Suppliers';
@@ -26,7 +29,7 @@ const replacementMargin = (price:number,cost:number) => price>0 ? percent((price
 const purchaseDateKey=(record:Pick<PurchaseRecord,'date'|'invoiceDate'>)=>String(record.invoiceDate||record.date||'').slice(0,10);
 const formatPurchaseDate=(value?:string)=>{if(!value)return '—';const datePart=value.slice(0,10);const parsed=/^\d{4}-\d{2}-\d{2}$/.test(datePart)?new Date(`${datePart}T12:00:00`):new Date(value);return Number.isNaN(parsed.getTime())?'—':parsed.toLocaleDateString('es-HN')};
 
-export function Purchases({historicalSimulation=false,settings,products,sales,adjustments=[],lots=[],onGoToPurchase,purchases,cart,setCart,search,setSearch,supplier,setSupplier,suppliers=[],setSuppliers,onCreateSupplier,records=[],setRecords,onDispatch,onResolve,showSuppliers=true,costHistory=[],fefoProductIds=[],missingProductRequests=[],requestsReady=false,onReceive,onOpenNewProduct,onEditProduct,sectionRequest=0 ,requestedSection='compras'}:{historicalSimulation?:boolean;settings:ErpSettings;products:Product[];sales:SaleRecord[];adjustments?:SaleAdjustmentRecord[];lots?:InventoryLot[];onGoToPurchase?:()=>void;purchases:PurchaseRecord[];cart:PurchaseItem[];setCart:(c:PurchaseItem[])=>void;search:string;setSearch:(v:string)=>void;supplier:string;setSupplier:(v:string)=>void;suppliers?:Supplier[];setSuppliers:Dispatch<SetStateAction<Supplier[]>>;onCreateSupplier:(draft:Omit<Supplier,'id'>)=>Promise<Supplier>;records?:SupplierReturnRecord[];setRecords:Dispatch<SetStateAction<SupplierReturnRecord[]>>;onDispatch:(record:SupplierReturnRecord)=>boolean;onResolve:(record:SupplierReturnRecord,status:SupplierReturnRecord['status'])=>boolean;showSuppliers?:boolean;costHistory?:PurchaseCostHistoryEntry[];fefoProductIds?:number[];missingProductRequests?:MissingProductRequest[];requestsReady?:boolean;onReceive:(items:PurchaseItem[],paymentMethod:'Efectivo'|'Transferencia'|'Crédito',dueDate:string,invoiceNumber:string,invoiceDate:string,notes:string,purchaseTotal?:number,paymentTerms?:string,supplierOverride?:string,priceUpdateIds?:readonly number[])=>Promise<boolean>;onOpenNewProduct:()=>void;onEditProduct:(product:Product)=>void;sectionRequest?:number;requestedSection?:'compras'|'proveedores'|'nueva-compra'|'lista-compras'|'inteligentes'}) {
+export function Purchases({historicalSimulation=false,settings,products,sales,adjustments=[],lots=[],onGoToPurchase,purchases,pendingPurchases=[],cart,setCart,search,setSearch,supplier,setSupplier,suppliers=[],setSuppliers,onCreateSupplier,records=[],setRecords,onDispatch,onResolve,showSuppliers=true,costHistory=[],fefoProductIds=[],missingProductRequests=[],requestsReady=false,onReceive,onOpenNewProduct,onEditProduct,sectionRequest=0 ,requestedSection='compras'}:{historicalSimulation?:boolean;settings:ErpSettings;products:Product[];sales:SaleRecord[];adjustments?:SaleAdjustmentRecord[];lots?:InventoryLot[];onGoToPurchase?:()=>void;purchases:PurchaseRecord[];pendingPurchases?:PurchaseLogisticsRecord[];cart:PurchaseItem[];setCart:(c:PurchaseItem[])=>void;search:string;setSearch:(v:string)=>void;supplier:string;setSupplier:(v:string)=>void;suppliers?:Supplier[];setSuppliers:Dispatch<SetStateAction<Supplier[]>>;onCreateSupplier:(draft:Omit<Supplier,'id'>)=>Promise<Supplier>;records?:SupplierReturnRecord[];setRecords:Dispatch<SetStateAction<SupplierReturnRecord[]>>;onDispatch:(record:SupplierReturnRecord)=>boolean;onResolve:(record:SupplierReturnRecord,status:SupplierReturnRecord['status'])=>boolean;showSuppliers?:boolean;costHistory?:PurchaseCostHistoryEntry[];fefoProductIds?:number[];missingProductRequests?:MissingProductRequest[];requestsReady?:boolean;onReceive:(items:PurchaseItem[],paymentMethod:'Efectivo'|'Transferencia'|'Crédito',dueDate:string,invoiceNumber:string,invoiceDate:string,notes:string,purchaseTotal?:number,paymentTerms?:string,supplierOverride?:string,priceUpdateIds?:readonly number[])=>Promise<boolean>;onOpenNewProduct:()=>void;onEditProduct:(product:Product)=>void;sectionRequest?:number;requestedSection?:'compras'|'proveedores'|'nueva-compra'|'lista-compras'|'inteligentes'}) {
   const [section,setSection]=useState<'compras'|'proveedores'|'lista-compras'|'inteligentes'>('compras');
   const [purchaseListSearch,setPurchaseListSearch]=useState('');
   const [purchaseListSupplier,setPurchaseListSupplier]=useState('');
@@ -38,6 +41,10 @@ export function Purchases({historicalSimulation=false,settings,products,sales,ad
   const [showPurchaseHistory,setShowPurchaseHistory]=useState(false);
   const [showSupplierReturnsModal,setShowSupplierReturnsModal]=useState(false);
   const [showRequestedProducts,setShowRequestedProducts]=useState(false);
+  const [showPriorityRestock,setShowPriorityRestock]=useState(false);
+  const incoming=useMemo(()=>pendingPurchaseQuantities(pendingPurchases),[pendingPurchases]);
+  const priorityRecommendations=useMemo(()=>section==='compras'&&requestsReady?buildPurchaseRecommendations(products,sales,{historyDays:60,leadTimeDays:14,targetCoverageDays:30,adjustments}):[],[section,requestsReady,products,sales,adjustments]);
+  const priorityRows=useMemo(()=>priorityRestockRows(priorityRecommendations,cart,incoming,lots,fefoProductIds),[priorityRecommendations,cart,incoming,lots,fefoProductIds]);
   const pendingRequests=useMemo(()=>missingProductRequests.filter(request=>request.status==='Pendiente').length,[missingProductRequests]);
   const [showCostComparison,setShowCostComparison]=useState(false);
   const searchIndex=useMemo(()=>buildCatalogSearchIndex(products,p=>[p.code,p.name]),[products]);
@@ -180,14 +187,20 @@ export function Purchases({historicalSimulation=false,settings,products,sales,ad
   }).sort((a,b)=>purchaseDateKey(b).localeCompare(purchaseDateKey(a))||b.id-a.id);
   const purchasePagination=useListPagination(filteredPurchases,JSON.stringify([purchaseListSearch,purchaseListSupplier,purchaseListPayment,purchaseListFrom,purchaseListTo]));
   if(section==='proveedores'&&showSuppliers)return <div id="suppliers-panel"><Suppliers suppliers={suppliers} setSuppliers={setSuppliers} products={products} purchases={purchases} costHistory={costHistory} records={records} setRecords={setRecords} onDispatch={onDispatch} onResolve={onResolve}/></div>;
-  const addRecommended=(product:Product,quantity:number)=>{
-    if(receiving||!Number.isSafeInteger(quantity)||quantity<=0||product.archivedAt||!Number.isFinite(product.cost)||product.cost<=0)return;
-    setCart([...cart,{...product,purchaseLineId:crypto.randomUUID(),expiry:'',lot:'',qty:quantity,unitCost:product.cost,purchaseUnit:product.baseUnitName||'Unidad',baseUnitsPerPurchase:1,purchaseTaxRate:product.taxEnabled?Number(product.taxRate??15):0}]);
-    setSearch('');
-    setError('');
+  const addRecommendedBatch=(entries:{product:Product;quantity:number}[])=>{
+    if(receiving||receivingRef.current||!requestsReady||!entries.length||new Set(entries.map(e=>e.product.id)).size!==entries.length)return false;
+    const valid=entries.every(({product,quantity})=>Number.isSafeInteger(quantity)&&quantity>0&&!product.archivedAt&&Number.isFinite(product.cost)&&product.cost>0);
+    if(!valid)return false;
+    setCart([...cart,...entries.map(({product,quantity})=>({...product,purchaseLineId:crypto.randomUUID(),expiry:'',lot:'',qty:quantity,unitCost:product.cost,purchaseUnit:product.baseUnitName||'Unidad',baseUnitsPerPurchase:1,purchaseTaxRate:product.taxEnabled?Number(product.taxRate??15):0}))]);
+    setSearch('');setError('');return true;
   };
-
-  const planner=<PurchasePlanner products={products} sales={sales} adjustments={adjustments} lots={lots} fefoIds={fefoProductIds} history={costHistory} suppliers={suppliers} cart={cart} disabled={receiving} onAdd={addRecommended} onOpenDraft={()=>{if(onGoToPurchase)onGoToPurchase();else setSection('compras');}}/>;
+  const addRecommended=(product:Product,quantity:number)=>{addRecommendedBatch([{product,quantity}]);};
+  const addPriorityRestock=(selection:{id:number;quantity:number}[])=>{
+    const current=new Map(priorityRows.map(r=>[r.product.id,r]));
+    if(selection.some(e=>!current.has(e.id)||!Number.isSafeInteger(e.quantity)||e.quantity<1||e.quantity>current.get(e.id)!.planned))return false;
+    return addRecommendedBatch(selection.map(e=>({product:current.get(e.id)!.product,quantity:e.quantity})));
+  };
+  const planner=<PurchasePlanner products={products} sales={sales} adjustments={adjustments} lots={lots} fefoIds={fefoProductIds} history={costHistory} suppliers={suppliers} cart={cart} pending={incoming} disabled={receiving||!requestsReady} onAdd={addRecommended} onOpenDraft={()=>{if(onGoToPurchase)onGoToPurchase();else setSection('compras');}}/>;
   if(section==='inteligentes')return <div className="content"><div id="purchases-panel">{planner}{historicalSimulation&&<HistoricalDemandSimulation products={products} lots={lots} fefoIds={fefoProductIds} mode="purchase"/>}</div></div>;
   if(section==='lista-compras') {
     const suppliersInList=[...new Set(purchases.map(record=>record.supplier).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
@@ -215,8 +228,10 @@ export function Purchases({historicalSimulation=false,settings,products,sales,ad
   <div className="page-intro standard-invoice-shortcuts">
     <button type="button" className="orders-pending-shortcut" onClick={()=>setShowSupplierReturnsModal(true)} aria-label="Cambios y devoluciones"><span className="orders-pending-shortcut-icon"><ClipboardList size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Cambios y devoluciones</strong><small>Gestiona devoluciones a proveedores</small></span></button>
     <button type="button" className="orders-pending-shortcut" onClick={()=>setShowRequestedProducts(true)} disabled={receiving} aria-label="Productos solicitados" aria-haspopup="dialog" aria-expanded={showRequestedProducts} aria-controls={showRequestedProducts?'purchase-requested-content':undefined}><span className="orders-pending-shortcut-icon"><PackagePlus size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Productos solicitados</strong><small>{requestsReady?`${pendingRequests} pendientes · ${missingProductRequests.length} registros`:'Consultar solicitudes de POS'}</small></span></button>
+    <button type="button" className="orders-pending-shortcut" onClick={()=>setShowPriorityRestock(true)} disabled={receiving||!requestsReady} aria-label="Reposición prioritaria" aria-haspopup="dialog"><span className="orders-pending-shortcut-icon"><PackageSearch size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Reposición prioritaria</strong><small>{requestsReady?priorityRows.length+' agotados con demanda':'Datos pendientes de sincronización'}</small></span></button>
   </div>
   <div id="purchases-panel">
+  {showPriorityRestock&&<PriorityRestockDialog rows={priorityRows} disabled={receiving||!requestsReady} onClose={()=>setShowPriorityRestock(false)} onAdd={addPriorityRestock}/>}
   <PurchaseRequestedProducts open={showRequestedProducts} onClose={()=>setShowRequestedProducts(false)} requests={missingProductRequests} ready={requestsReady} onSearchProduct={name=>{setSearch(name);document.getElementById('purchase-order')?.scrollIntoView({block:'start',behavior:'smooth'});}} disabled={receiving}/>
   <div className="ai-purchase-launch" id="purchase-ai"><button className="primary" type="button" onClick={()=>setShowSuggestedPurchases(open=>!open)}><Sparkles size={17}/>{showSuggestedPurchases?'Ocultar compras inteligentes':'Compras inteligentes'}</button></div>
   {showSuggestedPurchases&&planner}

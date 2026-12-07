@@ -15,3 +15,5 @@
 
 .purchase-requested-head .purchase-requested-heading{margin:0;font-size:17px;font-weight:700}
 @media(max-width:520px){.purchase-requested-filters select{width:100%}}
+
+@media screen{#root .app .priority-restock-dialog .purchase-record-table td small{display:block;color:var(--farmi-ui-caption)}#root .app .priority-restock-dialog .priority-restock-quantity{width:92px;min-height:var(--farmi-control-height,36px);max-width:100%;text-align:right}#root .app .priority-restock-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:8px;border-top:1px solid var(--farmi-ui-line)}#root .app .priority-restock-footer span{font-size:var(--farmi-ui-meta,12px);color:var(--farmi-ui-caption)}}
