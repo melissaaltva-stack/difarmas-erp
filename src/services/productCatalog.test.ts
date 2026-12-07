@@ -61,3 +61,10 @@ describe('inventory presentation registry',()=>{
   expect(catalogProductsWithConfiguredPresentations([historical],['Caja'])[0]).toBe(historical);
  });
 });
+
+it('recognizes deferred photos in filters without embedding private references in documents',()=>{
+ const p={...products[0],imageUrl:'farmi-image:v1:'+'a'.repeat(64)};
+ expect(selectCatalogProducts([p],{...defaultCatalogOptions,photoOnly:true},'')).toEqual([p]);
+ expect(()=>buildCatalogHtml([p],defaultCatalogOptions,'DIFARMÁS')).toThrow(/fotografías/);
+ expect(buildCatalogHtml([p],{...defaultCatalogOptions,photos:false},'DIFARMÁS')).not.toContain('farmi-image:');
+});

@@ -1,3 +1,4 @@
+import {resolveCatalogExportImages} from './catalogImageRead';
 import type {Product} from '../domain/types';
 import {buildCatalogHtml,catalogColumns,catalogValues,catalogPrices,catalogLaboratoryGroups,type CatalogOptions} from './productCatalog';
 import {csvCell} from './reportingService';
@@ -37,7 +38,7 @@ function download(blob:Blob,name:string){
 }
 export async function downloadCatalog(format:Exclude<CatalogDownloadFormat,'pdf'>,products:readonly Product[],options:CatalogOptions,businessName:string){
  const base='DIFARMAS_catalogo_'+(options.sort==='laboratory'?'por_laboratorios_':'')+new Date().toISOString().slice(0,10);
- if(format==='html'){download(new Blob([buildCatalogHtml(products,options,businessName)],{type:'text/html;charset=utf-8'}),base+'.html');return;}
+ if(format==='html'){download(new Blob([buildCatalogHtml(options.photos?await resolveCatalogExportImages(products):products,options,businessName)],{type:'text/html;charset=utf-8'}),base+'.html');return;}
  if(format==='csv'){download(new Blob([catalogExportCsv(products,options)],{type:'text/csv;charset=utf-8'}),base+'.csv');return;}
  const XLSX=await import('xlsx');
  const book=XLSX.utils.book_new();

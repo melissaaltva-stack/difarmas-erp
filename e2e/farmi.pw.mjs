@@ -71,7 +71,7 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
    const body=route.request().postDataJSON();
    return json({scope:'company-accounting',from:body.p_from,to:body.p_to,code:body.p_code,offset:body.p_offset,workspaces:2,issues:[],accounts:[{code:'1101',name:'Caja prueba',type:'Activo',nature:'Deudora',active:true,openingDebit:5,openingCredit:0,debit:20,credit:0,closingDebit:25,closingCredit:0}],rows:[{ownerId:'fixture',ownerLabel:'Cuenta prueba',entryId:'ASI-EMPRESA',date:body.p_from,description:'Movimiento consolidado',reference:'REF',code:'1101',lineDescription:'',debit:20,credit:0,ordinal:1,runningDebit:25,runningCredit:0}],totals:{debit:20,credit:20,opening_debit:5,opening_credit:0,closing_debit:25,closing_credit:0,income:20,costs:0,expenses:0,result:20,entries:1},lineCount:101});
   }
-  if(url.pathname==='/rest/v1/rpc/farmi_shared_inventory_read')return json({state:fixture,inventory_revision:'audit-rev-1',personal_revision:null});
+  if(['/rest/v1/rpc/farmi_shared_inventory_read','/rest/v1/rpc/farmi_shared_inventory_read_compact'].includes(url.pathname))return json({state:fixture,inventory_revision:'audit-rev-1',personal_revision:null});
   if(url.pathname==='/rest/v1/rpc/farmi_next_invoice_number')return json({number:'FAC-00000001',sequence:1,kind:'pos'});
   if(['/rest/v1/rpc/farmi_shared_inventory_commit','/rest/v1/rpc/farmi_save_catalog_delta','/rest/v1/rpc/farmi_save_purchase_delta','/rest/v1/rpc/farmi_save_shared_product_delta','/rest/v1/rpc/farmi_save_pos_sale_delta'].includes(url.pathname)){
    const body=route.request().postDataJSON();

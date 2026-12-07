@@ -1,3 +1,7 @@
+import {isCatalogImageReference} from '../services/catalogImageReference';
+import {resolveCatalogExportImages} from '../services/catalogImageRead';
+import {buildCatalogHtml} from '../services/productCatalog';
+import {printSheetHtml} from '../services/documentDesign';
 import {useEffect,useRef,useState} from 'react';
 import {Download,FileText,FileSpreadsheet,Globe,Printer,X} from 'lucide-react';
 import type {Product} from '../domain/types';
@@ -17,6 +21,7 @@ export function CatalogDownload(props:DownloadProps){
  const close=()=>{ref.current?.close();onClose();};
  const submit=async()=>{
   if(busy||!allowDownload)return;
+  if(format==='pdf'&&!props.report&&props.options.photos&&props.products.some(p=>isCatalogImageReference(p.imageUrl))){setBusy(true);setError('');try{const products=await resolveCatalogExportImages(props.products);await printSheetHtml(buildCatalogHtml(products,props.options,props.businessName),'Catálogo de productos');close();}catch{setError('No se pudo recuperar todas las fotografías. Actualiza el catálogo e intenta nuevamente.');}finally{setBusy(false);}return;}
   if(format==='pdf'){if(props.onPrint){try{if(props.onPrint())close();else setError('Permite las ventanas emergentes para generar el PDF.');}catch{setError('No se pudo preparar la impresión.');}return;}close();window.setTimeout(()=>window.print(),0);return;}
   setBusy(true);setError('');
   try{if(props.report)await downloadReport(format,props.report);else await downloadCatalog(format,props.products,props.options,props.businessName);close();}

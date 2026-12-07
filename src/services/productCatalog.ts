@@ -1,3 +1,4 @@
+import {isCatalogImageReference} from './catalogImageReference';
 import type {Product,ProductCatalogs} from '../domain/types';
 
 export type CatalogField='code'|'presentation'|'category'|'laboratory'|'ingredients';
@@ -26,7 +27,7 @@ export function catalogProductsWithConfiguredPresentations(products:readonly Pro
   return matches?.length===1?{...product,presentation:matches[0]}:product;
  });
 }
-export const catalogImageSource=(value?:string)=>value&&(/^(https?:\/\/)/i.test(value)||/^data:image\/(?:png|jpeg|jpg|webp|gif|avif|bmp);base64,[a-z0-9+/=\s]+$/i.test(value))?value:'';
+export const catalogImageSource=(value?:string)=>value&&(isCatalogImageReference(value)||/^(https?:\/\/)/i.test(value)||/^data:image\/(?:png|jpeg|jpg|webp|gif|avif|bmp);base64,[a-z0-9+/=\s]+$/i.test(value))?value:'';
 export function catalogFilterValues(products:readonly Product[],field:'laboratory'|'category'|'presentation'):string[]{
  const values=new Map<string,string>();
  for(const product of products){
@@ -70,6 +71,7 @@ const escapeCatalogHtml=(value:unknown)=>String(value??'').replace(/&/g,'&amp;')
 const catalogMoney=new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'});
 /** Standalone HTML uses real, visually separated laboratory sheets and a repeatable print table header. */
 export function buildCatalogHtml(products:readonly Product[],options:CatalogOptions,businessName:string):string{
+ if(options.photos&&products.some(p=>isCatalogImageReference(p.imageUrl)))throw new Error('Recupera las fotografías antes de generar el catálogo.');
  const esc=escapeCatalogHtml;
  const renderCard=(p:Product)=>{
   const description=catalogDescription(p,options),source=catalogImageSource(p.imageUrl);

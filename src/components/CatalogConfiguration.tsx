@@ -1,3 +1,4 @@
+import {ProductPhoto} from './ProductPhoto';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Boxes,Filter,FlaskConical,Layers,Search,Tag,X} from 'lucide-react';
 import type {Product} from '../domain/types';
@@ -5,7 +6,7 @@ import {catalogFields,catalogFilterValues,catalogDescription,catalogPrices,catal
 const money=new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'});
 export function CatalogCard({product,options}:{product:Product;options:CatalogOptions}){
  const source=catalogImageSource(product.imageUrl),description=catalogDescription(product,options);
- return <article className="catalog-product">{options.photos&&<div className="catalog-product-image">{source?<img src={source} alt={product.name} decoding="async" onError={e=>{e.currentTarget.style.display='none';}}/>:<span>Sin imagen</span>}</div>}<h4>{product.name}</h4>{description&&<p>{description}</p>}{catalogPrices(product,options).map(price=><strong key={price.label}>{price.label}: {money.format(price.value)}</strong>)}</article>;
+ return <article className="catalog-product">{options.photos&&<div className="catalog-product-image">{source?<ProductPhoto productId={product.id} src={source} alt={product.name} loading="lazy" decoding="async" onError={e=>{e.currentTarget.style.display='none';}}/>:<span>Sin imagen</span>}</div>}<h4>{product.name}</h4>{description&&<p>{description}</p>}{catalogPrices(product,options).map(price=><strong key={price.label}>{price.label}: {money.format(price.value)}</strong>)}</article>;
 }
 export function CatalogConfiguration({products,presentations,options,query,onApply,onClose}:{products:Product[];presentations:readonly string[];options:CatalogOptions;query:string;onApply:(value:CatalogOptions)=>void;onClose:()=>void}){
  const [draft,setDraft]=useState(options),[labQuery,setLabQuery]=useState('');

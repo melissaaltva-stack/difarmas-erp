@@ -280,3 +280,18 @@ describe('POS sale delta integration',()=>{
   vi.unstubAllEnvs();
  });
 });
+
+it('reads compact inventory references without expanding photos and falls back only for a missing RPC',async()=>{
+ vi.resetModules();vi.clearAllMocks();vi.stubEnv('VITE_FARMI_SHARED_INVENTORY','true');
+ try{
+ const {loadErpSnapshot}=await import('./remoteErpState');
+ const state={...emptySnapshot,products:[{id:1,imageUrl:'farmi-image:v1:'+'a'.repeat(64)}]};
+ mocks.client.rpc.mockResolvedValueOnce({data:{state,inventory_revision:'inv1',personal_revision:'own1'},error:null});
+ expect((await loadErpSnapshot('compact-test'))?.products).toEqual(state.products);
+ expect(mocks.client.rpc).toHaveBeenLastCalledWith('farmi_shared_inventory_read_compact');
+ mocks.client.rpc.mockResolvedValueOnce({data:null,error:{code:'PGRST202',message:'Missing'}}).mockResolvedValueOnce({data:{state,inventory_revision:'inv2',personal_revision:'own2'},error:null});
+ await loadErpSnapshot('compact-fallback');expect(mocks.client.rpc).toHaveBeenLastCalledWith('farmi_shared_inventory_read');
+ mocks.client.rpc.mockResolvedValueOnce({data:null,error:{code:'42501',message:'Denied'}});
+ await expect(loadErpSnapshot('compact-denied')).rejects.toThrow('Denied');expect(mocks.client.rpc).toHaveBeenCalledTimes(4);
+ }finally{vi.unstubAllEnvs();}
+});
