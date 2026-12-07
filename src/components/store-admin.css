@@ -136,12 +136,12 @@
  /* Reserve a fixed action column; reduce the desktop minimum to fit the main pane. */
  #root .app .store-admin-page .store-publication .store-catalog-table table {width:100%;min-width:940px!important;table-layout:fixed;border-collapse:separate;border-spacing:0}
  #root .app .store-admin-page .store-catalog-table :is(th,td) {padding:9px 8px}
- #root .app .store-admin-page .store-catalog-table th:nth-child(1) {width:20%}
- #root .app .store-admin-page .store-catalog-table th:nth-child(2) {width:12%}
- #root .app .store-admin-page .store-catalog-table th:nth-child(3) {width:18%}
- #root .app .store-admin-page .store-catalog-table th:nth-child(4) {width:17%}
- #root .app .store-admin-page .store-catalog-table th:nth-child(5) {width:18%}
- #root .app .store-admin-page .store-catalog-table th:nth-child(6) {width:15%}
+ #root .app .store-admin-page .store-catalog-table th:nth-child(1) {width:calc((100% - 80px)*.20)}
+ #root .app .store-admin-page .store-catalog-table th:nth-child(2) {width:calc((100% - 80px)*.12)}
+ #root .app .store-admin-page .store-catalog-table th:nth-child(3) {width:calc((100% - 80px)*.18)}
+ #root .app .store-admin-page .store-catalog-table th:nth-child(4) {width:calc((100% - 80px)*.17)}
+ #root .app .store-admin-page .store-catalog-table th:nth-child(5) {width:calc((100% - 80px)*.18)}
+ #root .app .store-admin-page .store-catalog-table th:nth-child(6) {width:calc((100% - 80px)*.15)}
  #root .app .store-admin-page .store-catalog-table :is(th,td):last-child {width:80px;min-width:80px;max-width:80px;position:sticky;right:0;text-align:center;padding:6px;box-shadow:-1px 0 0 var(--farmi-ui-line)}
  #root .app .store-admin-page .store-catalog-table th:last-child {background:var(--farmi-ui-line);z-index:2;white-space:nowrap}
  #root .app .store-admin-page .store-catalog-table td:last-child {background:var(--farmi-ui-field);z-index:1}
