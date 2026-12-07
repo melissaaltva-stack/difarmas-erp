@@ -323,3 +323,5 @@
  }
  @media(max-width:360px){#root .app .farmi-shared-metrics.grid.metrics {grid-template-columns:minmax(0,1fr)!important}}
 }
+
+@media screen{#root .app .farmi-planner-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin:6px 0;min-width:0}#root .app .farmi-simple-planner .farmi-planner-quantity{width:88px;min-height:var(--farmi-control-height,36px);max-width:100%;text-align:right}#root .app .farmi-planner-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:8px;margin-top:8px;border-top:1px solid var(--farmi-ui-line)}#root .app .farmi-simple-planner .table-wrap td small{display:block;color:var(--farmi-ui-caption)}#root .app .farmi-simple-planner .card-title{flex-wrap:wrap}#root .app .farmi-simple-planner .table-wrap{overflow:auto;max-width:100%}#root .app .farmi-simple-planner table{min-width:690px}}
