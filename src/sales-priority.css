@@ -93,3 +93,31 @@
 }
 
 @media(max-width:520px){#root .app .sales-expiry-ranges{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Continuous expiry ribbon: duplicated equal-width groups form a seamless loop.
+   Only the track moves, never the surrounding sales document. */
+@media screen {
+ #root .app .sales-expiry-ticker-viewport{flex:1 1 0;min-width:0;overflow:hidden;height:26px}
+ #root .app .sales-expiry-ticker-track{display:flex;width:max-content;height:100%;align-items:center}
+ #root .app .sales-expiry-ticker-group{display:flex;position:relative;flex:0 0 auto;align-items:center;width:max-content;min-width:var(--expiry-viewport-width,0px);box-sizing:border-box;gap:24px;padding-right:24px;justify-content:space-around;height:100%}
+ #root .app .sales-expiry-ticker-product{flex:0 0 auto;max-width:none;width:max-content;gap:7px;position:relative}
+ #root .app .sales-expiry-ticker-product::after{content:"";position:absolute;right:-12px;width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.5}
+ #root .app .sales-expiry-ticker-name{animation:none;overflow:visible;text-overflow:clip}
+ #root .app .sales-expiry-ticker[data-moving="true"] .sales-expiry-ticker-track{animation:farmi-expiry-scroll var(--expiry-duration,40s) linear infinite;will-change:transform}
+ #root .app .sales-expiry-ticker[data-paused="true"] .sales-expiry-ticker-track,
+ #root .app .sales-expiry-ticker:hover .sales-expiry-ticker-track,
+ #root .app .sales-expiry-ticker:focus-within .sales-expiry-ticker-track{animation-play-state:paused}
+ #root .app .sales-expiry-ticker[data-moving="false"] .sales-expiry-ticker-track{width:100%}
+ #root .app .sales-expiry-ticker[data-moving="false"] .sales-expiry-ticker-group{width:100%;min-width:0;padding:0;justify-content:flex-start}
+ #root .app .sales-expiry-ticker[data-moving="false"] .sales-expiry-ticker-product{max-width:100%;min-width:0;flex:0 1 auto}
+ #root .app .sales-expiry-ticker[data-moving="false"] .sales-expiry-ticker-name{overflow:hidden;text-overflow:ellipsis}
+ #root .app .sales-expiry-ticker[data-moving="false"] .sales-expiry-ticker-product::after{display:none}
+ @keyframes farmi-expiry-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+ @media(prefers-reduced-motion:reduce){
+  #root .app .sales-expiry-ticker[data-moving="true"] .sales-expiry-ticker-track{animation:none;will-change:auto}
+  #root .app .sales-expiry-ticker-viewport{overflow-x:auto;scrollbar-width:none}
+  #root .app .sales-expiry-ticker-viewport::-webkit-scrollbar{display:none}
+  #root .app .sales-expiry-ticker-copy{display:none}
+  #root .app .sales-expiry-ticker-action[aria-label="Pausar rotación"],#root .app .sales-expiry-ticker-action[aria-label="Reanudar rotación"]{display:none}
+ }
+}

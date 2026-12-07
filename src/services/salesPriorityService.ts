@@ -55,6 +55,6 @@ export function selectUrgentExpiryProducts(items:Iterable<SalesPriority>):SalesP
 }
 
 /** Up to ten closest eligible products, including early warnings up to 120 days. */
-export function selectUpcomingExpiryProducts(items:Iterable<SalesPriority>):SalesPriority[]{
- return Array.from(items).filter(p=>p.expiringLots.some(l=>l.daysRemaining>=1&&l.daysRemaining<=120&&l.quantity>0)).sort((a,b)=>a.daysRemaining-b.daysRemaining||a.product.name.localeCompare(b.product.name,'es')||a.product.id-b.product.id).slice(0,10);
+export function selectUpcomingExpiryProducts(items:Iterable<SalesPriority>,limit=10):SalesPriority[]{
+ return Array.from(items).filter(p=>p.expiringLots.some(l=>l.daysRemaining>=1&&l.daysRemaining<=120&&l.quantity>0)).sort((a,b)=>a.daysRemaining-b.daysRemaining||a.product.name.localeCompare(b.product.name,'es')||a.product.id-b.product.id).slice(0,limit);
 }

@@ -1,4 +1,4 @@
-import {createContext,useContext,useEffect,useId,useMemo,useRef,useState,type ReactNode} from 'react';
+import {createContext,useContext,useEffect,useId,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {Flag,Search,Pencil,BellRing,CalendarClock,X,Clock,Pause,Play,ChevronRight} from 'lucide-react';
 import type {Product} from '../domain/types';
 import {selectUpcomingExpiryProducts,type SalesPriority} from '../services/salesPriorityService';
@@ -15,28 +15,46 @@ export function SalesPriorityMark({productId}:{productId:number}){
 }
 export function SalesExpiryTicker({onSearch}:{onSearch:(value:string)=>void}){
  const index=useContext(PriorityContext),ready=useContext(PriorityReadyContext);
- const items=useMemo(()=>selectUpcomingExpiryProducts(index.values()),[index]);
+ const items=useMemo(()=>selectUpcomingExpiryProducts(index.values(),Infinity),[index]);
  const identity=items.map(item=>item.product.id).join(',');
- const [step,setStep]=useState(0),[paused,setPaused]=useState(false),[hovered,setHovered]=useState(false),[focused,setFocused]=useState(false);
+ const [paused,setPaused]=useState(false);
+ const viewport=useRef<HTMLDivElement>(null),track=useRef<HTMLDivElement>(null),group=useRef<HTMLDivElement>(null);
  const count=items.length;
- useEffect(()=>{setStep(0);},[identity]);
- useEffect(()=>{
-  if(count<2||paused||hovered||focused)return;
-  const timer=window.setInterval(()=>setStep(current=>(current+1)%count),5000);
-  return ()=>window.clearInterval(timer);
- },[identity,count,paused,hovered,focused]);
- const current=items[step%Math.max(1,count)];
- if(!current){
+ useLayoutEffect(()=>{
+  const v=viewport.current,t=track.current,g=group.current;if(!v||!t||!g||count<2)return;
+  const measure=()=>{t.style.setProperty('--expiry-viewport-width',v.clientWidth+'px');const width=g.getBoundingClientRect().width;t.style.setProperty('--expiry-duration',Math.max(1,width/65)+'s');};
+  measure();
+  const observer=typeof ResizeObserver==='undefined'?null:new ResizeObserver(measure);
+  observer?.observe(v);observer?.observe(g);
+  return()=>observer?.disconnect();
+ },[identity,count]);
+ function moveTo(button:HTMLButtonElement){
+  const v=viewport.current,t=track.current,g=group.current;if(!v||!t||!g)return;
+  const animation=t.getAnimations()[0],duration=animation?.effect?.getTiming().duration;
+  const width=g.getBoundingClientRect().width;
+  if(animation&&typeof duration==='number'&&width>0){v.scrollLeft=0;animation.currentTime=button.offsetLeft/width*duration;}
+  else v.scrollLeft=button.offsetLeft;
+ }
+ function next(){
+  const v=viewport.current,t=track.current,g=group.current;if(!v||!t||!g)return;
+  const buttons=Array.from(g.querySelectorAll<HTMLButtonElement>('button'));
+  const animation=t.getAnimations()[0],duration=animation?.effect?.getTiming().duration;
+  const width=g.getBoundingClientRect().width;
+  const position=animation&&typeof duration==='number'&&duration>0&&typeof animation.currentTime==='number'?((animation.currentTime%duration)/duration)*width:v.scrollLeft;
+  const target=buttons.find(b=>b.offsetLeft>position+2)??buttons[0];if(target)moveTo(target);
+ }
+ if(!count){
   const message=!ready?'Verificando vencimientos…':'Sin vencimientos verificables en los próximos 120 días';
   return <div className="sales-expiry-ticker is-empty" role="region" aria-label="Próximos vencimientos"><span className="sales-expiry-ticker-label"><Clock size={13} aria-hidden="true"/><span>Vence pronto</span></span><span className="sales-expiry-ticker-empty" title={message}>{message}</span></div>;
  }
- const name=current.product.name,days=current.daysRemaining;
- return <div className="sales-expiry-ticker" role="region" aria-label="Próximos vencimientos" onMouseEnter={()=>setHovered(true)} onMouseLeave={()=>setHovered(false)} onFocus={()=>setFocused(true)} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setFocused(false);}}>
+ const renderItems=(duplicate=false)=>items.map(item=>{
+  const name=item.product.name,days=item.daysRemaining;
+  return <button key={item.product.id} type="button" className="sales-expiry-ticker-product" tabIndex={duplicate?-1:undefined} title={name+' · Vence en '+days+' días. Localizar producto'} aria-label={'Localizar '+name+'; vence en '+days+' días'} onMouseDown={duplicate?e=>e.preventDefault():undefined} onFocus={duplicate?undefined:e=>{if(e.currentTarget.matches(':focus-visible'))moveTo(e.currentTarget);}} onClick={()=>onSearch(item.product.code||name)}><span className="sales-expiry-ticker-name">{name}</span><span className="sales-expiry-ticker-days">{days} {days===1?'día':'días'}</span></button>;
+ });
+ return <div className="sales-expiry-ticker" role="region" aria-label="Próximos vencimientos" data-paused={paused} data-moving={count>1}>
   <span className="sales-expiry-ticker-label"><Clock size={13} aria-hidden="true"/><span>Vence pronto</span></span>
-  <button type="button" className="sales-expiry-ticker-product" title={name+' · Vence en '+days+' días. Localizar producto'} aria-label={'Localizar '+name+'; vence en '+days+' días'} onClick={()=>onSearch(current.product.code||name)}>
-   <span key={current.product.id} className="sales-expiry-ticker-name">{name}</span><span className="sales-expiry-ticker-days">{days} {days===1?'día':'días'}</span>
-  </button>
-  {count>1&&<div className="sales-expiry-ticker-actions"><button type="button" className="sales-expiry-ticker-action" aria-label={paused?'Reanudar rotación':'Pausar rotación'} onClick={()=>setPaused(value=>!value)}>{paused?<Play size={13}/>:<Pause size={13}/>}</button><button type="button" className="sales-expiry-ticker-action" aria-label="Siguiente vencimiento" onClick={()=>setStep(value=>(value+1)%count)}><ChevronRight size={15}/></button></div>}
+  <div className="sales-expiry-ticker-viewport" ref={viewport}><div className="sales-expiry-ticker-track" ref={track} key={identity}><div className="sales-expiry-ticker-group" ref={group}>{renderItems()}</div>{count>1&&<div className="sales-expiry-ticker-group sales-expiry-ticker-copy" aria-hidden="true">{renderItems(true)}</div>}</div></div>
+  {count>1&&<div className="sales-expiry-ticker-actions"><button type="button" className="sales-expiry-ticker-action" aria-label={paused?'Reanudar rotación':'Pausar rotación'} onClick={()=>setPaused(v=>!v)}>{paused?<Play size={13}/>:<Pause size={13}/>}</button><button type="button" className="sales-expiry-ticker-action" aria-label="Siguiente vencimiento" onClick={next}><ChevronRight size={15}/></button></div>}
  </div>;
 }
 export function SalesExpiryReminder({onSearch}:{onSearch:(value:string)=>void}){

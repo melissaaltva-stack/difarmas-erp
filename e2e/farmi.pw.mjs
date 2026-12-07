@@ -749,29 +749,33 @@ for(const mode of [{name:'desktop',width:1440,height:900,dark:false},{name:'mobi
  });
 }
 
-test('urgent expiry ticker rotates, pauses and only searches products',async({page})=>{
+test('urgent expiry ticker scrolls continuously, pauses and only searches products',async({page})=>{
  const date=days=>{const d=new Date();d.setDate(d.getDate()+days);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
  const fixture={...empty,products:[{...product,id:3,code:'URG-12',name:'Segundo urgente',expiry:date(12)},{...product,id:2,code:'URG-03',name:'Primero urgente',expiry:date(3)},{...product,id:4,code:'LATER',name:'Vencimiento lejano',expiry:date(45)},{...product,id:5,code:'EXPIRED',name:'Vencido',expiry:date(-1)}]};
  const backend=await setup(page,{fixture});backend.release();
- await page.clock.install();
  await openPos(page);
- const ticker=page.getByRole('region',{name:'Próximos vencimientos'});
- await expect(ticker.getByRole('button',{name:/Localizar Primero urgente/})).toBeVisible();
+ const ticker=page.getByRole('region',{name:'Próximos vencimientos'}),track=ticker.locator('.sales-expiry-ticker-track');
+ const firstGroup=ticker.locator('.sales-expiry-ticker-group').first();
+ await expect(firstGroup.getByRole('button')).toHaveCount(3);
+ await expect(firstGroup.getByRole('button').first()).toHaveAccessibleName(/Localizar Primero urgente/);
+ await expect(ticker.locator('.sales-expiry-ticker-copy')).toHaveAttribute('aria-hidden','true');
  await expect(ticker).not.toContainText('Vencido');
- await page.clock.runFor(5100);
- await expect(ticker.getByRole('button',{name:/Localizar Segundo urgente/})).toBeVisible();
+ await page.mouse.move(1,1);
+ const time=()=>track.evaluate(el=>Number(el.getAnimations()[0]?.currentTime??0));
+ const initial=await time();await expect.poll(time).toBeGreaterThan(initial+100);
+ await ticker.hover();await expect(track).toHaveCSS('animation-play-state','paused');
  await ticker.getByRole('button',{name:'Pausar rotación'}).click();await page.mouse.move(1,1);await page.locator('body').click({position:{x:1,y:1}});
- await page.clock.runFor(6000);
- await expect(ticker.getByRole('button',{name:/Localizar Segundo urgente/})).toBeVisible();
- await ticker.getByRole('button',{name:'Siguiente vencimiento'}).click();
- await expect(ticker.getByRole('button',{name:/Localizar Vencimiento lejano/})).toBeVisible();
- await ticker.getByRole('button',{name:'Siguiente vencimiento'}).click();
- await ticker.getByRole('button',{name:/Localizar Primero urgente/}).click();
+ await expect(track).toHaveCSS('animation-play-state','paused');
+ const paused=await time();await page.waitForTimeout(200);expect(await time()).toBeCloseTo(paused,0);
+ await ticker.getByRole('button',{name:'Siguiente vencimiento'}).click();expect(await time()).not.toBe(paused);
+ await firstGroup.getByRole('button',{name:/Localizar Primero urgente/}).focus();
+ await firstGroup.getByRole('button',{name:/Localizar Primero urgente/}).press('Enter');
  await expect(page.getByRole('textbox',{name:'Buscar o escanear código de producto'})).toHaveValue('URG-03');
  expect(backend.commits()).toBe(0);
- await page.setViewportSize({width:390,height:844});
- await expect(ticker).toBeVisible();
+ await page.setViewportSize({width:390,height:844});await expect(ticker).toBeVisible();
  const box=await ticker.boundingBox();expect(box.height).toBe(28);expect(box.x+box.width).toBeLessThanOrEqual(391);
+ await page.emulateMedia({reducedMotion:'reduce'});await expect(track).toHaveCSS('animation-name','none');
+ await expect(ticker.getByRole('button',{name:'Siguiente vencimiento'})).toBeVisible();
 });
 
 test('expiry ticker includes early warnings up to 120 days and retains full reminder',async({page})=>{
