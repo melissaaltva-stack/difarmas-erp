@@ -547,6 +547,7 @@ test.describe('inventory movement history',()=>{
   const search=page.getByRole('textbox',{name:'Buscar movimientos',exact:true});
   const rows=history.locator('tbody tr');
   await expect(rows).toHaveCount(2);
+  await expect(search).toBeVisible();
   await search.fill('  COMPRA   capsulas  ');
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText(old.productName);
@@ -737,6 +738,8 @@ test('urgent expiry ticker rotates, pauses and only searches products',async({pa
  await ticker.getByRole('button',{name:'Pausar rotación'}).click();await page.mouse.move(1,1);await page.locator('body').click({position:{x:1,y:1}});
  await page.clock.runFor(6000);
  await expect(ticker.getByRole('button',{name:/Localizar Segundo urgente/})).toBeVisible();
+ await ticker.getByRole('button',{name:'Siguiente vencimiento'}).click();
+ await expect(ticker.getByRole('button',{name:/Localizar Vencimiento lejano/})).toBeVisible();
  await ticker.getByRole('button',{name:'Siguiente vencimiento'}).click();
  await ticker.getByRole('button',{name:/Localizar Primero urgente/}).click();
  await expect(page.getByRole('textbox',{name:'Buscar o escanear código de producto'})).toHaveValue('URG-03');
