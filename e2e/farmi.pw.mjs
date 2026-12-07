@@ -137,6 +137,7 @@ test('authenticated simulated POS waits for confirmation before printing',async(
  await checkout(page);await expect.poll(backend.commits).toBe(1);
  expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
  await expect(page.getByRole('button',{name:'Confirmando guardado…'})).toBeDisabled();
+ await expect(page.getByRole('button',{name:'Cerrar ventana de cobro',exact:true})).toBeDisabled();
  backend.release();
  await expect(page.getByRole('heading',{name:'Factura lista'})).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>window.__auditPrints)).toBe(1);

@@ -43,9 +43,16 @@ async function getAccessToken(): Promise<string | null> {
   return data.session?.access_token ?? null;
 }
 
-async function configureSigning(qz: QzApi, token: string | null): Promise<boolean> {
-  if (!token) return false;
-
+// Cache only the certificate request, briefly and for the exact current session token.
+// Each QZ command still requires its own server-side signature.
+let certificateRequest:{token:string;expires:number;promise:Promise<string|null>}|null=null;
+function fetchCertificate(token:string):Promise<string|null>{
+ if(certificateRequest?.token===token&&certificateRequest.expires>Date.now())return certificateRequest.promise;
+ const promise=requestCertificate(token).then(value=>{if(value===null&&certificateRequest?.promise===promise)certificateRequest=null;return value;}).catch(error=>{if(certificateRequest?.promise===promise)certificateRequest=null;throw error;});
+ certificateRequest={token,expires:Date.now()+60_000,promise};
+ return promise;
+}
+async function requestCertificate(token:string):Promise<string|null>{
   const certificateResponse = await fetch('/api/qz-certificate', {
     method: 'GET',
     cache: 'no-store',
@@ -55,7 +62,7 @@ async function configureSigning(qz: QzApi, token: string | null): Promise<boolea
   // When the signing key pair has not been configured yet, QZ Tray can still
   // connect in its normal permission-prompt mode. Silent printing is enabled
   // automatically once the certificate/private key are configured on Vercel.
-  if (certificateResponse.status === 404 || certificateResponse.status === 503) return false;
+  if (certificateResponse.status === 404 || certificateResponse.status === 503) return null;
   if (!certificateResponse.ok) {
     throw new Error('No se pudo validar el permiso de impresión. Inicia sesión de nuevo y vuelve a intentarlo.');
   }
@@ -63,8 +70,18 @@ async function configureSigning(qz: QzApi, token: string | null): Promise<boolea
   const payload = await certificateResponse.json() as { certificate?: string };
   if (!payload.certificate) throw new Error('El certificado de impresión directa no está configurado correctamente.');
 
+  return payload.certificate;
+}
+export async function prepareThermalPrinter():Promise<void>{
+ const [,token]=await Promise.all([loadQz(),getAccessToken()]);
+ if(token)await fetchCertificate(token);
+}
+async function configureSigning(qz:QzApi,token:string|null):Promise<boolean>{
+ if(!token)return false;
+ const certificate=await fetchCertificate(token);
+ if(!certificate)return false;
   qz.security.setCertificatePromise((resolve, reject) => {
-    if (payload.certificate) resolve(payload.certificate);
+    if (certificate) resolve(certificate);
     else reject(new Error('No se recibió el certificado de QZ Tray.'));
   });
 
@@ -118,16 +135,19 @@ export async function printThermalReceipt(html: string, invoiceNumber: string, p
     throw new Error('La impresión directa solo está disponible desde el navegador de la computadora.');
   }
 
-  const [qz, token] = await Promise.all([loadQz(), getAccessToken()]);
-  const signed = await configureSigning(qz, token);
-
-  if (!qz.websocket.isActive()) {
-    await qz.websocket.connect({ retries: 5, delay: 1 });
-  }
-
-  const printer = await resolvePrinter(qz, preferredPrinter);
-
-  const {heightMm:pageHeightMm,html:pageHtml}=await prepareThermalPage(html);
+  // Measure the exact rendered ticket while establishing the printer connection.
+  const [connection,prepared]=await Promise.all([
+    (async()=>{
+      const [qz,token]=await Promise.all([loadQz(),getAccessToken()]);
+      const signed=await configureSigning(qz,token);
+      if(!qz.websocket.isActive())await qz.websocket.connect({retries:5,delay:1});
+      const printer=await resolvePrinter(qz,preferredPrinter);
+      return {qz,signed,printer};
+    })(),
+    prepareThermalPage(html),
+  ]);
+  const {qz,signed,printer}=connection;
+  const {heightMm:pageHeightMm,html:pageHtml}=prepared;
   const config = qz.configs.create(printer, {
     units: 'mm',
     size: { width: 80, height: pageHeightMm },

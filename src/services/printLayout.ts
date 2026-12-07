@@ -2,7 +2,7 @@ import { logoImageSource } from './companyLogo';
 import type {CartItem,Customer,DocumentLayout,LayoutField,PrintDesignKey,ErpSettings,OrderRecord,Product,SaleRecord} from '../domain/types';
 import {designMargins,designStyle,standardDefaults,invoiceDefaults,quoteDefaults,printSheetHtml} from './documentDesign';
 import {salePaymentLabel} from './mixedPaymentService';
-import {printThermalReceipt,printLetterInvoice} from './thermalPrinter';
+import {printThermalReceipt,printLetterInvoice,prepareThermalPrinter} from './thermalPrinter';
 import {thermalBrowserPageHtml} from './thermalPage';
 export type LayoutData={values:Record<string,string>;rows:Record<string,string>[];logo?:string;fiscal:boolean;title:string};
 const clamp=(v:unknown,min:number,max:number,fallback:number)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):fallback;
@@ -275,6 +275,10 @@ export function standardInvoiceLayout(settings:ErpSettings,paper?:StandardInvoic
  const layout=layoutFor(settings,'standard');
  if(!paper||paper===layout.paper)return layout;
  return {...layout,paper,orientation:paper==='ticket'?'portrait':layout.orientation,margin:Math.min(layout.margin,paper==='ticket'?12:25)};
+}
+export async function prepareInvoicePrinter(settings:ErpSettings,key:'pos-ticket'|'pos-letter'):Promise<void>{
+ const layout=layoutFor(settings,key);
+ if(invoicePrinterFor(settings,layout.paper))await prepareThermalPrinter();
 }
 export async function printInvoiceDocument(settings:ErpSettings,key:PrintDesignKey,data:LayoutData,standardPaper?:StandardInvoicePaper):Promise<{printer:string;signed:boolean}|null>{
  const layout=key==='standard'?standardInvoiceLayout(settings,standardPaper):layoutFor(settings,key);
