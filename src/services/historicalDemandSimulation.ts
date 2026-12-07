@@ -2,7 +2,7 @@ import type {Product,InventoryLot} from '../domain/types';
 import {estimateUnitCost,expiryRisk} from './purchasePlanner';
 export type HistoricalDemandRow={id:string;product_name:string;unit:string;source_code:string;quantity:number;invoices:number;last_sale:string|null;revenue:number};
 export type HistoricalDemandResult={from:string;to:string;days:number;rows:HistoricalDemandRow[]};
-const norm=(s:string)=>s.normalize('NFC').trim().replace(/\s+/g,' ').toUpperCase();
+const norm=(s:string)=>s.normalize('NFC').trim().replace(/\s+/g,' ').replace(/\s*([+-])\s*/g,'$1').toUpperCase();
 export function simulateHistoricalDemand(products:Product[],demand:HistoricalDemandResult,lots:InventoryLot[],fefoIds:number[],today:string,lead:number,coverage:number){
  const index=new Map(products.map(p=>[String(p.id),p])),fefo=new Set(fefoIds);
  return demand.rows.flatMap(d=>{
