@@ -369,3 +369,21 @@
  #root .app .farmi-simple-planner .table-wrap{max-height:40dvh}
  }
 }
+
+/* POS: compact sale summary, preserving all calculation and checkout logic. */
+@media screen{
+ #root .app .pos-checkout-compact{min-width:0;gap:8px;text-align:left}
+ #root .app .pos-checkout-compact>.customer-picker,#root .app .pos-checkout-compact>.checkout-rtn-field{width:100%;margin:0;min-width:0;text-align:left}
+ #root .app .pos-checkout-compact :is(.checkout-customer-name-field,.checkout-rtn-field){display:flex;flex-direction:column;align-items:stretch;gap:4px;text-align:left;font-size:12px;margin:0 0 4px}
+ #root .app .pos-checkout-compact :is(.checkout-customer-name-field,.checkout-rtn-field)>input{width:100%;min-width:0;margin:0;font-weight:400}
+ #root .app .pos-sale-summary{width:100%;min-width:0;margin:0;padding:8px 0 2px;border-top:1px solid var(--farmi-ui-line);text-align:left}
+ #root .app .pos-sale-summary h3{margin:0 0 7px;text-align:left;font-size:14px;font-weight:700;color:var(--farmi-ui-ink)}
+ #root .app .pos-sale-summary .summary-line{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;margin:0;border:0;text-align:left;font-size:13px;min-width:0}
+ #root .app .pos-sale-summary .summary-line strong{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+ #root .app .pos-sale-summary .pos-invoice-discount{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;margin:0;font-size:13px;font-weight:400;text-align:left}
+ #root .app .pos-discount-field{display:flex;align-items:center;gap:4px;width:86px;flex-shrink:0;min-width:0}
+ #root .app .pos-discount-field>input{width:100%;min-width:0;height:32px!important;min-height:32px!important;padding:4px 7px!important;margin:0!important;text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
+ #root .app .pos-checkout-compact>.checkout-grand-total{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;padding:9px 0;margin:0;border-top:1px solid var(--farmi-ui-line)}
+ #root .app .pos-checkout-compact>.checkout-grand-total strong{font-size:23px;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--farmi-ui-primary)}
+ #root .app .pos-checkout-compact>button.checkout-btn{width:100%;margin:0;min-height:38px;justify-content:center}
+}

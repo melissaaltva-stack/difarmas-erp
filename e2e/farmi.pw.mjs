@@ -2034,3 +2034,24 @@ test('Farmi Mobile catalog paginates filtered products without changing the orde
  await expect(page.locator('.mobile-cart')).toContainText('Móvil producto 01');
  expect(backend.commits()).toBe(0);
 });
+
+test('POS compact sale summary keeps line and invoice discounts combined correctly',async({page})=>{
+ const backend=await setup(page);backend.release();
+ await openPos(page);
+ const summary=page.locator('.pos-sale-summary');
+ await expect(summary).toBeVisible();
+ await expect(summary.getByText('Descuento por productos',{exact:true})).toHaveCount(0);
+ await expect(summary.locator('.summary-line')).toHaveCount(3);
+ const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
+ await search.fill('AUDIT-001');await search.press('Enter');
+ await page.getByRole('spinbutton',{name:'Porcentaje de descuento para Producto de auditoría',exact:true}).fill('10');
+ await summary.getByRole('spinbutton',{name:'Porcentaje de descuento al total de la factura',exact:true}).fill('20');
+ await expect(summary.locator('.summary-line').filter({hasText:'Subtotal'}).locator('strong')).toContainText('20.00');
+ await expect(summary.locator('.summary-line').filter({hasText:'Descuento total'}).locator('strong')).toContainText('5.60');
+ await expect(page.locator('.checkout-grand-total strong')).toContainText('14.40');
+ await expect(summary.locator('.summary-line').filter({hasText:'Utilidad estimada'}).locator('strong')).toContainText('4.40');
+ await page.setViewportSize({width:390,height:844});
+ await expect(summary).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
+ expect(backend.commits()).toBe(0);
+});
