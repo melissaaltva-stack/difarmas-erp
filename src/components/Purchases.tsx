@@ -43,7 +43,7 @@ export function Purchases({historicalSimulation=false,settings,products,sales,ad
   const [showRequestedProducts,setShowRequestedProducts]=useState(false);
   const [showPriorityRestock,setShowPriorityRestock]=useState(false);
   const incoming=useMemo(()=>pendingPurchaseQuantities(pendingPurchases),[pendingPurchases]);
-  const priorityRecommendations=useMemo(()=>section==='compras'&&restockReady?buildPurchaseRecommendations(products,sales,{historyDays:60,leadTimeDays:14,targetCoverageDays:30,adjustments}):[],[section,restockReady,products,sales,adjustments]);
+  const priorityRecommendations=useMemo(()=>section==='compras'&&restockReady?buildPurchaseRecommendations(products,sales,{historyDays:60,leadTimeDays:14,targetCoverageDays:30,adjustments,lots}):[],[section,restockReady,products,sales,adjustments,lots]);
   const priorityRows=useMemo(()=>priorityRestockRows(priorityRecommendations,cart,incoming,lots,fefoProductIds),[priorityRecommendations,cart,incoming,lots,fefoProductIds]);
   const pendingRequests=useMemo(()=>missingProductRequests.filter(request=>request.status==='Pendiente').length,[missingProductRequests]);
   const [showCostComparison,setShowCostComparison]=useState(false);
