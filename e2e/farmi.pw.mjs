@@ -84,6 +84,20 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
    const page=Math.min(body.p_page,Math.max(1,Math.ceil(rows.length/25)));
    return json({total:rows.length,page,rows:rows.slice((page-1)*25,page*25)});
   }
+  if(url.pathname==='/rest/v1/rpc/farmi_operational_history_page'){
+   const body=route.request().postDataJSON();historyReads.push(body);
+   const purchase=body.p_scope==='purchases';
+   const norm=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+   const day=r=>purchase?String(r.invoiceDate||r.date||'').slice(0,10):/^\d{4}-\d{2}-\d{2}$/.test(r.date)?r.date:new Intl.DateTimeFormat('en-CA',{timeZone:body.p_timezone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(r.date));
+   const rows=(fixture[body.p_scope]??[]).filter(r=>{
+    const p=fixture.products.find(p=>p.id===r.productId);
+    const text=purchase?[r.supplier,r.invoiceNumber,r.notes].join(' ').toLowerCase():norm([r.productName,p?.name,p?.code,r.type,r.note,r.referenceId].join(' '));
+    const query=String(body.p_search||'').trim();
+    return (!body.p_from||day(r)>=body.p_from)&&(!body.p_to||day(r)<=body.p_to)&&(!purchase||((!body.p_supplier||r.supplier===body.p_supplier)&&(!body.p_payment||r.paymentMethod===body.p_payment)))&&(purchase?text.includes(query.toLowerCase()):norm(query).split(/\s+/).every(t=>text.includes(t)));
+   }).sort((a,b)=>purchase?day(b).localeCompare(day(a))||b.id-a.id:String(b.date).localeCompare(String(a.date)));
+   const page=Math.min(body.p_page,Math.max(1,Math.ceil(rows.length/25)));
+   return json({total:rows.length,page,rows:rows.slice((page-1)*25,page*25)});
+  }
   if(url.pathname==='/rest/v1/rpc/farmi_next_invoice_number')return json({number:'FAC-00000001',sequence:1,kind:'pos'});
   if(['/rest/v1/rpc/farmi_shared_inventory_commit','/rest/v1/rpc/farmi_save_catalog_delta','/rest/v1/rpc/farmi_save_purchase_delta','/rest/v1/rpc/farmi_save_shared_product_delta','/rest/v1/rpc/farmi_save_pos_sale_delta'].includes(url.pathname)){
    const body=route.request().postDataJSON();

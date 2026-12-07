@@ -5,6 +5,7 @@ import {SalesPriorityManager} from './SalesPriority';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ListExportActions } from './ListExportActions';
 import { ListPagination, useListPagination } from './ListPagination';
+import {useOperationalHistory} from '../hooks/useOperationalHistory';
 import type { ProductCostHistoryEntry } from '../domain/types';
 const ProductExcelImport=lazy(()=>import('./ProductExcelImport').then(m=>({default:m.ProductExcelImport})));
 import { QuickSupplierModal } from './QuickSupplierModal';
@@ -46,7 +47,7 @@ const makeBarcode = (products: Product[]) => {
   return code;
 };
 
-export function Inventory({countUserId,canApplyCount=false,onApplyCount,reservedProductIds=[],canManagePriority=false,products, allProducts, search, setSearch, movements, lots, lotKardex, fefoProductIds, onAddOpeningLot, onActivateFefo, onAdjustLot, onFraction, transfers, onCreateTransfer, onReceiveTransfer, canWriteTransfers, branches, warehouses, onNew, onEdit, settings, setSettings, onImportProducts, onDelete,onRestore}:{countUserId:string;canApplyCount?:boolean;onApplyCount:(lines:PhysicalCountLine[],note:string)=>Promise<boolean>;reservedProductIds?:number[];canManagePriority?:boolean;products:Product[];allProducts:Product[];search:string;setSearch:(v:string)=>void;movements:InventoryMovement[];lots:InventoryLot[];lotKardex:LotKardexMovement[];fefoProductIds:number[];onAddOpeningLot:(productId:number,lotCode:string,expiry:string,quantity:number,unitCost:number,supplier:string)=>boolean;onActivateFefo:(productId:number)=>boolean;onAdjustLot:(lotId:string,delta:number,note:string)=>boolean;onFraction:(sourceId:number,packageQuantity:number,unitsPerPackage:number,presentationName:string,unitsPerPresentation:number,baseUnitName:string)=>boolean;onNew:()=>void;onEdit:(p:Product)=>void;transfers:InventoryTransfer[];onCreateTransfer:(origin:string,destination:string,productId:number,quantity:number,note:string)=>InventoryTransfer|null;onReceiveTransfer:(id:string)=>boolean;canWriteTransfers:boolean;branches:BranchConfig[];warehouses:WarehouseConfig[];settings:ErpSettings;setSettings:(s:ErpSettings)=>void;onImportProducts:(rows:Array<Omit<Product,'id'>>)=>number;onDelete:(id:number)=>Promise<boolean>;onRestore:(id:number)=>Promise<boolean>}) {
+export function Inventory({remoteHistory=false,countUserId,canApplyCount=false,onApplyCount,reservedProductIds=[],canManagePriority=false,products, allProducts, search, setSearch, movements, lots, lotKardex, fefoProductIds, onAddOpeningLot, onActivateFefo, onAdjustLot, onFraction, transfers, onCreateTransfer, onReceiveTransfer, canWriteTransfers, branches, warehouses, onNew, onEdit, settings, setSettings, onImportProducts, onDelete,onRestore}:{remoteHistory?:boolean;countUserId:string;canApplyCount?:boolean;onApplyCount:(lines:PhysicalCountLine[],note:string)=>Promise<boolean>;reservedProductIds?:number[];canManagePriority?:boolean;products:Product[];allProducts:Product[];search:string;setSearch:(v:string)=>void;movements:InventoryMovement[];lots:InventoryLot[];lotKardex:LotKardexMovement[];fefoProductIds:number[];onAddOpeningLot:(productId:number,lotCode:string,expiry:string,quantity:number,unitCost:number,supplier:string)=>boolean;onActivateFefo:(productId:number)=>boolean;onAdjustLot:(lotId:string,delta:number,note:string)=>boolean;onFraction:(sourceId:number,packageQuantity:number,unitsPerPackage:number,presentationName:string,unitsPerPresentation:number,baseUnitName:string)=>boolean;onNew:()=>void;onEdit:(p:Product)=>void;transfers:InventoryTransfer[];onCreateTransfer:(origin:string,destination:string,productId:number,quantity:number,note:string)=>InventoryTransfer|null;onReceiveTransfer:(id:string)=>boolean;canWriteTransfers:boolean;branches:BranchConfig[];warehouses:WarehouseConfig[];settings:ErpSettings;setSettings:(s:ErpSettings)=>void;onImportProducts:(rows:Array<Omit<Product,'id'>>)=>number;onDelete:(id:number)=>Promise<boolean>;onRestore:(id:number)=>Promise<boolean>}) {
   const [showArchived,setShowArchived]=useState(false);
   const archivedProducts=useMemo(()=>allProducts.filter(p=>Boolean(p.archivedAt)),[allProducts]);
   const [expiryDate,setExpiryDate]=useState(()=>localDateKey());
@@ -137,8 +138,10 @@ export function Inventory({countUserId,canApplyCount=false,onApplyCount,reserved
   const pagedExpiryProducts = filteredExpiryProducts.slice((expiryPage - 1) * expiryPageSize, expiryPage * expiryPageSize);
   const toggle = (id:number, checked:boolean) => setSelected(current => checked ? [...new Set([...current,id])] : current.filter(x => x !== id));
   const selectVisible = (checked:boolean) => {const ids=new Set(visibleProducts.map(p=>p.id));setSelected(current=>checked?[...new Set([...current,...ids])]:current.filter(id=>!ids.has(id)));};
+  const movementProductsById=useMemo(()=>new Map(allProducts.map(product=>[product.id,product])),[allProducts]);
   const movementIndex = useMemo(() => {
-    const productsById = new Map(allProducts.map(product => [product.id, product]));
+    if(activeInventoryTab!=='movements')return [];
+    const productsById=movementProductsById;
     return movements.map(movement => {
       const product = productsById.get(movement.productId);
       const date = dateKey(String(movement.date ?? ''));
@@ -150,7 +153,7 @@ export function Inventory({countUserId,canApplyCount=false,onApplyCount,reserved
           movement.type, movement.note, movement.referenceId].join(' ')),
       };
     }).sort((a,b) => String(b.movement.date).localeCompare(String(a.movement.date)));
-  }, [movements, allProducts]);
+  }, [movements, movementProductsById,activeInventoryTab]);
   const filteredMovements = useMemo(() => {
     const terms = normalizeMovementSearch(movementSearch).split(/\s+/).filter(Boolean);
     const hasDateFilter = Boolean(movementFrom || movementTo);
@@ -160,8 +163,10 @@ export function Inventory({countUserId,canApplyCount=false,onApplyCount,reserved
       (!movementTo || date <= movementTo) &&
       terms.every(term => text.includes(term)));
   }, [movementIndex, movementFrom, movementTo, movementSearch]);
-  const movementPageCount = Math.max(1,Math.ceil(filteredMovements.length/movementPageSize));
-  const visibleMovements = filteredMovements.slice((movementPage-1)*movementPageSize,movementPage*movementPageSize);
+  const localMovementRows=useMemo(()=>filteredMovements.map(row=>row.movement),[filteredMovements]);
+  const movementHistory=useOperationalHistory('inventoryMovements',countUserId,remoteHistory&&activeInventoryTab==='movements',{from:movementFrom,to:movementTo,search:movementSearch},movementPage,localMovementRows);
+  const movementPageCount=movementHistory.pages,currentMovementPage=movementHistory.page;
+  const visibleMovements=movementHistory.rows.map(movement=>({movement,code:movementProductsById.get(movement.productId)?.code}));
   return <div className="content inventory-page">
     <div className="page-head inventory-page-head-compact"><div className="inventory-actions"><button className="secondary" onClick={()=>setLabelsOpen(true)} disabled={selected.length===0}><Printer size={17}/> Imprimir etiquetas ({selected.length})</button><button className="primary" onClick={onNew}><Plus size={17}/> Nuevo producto</button></div></div>
     <div className="inventory-tabs-bar standard-invoice-shortcuts" role="tablist" aria-label="Secciones de inventario">
@@ -217,19 +222,19 @@ export function Inventory({countUserId,canApplyCount=false,onApplyCount,reserved
     {activeInventoryTab==='movements'&&<div className="inventory-tab-panel">
       <div className="inventory-toolbar card">
         <div className="search"><Search size={17}/><input aria-label="Buscar movimientos" value={movementSearch} onChange={e=>{setMovementSearch(e.target.value);setMovementPage(1);}} placeholder="Buscar por nombre, código, tipo o referencia..." /></div>
-        <span className="count" aria-live="polite">{filteredMovements.length} movimientos</span>
+        <span className="count" aria-live="polite">{movementHistory.loading?'Consultando…':movementHistory.total+' movimientos'}</span>
       </div>
       <section className="card table-wrap" aria-labelledby="inventory-movement-history">
         <div className="card-title">
           <div><h3 id="inventory-movement-history">Historial de movimientos</h3></div>
-          <ListExportActions title="Historial de movimientos" rows={filteredMovements} columns={[
-            {title:'Fecha',value:row=>formatMovementDate(row.movement.date)},
-            {title:'Producto',value:row=>row.movement.productName},
-            {title:'Tipo',value:row=>row.movement.type},
-            {title:'Cantidad',value:row=>row.movement.quantity},
-            {title:'Stock antes',value:row=>row.movement.stockBefore},
-            {title:'Stock después',value:row=>row.movement.stockAfter},
-            {title:'Costo unitario',value:row=>row.movement.unitCost},
+          <ListExportActions title="Historial de movimientos" rows={localMovementRows} loadRows={movementHistory.loadRows} total={movementHistory.total} disabled={movementHistory.loading||Boolean(movementHistory.error)} columns={[
+            {title:'Fecha',value:row=>formatMovementDate(row.date)},
+            {title:'Producto',value:row=>row.productName},
+            {title:'Tipo',value:row=>row.type},
+            {title:'Cantidad',value:row=>row.quantity},
+            {title:'Stock antes',value:row=>row.stockBefore},
+            {title:'Stock después',value:row=>row.stockAfter},
+            {title:'Costo unitario',value:row=>row.unitCost},
           ]}/>
           <History size={20}/>
         </div>
@@ -250,14 +255,14 @@ export function Inventory({countUserId,canApplyCount=false,onApplyCount,reserved
             <td>{formatMovementDate(m.date)}</td>
             <td><strong>{m.productName}</strong>{code&&<small>{code}</small>}</td>
             <td>{m.type}</td><td>{m.quantity}</td><td>{m.stockBefore}</td><td>{m.stockAfter}</td><td>{money(m.unitCost)}</td>
-          </tr>)}{filteredMovements.length===0&&<tr><td colSpan={7}>No hay movimientos para los filtros seleccionados.</td></tr>}</tbody>
+          </tr>)}{movementHistory.loading?<tr><td colSpan={7} role="status">Consultando movimientos…</td></tr>:movementHistory.error?<tr><td colSpan={7}><p role="alert">{movementHistory.error}</p><button className="secondary" onClick={movementHistory.retry}>Reintentar</button></td></tr>:movementHistory.total===0&&<tr><td colSpan={7}>No hay movimientos para los filtros seleccionados.</td></tr>}</tbody>
         </table></div>
-        {filteredMovements.length>0&&<div className="inventory-movement-pagination">
-          <span>{(movementPage-1)*movementPageSize+1}–{Math.min(movementPage*movementPageSize,filteredMovements.length)} de {filteredMovements.length}</span>
+        {movementHistory.total>0&&<div className="inventory-movement-pagination">
+          <span>{(currentMovementPage-1)*movementPageSize+1}–{Math.min(currentMovementPage*movementPageSize,movementHistory.total)} de {movementHistory.total}</span>
           <div>
-            <button type="button" className="secondary" disabled={movementPage<=1} onClick={()=>setMovementPage(page=>Math.max(1,page-1))}>Anterior</button>
-            <span>Página {movementPage} de {movementPageCount}</span>
-            <button type="button" className="secondary" disabled={movementPage>=movementPageCount} onClick={()=>setMovementPage(page=>Math.min(movementPageCount,page+1))}>Siguiente</button>
+            <button type="button" className="secondary" disabled={currentMovementPage<=1} onClick={()=>setMovementPage(currentMovementPage-1)}>Anterior</button>
+            <span>Página {currentMovementPage} de {movementPageCount}</span>
+            <button type="button" className="secondary" disabled={currentMovementPage>=movementPageCount} onClick={()=>setMovementPage(currentMovementPage+1)}>Siguiente</button>
           </div>
         </div>}
       </section>
