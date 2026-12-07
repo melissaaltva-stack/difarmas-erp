@@ -271,3 +271,55 @@
   }
   #root .app .sidebar-footer {flex:0 0 auto}
 }
+
+/* Shared list/report fields and indicators: use native cards and shared theme tokens.
+   Scoped to screen and opt-in components; POS, invoice geometry and print are unchanged. */
+@media screen {
+ #root .app .farmi-filter-grid {
+  display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin:8px 0 12px;min-width:0;
+ }
+ #root .app .farmi-filter-grid > label {
+  display:flex;flex:1 1 160px;flex-direction:column;align-items:stretch;gap:4px;
+  min-width:0;margin:0;text-align:start!important;font-size:var(--farmi-ui-meta)!important;
+  color:var(--farmi-ui-caption);line-height:1.35;
+ }
+ #root .app .farmi-filter-grid > label > :is(input,select) {
+  box-sizing:border-box;width:100%;min-width:0;height:var(--farmi-control-height)!important;
+  min-height:var(--farmi-control-height)!important;margin:0!important;
+  padding:0 10px!important;border:1px solid var(--farmi-ui-line)!important;
+  border-radius:var(--farmi-control-radius)!important;background:var(--farmi-ui-field);
+  color:var(--farmi-ui-ink);text-align:start!important;font:inherit;
+ }
+ #root .app .farmi-filter-grid > button {
+  flex:0 0 auto;min-height:var(--farmi-control-height)!important;max-width:100%;
+  margin:0!important;align-self:flex-end;
+ }
+ #root .app .farmi-shared-metrics.grid.metrics {
+  display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))!important;
+  gap:8px!important;margin:8px 0 12px;min-width:0;
+ }
+ #root .app .farmi-shared-metrics > .metric {
+  padding:12px!important;margin:0!important;min-height:84px;min-width:0;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:5px;
+  background:var(--farmi-ui-paper);overflow-wrap:anywhere;
+ }
+ #root .app .farmi-shared-metrics > .metric > span {color:var(--farmi-ui-caption);font-size:var(--farmi-ui-font);line-height:1.35}
+ #root .app .farmi-shared-metrics > .metric > strong {margin:0!important;font-variant-numeric:tabular-nums}
+ #root .app .farmi-shared-metrics > .metric > small {font-size:var(--farmi-ui-meta);color:var(--farmi-ui-caption);line-height:1.35}
+ #root .app .farmi-metric-label {display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}
+ #root .app .farmi-metric-label svg {flex:0 0 16px;color:var(--farmi-ui-primary)}
+ #root .app .farmi-filter-toolbar {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0;min-width:0}
+ #root .app .farmi-filter-toolbar > input {flex:1 1 180px;min-width:0;height:var(--farmi-control-height)!important}
+ #root .app .farmi-filter-toolbar > :is(button,.list-export-actions) {margin-inline-start:auto}
+ #root .app .card-title h3 > svg {vertical-align:middle;margin-inline-end:4px;flex:none}
+ #root .app .historical-sales-content {display:grid;gap:8px;min-width:0}
+ #root .app .historical-sales-content > .card {margin:0!important}
+ #root .app .historical-sales-content > .card > .table-wrap {max-width:100%;overflow:auto}
+ @media(max-width:600px){
+  #root .app .farmi-filter-grid > label {flex:1 1 140px}
+  #root .app .farmi-filter-grid > button {flex:1 1 120px}
+  #root .app .farmi-shared-metrics.grid.metrics {grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  #root .app .farmi-shared-metrics > .metric > strong {font-size:18px!important}
+ }
+ @media(max-width:360px){#root .app .farmi-shared-metrics.grid.metrics {grid-template-columns:minmax(0,1fr)!important}}
+}
