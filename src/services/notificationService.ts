@@ -5,7 +5,8 @@ export type AlertCategory='Inventario'|'Pedidos'|'Finanzas'|'Rentabilidad'|'Sist
 export type FarmiAlert={id:string;version:string;title:string;description:string;priority:AlertPriority;category:AlertCategory;target:Module};
 export type BackupHealth={status:'failed'|'late';version:string;description:string}|null;
 export type AlertInput={products:Product[];lots:InventoryLot[];fefoIds:number[];orders:OrderRecord[];receivables:Receivable[];payables:Payable[];checkMargins:boolean;syncError:boolean;today:string;backupHealth?:BackupHealth;storeAlerts?:FarmiAlert[]};
-const money=(n:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'}).format(n);
+const moneyFormatter=new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'});
+const money=(n:number)=>moneyFormatter.format(n);
 const valid=(s:string)=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
 const days=(a:string,b:string)=>(Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000;
 export function buildNotifications(input:AlertInput):FarmiAlert[]{
