@@ -2143,3 +2143,25 @@ test('POS invoice history requests bounded pages and filters from the server',as
  await expect(dialog.getByText('PAGE-001',{exact:true})).toBeVisible();
  expect(backend.historyReads.map(x=>x.p_page)).toContain(3);expect(backend.commits()).toBe(0);
 });
+
+test('movement history fetches all pages for Excel independently of the visible page',async({page})=>{
+ const movements=Array.from({length:61},(_,i)=>({id:i+1,date:new Date(Date.UTC(2026,0,1,12,0,i)).toISOString(),productId:1,productName:'Movimiento prueba '+String(i+1).padStart(3,'0'),type:'Compra',quantity:1,stockBefore:i,stockAfter:i+1,unitCost:10,referenceId:'REF-'+i}));
+ const backend=await setup(page,{fixture:{...empty,inventoryMovements:movements}});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ await page.getByRole('tab',{name:/Historial de movimientos/}).click();
+ const history=page.getByRole('region',{name:'Historial de movimientos',exact:true});
+ await expect(history.getByText('1–25 de 61',{exact:true})).toBeVisible();
+ await history.getByRole('button',{name:'Siguiente',exact:true}).click();
+ await expect(history.getByText('26–50 de 61',{exact:true})).toBeVisible();
+ const downloadPromise=page.waitForEvent('download');
+ await history.getByRole('button',{name:'Excel',exact:true}).click();
+ const download=await downloadPromise;
+ const stream=await download.createReadStream();
+ let text='';for await(const chunk of stream)text+=chunk.toString();
+ expect(text).toContain('Registros: 61');
+ expect(text).toContain('Movimiento prueba 001');
+ expect(text).toContain('Movimiento prueba 061');
+ expect(backend.historyReads.filter(r=>r.p_scope==='inventoryMovements').map(r=>r.p_page)).toContain(3);
+ expect(backend.commits()).toBe(0);
+});
