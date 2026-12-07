@@ -72,8 +72,18 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
   }
   if(url.pathname==='/rest/v1/rpc/farmi_shared_inventory_read')return json({state:fixture,inventory_revision:'audit-rev-1',personal_revision:null});
   if(url.pathname==='/rest/v1/rpc/farmi_next_invoice_number')return json({number:'FAC-00000001',sequence:1,kind:'pos'});
-  if(url.pathname==='/rest/v1/rpc/farmi_shared_inventory_commit'){
-   commits++;patches.push(route.request().postDataJSON().p_patch);await gate;
+  if(['/rest/v1/rpc/farmi_shared_inventory_commit','/rest/v1/rpc/farmi_save_catalog_delta','/rest/v1/rpc/farmi_save_purchase_delta','/rest/v1/rpc/farmi_save_shared_product_delta'].includes(url.pathname)){
+   const body=route.request().postDataJSON();
+   // Exercise the current RPC contracts, recording the logical changes without bypassing server confirmation.
+   let patch=body.p_patch;
+   if(url.pathname.endsWith('_product_delta')){
+    const next=body.p_is_new?[...fixture.products,body.p_product]:fixture.products.map(p=>p.id===body.p_product.id?body.p_product:p);
+    patch={products:next,...(body.p_movement?{inventoryMovements:[body.p_movement]}:{})};
+   }else if(Array.isArray(body.p_changed_products)){
+    patch={...patch,products:fixture.products.map(p=>body.p_changed_products.find(next=>next.id===p.id)??p)};
+   }
+   if(!patch||typeof patch!=='object')return json({code:'22023',message:'Missing patch'},400);
+   commits++;patches.push(patch);await gate;
    if(deny)return json({code:'40001',message:'Inventory revision conflict',details:null,hint:null},409);
    return json({inventory_revision:'audit-rev-2',personal_revision:'2026-12-01T16:00:00Z'});
   }
@@ -244,7 +254,7 @@ const visualRoutes=[
  ['Inventario',null,'Inventario'],
  ['Clientes','Registros de clientes','Clientes'],
  ['Compras','Nueva compra','Nueva compra'],
- ['Compras','Proveedores','Proveedores'],
+ ['Compras','Registros de proveedores','Proveedores'],
  ['Finanzas','Resumen financiero','Resumen financiero'],
  ['Finanzas','Cuentas por cobrar','Cuentas por cobrar'],
  ['Finanzas','Cuentas por pagar','Cuentas por pagar'],
@@ -412,7 +422,7 @@ for(const mode of [{name:'desktop-dark',width:1440,height:900,dark:true},{name:'
   await visualNavigate(page,'Clientes','Registros de clientes','Clientes',mobile);
   await page.getByRole('button',{name:'Nuevo cliente',exact:true}).click();
   await inspectDialog(page,testInfo,mode,'cliente','.customer-form-modal','Cancelar');
-  await visualNavigate(page,'Compras','Proveedores','Proveedores',mobile);
+  await visualNavigate(page,'Compras','Registros de proveedores','Proveedores',mobile);
   await page.getByRole('button',{name:'Nuevo proveedor',exact:true}).click();
   await inspectDialog(page,testInfo,mode,'proveedor','[aria-labelledby="supplier-modal-title"]','Cerrar');
   await visualNavigate(page,'Compras','Nueva compra','Nueva compra',mobile);
@@ -534,7 +544,7 @@ test.describe('inventory movement history',()=>{
   await visualNavigate(page,'Inventario',null,'Inventario',false);
   await page.getByRole('tab',{name:/Historial de movimientos/}).click();
   const history=page.getByRole('region',{name:'Historial de movimientos',exact:true});
-  const search=history.getByRole('textbox',{name:'Buscar movimientos',exact:true});
+  const search=page.getByRole('textbox',{name:'Buscar movimientos',exact:true});
   const rows=history.locator('tbody tr');
   await expect(rows).toHaveCount(2);
   await search.fill('  COMPRA   capsulas  ');
@@ -616,7 +626,7 @@ test('sales priorities appear in four selling modules and exclude unsafe invento
  await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
  for(const [parent,child,title] of visualRoutes.slice(1,5)){
   await visualNavigate(page,parent,child,title,false);
-  const ticker=page.getByRole('region',{name:'Vencimientos urgentes'});
+  const ticker=page.getByRole('region',{name:'Próximos vencimientos'});
   await expect(ticker).toBeVisible();
   await expect(ticker.getByRole('button',{name:/Localizar Producto prioritario de prueba/})).toBeVisible();
   const trigger=page.getByRole('button',{name:/^Por vencer/});
@@ -681,12 +691,14 @@ for(const mode of [{name:'desktop',width:1440,height:900,dark:false},{name:'mobi
    await expect(textarea).toHaveValue('Notas de prueba');
    if(title==='Pedidos guardados'){
     await editor.getByRole('button',{name:'Imprimir pedido',exact:true}).click();
+ await page.getByRole('dialog',{name:'Imprimir pedido',exact:true}).getByRole('button',{name:'Imprimir',exact:true}).click();
     const printed=page.locator('iframe[data-print-called="yes"]').last().contentFrame();
     await expect(printed.locator('.receipt')).not.toContainText('Notas de prueba');
    }
    await include.click();await expect(include).toBeChecked();
    if(title==='Pedidos guardados'){
     await editor.getByRole('button',{name:'Imprimir pedido',exact:true}).click();
+ await page.getByRole('dialog',{name:'Imprimir pedido',exact:true}).getByRole('button',{name:'Imprimir',exact:true}).click();
     await expect(page.locator('iframe[data-print-called="yes"]')).toHaveCount(2);
     const printed=page.locator('iframe[data-print-called="yes"]').last().contentFrame();
     await expect(printed.locator('.receipt')).toContainText('Notas de prueba');
@@ -717,9 +729,9 @@ test('urgent expiry ticker rotates, pauses and only searches products',async({pa
  const backend=await setup(page,{fixture});backend.release();
  await page.clock.install();
  await openPos(page);
- const ticker=page.getByRole('region',{name:'Vencimientos urgentes'});
+ const ticker=page.getByRole('region',{name:'Próximos vencimientos'});
  await expect(ticker.getByRole('button',{name:/Localizar Primero urgente/})).toBeVisible();
- await expect(ticker).not.toContainText('Vencimiento lejano');
+ await expect(ticker).not.toContainText('Vencido');
  await page.clock.runFor(5100);
  await expect(ticker.getByRole('button',{name:/Localizar Segundo urgente/})).toBeVisible();
  await ticker.getByRole('button',{name:'Pausar rotación'}).click();await page.mouse.move(1,1);await page.locator('body').click({position:{x:1,y:1}});
@@ -734,17 +746,15 @@ test('urgent expiry ticker rotates, pauses and only searches products',async({pa
  const box=await ticker.boundingBox();expect(box.height).toBe(28);expect(box.x+box.width).toBeLessThanOrEqual(391);
 });
 
-test('urgent expiry ticker stays visible without urgent products and retains full reminder',async({page})=>{
+test('expiry ticker includes early warnings up to 120 days and retains full reminder',async({page})=>{
  const d=new Date();d.setDate(d.getDate()+45);const expiry=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
  const backend=await setup(page,{fixture:{...empty,products:[{...product,expiry,name:'Producto a 45 días'}]}});backend.release();
  await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
  for(const [parent,child,title] of visualRoutes.slice(1,5)){
   await visualNavigate(page,parent,child,title,false);
-  const ticker=page.getByRole('region',{name:'Vencimientos urgentes'});
+  const ticker=page.getByRole('region',{name:'Próximos vencimientos'});
   await expect(ticker).toBeVisible();
-  await expect(ticker).toContainText('Sin vencimientos urgentes (1–30 días)');
-  await expect(ticker).not.toContainText('Producto a 45 días');
-  await expect(ticker.locator('button')).toHaveCount(0);
+  await expect(ticker.getByRole('button',{name:/Localizar Producto a 45 días/})).toBeVisible();
   await page.getByRole('button',{name:/^Por vencer/}).click();
   const reminder=page.getByRole('dialog',{name:'Productos próximos a vencer'});
   await expect(reminder.getByText('Producto a 45 días',{exact:true})).toBeVisible();
@@ -1103,7 +1113,10 @@ test('pending orders reprint the selected saved order without opening it for edi
  await expect(pending).toBeVisible();
 
  await pending.getByRole('button',{name:'Reimprimir pedido PED-PRUEBA-42',exact:true}).click();
+ await page.getByRole('dialog',{name:'Imprimir pedido',exact:true}).getByRole('button',{name:'Imprimir',exact:true}).click();
+ await page.getByRole('button',{name:/Pedidos pendientes/}).click();
  await pending.getByRole('button',{name:'Reimprimir pedido PED-PRUEBA-41',exact:true}).click();
+ await page.getByRole('dialog',{name:'Imprimir pedido',exact:true}).getByRole('button',{name:'Imprimir',exact:true}).click();
  const frames=page.locator('iframe[data-print-called="yes"]');
  await expect(frames).toHaveCount(2);
  const second=await frames.first().contentFrame().locator('.receipt').textContent();
@@ -1114,7 +1127,7 @@ test('pending orders reprint the selected saved order without opening it for edi
  expect(second).not.toContain('PED-PRUEBA-41');
  expect(second).not.toContain('PED-AUDIT-1');
  expect(first).toContain('PED-PRUEBA-41');
- await expect(pending).toBeVisible();
+ await expect(pending).toHaveCount(0);
  await expect(page.getByRole('textbox',{name:'Nombre de la pestaña del pedido PED-PRUEBA-42',exact:true})).toHaveCount(0);
  expect(backend.commits()).toBe(0);
 });
@@ -1282,6 +1295,7 @@ test('a compact reprint fits an order with one product and its totals on one pag
  await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
  await page.getByRole('button',{name:/Pedidos pendientes/}).click();
  await page.getByRole('button',{name:'Reimprimir pedido '+saved.number,exact:true}).click();
+ await page.getByRole('dialog',{name:'Imprimir pedido',exact:true}).getByRole('button',{name:'Imprimir',exact:true}).click();
  const printed=page.locator('iframe[data-print-called="yes"]');
  await expect(printed).toHaveCount(1);
  const receipt=printed.contentFrame().locator('.receipt');
@@ -1358,6 +1372,7 @@ test('the saved order format is used to print drafts and reprint pending orders'
   };
  });
  await pending.getByRole('button',{name:'Reimprimir pedido PED-FORMATO-43',exact:true}).click();
+ await page.getByRole('dialog',{name:'Imprimir pedido',exact:true}).getByRole('button',{name:'Imprimir',exact:true}).click();
  const printFrame=page.locator('iframe[data-farmi-document-print]');
  const frames=page.locator('iframe[data-print-called="yes"]');
  try{
@@ -1376,14 +1391,14 @@ test('the saved order format is used to print drafts and reprint pending orders'
  expect(printedFields).toEqual(previewFields.filter(([id])=>printedIds.has(id)));
  expect(previewStyles).toContain('@page{size:A5 portrait');
  expect(await savedPrint.locator('style').textContent()).toBe(previewStyles);
- await expect(pending).toBeVisible();
- await pending.getByRole('button',{name:'Cerrar pedidos pendientes',exact:true}).click();
+ await expect(pending).toHaveCount(0);
 
  const editor=page.locator('.order-editor:visible');
  await editor.getByRole('textbox',{name:'Buscar producto',exact:true}).fill(product.code);
  await editor.locator('.invoice-product-add:visible').first().click();
  await editor.getByRole('textbox',{name:'Notas del pedido',exact:true}).fill('Observación del borrador');
  await editor.getByRole('button',{name:'Imprimir pedido',exact:true}).click();
+ await page.getByRole('dialog',{name:'Imprimir pedido',exact:true}).getByRole('button',{name:'Imprimir',exact:true}).click();
  const draftPrint=frames.last().contentFrame();
  await expect(frames).toHaveCount(2);
  await expect(draftPrint.locator('.receipt')).toContainText('Pedido personalizado');
@@ -1398,6 +1413,7 @@ test('the saved order format is used to print drafts and reprint pending orders'
  await editor.locator('.invoice-payment-inline select').selectOption('Transferencia');
  await editor.locator('.invoice-field-max-date input').fill('2099-12-30');
  await editor.getByRole('button',{name:'Imprimir pedido',exact:true}).click();
+ await page.getByRole('dialog',{name:'Imprimir pedido',exact:true}).getByRole('button',{name:'Imprimir',exact:true}).click();
  await expect(frames).toHaveCount(3);
  const draftReceipt=frames.last().contentFrame().locator('.receipt');
  await expect(draftReceipt.locator('[data-layout-id="number"]')).toContainText('Borrador');
@@ -1417,6 +1433,7 @@ test('the saved order format is used to print drafts and reprint pending orders'
  expect(number).toMatch(/^PED-\d{6}$/);
  await page.getByRole('button',{name:/Pedidos pendientes/}).click();
  await pending.getByRole('button',{name:'Reimprimir pedido '+number,exact:true}).click();
+ await page.getByRole('dialog',{name:'Imprimir pedido',exact:true}).getByRole('button',{name:'Imprimir',exact:true}).click();
  await expect(frames).toHaveCount(4);
  const reprinted=frames.last().contentFrame().locator('.receipt');
  await expect(reprinted).toContainText('Entregar en recepción');
@@ -1475,8 +1492,8 @@ test('the base invoice, purchase order, delivery order and quote use their saved
  await page.getByRole('button',{name:'Imprimir orden de entrega',exact:true}).click();
  await assertPrint(4,'Orden de entrega personalizada','PED-ENTREGA-40','@page{size:A5 landscape;margin:13mm}');
  await expect(printed.last().contentFrame().locator('thead')).not.toContainText('Precio');
- await page.getByRole('button',{name:'Cerrar detalle',exact:true}).click();
- await page.getByRole('button',{name:'Cerrar pedidos pendientes',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Cerrar detalle',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('dialog',{name:'Pedidos pendientes',exact:true})).toHaveCount(0);
  await visualNavigate(page,'Facturación','Cotizaciones','Cotizaciones',false);
  await page.getByRole('textbox',{name:'Buscar producto',exact:true}).fill(product.code);
  await page.locator('.invoice-product-add:visible').first().click();
