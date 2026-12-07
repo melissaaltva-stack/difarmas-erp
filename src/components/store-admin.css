@@ -104,3 +104,57 @@
   #root .app .store-admin-page .store-setting-card > button {justify-self:stretch}
  }
 }
+
+/* Sanitary review is a focused, self-contained dialog, not a row above the list. */
+@media screen {
+ #root .app .store-admin-page .store-sanitary-dialog {position:fixed;inset:0;margin:auto;padding:0;width:min(760px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 28px);overflow:hidden;border:1px solid var(--farmi-ui-line);border-radius:11px;background:var(--farmi-ui-field);color:var(--farmi-ui-ink);box-shadow:0 16px 55px #0005;text-align:left}
+ #root .app .store-admin-page .store-sanitary-dialog[open] {display:flex;flex-direction:column}
+ #root .app .store-admin-page .store-sanitary-dialog::backdrop {background:rgba(15,35,31,.46)}
+ #root .app .store-admin-page .store-review-header {display:flex;flex:none;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--farmi-ui-line)}
+ #root .app .store-admin-page .store-review-header > div {flex:1;min-width:0}
+ #root .app .store-admin-page .store-review-header h3 {margin:0 0 3px;text-align:left;font-size:inherit;font-weight:700}
+ #root .app .store-admin-page .store-review-header strong {display:block;color:var(--farmi-ui-caption);overflow-wrap:anywhere;font-weight:500}
+ #root .app .store-admin-page .store-review-body {min-height:0;overflow:auto;padding:14px 16px;display:grid;gap:12px}
+ #root .app .store-admin-page .store-review-meta {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px;border:1px solid var(--farmi-ui-line);border-radius:8px}
+ #root .app .store-admin-page .store-review-meta > div {min-width:0;text-align:left}
+ #root .app .store-admin-page .store-review-meta small {display:block;color:var(--farmi-ui-caption);margin:0 0 3px}
+ #root .app .store-admin-page .store-review-meta strong {display:block;overflow-wrap:anywhere;font-weight:600}
+ #root .app .store-admin-page .store-review-note {margin:0;text-align:left!important;color:var(--farmi-ui-caption);line-height:1.45}
+ #root .app .store-admin-page .store-review-form {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:0;align-items:start}
+ #root .app .store-admin-page .store-review-form label {margin:0;text-align:left}
+ #root .app .store-admin-page .store-review-form textarea {min-height:80px}
+ #root .app .store-admin-page .store-review-evidence {grid-column:1/-1}
+ #root .app .store-admin-page .store-review-counter {display:block;text-align:right;color:var(--farmi-ui-caption);margin-top:3px}
+ #root .app .store-admin-page .store-review-confirm {grid-column:1/-1;display:flex;align-items:flex-start;gap:7px;line-height:1.4}
+ #root .app .store-admin-page .store-review-confirm input {flex:none;margin-top:3px}
+ #root .app .store-admin-page .store-review-history {border-top:1px solid var(--farmi-ui-line);padding-top:10px}
+ #root .app .store-admin-page .store-review-history-content {padding-top:10px}
+ #root .app .store-admin-page .store-review-history-content h4 {text-align:left;margin:0 0 8px}
+ #root .app .store-admin-page .store-review-history .table-wrap table {min-width:580px;table-layout:auto}
+ #root .app .store-admin-page .store-review-history td:last-child {overflow-wrap:anywhere}
+ #root .app .store-admin-page .store-review-footer {display:flex;justify-content:flex-end;align-items:center;gap:8px;flex:none;padding:12px 16px;border-top:1px solid var(--farmi-ui-line)}
+ /* Reserve a fixed action column; reduce the desktop minimum to fit the main pane. */
+ #root .app .store-admin-page .store-publication .store-catalog-table table {width:100%;min-width:940px!important;table-layout:fixed;border-collapse:separate;border-spacing:0}
+ #root .app .store-admin-page .store-catalog-table :is(th,td) {padding:9px 8px}
+ #root .app .store-admin-page .store-catalog-table th:nth-child(1) {width:20%}
+ #root .app .store-admin-page .store-catalog-table th:nth-child(2) {width:12%}
+ #root .app .store-admin-page .store-catalog-table th:nth-child(3) {width:18%}
+ #root .app .store-admin-page .store-catalog-table th:nth-child(4) {width:17%}
+ #root .app .store-admin-page .store-catalog-table th:nth-child(5) {width:18%}
+ #root .app .store-admin-page .store-catalog-table th:nth-child(6) {width:15%}
+ #root .app .store-admin-page .store-catalog-table :is(th,td):last-child {width:80px;min-width:80px;max-width:80px;position:sticky;right:0;text-align:center;padding:6px;box-shadow:-1px 0 0 var(--farmi-ui-line)}
+ #root .app .store-admin-page .store-catalog-table th:last-child {background:var(--farmi-ui-line);z-index:2;white-space:nowrap}
+ #root .app .store-admin-page .store-catalog-table td:last-child {background:var(--farmi-ui-field);z-index:1}
+ #root .app .store-admin-page .store-catalog-table td[colspan] {position:static;width:auto;max-width:none;box-shadow:none}
+ #root .app .store-admin-page .store-catalog-table td:last-child .icon-btn {margin:auto;min-width:34px;width:34px;height:34px}
+ #root .app .store-admin-page .store-catalog-table td .store-filters {display:flex;gap:5px;margin:4px 0;justify-content:flex-start}
+ #root .app .store-admin-page .store-catalog-table td .store-filters input[type=number] {flex:0 0 66px;width:66px;min-width:0}
+ #root .app .store-admin-page .store-catalog-table td button.secondary {max-width:100%;padding-inline:9px;white-space:normal}
+ #root .app .store-admin-page .store-safety-note {text-align:left!important;align-items:flex-start}
+ @media(max-width:650px){
+  #root .app .store-admin-page .store-review-header,#root .app .store-admin-page .store-review-footer {padding:10px 12px}
+  #root .app .store-admin-page .store-review-body {padding:10px 12px}
+  #root .app .store-admin-page .store-review-meta {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #root .app .store-admin-page .store-review-footer > button {flex:1;min-width:0;white-space:normal}
+ }
+}

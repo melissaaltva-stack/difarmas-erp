@@ -1742,3 +1742,45 @@ test('store administration separates sections and preserves catalog filters on m
  await expect(page.getByRole('heading',{name:'Solicitudes de la tienda',exact:true})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
 });
+
+test('sanitary review opens in a compact dialog without shifting catalog and actions remain accessible',async({page})=>{
+ await setup(page);
+ await page.route(/farmi-e2e\.invalid\/rest\/v1\/rpc\/(farmi_store_settings|farmi_store_sanitary_history|farmi_web_intake_settings|farmi_web_requests_list)$/,async route=>{
+  const headers={'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'*'};
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers,body:''});
+  const name=new URL(route.request().url()).pathname.split('/').pop();
+  return route.fulfill({status:200,headers,json:name==='farmi_store_settings'?{enabled:false,approvedIds:[]}:name==='farmi_store_sanitary_history'?[]:name==='farmi_web_intake_settings'?false:{rows:[],total:0}});
+ });
+ await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ await page.getByRole('button',{name:'Tienda en línea',exact:true}).click();
+ const table=page.locator('.store-catalog-table');
+ const row=table.getByRole('row').filter({hasText:product.name});
+ await expect(row).toBeVisible();
+ const review=row.getByRole('button',{name:'Revisar',exact:true});
+ await review.scrollIntoViewIfNeeded();
+ const top=await table.evaluate(e=>e.getBoundingClientRect().top+window.scrollY);
+ await review.click();
+ const modal=page.getByRole('dialog',{name:'Revisión sanitaria',exact:true});
+ await expect(modal).toBeVisible();
+ await expect(modal.getByText(product.name,{exact:true})).toBeVisible();
+ await expect(modal.getByRole('button',{name:'Guardar revisión',exact:true})).toBeVisible();
+ expect(Math.abs((await table.evaluate(e=>e.getBoundingClientRect().top+window.scrollY))-top)).toBeLessThan(3);
+ await modal.getByRole('button',{name:/Historial de revisiones/}).click();
+ await expect(modal.getByText('Sin revisiones registradas.')).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(modal).toHaveCount(0);
+ await expect(review).toBeFocused();
+ await page.setViewportSize({width:390,height:844});
+ await review.click();
+ await expect(modal).toBeVisible();
+ const rect=await modal.boundingBox();
+ expect(rect.width).toBeLessThanOrEqual(390);
+ expect(rect.height).toBeLessThanOrEqual(844);
+ await modal.getByRole('button',{name:'Cerrar revisión sanitaria',exact:true}).click();
+ await expect(modal).toHaveCount(0);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
+ const action=row.getByRole('button',{name:'Autorizar '+product.name,exact:true});
+ const box=await action.boundingBox();
+ expect(box.x+box.width).toBeLessThanOrEqual(394);
+});
