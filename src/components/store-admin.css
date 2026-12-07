@@ -188,3 +188,59 @@
  #root .app .store-admin-page .store-wholesale-unavailable {font-size:12px;color:var(--farmi-ui-caption)}
  @media(max-width:650px){#root .app .store-admin-page .store-wholesale-actions > button,#root .app .store-admin-page .store-wholesale-min > input[type=number] {height:36px;min-height:36px}}
 }
+
+/* Store workspace v2: navigation tiles, catalogue-first layout and separate settings. */
+@media screen {
+ #root .app .store-workspace-v2 {gap:10px}
+ #root .app .store-workspace-v2 .store-workspace-header {padding:12px!important;display:grid;gap:12px;overflow:visible}
+ #root .app .store-workspace-v2 .store-admin-heading {padding:0;gap:10px}
+ #root .app .store-workspace-v2 .store-admin-heading h2 {font-size:15px;line-height:1.35}
+ #root .app .store-workspace-v2 .store-admin-heading .store-refresh {flex:none}
+ #root .app .store-workspace-v2 .store-admin-nav {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:0;border:0;background:transparent;overflow:visible}
+ #root .app .store-workspace-v2 .store-nav-item {display:flex;justify-content:flex-start;align-items:center;text-align:left!important;min-height:60px;min-width:0;padding:8px 10px!important;gap:9px;border:1px solid var(--farmi-ui-line);border-radius:8px;background:var(--farmi-ui-field);box-shadow:none}
+ #root .app .store-workspace-v2 .store-nav-item.active {border-color:var(--farmi-ui-primary);box-shadow:inset 3px 0 0 var(--farmi-ui-primary);color:var(--farmi-ui-ink)}
+ #root .app .store-workspace-v2 .store-nav-symbol {display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:7px;background:var(--farmi-ui-field);border:1px solid var(--farmi-ui-line);color:var(--farmi-ui-primary)}
+ #root .app .store-workspace-v2 .store-nav-copy {display:grid;min-width:0;gap:2px;white-space:normal;line-height:1.3}
+ #root .app .store-workspace-v2 .store-nav-copy strong {font-weight:700;color:var(--farmi-ui-ink)}
+ #root .app .store-workspace-v2 .store-nav-copy small {font-size:11px;font-weight:400;color:var(--farmi-ui-caption)}
+ #root .app .store-workspace-v2 .store-catalog-title {display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+ #root .app .store-workspace-v2 .store-catalog-title-copy {display:flex;align-items:center;gap:9px;min-width:0}
+ #root .app .store-workspace-v2 .store-catalog-title h3 {margin:0;text-align:left;font-size:14px}
+ #root .app .store-workspace-v2 .store-catalog-title p {margin:3px 0 0;text-align:left;font-size:12px;color:var(--farmi-ui-caption)}
+ #root .app .store-workspace-v2 .store-summary-strip {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}
+ #root .app .store-workspace-v2 .store-summary-strip > div {display:flex;align-items:center;gap:9px;padding:10px;border:1px solid var(--farmi-ui-line);border-radius:8px;min-width:0;background:var(--farmi-ui-field)}
+ #root .app .store-workspace-v2 .store-summary-icon {display:grid;place-items:center;width:30px;height:30px;flex:none;color:var(--farmi-ui-primary)}
+ #root .app .store-workspace-v2 .store-summary-strip > div > span:last-child {display:grid;gap:3px;min-width:0}
+ #root .app .store-workspace-v2 .store-summary-strip small {font-size:11px;line-height:1.3;color:var(--farmi-ui-caption)}
+ #root .app .store-workspace-v2 .store-summary-strip strong {font-size:20px!important;font-variant-numeric:tabular-nums;line-height:1.1}
+ #root .app .store-workspace-v2 .store-catalog-heading h4 {display:flex;align-items:center;gap:6px;margin:0;font:inherit;font-weight:700;text-align:left}
+ #root .app .store-workspace-v2 .store-catalog-filters {display:grid;grid-template-columns:minmax(0,1.6fr) repeat(2,minmax(0,1fr)) auto;gap:8px}
+ #root .app .store-workspace-v2 .store-manual-filters {grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) auto}
+ #root .app .store-workspace-v2 .store-catalog-filters :is(input,select,button) {min-height:36px!important;height:36px!important;min-width:0;box-sizing:border-box;margin:0}
+ #root .app .store-workspace-v2 .store-catalog-filters > select {width:100%}
+ #root .app .store-workspace-v2 .store-product-identity {display:flex;gap:7px;align-items:flex-start;min-width:0}
+ #root .app .store-workspace-v2 .store-product-identity > div {min-width:0}
+ #root .app .store-workspace-v2 .store-product-symbol {display:grid;place-items:center;width:27px;height:27px;flex:none;border-radius:6px;background:var(--farmi-ui-field);border:1px solid var(--farmi-ui-line);color:var(--farmi-ui-caption)}
+ #root .app .store-workspace-v2 .store-catalog-table {border:1px solid var(--farmi-ui-line);border-radius:8px}
+ #root .app .store-workspace-v2 .store-catalog-table td {font-size:12px;line-height:1.4}
+ #root .app .store-workspace-v2 .store-catalog-table td small {font-size:11px}
+ #root .app .store-workspace-v2 .store-empty-results {display:grid;gap:5px;justify-items:center;padding:24px 12px;color:var(--farmi-ui-caption);text-align:center}
+ #root .app .store-workspace-v2 .store-settings-page .store-publication-grid {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+ #root .app .store-workspace-v2 .store-settings-page .store-setting-card {display:grid;grid-template-columns:34px minmax(0,1fr) auto;grid-template-rows:auto;align-items:center;gap:10px;margin:0;padding:12px}
+ #root .app .store-workspace-v2 .store-settings-page .store-setting-card > button {grid-column:3;grid-row:1;align-self:center;justify-self:end;margin:0}
+ #root .app .store-workspace-v2 .store-global-error {margin:0}
+ @media(max-width:900px){
+  #root .app .store-workspace-v2 .store-summary-strip {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #root .app .store-workspace-v2 .store-admin-nav {grid-template-columns:repeat(2,minmax(0,1fr))}
+ }
+ @media(max-width:650px){
+  #root .app .store-workspace-v2 .store-workspace-header {padding:10px!important}
+  #root .app .store-workspace-v2 .store-nav-item {gap:6px;padding:7px!important;min-height:64px}
+  #root .app .store-workspace-v2 .store-nav-symbol {width:28px;height:28px}
+  #root .app .store-workspace-v2 .store-nav-copy small {display:none}
+  #root .app .store-workspace-v2 .store-summary-strip > div {padding:8px;gap:5px}
+  #root .app .store-workspace-v2 .store-catalog-filters {grid-template-columns:minmax(0,1fr)}
+  #root .app .store-workspace-v2 .store-settings-page .store-setting-card {grid-template-columns:34px minmax(0,1fr);grid-template-rows:auto auto}
+  #root .app .store-workspace-v2 .store-settings-page .store-setting-card > button {grid-column:1/-1;grid-row:2;justify-self:stretch}
+ }
+}

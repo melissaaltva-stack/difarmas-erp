@@ -1727,7 +1727,7 @@ test('store administration separates sections and preserves catalog filters on m
  await expect(nav.getByRole('button',{name:'Catálogo y publicación'})).toHaveAttribute('aria-pressed','true');
  const search=page.getByRole('textbox',{name:'Buscar producto',exact:true});
  await search.fill('AUDIT-001');
- for(const [name,heading] of [['Solicitudes','Solicitudes de la tienda'],['Clientes web','Clientes de la tienda'],['Entregas y pagos','Pagos de la tienda'],['Análisis comercial','Oportunidades comerciales']]){
+ for(const [name,heading] of [['Solicitudes','Solicitudes de la tienda'],['Clientes web','Clientes de la tienda'],['Entregas y pagos','Pagos de la tienda'],['Análisis comercial','Oportunidades comerciales'],['Configuración de tienda','Configuración de publicación']]){
   await nav.getByRole('button',{name,exact:true}).click();
   await expect(page.getByRole('heading',{name:heading,exact:true})).toBeVisible();
   await expect(search).not.toBeVisible();
@@ -1873,4 +1873,34 @@ test('physical inventory count has aligned inputs, filterable metrics and no sto
  await page.setViewportSize({width:390,height:844});
  await expect(panel.getByRole('heading',{name:'Inventario físico inteligente',exact:true})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
+});
+
+test('store settings are separate from catalog and publication toggles require acknowledgement',async({page})=>{
+ await setup(page);
+ let enabled=false;const writes=[];
+ await page.route(/farmi-e2e\.invalid\/rest\/v1\/rpc\/(farmi_store_settings|farmi_store_set_enabled|farmi_web_intake_settings|farmi_web_requests_list)$/,async route=>{
+  const headers={'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'*'};
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers,body:''});
+  const name=new URL(route.request().url()).pathname.split('/').pop();
+  if(name==='farmi_store_set_enabled'){const body=route.request().postDataJSON();writes.push(body);enabled=body.p_enabled;}
+  return route.fulfill({status:200,headers,json:name==='farmi_web_intake_settings'?false:name==='farmi_web_requests_list'?{rows:[],total:0}:{enabled,publicationMode:'manual',approvedIds:[String(product.id)],pendingConfirmationIds:[]}});
+ });
+ page.on('dialog',d=>d.accept());
+ await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ await page.getByRole('button',{name:'Tienda en línea',exact:true}).click();
+ const catalog=page.locator('#store-panel-catalog');
+ await expect(catalog.getByRole('heading',{name:'Productos del catálogo',exact:true})).toBeVisible();
+ await expect(catalog.locator('.store-summary-strip')).toContainText('Visibles en tienda');
+ await expect(page.getByRole('button',{name:'Activar publicación',exact:true})).not.toBeVisible();
+ await catalog.getByRole('textbox',{name:'Buscar producto',exact:true}).fill('AUDIT-001');
+ await catalog.getByRole('button',{name:'Configurar publicación',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Configuración de publicación',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Activar publicación',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Desactivar',exact:true})).toBeVisible();
+ expect(writes).toEqual([{p_enabled:true}]);
+ await page.getByRole('navigation',{name:'Secciones de tienda en línea'}).getByRole('button',{name:'Catálogo y publicación',exact:true}).click();
+ await expect(catalog.getByRole('textbox',{name:'Buscar producto',exact:true})).toHaveValue('AUDIT-001');
+ await catalog.getByRole('button',{name:'Limpiar',exact:true}).click();
+ await expect(catalog.getByRole('textbox',{name:'Buscar producto',exact:true})).toHaveValue('');
 });
