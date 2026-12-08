@@ -128,5 +128,55 @@ begin
  if (select count(*) from public.erp_state w cross join lateral jsonb_array_elements(coalesce(w.state->'cashMovements','[]')) m where w.user_id='11111111-1111-4111-8111-111111111111' and m->'id'=receipt->'cashMovementId' and m->'amount'='70'::jsonb and m->>'type'='Entrada')<>1 then raise exception 'Receiving cash missing';end if;
 end $$;
 SQL
+# Apply the existing short-expiry rule and load the experimental RPC used by the preview.
+sql < supabase/migrations/20261203171601_allow_short_expiry_in_new_purchases.sql
+sed -n '/^CREATE FUNCTION public\.farmi_candidate_purchase_incremental(/,/^GRANT EXECUTE ON FUNCTION public\.farmi_candidate_purchase_incremental.* TO authenticated;$/p' \
+  supabase/experimental/activate_testing_history_optimization.sql | sql
+sql < supabase/tests/concurrent_purchase_fixture.sql
+
+write_purchase(){
+ local target="$1" actor="$2" name="$3" hold="$4"
+ cat > "$target" <<SQL
+\\set VERBOSITY verbose
+set application_name='$name';
+select inventory_revision,personal_revision,changed_products,patch,additions
+  from public.audit_race_purchase_inputs where actor='$actor' \\gset
+begin;
+set local statement_timeout='30s';
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"$actor"}',true);
+select public.farmi_candidate_purchase_incremental(:'inventory_revision'::uuid,:'personal_revision'::timestamptz,
+  :'changed_products'::jsonb,:'patch'::jsonb,:'additions'::jsonb) is not null;
+$hold
+commit;
+SQL
+}
+write_purchase "$tmp/purchase-a.sql" "$admin" farmi-race-winner "$hold"
+write_purchase "$tmp/purchase-b.sql" "$seller" farmi-race-loser ""
+run_race purchase-fefo-credit "$tmp/purchase-a.sql" "$tmp/purchase-b.sql" 40001
+sql <<'SQL'
+do $$
+declare inv jsonb; winner jsonb; receipt_ids constant jsonb := '[99501201,99501202]';
+begin
+ select state into strict inv from private.farmi_shared_inventory where singleton;
+ select state into strict winner from public.erp_state where user_id='11111111-1111-4111-8111-111111111111';
+ if (select (p->>'stock')::int from jsonb_array_elements(inv->'products') p where p->'id'='99501004'::jsonb) is distinct from 3
+    or (select sum((l->>'quantityRemaining')::int) from jsonb_array_elements(inv->'inventoryLots') l where l->'productId'='99501004'::jsonb) is distinct from 3 then
+   raise exception 'FEFO inventory does not reconcile';
+ end if;
+ if (select count(*) from jsonb_array_elements(inv->'inventoryLots') l where l->>'sourceReference'='AUDIT-RACE-FEFO')<>1
+    or (select count(*) from jsonb_array_elements(inv->'lotKardex') m where m->>'reference'='AUDIT-RACE-FEFO' and m->>'lotId'='race-fefo-99501201')<>1
+    or (select count(*) from jsonb_array_elements(inv->'lotKardex') m where m->>'reference'='AUDIT-RACE-FEFO')<>1
+    or (select count(*) from jsonb_array_elements(inv->'inventoryMovements') m where receipt_ids @> jsonb_build_array(m->'referenceId'))<>1 then
+   raise exception 'Purchase created duplicate or missing lot or movement';
+ end if;
+ if (select count(*) from public.erp_state w cross join lateral jsonb_array_elements(coalesce(w.state->'purchases','[]')) p where p->>'invoiceNumber'='AUDIT-RACE-FEFO')<>1
+    or (select count(*) from public.erp_state w cross join lateral jsonb_array_elements(coalesce(w.state->'payables','[]')) d where receipt_ids @> jsonb_build_array(d->'purchaseId'))<>1
+    or (select count(*) from public.erp_state w cross join lateral jsonb_array_elements(coalesce(w.state->'purchaseCostHistory','[]')) c where receipt_ids @> jsonb_build_array(c->'purchaseId'))<>1
+    or not coalesce(winner->'payables' @> '[{"purchaseId":99501201,"total":20,"paid":0}]',false) then
+   raise exception 'Purchase, payable or cost history did not post exactly once';
+ end if;
+end $$;
+SQL
 docker exec "$cid" dropdb -U postgres "$db"
-echo "Three real concurrent-session scenarios passed in disposable PostgreSQL"
+echo "Four concurrent-session scenarios passed in disposable PostgreSQL"

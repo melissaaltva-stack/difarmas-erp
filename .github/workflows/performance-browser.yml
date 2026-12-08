@@ -44,18 +44,21 @@ jobs:
           set -o pipefail
           npm run test:browser -- --grep "performance comparison isolated browser" --repeat-each=5 --workers=1 | tee /tmp/farmi-perf.log
           python3 - <<'PY'
-          import json, statistics, re
-          for operation in ('PAYMENT','PURCHASE'):
+          import json, os, re, statistics
+          with open('/tmp/farmi-perf.log') as log:
+              lines = log.readlines()
+          for operation, dataset in (('PAYMENT','empty'),('PURCHASE','empty'),('PURCHASE','large')):
               rows = []
-              for line in open('/tmp/farmi-perf.log'):
+              for line in lines:
                   match = re.search(r'FARMI_PERF_'+operation+r' (\{.*\})', line)
                   if match:
-                      rows.append(json.loads(match.group(1)))
-              assert len(rows) == 5, (operation, len(rows))
-              metrics = {k: {'median': statistics.median(r[k] for r in rows), 'min': min(r[k] for r in rows), 'max': max(r[k] for r in rows)} for k in ('totalMs','beforeRequestMs','mockWriteMs','afterResponseReadyMs','requestBytes')}
-              summary = 'FARMI_PERF_SUMMARY '+json.dumps({'operation':operation,'mode':rows[0]['mode'],'samples':len(rows),'synthetic':True,'metrics':metrics})
+                      row = json.loads(match.group(1))
+                      if row['dataset'] == dataset:
+                          rows.append(row)
+              assert len(rows) == 5, (operation, dataset, len(rows))
+              metrics = {k: {'median': statistics.median(r[k] for r in rows), 'min': min(r[k] for r in rows), 'max': max(r[k] for r in rows)} for k in ('totalMs','clickWaitMs','beforeRequestMs','mockWriteMs','afterResponseReadyMs','requestBytes')}
+              summary = 'FARMI_PERF_SUMMARY '+json.dumps({'operation':operation,'dataset':dataset,'mode':rows[0]['mode'],'samples':len(rows),'synthetic':True,'metrics':metrics})
               print(summary)
-              import os
               with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
                   f.write(summary+'\n\n')
           PY
