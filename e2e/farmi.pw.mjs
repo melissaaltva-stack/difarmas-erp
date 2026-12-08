@@ -2425,8 +2425,10 @@ test.describe('selective opt-in synthetic browser',()=>{
   await page.reload();await synced();
   expect(reads[2].p_catalog_sha256).toBe(oldHash);
   await visualNavigate(page,'Inventario',null,'Inventario',false);
-  await expect(page.getByRole('row').filter({hasText:'Producto actualizado de prueba'})).toBeVisible();
-  await expect(page.getByRole('row').filter({hasText:'Producto eliminado de prueba'})).toHaveCount(0);
+  const updated=page.getByRole('button',{name:/Ver información de Producto actualizado de prueba/});
+  await expect(updated).toBeVisible();
+  await expect(updated.getByRole('cell',{name:'3',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:/Ver información de Producto eliminado de prueba/})).toHaveCount(0);
   await expect.poll(()=>page.evaluate(k=>localStorage.getItem(k),key)).toBe(raw());
   expect(backend.commits()).toBe(0);
   console.log('FARMI_CATALOG_BROWSER '+JSON.stringify({cold:true,warm:true,changed:true,requests:reads.length}));
