@@ -11,7 +11,7 @@ const printFormatFixture=(title,paper='A5')=>({
  paper,margin:paper==='ticket'?4:13,font:'Georgia',orientation:'landscape',logoWidth:30,columns:{},
 });
 const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
-async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,workspaceLoseAckOnce=false,companyAccountingFixture=false}={}){
+async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,workspaceLoseAckOnce=false,companyAccountingFixture=false,persistFixture=false}={}){
  let commits=0;let lostWorkspaceAck=false;const patches=[];const imageReads=[];const historyReads=[];const workspaceReads=[],workspaceWrites=[],workspaceSaved=[];const workspaceRows=new Map();let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
  const user={id:'11111111-1111-4111-8111-111111111111',aud:'authenticated',role:'authenticated',email:'audit@farmi.invalid',app_metadata:{farmi_active:true,farmi_role:hr?'RRHH':readOnly?'Solo lectura':'Administrador',farmi_permissions:hr?['rrhh']:['dashboard','ventas','inventario','facturacion_estandar']},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
  const token=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:user.id,aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600,app_metadata:user.app_metadata})+'.test';
@@ -116,6 +116,7 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
    if(!patch||typeof patch!=='object')return json({code:'22023',message:'Missing patch'},400);
    commits++;patches.push(patch);await gate;
    if(deny)return json({code:'40001',message:'Inventory revision conflict',details:null,hint:null},409);
+   if(persistFixture)Object.assign(fixture,structuredClone(patch));
    return json({inventory_revision:'audit-rev-2',personal_revision:'2026-12-01T16:00:00Z'});
   }
   return json(null);
@@ -2534,4 +2535,80 @@ test.describe('performance comparison isolated browser',()=>{
   expect(patch.payables).toHaveLength(1);
   console.log('FARMI_PERF_PURCHASE '+JSON.stringify({mode,synthetic:true,receiveMs:Math.round(performance.now()-start)}));
  });
+});
+
+test('purchase requests quote an unknown product, compare suppliers and receive a confirmed order without duplicate stock',async({page})=>{
+ const supplier=(id,name)=>({id,name,contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true});
+ const fixture={...empty,products:[{...product}],suppliers:[supplier(11,'Proveedor A'),supplier(12,'Proveedor B')]};
+ const backend=await setup(page,{fixture,persistFixture:true});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:/^Compras(?:\s|$)/}).click();
+ await page.getByRole('button',{name:'Órdenes de compra',exact:true}).click();
+ await page.getByRole('button',{name:'Nueva solicitud',exact:true}).click();
+ const search=page.getByRole('textbox',{name:'Buscar producto para cotizar'});
+ await search.fill('Producto de auditoría');
+ await page.getByRole('button',{name:/Producto de auditoría.*Stock:/}).click();
+ await search.fill('Medicamento sin registrar');
+ await expect(page.getByText('Sin coincidencias en el catálogo.')).toBeVisible();
+ await page.getByRole('button',{name:'Agregar producto no registrado',exact:true}).click();
+ const manual=page.getByRole('dialog',{name:'Producto no registrado'});
+ await expect(manual.getByLabel('Nombre del producto *')).toHaveValue('Medicamento sin registrar');
+ await manual.getByLabel('Concentración',{exact:true}).fill('500 mg');
+ await manual.getByLabel('Cantidad *').fill('2');
+ await manual.getByRole('button',{name:'Agregar a la solicitud'}).click();
+ await page.getByRole('button',{name:'Guardar',exact:true}).click();
+ await expect(page.getByRole('status').filter({hasText:'Registro guardado.'})).toBeVisible();
+ expect(backend.commits()).toBe(1);
+ expect(backend.patches[0].purchaseLogistics[0].items).toEqual([]);
+ expect(backend.patches[0].purchaseLogistics[0].procurement.lines[1].productId).toBeUndefined();
+ expect(backend.patches[0].products).toBeUndefined();expect(backend.patches[0].purchases).toBeUndefined();expect(backend.patches[0].payables).toBeUndefined();
+ for(const [id,name,cost] of [[11,'Proveedor A',12],[12,'Proveedor B',9]]){
+  await page.getByLabel('Proveedor para cotizar').selectOption(String(id));
+  await page.getByRole('button',{name:'Agregar proveedor'}).click();
+  for(const [nameProduct,quantity] of [[product.name,1],['Medicamento sin registrar',2]]){
+   await page.getByLabel('Precio '+nameProduct+' '+name,{exact:true}).fill(String(cost));
+   await page.getByLabel('Disponibilidad '+nameProduct+' '+name,{exact:true}).fill(String(quantity));
+   await page.getByLabel('Cotizado '+nameProduct+' '+name,{exact:true}).check();
+  }
+ }
+ await page.locator('.procurement-offer').filter({hasText:'Proveedor B'}).getByRole('button',{name:'Crear orden con este proveedor'}).click();
+ await expect(page.getByRole('status').filter({hasText:'Orden de compra creada.'})).toBeVisible();
+ expect(backend.commits()).toBe(2);
+ expect(backend.patches[1].purchaseLogistics[0].supplier).toBe('Proveedor B');
+ expect(backend.patches[1].purchaseLogistics[0].total).toBe(27);
+ expect(backend.patches[1].products).toBeUndefined();
+ await expect(page.getByRole('button',{name:'Recibir mercancía',exact:true})).toBeDisabled();
+ await page.getByRole('button',{name:'Registrar producto',exact:true}).click();
+ const modal=page.locator('.product-edit-modal');
+ await expect(modal.getByRole('textbox',{name:'Nombre del producto',exact:true})).toHaveValue('Medicamento sin registrar 500 mg');
+ await modal.getByRole('button',{name:'Guardar producto',exact:true}).click();
+ await expect(modal).toHaveCount(0);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ expect(fixture.products.find(p=>p.name==='Medicamento sin registrar 500 mg')?.stock).toBe(0);
+ await page.getByRole('button',{name:'Vincular',exact:true}).click();
+ await search.fill('Medicamento sin registrar');
+ await page.getByRole('button',{name:/Medicamento sin registrar 500 mg.*Stock:/}).click();
+ await page.getByLabel('N.º de factura del proveedor',{exact:true}).fill('AUDIT-OC-001');
+ await page.getByLabel('Fecha de factura',{exact:true}).fill('2026-12-08');
+ await page.getByRole('button',{name:'Guardar',exact:true}).click();
+ await expect(page.getByRole('status').filter({hasText:'Registro guardado.'})).toBeVisible();
+ expect(fixture.purchases).toHaveLength(0);
+ await page.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
+ await page.getByLabel('qty '+product.name,{exact:true}).fill('0');
+ await page.getByLabel('qty Medicamento sin registrar 500 mg',{exact:true}).fill('1');
+ await page.getByRole('button',{name:'Confirmar recepción',exact:true}).click();
+ await expect(page.getByRole('status').filter({hasText:'Recepción confirmada por el servidor.'})).toBeVisible();
+ expect(fixture.purchaseLogistics[0].status).toBe('Recepción parcial');
+ expect(fixture.purchases).toHaveLength(1);
+ expect(fixture.products.find(p=>p.name==='Medicamento sin registrar 500 mg').stock).toBe(1);
+ expect(fixture.products.find(p=>p.id===1).stock).toBe(5);
+ const ref=fixture.purchaseLogistics[0].procurement.orderNumber;
+ await page.getByRole('button',{name:'Ver '+ref,exact:true}).click();
+ await page.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
+ await page.getByRole('button',{name:'Confirmar recepción',exact:true}).click();
+ await expect(page.getByRole('status').filter({hasText:'Recepción confirmada por el servidor.'})).toBeVisible();
+ expect(fixture.purchaseLogistics[0].status).toBe('Recibida');
+ expect(fixture.purchases).toHaveLength(1);
+ expect(fixture.products.find(p=>p.name==='Medicamento sin registrar 500 mg').stock).toBe(2);
+ expect(fixture.products.find(p=>p.id===1).stock).toBe(6);
+ console.log('FARMI_PROCUREMENT_BROWSER '+JSON.stringify({unknownQuote:true,supplierComparison:true,zeroOpeningStock:true,partial:true,final:true,purchaseDocuments:fixture.purchases.length}));
 });
