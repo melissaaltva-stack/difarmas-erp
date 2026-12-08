@@ -2210,7 +2210,7 @@ test.describe('selective opt-in synthetic browser',()=>{
   await page.route('**/rest/v1/rpc/farmi_candidate_*',async route=>{
    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors,body:''});
    const respond=(json,status=200)=>route.fulfill({status,headers:cors,json});
-   if(/farmi_candidate_(?:core|bootstrap)$/.test(route.request().url()))return respond({...revision,complete:false,state,history_counts:{sales:251,purchases:reportPurchases.length,inventoryMovements:0,accountingEntries:ledger.length,purchaseCostHistory:costs.length}});
+   if(/farmi_candidate_(?:core|bootstrap|bootstrap_catalog)$/.test(route.request().url()))return respond({...revision,complete:false,state,history_counts:{sales:251,purchases:reportPurchases.length,inventoryMovements:0,accountingEntries:ledger.length,purchaseCostHistory:costs.length}});
    const args=route.request().postDataJSON();
    if(route.request().url().endsWith('farmi_candidate_report_period')){
     reportReads.push(args);
@@ -2372,7 +2372,7 @@ test.describe('selective opt-in synthetic browser',()=>{
   backend.release();
   await page.addInitScript(settings=>{localStorage.setItem('farmi_account_11111111-1111-4111-8111-111111111111_difarmas_settings',JSON.stringify(settings));},settings);
   const reads=[];
-  await page.route('**/rest/v1/rpc/farmi_candidate_bootstrap_cached',async route=>{
+  await page.route('**/rest/v1/rpc/farmi_candidate_bootstrap_catalog',async route=>{
    const cors={'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'*'};
    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors,body:''});
    reads.push(route.request().postDataJSON());
@@ -2381,7 +2381,7 @@ test.describe('selective opt-in synthetic browser',()=>{
   });
   await page.goto('/');
   await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
-  expect(reads).toEqual([{p_logo_sha256:hash}]);
+  expect(reads).toEqual([{p_catalog_sha256:null,p_logo_sha256:hash}]);
   await visualNavigate(page,'Configuración',null,'Configuración',false);
   await page.getByRole('button',{name:'Formatos de documentos',exact:true}).click();
   const designer=page.locator('.full-designer');
@@ -2391,5 +2391,42 @@ test.describe('selective opt-in synthetic browser',()=>{
   await expect.poll(()=>preview.evaluate(img=>img.naturalWidth)).toBe(40);
   expect(backend.commits()).toBe(0);
   console.log('FARMI_LOGO_BROWSER '+JSON.stringify({cached:true,originalWidth:40,requests:reads.length}));
+ });
+
+ test('verified catalog survives reload and rejects stale stock and deleted products',async({page})=>{
+  const second={...product,id:2,code:'AUDIT-002',name:'Producto eliminado de prueba'};
+  const initial=[product,second];
+  let rows=initial;
+  let revision='audit-rev-1';
+  const backend=await setup(page,{fixture:{...empty,products:initial}});
+  backend.release();
+  const reads=[];
+  const raw=()=>JSON.stringify(rows,null,1);
+  const digest=()=>createHash('sha256').update(raw(),'utf8').digest('hex');
+  const key='farmi_account_11111111-1111-4111-8111-111111111111_farmi_shared_catalog_cache_v1';
+  await page.route('**/rest/v1/rpc/farmi_candidate_bootstrap_catalog',async route=>{
+   const cors={'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'*'};
+   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors,body:''});
+   const args=route.request().postDataJSON();reads.push(args);
+   const {products,...state}=empty;
+   const catalog=args.p_catalog_sha256===digest()?{cached_catalog_sha256:digest()}:{catalog_json:raw(),catalog_sha256:digest()};
+   return route.fulfill({status:200,headers:cors,json:{inventory_revision:revision,personal_revision:null,complete:true,state,...catalog}});
+  });
+  const synced=async()=>await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+  await page.goto('/');await synced();
+  expect(reads[0].p_catalog_sha256).toBeNull();
+  await expect.poll(()=>page.evaluate(k=>localStorage.getItem(k),key)).toBe(raw());
+  await page.reload();await synced();
+  expect(reads[1].p_catalog_sha256).toBe(digest());
+  const oldHash=digest();
+  rows=[{...product,stock:3,retail:22,expiry:'2028-01-01',name:'Producto actualizado de prueba'}];revision='audit-rev-2';
+  await page.reload();await synced();
+  expect(reads[2].p_catalog_sha256).toBe(oldHash);
+  await visualNavigate(page,'Inventario',null,'Inventario',false);
+  await expect(page.getByRole('row').filter({hasText:'Producto actualizado de prueba'})).toBeVisible();
+  await expect(page.getByRole('row').filter({hasText:'Producto eliminado de prueba'})).toHaveCount(0);
+  await expect.poll(()=>page.evaluate(k=>localStorage.getItem(k),key)).toBe(raw());
+  expect(backend.commits()).toBe(0);
+  console.log('FARMI_CATALOG_BROWSER '+JSON.stringify({cold:true,warm:true,changed:true,requests:reads.length}));
  });
 });
