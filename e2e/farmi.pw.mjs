@@ -11,7 +11,7 @@ const printFormatFixture=(title,paper='A5')=>({
  paper,margin:paper==='ticket'?4:13,font:'Georgia',orientation:'landscape',logoWidth:30,columns:{},
 });
 const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
-async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,workspaceLoseAckOnce=false,companyAccountingFixture=false,persistFixture=false,writeLatencyMs=0,writeBandwidthBytesPerMs=0}={}){
+async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,workspaceLoseAckOnce=false,companyAccountingFixture=false,persistFixture=false,writeLatencyMs=0,writeBandwidthBytesPerMs=0,posHistoryDelay=0}={}){
  let commits=0;let lostWorkspaceAck=false;const patches=[];const writeMetrics=[];const imageReads=[];const historyReads=[];const workspaceReads=[],workspaceWrites=[],workspaceSaved=[];const workspaceRows=new Map();let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
  const user={id:'11111111-1111-4111-8111-111111111111',aud:'authenticated',role:'authenticated',email:'audit@farmi.invalid',app_metadata:{farmi_active:true,farmi_role:hr?'RRHH':readOnly?'Solo lectura':'Administrador',farmi_permissions:hr?['rrhh']:['dashboard','ventas','inventario','facturacion_estandar']},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
  const token=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:user.id,aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600,app_metadata:user.app_metadata})+'.test';
@@ -80,6 +80,7 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
   }
   if(url.pathname==='/rest/v1/rpc/farmi_pos_history_page'){
    const body=route.request().postDataJSON();historyReads.push(body);
+   if(posHistoryDelay)await new Promise(resolve=>setTimeout(resolve,posHistoryDelay));
    const term=String(body.p_search||'').toLowerCase();
    const rows=(fixture.sales??[]).filter(s=>['minorista','mayorista'].includes(s.type)&&(!body.p_from||s.date.slice(0,10)>=body.p_from)&&(!body.p_to||s.date.slice(0,10)<=body.p_to)&&[s.invoiceNumber,s.customer,s.customerRtn,...(s.items??[]).map(i=>i.productName)].join(' ').toLowerCase().includes(term)).sort((a,b)=>new Date(b.date)-new Date(a.date));
    const page=Math.min(body.p_page,Math.max(1,Math.ceil(rows.length/25)));
@@ -2908,4 +2909,28 @@ test('shared desktop dialog dragging preserves dimensions, controls, screen boun
  await shortcut.click();await expect(planner).toBeVisible();
  expect((await planner.boundingBox()).x).toBeCloseTo(native.before.x,0);
  await page.keyboard.press('Escape');await expect(planner).toBeHidden();expect(backend.commits()).toBe(0);
+});
+
+test('POS history stays stable during slow reads and safely revalidates cached rows on reopen',async({page})=>{
+ const sales=Array.from({length:30},(_,i)=>({id:i+1,date:new Date().toISOString(),type:'minorista',invoiceNumber:'LOAD-'+String(i+1).padStart(3,'0'),customer:'Cliente prueba',payment:'Efectivo',total:20,cost:10,profit:10,items:[]}));
+ const backend=await setup(page,{fixture:{...empty,sales},posHistoryDelay:1200});backend.release();
+ await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const opener=page.getByRole('button',{name:/Historial de facturas/});await opener.click();
+ const modal=page.getByRole('dialog',{name:'Historial de facturas POS'});
+ await expect(modal).toHaveAttribute('aria-busy','true');await expect(modal.getByText('Consultando facturas…')).toBeVisible();
+ const initial=await modal.boundingBox();
+ await expect(modal.getByText('1–25 de 30',{exact:true})).toBeVisible();
+ const loaded=await modal.boundingBox();
+ expect(loaded.height).toBeCloseTo(initial.height,0);expect(loaded.y).toBeCloseTo(initial.y,0);
+ await modal.getByRole('button',{name:'Cerrar historial',exact:true}).click();
+ await opener.click();await expect(modal).toHaveAttribute('aria-busy','true');
+ await expect(modal.locator('tbody tr')).toHaveCount(25);
+ await expect(modal.getByRole('button',{name:'Ver detalle',exact:true}).first()).toBeDisabled();
+ await expect(modal.getByText('1–25 de 30',{exact:true})).toBeVisible();
+ await expect(modal.getByRole('button',{name:'Ver detalle',exact:true}).first()).toBeEnabled();
+ expect(backend.historyReads.length).toBe(2);
+ await modal.getByRole('button',{name:'Siguiente',exact:true}).click();
+ await expect(modal.getByText('26–30 de 30',{exact:true})).toBeVisible();
+ expect((await modal.boundingBox()).height).toBeCloseTo(initial.height,0);
+ expect(backend.commits()).toBe(0);
 });

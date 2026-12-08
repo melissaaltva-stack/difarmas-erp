@@ -521,3 +521,14 @@
  #root .app :is(dialog,[role="dialog"],.modal,.modal-card,.product-edit-modal,.orders-pending-modal,.pos-cash-closure-modal,.pos-cash-movement-modal,.pos-receivables-modal) :is(.modal-head,.modal-header,.dialog-head,.dialog-header,.customer-form-header,.customer-detail-header,.inventory-detail-head,.invoice-history-heading,.invoice-ai-modal-header,.pos-receivables-modal-head,.pos-cash-closure-header,.pos-cash-movement-header,.medication-modal-header,.orders-pending-modal-header,.purchase-detail-heading,.purchase-pricing-header,.returns-modal-head,[data-farmi-drag-handle]){cursor:grab}
  #root .app [data-farmi-dragging],#root .app [data-farmi-dragging] *:not(button,input,select,textarea,a){cursor:grabbing!important}
 }
+
+/* POS history retains its list viewport while rows load or filters change.
+   Keep the existing width; scroll only the data region, not header/actions. */
+@media screen{
+ #root .app .pos-invoice-history-modal.is-list{height:min(680px,88vh);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+ #root .app .pos-invoice-history-modal.is-list>:is(.invoice-history-heading,.invoice-history-filters,.invoice-history-pagination){flex:0 0 auto}
+ #root .app .pos-invoice-history-modal.is-list>.table-wrap{flex:1 1 0;min-height:0;overflow:auto}
+ #root .app .pos-invoice-history-modal.is-list>.table-wrap thead th{position:sticky;top:0;z-index:1}
+ #root .app .pos-invoice-history-modal .invoice-history-actions{justify-content:center;flex-direction:row;flex-wrap:nowrap}
+ @media(max-width:560px){#root .app .pos-invoice-history-modal.is-list{height:min(680px,92vh)}}
+}

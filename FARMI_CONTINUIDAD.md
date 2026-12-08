@@ -2,6 +2,12 @@
 Actualizado: 2026-12-08 (America/Tegucigalpa).
 Este archivo es el punto de partida para continuar Farmi desde cualquier chat. Consultar el HEAD de la rama y la evidencia actual antes de modificar código: el registro puede quedar desactualizado. Actualizar este mismo archivo al finalizar cada bloque de trabajo.
 
+## Historial POS — carga y estabilidad visual
+- Grabación 08.12.2026_14.44.15_REC.mp4: al reabrir el historial aparece pequeño con Consultando y luego se expande bruscamente al cargar facturas. Se detectó una espera fija de 150 ms aplicada a toda consulta, incluso primera carga y paginación.
+- Implementada consulta inmediata salvo escritura de búsqueda, precarga del módulo al pasar el cursor/enfocar, deduplicación de peticiones y caché en memoria por instancia POS/cuenta/revisión/filtros (6 páginas, 60 s); las filas reutilizadas no permiten acciones hasta confirmar la respuesta nueva del servidor. Se conserva paginación de 25 y validación de revisión. Altura estable de la ventana de listado, scroll interno y acciones con iconos. No se toca base de datos ni facturación estándar.
+- Añadida prueba con latencia artificial de 1200 ms: altura estable, reapertura con filas visibles no interactivas hasta confirmación, paginación y ausencia de escrituras. Pendiente comprobar CI del nuevo commit y medir con sesión real autorizada.
+- Arrastre 65222879ad0d20481ff85ad231bd59a9e06a7d0b: build 48154991759, navegador 48154991776, seguridad 48154991797, integración 48154991786 y rendimiento 48154992057 aprobados.
+
 ## Ventanas desplazables — 8 diciembre
 - Nuevo comportamiento compartido de arrastre con clic izquierdo sobre encabezados de ventanas emergentes. Implementación delegada en src/services/dialogDragging.ts, instalada desde main.tsx; CSS de pantalla en business-design.css. Mantiene tamaños, foco, botones y acciones; limita desplazamiento al área visible y restablece posición al cerrar diálogos nativos o recrear ventanas, y al redimensionar. No cambia scroll táctil ni usa arrastre en controles.
 - Prueba E2E nueva: historial estándar y compras inteligentes (diálogo nativo), movimiento, límites, dimensiones, edición de campo, cierre, reapertura y Escape sin escrituras. Pendiente comprobar nueva compilación y navegador; la cobertura de otros encabezados debe revisarse visualmente, no declarar validación universal todavía. Producción sin cambios.
