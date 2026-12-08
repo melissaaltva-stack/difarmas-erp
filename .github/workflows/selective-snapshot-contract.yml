@@ -4,6 +4,7 @@ on:
     branches: ['feat/**']
     paths:
       - 'supabase/tests/selective_snapshot_contract.sql'
+      - 'supabase/tests/history_addition_contract.sql'
       - '.github/workflows/selective-snapshot-contract.yml'
       - 'supabase/migrations/**'
 permissions:
@@ -32,3 +33,5 @@ jobs:
             docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 --single-transaction -d postgres -f - < "$file"
           done
           docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 -d postgres -f - < supabase/tests/selective_snapshot_contract.sql
+
+          docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 -d postgres -f - < supabase/tests/history_addition_contract.sql
