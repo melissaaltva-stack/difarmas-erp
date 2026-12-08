@@ -10,11 +10,11 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        mode: [baseline, optimized]
+        mode: [baseline, optimized, optimized-incremental]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -30,15 +30,35 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_fixture
           VITE_FARMI_SHARED_INVENTORY: 'true'
           VITE_FARMI_CLOUD_WORKSPACES: 'true'
-          VITE_FARMI_SELECTIVE_READ: ${{ matrix.mode == 'optimized' && 'true' || 'false' }}
-          VITE_FARMI_ADAPTIVE_HISTORY: ${{ matrix.mode == 'optimized' && 'true' || 'false' }}
-          VITE_FARMI_CACHE_COMPANY_LOGO: ${{ matrix.mode == 'optimized' && 'true' || 'false' }}
-          VITE_FARMI_CACHE_CATALOG: ${{ matrix.mode == 'optimized' && 'true' || 'false' }}
-          VITE_FARMI_DEFER_ACCOUNTING: ${{ matrix.mode == 'optimized' && 'true' || 'false' }}
-          VITE_FARMI_DEFER_PURCHASE_COSTS: ${{ matrix.mode == 'optimized' && 'true' || 'false' }}
-          VITE_FARMI_PARALLEL_HISTORY: ${{ matrix.mode == 'optimized' && 'true' || 'false' }}
-          VITE_FARMI_PERIOD_REPORTS: ${{ matrix.mode == 'optimized' && 'true' || 'false' }}
-      - run: npm run test:browser -- --grep "performance comparison isolated browser"
+          VITE_FARMI_SELECTIVE_READ: ${{ matrix.mode != 'baseline' && 'true' || 'false' }}
+          VITE_FARMI_ADAPTIVE_HISTORY: ${{ matrix.mode != 'baseline' && 'true' || 'false' }}
+          VITE_FARMI_CACHE_COMPANY_LOGO: ${{ matrix.mode != 'baseline' && 'true' || 'false' }}
+          VITE_FARMI_CACHE_CATALOG: ${{ matrix.mode != 'baseline' && 'true' || 'false' }}
+          VITE_FARMI_DEFER_ACCOUNTING: ${{ matrix.mode != 'baseline' && 'true' || 'false' }}
+          VITE_FARMI_DEFER_PURCHASE_COSTS: ${{ matrix.mode != 'baseline' && 'true' || 'false' }}
+          VITE_FARMI_PARALLEL_HISTORY: ${{ matrix.mode != 'baseline' && 'true' || 'false' }}
+          VITE_FARMI_PERIOD_REPORTS: ${{ matrix.mode != 'baseline' && 'true' || 'false' }}
+          VITE_FARMI_INCREMENTAL_PURCHASE: ${{ matrix.mode == 'optimized-incremental' && 'true' || 'false' }}
+      - name: Measure independent samples and summarize
+        run: |
+          set -o pipefail
+          npm run test:browser -- --grep "performance comparison isolated browser" --repeat-each=5 --workers=1 | tee /tmp/farmi-perf.log
+          python3 - <<'PY'
+          import json, statistics, re
+          for operation in ('PAYMENT','PURCHASE'):
+              rows = []
+              for line in open('/tmp/farmi-perf.log'):
+                  match = re.search(r'FARMI_PERF_'+operation+r' (\{.*\})', line)
+                  if match:
+                      rows.append(json.loads(match.group(1)))
+              assert len(rows) == 5, (operation, len(rows))
+              metrics = {k: {'median': statistics.median(r[k] for r in rows), 'min': min(r[k] for r in rows), 'max': max(r[k] for r in rows)} for k in ('totalMs','beforeRequestMs','mockWriteMs','afterResponseReadyMs','requestBytes')}
+              summary = 'FARMI_PERF_SUMMARY '+json.dumps({'operation':operation,'mode':rows[0]['mode'],'samples':len(rows),'synthetic':True,'metrics':metrics})
+              print(summary)
+              import os
+              with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+                  f.write(summary+'\n\n')
+          PY
         env:
           VERCEL: '1'
           FARMI_PERF_MODE: ${{ matrix.mode }}
