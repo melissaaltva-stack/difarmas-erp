@@ -2934,3 +2934,31 @@ test('POS history stays stable during slow reads and safely revalidates cached r
  expect((await modal.boundingBox()).height).toBeCloseTo(initial.height,0);
  expect(backend.commits()).toBe(0);
 });
+
+test('inventory pagination preserves the list viewport and outer scroll even on a short final page',async({page})=>{
+ const products=Array.from({length:51},(_,i)=>({...product,id:i+1,code:'STABLE-'+String(i+1).padStart(3,'0'),name:i<25?'Producto '+(i+1):'Producto con descripción larga, concentración y presentación para verificar altura de fila '+(i+1)}));
+ const backend=await setup(page,{fixture:{...empty,products}});backend.release();
+ await page.setViewportSize({width:1280,height:800});
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ const list=page.locator('.inventory-products-scroll'),pager=page.locator('.inventory-products-card > .inventory-movement-pagination');
+ const next=pager.getByRole('button',{name:'Siguiente',exact:true}),prev=pager.getByRole('button',{name:'Anterior',exact:true});
+ const rows=list.locator('tbody tr');
+ for(const width of [1280,390]){
+  await page.setViewportSize({width,height:800});
+  await expect(rows).toHaveCount(25);
+  await next.scrollIntoViewIfNeeded();
+  await list.evaluate(el=>{el.scrollTop=el.scrollHeight;el.scrollLeft=el.scrollWidth;});
+  const read=()=>list.evaluate(el=>{const box=el.getBoundingClientRect(),pager=el.nextElementSibling.getBoundingClientRect();return {height:box.height,top:box.top,pagerTop:pager.top,scrollY:window.scrollY,x:el.scrollLeft,y:el.scrollTop};});
+  const start=await read();
+  await next.click();await expect(pager).toContainText('Página 2 de 3');await expect(rows).toHaveCount(25);
+  const second=await read();
+  expect(second.height).toBeCloseTo(start.height,0);expect(second.top).toBeCloseTo(start.top,0);expect(second.pagerTop).toBeCloseTo(start.pagerTop,0);expect(second.scrollY).toBeCloseTo(start.scrollY,0);expect(second.x).toBeCloseTo(start.x,0);expect(second.y).toBe(0);
+  await next.click();await expect(pager).toContainText('Página 3 de 3');await expect(rows).toHaveCount(1);
+  const last=await read();
+  expect(last.height).toBeCloseTo(start.height,0);expect(last.top).toBeCloseTo(start.top,0);expect(last.pagerTop).toBeCloseTo(start.pagerTop,0);expect(last.scrollY).toBeCloseTo(start.scrollY,0);expect(last.x).toBeCloseTo(start.x,0);
+  await prev.click();await expect(rows).toHaveCount(25);await prev.click();await expect(pager).toContainText('Página 1 de 3');
+  expect((await read()).height).toBeCloseTo(start.height,0);
+ }
+ expect(backend.commits()).toBe(0);
+});

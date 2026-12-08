@@ -532,3 +532,22 @@
  #root .app .pos-invoice-history-modal .invoice-history-actions{justify-content:center;flex-direction:row;flex-wrap:nowrap}
  @media(max-width:560px){#root .app .pos-invoice-history-modal.is-list{height:min(680px,92vh)}}
 }
+
+/* Inventory: fixed list viewport for multi-page results. The pager, header
+   and page scroll remain stable even when the last page contains one row. */
+@media screen {
+ #root .app .inventory-products-scroll[data-paginated="true"]{
+   height:clamp(280px,calc(100dvh - 340px),640px);
+   overflow-y:auto!important;
+   scrollbar-gutter:stable;
+   overflow-anchor:none;
+   overscroll-behavior-y:contain;
+ }
+ #root .app .inventory-products-scroll[data-paginated="true"] .inventory-products-table thead th{
+   position:sticky!important;top:0!important;z-index:1!important;
+ }
+ #root .app .inventory-products-card:has(>.inventory-products-scroll[data-paginated="true"]){overflow-anchor:none}
+ @media(max-width:760px){
+   #root .app .inventory-products-scroll[data-paginated="true"]{height:clamp(240px,calc(100dvh - 330px),520px)}
+ }
+}

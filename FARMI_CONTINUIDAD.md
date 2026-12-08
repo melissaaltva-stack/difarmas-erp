@@ -2,6 +2,11 @@
 Actualizado: 2026-12-08 (America/Tegucigalpa).
 Este archivo es el punto de partida para continuar Farmi desde cualquier chat. Consultar el HEAD de la rama y la evidencia actual antes de modificar código: el registro puede quedar desactualizado. Actualizar este mismo archivo al finalizar cada bloque de trabajo.
 
+## Inventario — paginación estable
+- Se mantiene una altura adaptable constante del área de tabla cuando hay más de una página, incluido el último grupo de menos de 25 registros. Scroll interno, encabezado fijo, espacio de scrollbar estable, sin cambios de posición del documento ni scroll horizontal; al paginar se reinicia únicamente el scroll vertical interno. Se ajusta también la página solicitada cuando disminuye el total de resultados. Los listados de una sola página conservan su altura natural.
+- Prueba E2E añadida con 51 productos, descripciones de diferente longitud, páginas de 25/25/1, escritorio y móvil; compara posición de tabla, paginador, scroll de documento e interno y ausencia de escrituras. Pendiente comprobar CI. No se toca inventario ni reglas comerciales ni producción.
+- Historial POS 81cd2f7: los cinco workflows aprobaron (Browser smoke 48157520074, build 48157519961, integración 48157519914, DB 48157519989, rendimiento 48157519890). Preview solicitado dpl_3xB4oUj6JCg8Q3HmrUwd6xWR4KX9 https://difarmas-lxkcz37tz-melissaaltva-2389.vercel.app. Falta confirmar READY.
+
 ## Historial POS — carga y estabilidad visual
 - Grabación 08.12.2026_14.44.15_REC.mp4: al reabrir el historial aparece pequeño con Consultando y luego se expande bruscamente al cargar facturas. Se detectó una espera fija de 150 ms aplicada a toda consulta, incluso primera carga y paginación.
 - Implementada consulta inmediata salvo escritura de búsqueda, precarga del módulo al pasar el cursor/enfocar, deduplicación de peticiones y caché en memoria por instancia POS/cuenta/revisión/filtros (6 páginas, 60 s); las filas reutilizadas no permiten acciones hasta confirmar la respuesta nueva del servidor. Se conserva paginación de 25 y validación de revisión. Altura estable de la ventana de listado, scroll interno y acciones con iconos. No se toca base de datos ni facturación estándar.
