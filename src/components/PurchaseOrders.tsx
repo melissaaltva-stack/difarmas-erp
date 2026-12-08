@@ -1,0 +1,133 @@
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {ArrowLeft,Check,ClipboardList,Link2,Plus,Printer,Search,Send,Trash2,X} from 'lucide-react';
+import type {ErpSettings,Product,ProcurementLine,ProcurementOffer,PurchaseItem,PurchaseLogisticsRecord,Supplier} from '../domain/types';
+import {buildCatalogSearchIndex,searchCatalog} from '../services/catalogSearch';
+import {canReceiveProcurement,convertProcurement,lineDescription,newProcurement,offerComplete,offerTotal,procurementItems,procurementLine,remainingProcurementItems,validateProcurementDetails} from '../services/procurement';
+import {businessValues,printDocument,printDate} from '../services/printLayout';
+import {localDateKey} from '../utils/dates';
+import {ListPagination,useListPagination} from './ListPagination';
+import './purchase-orders.css';
+
+const money=(n:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'}).format(n);
+const normalized=(value:unknown)=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+const number=(row:PurchaseLogisticsRecord)=>row.procurement?.orderNumber??row.procurement?.requestNumber??row.id;
+const stateLabel=(row:PurchaseLogisticsRecord)=>row.status==='Cancelada'?'Cancelada':row.procurement?.kind==='solicitud'?'Por cotizar':row.status;
+type Props={settings:ErpSettings;products:Product[];suppliers:Supplier[];records:PurchaseLogisticsRecord[];fefoIds:number[];ready:boolean;onSave:(record:PurchaseLogisticsRecord)=>Promise<boolean>;onReceive:(id:string,items:PurchaseItem[])=>Promise<boolean>;onOpenNewProduct:()=>void};
+export function PurchaseOrders({settings,products,suppliers,records,fefoIds,ready,onSave,onReceive,onOpenNewProduct}:Props){
+ const [draft,setDraft]=useState<PurchaseLogisticsRecord|null>(null),[filter,setFilter]=useState(''),[status,setStatus]=useState(''),[query,setQuery]=useState(''),[manual,setManual]=useState<ProcurementLine|null>(null),[linkTarget,setLinkTarget]=useState<string|null>(null),[vendor,setVendor]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[batch,setBatch]=useState<PurchaseItem[]|null>(null);
+ const lock=useRef(false),manualDialog=useRef<HTMLDialogElement>(null);
+ const index=useMemo(()=>buildCatalogSearchIndex(products.filter(p=>p.itemType!=='Servicio'),p=>[p.code,p.name,p.laboratory,p.presentation,...(p.activeIngredients??[]),...(p.activeIngredientDetails??[]).map(x=>x.name+' '+x.strength+' '+x.unit)].map(normalized)),[products]);
+ const results=useMemo(()=>query.trim()?searchCatalog(index,normalized(query),8):[],[index,query]);
+ const rows=useMemo(()=>records.filter(r=>(!status||stateLabel(r)===status)&&normalized([number(r),r.procurement?.requestNumber,r.supplier,r.status,...(r.procurement?.lines.map(l=>l.name)??r.items.map(i=>i.name))].join(' ')).includes(normalized(filter))).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)),[records,status,filter]);
+ const pagination=useListPagination(rows,25);
+ const saved=draft?records.find(r=>r.id===draft.id):undefined;
+ const details=draft?.procurement;
+ const editable=Boolean(draft&&details&&ready&&!busy&&!batch&&draft.status!=='Cancelada'&&draft.status!=='Recibida'&&!draft.receivedItems?.length&&!draft.purchaseRegistered);
+ const requestEditable=editable&&details?.kind==='solicitud';
+ const linesEditable=requestEditable&&!details?.offers.length;
+ const dirty=Boolean(draft&&(!saved||JSON.stringify(saved)!==JSON.stringify(draft)));
+ useEffect(()=>{const dialog=manualDialog.current;if(manual&&dialog&&!dialog.open)dialog.showModal();return()=>{if(dialog?.open)dialog.close();};},[Boolean(manual)]);
+ const close=()=>{if(busy)return;if(dirty&&!window.confirm('¿Descartar cambios sin guardar?'))return;setDraft(null);setBatch(null);setManual(null);setError('');setNotice('');};
+ const open=(record:PurchaseLogisticsRecord)=>{setDraft(structuredClone(record));setQuery('');setLinkTarget(null);setVendor('');setError('');setNotice('');setBatch(null);};
+ const change=(patch:Partial<PurchaseLogisticsRecord>)=>setDraft(d=>d?{...d,...patch}:d);
+ const updateDetails=(next:typeof details)=>{if(!draft||!next)return;try{change({procurement:next,items:procurementItems(next,products)});setError('');}catch(e){setError(e instanceof Error?e.message:'No se pudo actualizar la orden.');}};
+ const editLine=(id:string,patch:Partial<ProcurementLine>)=>{if(details&&linesEditable)updateDetails({...details,lines:details.lines.map(l=>l.id===id?{...l,...patch}:l)});};
+ const addProduct=(p:Product)=>{
+  if(!details||!editable)return;
+  if(details.lines.some(l=>l.productId===p.id&&l.id!==linkTarget)){setError('Este producto ya está incluido.');return;}
+  if(linkTarget){
+   const line=details.lines.find(l=>l.id===linkTarget);
+   if(!line)return;
+   if(line.unit!==(p.baseUnitName||'Unidad')){setError('La unidad de compra no coincide. Vincula un producto con la misma unidad.');return;}
+   updateDetails({...details,lines:details.lines.map(l=>l.id===linkTarget?{...l,productId:p.id}:l)});
+   setLinkTarget(null);
+  }else if(linesEditable)updateDetails({...details,lines:[...details.lines,procurementLine(p)]});
+  setQuery('');
+ };
+ const addManual=()=>{
+  if(!details||!linesEditable||!manual?.name.trim())return;
+  if(!Number.isSafeInteger(manual.quantity)||manual.quantity<=0||!manual.unit.trim()||(manual.estimatedCost!==null&&(!Number.isFinite(manual.estimatedCost)||manual.estimatedCost<0))){setError('Revisa la cantidad, unidad y costo.');return;}
+  updateDetails({...details,lines:[...details.lines,{...manual,name:manual.name.trim()}]});setManual(null);setQuery('');
+ };
+ const save=async(record:PurchaseLogisticsRecord,success='Registro guardado.'):Promise<boolean>=>{
+  if(!ready||lock.current)return false;
+  const issue=record.procurement?validateProcurementDetails(record.procurement):'Registro inválido.';
+  if(issue){setError(issue);return false;}
+  lock.current=true;setBusy(true);setError('');setNotice('');
+  try{const ok=await onSave(record);if(!ok){setError('No se confirmó el guardado. Revisa la sincronización antes de repetir.');return false;}setDraft(structuredClone(record));setNotice(success);return true;}
+  catch(e){setError(e instanceof Error?e.message:'No se pudo guardar.');return false;}
+  finally{lock.current=false;setBusy(false);}
+ };
+ const addOffer=()=>{
+  if(!details||!requestEditable||!details.lines.length)return;
+  const supplier=suppliers.find(s=>s.active&&String(s.id)===vendor);
+  if(!supplier||details.offers.some(o=>o.supplierId===supplier.id))return;
+  const offer:ProcurementOffer={id:crypto.randomUUID(),supplierId:supplier.id,supplier:supplier.name,date:localDateKey(),notes:'',lines:details.lines.map(l=>({lineId:l.id,quoted:false,unitCost:null,availableQty:0}))};
+  updateDetails({...details,offers:[...details.offers,offer]});setVendor('');
+ };
+ const editOffer=(id:string,patch:Partial<ProcurementOffer>)=>{if(details&&requestEditable)updateDetails({...details,offers:details.offers.map(o=>o.id===id?{...o,...patch}:o)});};
+ const convert=(offerId:string)=>{if(!draft||!requestEditable)return;try{const next=convertProcurement(draft,offerId,products);void save(next,'Orden de compra creada. El inventario no ha cambiado.');}catch(e){setError(e instanceof Error?e.message:'No se pudo convertir.');}};
+ const print=async()=>{
+  if(!saved||dirty||!saved.procurement)return;
+  const d=saved.procurement,selected=d.offers.find(o=>o.id===d.selectedOfferId);
+  const title=d.kind==='orden'?'Orden de compra':'Solicitud de cotización';
+  const lines=d.lines.map(l=>{const price=selected?.lines.find(x=>x.lineId===l.id)?.unitCost??null;return {code:products.find(p=>p.id===l.productId)?.code??'',name:lineDescription(l),qty:String(l.quantity),unit:l.unit,price:price===null?'':money(price),tax:'',total:price===null?'':money(price*l.quantity),lab:l.laboratory};});
+  const provider=suppliers.find(s=>s.id===selected?.supplierId);
+  try{await printDocument(settings,'orden_compra',{title,logo:settings.logoDataUrl,fiscal:false,rows:lines,values:{...businessValues(settings),title,legend:d.kind==='solicitud'?'SOLICITUD DE COTIZACIÓN — no es una orden confirmada':'ORDEN DE COMPRA',number:number(saved),date:printDate(saved.createdAt),reference:d.requestNumber,customer:saved.supplier||'Proveedor por cotizar',customerRtn:provider?.rtn??'',customerPhone:provider?.phone??'',customerAddress:provider?.address??'',due:printDate(saved.expectedDate),payment:saved.paymentMethod,terms:saved.paymentTerms,notes:saved.notes,subtotal:selected?money(offerTotal(d,selected)??0):'',tax:'',total:selected?money(offerTotal(d,selected)??0):''}});}catch{setError('No se pudo abrir la impresión.');}
+ };
+ const share=(supplierId:number)=>{
+  if(!saved||dirty||!saved.procurement)return;
+  const supplier=suppliers.find(s=>s.id===supplierId);
+  if(!supplier)return;
+  const d=saved.procurement,selected=d.offers.find(o=>o.id===d.selectedOfferId);
+  const message=[d.kind==='solicitud'?'Solicitud de cotización '+d.requestNumber:'Orden de compra '+number(saved),settings.businessName,'Proveedor: '+supplier.name,'',...d.lines.map(l=>{const cost=selected?.lines.find(q=>q.lineId===l.id)?.unitCost;return l.quantity+' '+l.unit+' — '+lineDescription(l)+(cost!==undefined&&cost!==null?' — '+money(cost):'')+(l.notes?' ('+l.notes+')':'');}),saved.notes,'Favor confirmar disponibilidad, precio y fecha de entrega.'].filter(Boolean).join('\n');
+  const raw=supplier.phone.replace(/\D/g,'');const phone=raw.length===8?'504'+raw:raw;
+  if(phone.length<8){setError('El proveedor no tiene un teléfono válido.');return;}
+  window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message),'_blank','noopener,noreferrer');
+ };
+ const receive=async()=>{
+  if(!draft||!saved||dirty||!batch||!ready||lock.current)return;
+  const items=batch.filter(i=>i.qty>0);
+  if(!items.length){setError('Indica la cantidad recibida.');return;}
+  if(items.some(i=>!Number.isSafeInteger(i.qty)||i.qty<=0||!Number.isFinite(i.unitCost)||i.unitCost<0||fefoIds.includes(i.id)&&(!i.expiry||!i.lot.trim()))){setError('Revisa las cantidades, costos, lotes y vencimientos FEFO.');return;}
+  lock.current=true;setBusy(true);setError('');
+  try{if(!await onReceive(draft.id,items)){setError('No se confirmó la recepción. Conserva los datos y verifica la sincronización.');return;}setBatch(null);setDraft(null);setNotice('Recepción confirmada por el servidor.');}
+  catch(e){setError(e instanceof Error?e.message:'No se confirmó la recepción.');}
+  finally{lock.current=false;setBusy(false);}
+ };
+ if(!draft)return <div className="content"><section id="procurement-panel" className="procurement-page"><div className="purchase-page-heading"><h2>Órdenes de compra</h2><button className="primary" type="button" disabled={!ready} onClick={()=>open(newProcurement())}><Plus size={16}/> Nueva solicitud</button></div>
+  {notice&&<p role="status">{notice}</p>}
+  <div className="procurement-stats">{['Por cotizar','Confirmada','Recepción parcial','Recibida'].map(label=><button type="button" className="card" key={label} onClick={()=>{setStatus(status===label?'':label);pagination.setPage(1);}} aria-pressed={status===label}><span>{label}</span><strong>{records.filter(r=>stateLabel(r)===label).length}</strong></button>)}</div>
+  <section className="card purchase-list-filters"><div className="purchase-list-filter-search"><Search size={16}/><input aria-label="Buscar órdenes de compra" placeholder="Buscar orden, producto o proveedor..." value={filter} onChange={e=>{setFilter(e.target.value);pagination.setPage(1);}}/></div><label>Estado<select value={status} onChange={e=>{setStatus(e.target.value);pagination.setPage(1);}}><option value="">Todos</option>{['Por cotizar','Solicitada','Confirmada','En tránsito','Incidencia','Recepción parcial','Recibida','Cancelada'].map(s=><option key={s}>{s}</option>)}</select></label></section>
+  <section className="card"><div className="table-scroll"><table><thead><tr><th>Referencia</th><th>Proveedor</th><th>Fecha</th><th>Estado</th><th>Productos</th><th>Total</th><th>Acciones</th></tr></thead><tbody>{pagination.rows.map(r=><tr key={r.id}><td>{number(r)}</td><td>{r.supplier||'Por seleccionar'}</td><td>{printDate(r.createdAt)}</td><td>{stateLabel(r)}</td><td>{r.procurement?.lines.length??r.items.length}</td><td>{r.procurement?.kind==='solicitud'?'—':money(r.total)}</td><td><button className="icon-btn" type="button" aria-label={'Ver '+number(r)} onClick={()=>open(r)}><ClipboardList size={17}/></button></td></tr>)}{!rows.length&&<tr><td colSpan={7}>No hay órdenes o solicitudes registradas.</td></tr>}</tbody></table></div><ListPagination {...pagination}/></section>
+ </section></div>;
+ if(!details)return <div className="content"><section className="card"><button className="ghost" type="button" onClick={close}><ArrowLeft size={16}/> Volver</button><h2>{number(draft)}</h2><p>Registro anterior de mercancía solicitada. Se conserva sin modificar.</p><p>{draft.supplier} · {draft.status}</p><ul>{draft.items.map((i,n)=><li key={n}>{i.name} — {i.qty}</li>)}</ul></section></div>;
+ const canLink=editable&&details.kind==='orden';
+ const remaining=remainingProcurementItems(draft);
+ return <div className="content"><section className="procurement-page" id="procurement-panel"><div className="purchase-page-heading procurement-heading"><div><button type="button" className="ghost" onClick={close} disabled={busy}><ArrowLeft size={16}/> Volver</button><h2>{details.kind==='solicitud'?'Solicitud de cotización':'Orden de compra'} · {number(draft)}</h2><span>{stateLabel(draft)}</span></div><div className="procurement-actions"><button type="button" className="ghost" onClick={()=>void print()} disabled={!saved||dirty||busy}><Printer size={16}/> Imprimir / PDF</button>{editable&&<button className="primary" type="button" disabled={busy||!dirty} onClick={()=>void save(draft)}><Check size={16}/> Guardar</button>}</div></div>
+ {error&&<p className="form-error" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
+ <section className="card procurement-fields"><label>Fecha prevista de entrega<input type="date" disabled={!editable} value={draft.expectedDate} onChange={e=>change({expectedDate:e.target.value})}/></label><label>Observaciones<textarea disabled={!editable} value={draft.notes} onChange={e=>change({notes:e.target.value})}/></label></section>
+ <section className="card"><h3>Productos solicitados</h3>
+ {(linesEditable||canLink&&linkTarget)&&<div className="procurement-search"><label>{linkTarget?'Vincular al catálogo':'Buscar producto'}<div className="purchase-list-filter-search"><Search size={16}/><input aria-label="Buscar producto para cotizar" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Nombre, código, principio activo o laboratorio..."/></div></label>
+ {query.trim()&&<div className="procurement-search-results">{results.map(p=><button type="button" key={p.id} onClick={()=>addProduct(p)}><span><strong>{p.name}</strong><small>{p.code} · {p.laboratory} · Stock: {p.stock} · Último costo: {money(p.cost)} / {p.baseUnitName||'unidad'}</small></span><Plus size={16}/></button>)}{!results.length&&<small>Sin coincidencias en el catálogo.</small>}</div>}
+ {linesEditable&&!linkTarget&&<button className="ghost" type="button" onClick={()=>setManual({...procurementLine(),name:query.trim()})}><Plus size={16}/> Agregar producto no registrado</button>}
+ {linkTarget&&<button className="ghost" type="button" onClick={()=>{setLinkTarget(null);setQuery('');}}>Cancelar vinculación</button>}</div>}
+ {requestEditable&&details.offers.length>0&&<small>Elimina las ofertas para modificar productos o cantidades de la solicitud.</small>}
+ <div className="table-scroll"><table><thead><tr><th>Producto</th><th>Cantidad</th><th>Unidad</th><th>Costo estimado</th><th>Acciones</th></tr></thead><tbody>{details.lines.map(l=><tr key={l.id}><td><strong>{lineDescription(l)}</strong><small className="procurement-subline">{l.productId!==undefined?'Vinculado al catálogo':'No registrado'}{l.notes?' · '+l.notes:''}</small></td><td>{linesEditable?<input type="number" min="1" step="1" aria-label={'Cantidad de '+l.name} value={l.quantity} onChange={e=>editLine(l.id,{quantity:Number(e.target.value)})}/>:l.quantity}</td><td>{l.unit}</td><td>{l.estimatedCost===null?'—':money(l.estimatedCost)}</td><td><div className="procurement-actions">{linesEditable&&<button type="button" className="icon-btn" aria-label={'Quitar '+l.name} onClick={()=>updateDetails({...details,lines:details.lines.filter(x=>x.id!==l.id)})}><Trash2 size={16}/></button>}{canLink&&(l.productId===undefined||!products.some(p=>p.id===l.productId&&!p.archivedAt))&&<button className="ghost" type="button" onClick={()=>{setLinkTarget(l.id);setQuery(l.name);}}><Link2 size={16}/> Vincular</button>}</div></td></tr>)}{!details.lines.length&&<tr><td colSpan={5}>Agrega productos del catálogo o productos no registrados.</td></tr>}</tbody></table></div>
+ {canLink&&details.lines.some(l=>l.productId===undefined||!products.some(p=>p.id===l.productId&&!p.archivedAt))&&<div className="procurement-actions"><small>Si no existe el producto confirmado, regístralo con stock inicial cero y después vincúlalo a la orden.</small><button type="button" className="ghost" onClick={onOpenNewProduct}><Plus size={16}/> Registrar producto</button></div>}
+ </section>
+ <section className="card"><h3>Ofertas de proveedores</h3>{requestEditable&&<div className="procurement-actions"><label>Proveedor<select aria-label="Proveedor para cotizar" value={vendor} onChange={e=>setVendor(e.target.value)}><option value="">Seleccionar proveedor</option>{suppliers.filter(s=>s.active&&!details.offers.some(o=>o.supplierId===s.id)).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><button type="button" className="primary" disabled={!vendor||!details.lines.length} onClick={addOffer}><Plus size={16}/> Agregar proveedor</button></div>}
+ <div className="procurement-offers">{details.offers.map(o=><div className="procurement-offer" key={o.id}><div className="procurement-offer-header"><strong>{o.supplier}</strong><span>{offerTotal(details,o)===null?'Oferta incompleta':money(offerTotal(details,o)!)}</span>{requestEditable&&<button type="button" className="icon-btn" aria-label={'Quitar proveedor '+o.supplier} onClick={()=>updateDetails({...details,offers:details.offers.filter(x=>x.id!==o.id)})}><Trash2 size={16}/></button>}</div>
+ <div className="table-scroll"><table><thead><tr><th>Producto</th><th>Precio unitario</th><th>Disponibles</th><th>Cotizado</th></tr></thead><tbody>{details.lines.map(l=>{const q=o.lines.find(x=>x.lineId===l.id);return <tr key={l.id}><td>{l.name}</td><td>{requestEditable?<input type="number" step="0.01" min="0" aria-label={'Precio '+l.name+' '+o.supplier} value={q?.unitCost??''} onChange={e=>editOffer(o.id,{lines:o.lines.map(x=>x.lineId===l.id?{...x,unitCost:e.target.value===''?null:Number(e.target.value)}:x)})}/>:q?.unitCost===null||q?.unitCost===undefined?'—':money(q.unitCost)}</td><td>{requestEditable?<input type="number" min="0" step="1" aria-label={'Disponibilidad '+l.name+' '+o.supplier} value={q?.availableQty??0} onChange={e=>editOffer(o.id,{lines:o.lines.map(x=>x.lineId===l.id?{...x,availableQty:Number(e.target.value)}:x)})}/>:q?.availableQty??0}</td><td><input type="checkbox" aria-label={'Cotizado '+l.name+' '+o.supplier} checked={q?.quoted??false} disabled={!requestEditable} onChange={e=>editOffer(o.id,{lines:o.lines.map(x=>x.lineId===l.id?{...x,quoted:e.target.checked}:x)})}/></td></tr>;})}</tbody></table></div>
+ <div className="procurement-actions">{(!dirty&&saved&&(details.kind==='solicitud'||details.selectedOfferId===o.id))&&<button className="ghost" type="button" onClick={()=>share(o.supplierId)}><Send size={16}/> WhatsApp</button>}{requestEditable&&<button type="button" className="primary" disabled={!offerComplete(details,o)||busy} onClick={()=>convert(o.id)}>Crear orden con este proveedor</button>}{details.selectedOfferId===o.id&&<span>Oferta seleccionada</span>}</div></div>)}</div>
+ {!details.offers.length&&<p>Agrega los proveedores a quienes solicitarás precio y disponibilidad.</p>}</section>
+ {details.kind==='orden'&&<section className="card"><h3>Recepción de mercancía</h3><div className="procurement-fields"><label>N.º de factura del proveedor<input disabled={!editable} value={draft.invoiceNumber} onChange={e=>change({invoiceNumber:e.target.value})}/></label><label>Fecha de factura<input type="date" disabled={!editable} value={draft.invoiceDate} onChange={e=>change({invoiceDate:e.target.value})}/></label><label>Forma de pago<select disabled={!editable} value={draft.paymentMethod} onChange={e=>{const paymentMethod=e.target.value as PurchaseLogisticsRecord['paymentMethod'];change({paymentMethod,paymentTerms:paymentMethod==='Crédito'?'Crédito':paymentMethod==='Transferencia'?'Contado - Transferencia':'Contado - Efectivo',dueDate:''});}}><option>Efectivo</option><option>Transferencia</option><option>Crédito</option></select></label>{draft.paymentMethod==='Crédito'&&<label>Fecha de vencimiento<input type="date" disabled={!editable} value={draft.dueDate} onChange={e=>change({dueDate:e.target.value})}/></label>}<label>Total real de factura (L)<input type="number" min="0" step="0.01" disabled={!editable} value={draft.total} onChange={e=>change({total:Number(e.target.value)})}/></label></div>
+ <p>Guarda la factura y vincula todos los productos antes de recibir. Las recepciones parciales corresponden a una misma factura; la deuda completa se registra una sola vez cuando se confirma la primera recepción.</p>
+ {remaining.length>0&&<p>{remaining.reduce((sum,i)=>sum+i.qty,0)} unidades vinculadas pendientes.</p>}
+ {!batch&&<button type="button" className="primary" disabled={!ready||busy||dirty||!canReceiveProcurement(draft,products)||(draft.paymentMethod==='Crédito'&&!draft.dueDate)} onClick={()=>setBatch(remaining.map(i=>({...i,qty:i.qty,lot:'',expiry:''})))}>Recibir mercancía</button>}
+ {batch&&<div className="procurement-receipt"><div className="table-scroll"><table><thead><tr><th>Producto</th><th>Recibido</th><th>Costo unitario</th><th>Lote</th><th>Vencimiento</th></tr></thead><tbody>{batch.map((i,n)=><tr key={i.purchaseLineId}><td>{i.name} <small>Máx. {remaining[n]?.qty}</small></td>{(['qty','unitCost','lot','expiry'] as const).map(field=><td key={field}><input aria-label={field+' '+i.name} type={field==='expiry'?'date':field==='lot'?'text':'number'} min={field==='qty'||field==='unitCost'?0:undefined} max={field==='qty'?remaining[n]?.qty:undefined} step={field==='qty'?1:field==='unitCost'?0.0001:undefined} disabled={busy} value={i[field]} onChange={e=>setBatch(current=>current?.map((row,j)=>j===n?{...row,[field]:field==='qty'||field==='unitCost'?Number(e.target.value):e.target.value}:row)??null)}/></td>)}</tr>)}</tbody></table></div><div className="procurement-actions"><button className="ghost" type="button" disabled={busy} onClick={()=>setBatch(null)}>Cancelar recepción</button><button className="primary" type="button" disabled={busy||!batch.some(i=>i.qty>0)||batch.some((i,n)=>i.qty<0||i.qty>remaining[n].qty)} onClick={()=>void receive()}>{busy?'Confirmando…':'Confirmar recepción'}</button></div></div>}
+ </section>}
+ {editable&&saved&&!dirty&&<button className="ghost" type="button" onClick={()=>{if(window.confirm('¿Cancelar esta solicitud u orden? Se conservará su historial.'))void save({...draft,status:'Cancelada'},'Registro cancelado.');}}>Cancelar {details.kind==='solicitud'?'solicitud':'orden'}</button>}
+ {manual&&<dialog ref={manualDialog} className="modal procurement-manual" onCancel={e=>{e.preventDefault();setManual(null);}} aria-label="Producto no registrado"><div className="modal-head"><h2>Producto por cotizar</h2><button type="button" className="icon-btn" aria-label="Cerrar" onClick={()=>setManual(null)}><X size={18}/></button></div><div className="procurement-fields">{(['name','strength','presentation','laboratory','unit'] as const).map((field,n)=><label key={field}>{['Nombre del producto *','Concentración','Presentación','Laboratorio','Unidad de compra *'][n]}<input value={manual[field]} onChange={e=>setManual({...manual,[field]:e.target.value})}/></label>)}<label>Cantidad *<input type="number" min="1" value={manual.quantity} onChange={e=>setManual({...manual,quantity:Number(e.target.value)})}/></label><label>Costo estimado (opcional)<input type="number" min="0" step="0.01" value={manual.estimatedCost??''} onChange={e=>setManual({...manual,estimatedCost:e.target.value===''?null:Number(e.target.value)})}/></label><label>Observaciones<textarea value={manual.notes} onChange={e=>setManual({...manual,notes:e.target.value})}/></label></div><div className="procurement-actions"><button className="ghost" type="button" onClick={()=>setManual(null)}>Cancelar</button><button className="primary" type="button" disabled={!manual.name.trim()||manual.quantity<1} onClick={addManual}>Agregar a la solicitud</button></div></dialog>}
+ </section></div>;
+}
