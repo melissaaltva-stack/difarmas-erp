@@ -2612,3 +2612,60 @@ test('purchase requests quote an unknown product, compare suppliers and receive 
  expect(fixture.products.find(p=>p.id===1).stock).toBe(6);
  console.log('FARMI_PROCUREMENT_BROWSER '+JSON.stringify({unknownQuote:true,supplierComparison:true,zeroOpeningStock:true,partial:true,final:true,purchaseDocuments:fixture.purchases.length}));
 });
+
+/* Procurement visual regression: synthetic documents only. Shared controls and
+   contained table scrolling are checked in both themes and on narrow screens. */
+for(const dark of [false,true]){
+ test('procurement visual '+(dark?'dark':'light'),async({page},testInfo)=>{
+  test.setTimeout(60000);
+  const supplier={id:71,name:'Distribuidora farmacéutica de auditoría con nombre extenso',contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true};
+  const line={id:'line-visual',productId:product.id,name:product.name,strength:'500 mg',presentation:'Caja de 30 tabletas',laboratory:'Laboratorio de auditoría',quantity:24,unit:'Unidad',estimatedCost:10,notes:''};
+  const offer={id:'offer-visual',supplierId:supplier.id,supplier:supplier.name,date:'2026-12-08',notes:'',lines:[{lineId:line.id,quoted:true,unitCost:9,availableQty:24}]};
+  const ref='OC-20261208-ABCDEF123456';
+  const base={id:'visual-order',supplier:supplier.name,createdAt:'2026-12-08T14:00:00Z',expectedDate:'2026-12-10',carrier:'',trackingNumber:'',status:'Confirmada',items:[{...product,purchaseLineId:line.id,qty:24,unitCost:9,purchaseUnit:'Unidad',baseUnitsPerPurchase:1}],paymentMethod:'Efectivo',dueDate:'',invoiceNumber:'',invoiceDate:'',notes:'Entrega de prueba',total:216,paymentTerms:'Contado - Efectivo',incident:'',procurement:{kind:'orden',requestNumber:'SC-20261208-ABCDEF123456',orderNumber:ref,selectedOfferId:offer.id,lines:[line],offers:[offer]}};
+  const request={...base,id:'visual-request',supplier:'',status:'Solicitada',items:[],total:0,procurement:{kind:'solicitud',requestNumber:'SC-20261208-FEDCBA654321',lines:[line],offers:[offer]}};
+  const backend=await setup(page,{fixture:{...empty,products:[{...product}],suppliers:[supplier],purchaseLogistics:[base,request]}});backend.release();
+  await page.setViewportSize({width:1440,height:900});await page.goto('/');
+  await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+  if(dark){await page.getByRole('switch').click();await expect(page.locator('html')).toHaveAttribute('data-theme','dark');}
+  const styleOf=locator=>locator.evaluate(el=>{const s=getComputedStyle(el);return {font:s.fontSize,radius:s.borderTopLeftRadius,bg:s.backgroundColor};});
+  await visualNavigate(page,'Inventario',null,'Inventario',false);
+  const primaryStyle=await styleOf(page.getByRole('button',{name:'Nuevo producto',exact:true}));
+  await visualNavigate(page,'Compras','Órdenes de compra','Órdenes de compra',false);
+  await expect(page.locator('.procurement-list-table tbody tr')).toHaveCount(2);
+  expect(await styleOf(page.getByRole('button',{name:'Nueva solicitud',exact:true}))).toEqual(primaryStyle);
+  const verifyLayout=async(slug,emit=false)=>{
+   const panel=page.locator('#procurement-panel');
+   await expect(panel).toBeVisible();
+   const metrics=await panel.evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    const outside=[...el.querySelectorAll('.procurement-toolbar,.procurement-shortcuts,.procurement-editor-header,.procurement-section,.table-wrap,.procurement-offer')].filter(n=>{const b=n.getBoundingClientRect();return b.width>0&&(b.left<r.left-2||b.right>r.right+2);}).map(n=>n.className);
+    const badActions=[...el.querySelectorAll('.procurement-toolbar,.procurement-actions,.procurement-search-toolbar')].flatMap(g=>{const r=g.getBoundingClientRect();return [...g.querySelectorAll('button')].filter(b=>{const s=b.getBoundingClientRect();return s.width>0&&(s.left<r.left-2||s.right>r.right+2);}).map(b=>b.textContent.trim());});
+    return {outside,badActions,width:document.documentElement.scrollWidth,viewport:innerWidth};
+   });
+   expect(metrics.outside,slug).toEqual([]);expect(metrics.badActions,slug).toEqual([]);expect(metrics.width).toBeLessThanOrEqual(metrics.viewport+4);
+   await visualCapture(page,testInfo,slug,{emit});
+  };
+  const theme=dark?'dark':'light';
+  await verifyLayout('procurement-'+theme+'-desktop-list',!dark);
+  await page.getByRole('button',{name:'Ver '+ref,exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Recepción de mercancía',exact:true})).toBeVisible();
+  await verifyLayout('procurement-'+theme+'-desktop-editor',dark);
+  await page.getByRole('button',{name:'Volver',exact:true}).click();
+  await page.setViewportSize({width:390,height:844});
+  await verifyLayout('procurement-'+theme+'-mobile-list',false);
+  await page.getByRole('button',{name:ref,exact:true}).click();
+  await verifyLayout('procurement-'+theme+'-mobile-editor',false);
+  await page.getByRole('button',{name:'Volver',exact:true}).click();
+  await page.getByRole('button',{name:'Nueva solicitud',exact:true}).click();
+  await page.getByRole('textbox',{name:'Buscar producto para cotizar'}).fill('Producto no registrado de auditoría');
+  await page.getByRole('button',{name:'Agregar producto no registrado',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Producto no registrado'});
+  await expect(dialog).toBeVisible();
+  const d=await dialog.boundingBox();expect(d.x).toBeGreaterThanOrEqual(-1);expect(d.x+d.width).toBeLessThanOrEqual(391);
+  await visualCapture(page,testInfo,'procurement-'+theme+'-mobile-dialog',{emit:!dark});
+  await dialog.getByRole('button',{name:'Cerrar',exact:true}).click();
+  expect(backend.commits()).toBe(0);
+  console.log('FARMI_PROCUREMENT_VISUAL '+theme+' desktop and mobile passed; no writes');
+ });
+}

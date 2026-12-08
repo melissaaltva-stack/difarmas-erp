@@ -121,3 +121,5 @@
  #root .app .procurement-supplier-row label{flex:1 1 100%;min-width:0}
  #root .app .procurement-supplier-row button{width:100%}
 }
+
+#root .app .procurement-list-table td:nth-child(2){overflow-wrap:anywhere}
