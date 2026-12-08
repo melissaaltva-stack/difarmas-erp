@@ -2944,6 +2944,7 @@ test('inventory pagination preserves the list viewport and outer scroll even on 
  const list=page.locator('.inventory-products-scroll'),pager=page.locator('.inventory-products-card > .inventory-movement-pagination');
  const next=pager.getByRole('button',{name:'Siguiente',exact:true}),prev=pager.getByRole('button',{name:'Anterior',exact:true});
  const rows=list.locator('tbody tr');
+ await expect(list.locator('thead th').first()).toHaveCSS('position','static');
  for(const width of [1280,390]){
   await page.setViewportSize({width,height:800});
   await expect(rows).toHaveCount(25);
