@@ -82,3 +82,31 @@ describe('bounded parallel hydration',()=>{
   expect(requested).toEqual([0,250,500,750]);
  });
 });
+
+describe('adaptive history bootstrap',()=>{
+ it('uses one request when the server returns a verified complete compact state',async()=>{
+  const state={...core.state,sales:rows.slice(0,5),purchaseCostHistory:[{id:1}],accountingEntries:[{id:'ledger'}]};
+  const rpc=vi.fn<SelectiveRpc>().mockResolvedValueOnce({data:{...rev,state,complete:true},error:null});
+  expect(await readSelectiveSnapshot(rpc,{adaptive:true,deferAccounting:true,deferPurchaseCosts:true})).toEqual({...rev,state});
+  expect(rpc.mock.calls).toEqual([['farmi_candidate_bootstrap']]);
+ });
+ it('hydrates large adaptive responses using the existing revision-bound contract',async()=>{
+  const rpc=fixture();rpc.mockResolvedValueOnce({data:core,error:null});
+  expect(await readSelectiveSnapshot(rpc,{adaptive:true})).toEqual({...rev,state:{...core.state,sales:rows,purchases:[]}});
+  expect(rpc.mock.calls[0]).toEqual(['farmi_candidate_bootstrap']);
+ });
+ it('rejects invalid complete responses and never starts another request',async()=>{
+  const rpc=vi.fn<SelectiveRpc>().mockResolvedValueOnce({data:{...rev,state:{...core.state,sales:'invalid'},complete:true},error:null});
+  await expect(readSelectiveSnapshot(rpc,{adaptive:true})).rejects.toThrow(/Historial compacto/);
+  expect(rpc).toHaveBeenCalledTimes(1);
+ });
+ it('only accepts complete responses from the adaptive endpoint',async()=>{
+  const rpc=vi.fn<SelectiveRpc>().mockResolvedValueOnce({data:{...rev,state:core.state,complete:true},error:null});
+  await expect(readSelectiveSnapshot(rpc)).rejects.toThrow(/selectiva inválida/);
+ });
+ it('allows compact compatibility fallback when adaptive endpoint is missing',async()=>{
+  const rpc=vi.fn<SelectiveRpc>().mockResolvedValueOnce({data:null,error:{code:'PGRST202',message:'Missing'}});
+  await expect(readSelectiveSnapshot(rpc,{adaptive:true})).resolves.toBeNull();
+  expect(rpc).toHaveBeenCalledTimes(1);
+ });
+});
