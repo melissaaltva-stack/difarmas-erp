@@ -25,6 +25,24 @@ export function salesEvents(sales:SaleRecord[],adjustments:SaleAdjustmentRecord[
  }
  return result;
 }
+/** Restrict event construction to the requested business period while retaining
+ * original invoices needed by adjustments posted in that period. */
+export function salesEventsForPeriod(sales:SaleRecord[],adjustments:SaleAdjustmentRecord[],from:string,to:string){
+ const contains=(date:string)=>{const day=businessDateKey(date);return !!day&&(!from||day>=from)&&(!to||day<=to);};
+ const selectedAdjustments=adjustments.filter(a=>contains(a.date));
+ const required=new Set(selectedAdjustments.map(a=>a.saleId));
+ const selectedSales:SaleRecord[]=[];
+ const originals:SaleRecord[]=[];
+ for(const sale of sales){
+  if(contains(sale.date))selectedSales.push(sale);
+  if(required.has(sale.id))originals.push(sale);
+ }
+ // Construct selected sales and adjustment events independently so original
+ // invoices outside the period never inflate the period's revenue.
+ const saleEvents=salesEvents(selectedSales);
+ const adjustmentEvents=salesEvents(originals,selectedAdjustments).slice(originals.length);
+ return {events:[...saleEvents,...adjustmentEvents],warnings:taxAdjustmentWarnings(originals,selectedAdjustments)};
+}
 export function summarizeSales(events:SalesEvent[]){
  const totals=events.reduce((sum,e)=>({amount:sum.amount+e.amount,revenue:sum.revenue+e.revenue,profit:sum.profit+e.profit}),{amount:0,revenue:0,profit:0});
  const amount=roundMoney(totals.amount),revenue=roundMoney(totals.revenue),profit=roundMoney(totals.profit);
