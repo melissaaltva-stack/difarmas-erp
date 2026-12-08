@@ -169,3 +169,67 @@ describe('server-confirmed company logo cache',()=>{
   }finally{vi.unstubAllGlobals();}
  });
 });
+
+describe('exact catalog cache handshake',()=>{
+ const old=[{id:1,stock:5,retail:20,expiry:'2027-01-01'},{id:2,stock:4}];
+ const changed=[{id:1,stock:4,retail:22,expiry:'2027-02-01'}];
+ const oldJson=JSON.stringify(old),newJson=JSON.stringify(changed),hash='ab'.repeat(32),newHash='cd'.repeat(32);
+ const state={monthlyGoal:100000};
+ const base={...rev,complete:true,state};
+ function mockCrypto(){vi.stubGlobal('crypto',{subtle:{digest:vi.fn(async(_algorithm:unknown,input:Uint8Array)=>new Uint8Array(32).fill(new TextDecoder().decode(input)===newJson?0xcd:0xab).buffer)}});}
+ it('restores exact cached catalog only after server confirms its hash',async()=>{
+  mockCrypto();
+  try{
+   const rpc=vi.fn<SelectiveRpc>().mockResolvedValueOnce({data:{...base,cached_catalog_sha256:hash},error:null});
+   expect(await readSelectiveSnapshot(rpc,{adaptive:true,catalogCache:true,cachedCatalog:oldJson})).toEqual({...rev,state:{...state,products:old},catalogJson:oldJson});
+   expect(rpc.mock.calls).toEqual([['farmi_candidate_bootstrap_catalog',{p_catalog_sha256:hash,p_logo_sha256:null}]]);
+  }finally{vi.unstubAllGlobals();}
+ });
+ it('replaces outdated stock, prices, expiries and removed products on a cache miss',async()=>{
+  mockCrypto();
+  try{
+   const rpc=vi.fn<SelectiveRpc>().mockResolvedValueOnce({data:{...base,catalog_json:newJson,catalog_sha256:newHash},error:null});
+   expect(await readSelectiveSnapshot(rpc,{adaptive:true,catalogCache:true,cachedCatalog:oldJson})).toEqual({...rev,state:{...state,products:changed},catalogJson:newJson});
+  }finally{vi.unstubAllGlobals();}
+ });
+ it('primes the cache on a cold startup',async()=>{
+  mockCrypto();
+  try{
+   const rpc=vi.fn<SelectiveRpc>().mockResolvedValueOnce({data:{...base,catalog_json:newJson,catalog_sha256:newHash},error:null});
+   const result=await readSelectiveSnapshot(rpc,{adaptive:true,catalogCache:true});
+   expect(result?.state.products).toEqual(changed);
+   expect(rpc.mock.calls[0]).toEqual(['farmi_candidate_bootstrap_catalog',{p_catalog_sha256:null,p_logo_sha256:null}]);
+  }finally{vi.unstubAllGlobals();}
+ });
+ it('rejects a stale or unsolicited cache confirmation',async()=>{
+  mockCrypto();
+  try{
+   const rpc=vi.fn<SelectiveRpc>().mockResolvedValue({data:{...base,cached_catalog_sha256:newHash},error:null});
+   await expect(readSelectiveSnapshot(rpc,{adaptive:true,catalogCache:true,cachedCatalog:oldJson})).rejects.toThrow(/caché del catálogo/);
+   await expect(readSelectiveSnapshot(rpc,{adaptive:true,catalogCache:true})).rejects.toThrow(/caché del catálogo/);
+  }finally{vi.unstubAllGlobals();}
+ });
+ it('rejects corrupted downloaded bytes and duplicate IDs',async()=>{
+  mockCrypto();
+  try{
+   const rpc=vi.fn<SelectiveRpc>().mockResolvedValueOnce({data:{...base,catalog_json:newJson,catalog_sha256:hash},error:null}).mockResolvedValueOnce({data:{...base,catalog_json:'[{"id":1},{"id":1}]',catalog_sha256:hash},error:null});
+   await expect(readSelectiveSnapshot(rpc,{adaptive:true,catalogCache:true})).rejects.toThrow(/verificar el catálogo/);
+   await expect(readSelectiveSnapshot(rpc,{adaptive:true,catalogCache:true})).rejects.toThrow(/verificar el catálogo/);
+  }finally{vi.unstubAllGlobals();}
+ });
+ it('does not trust an invalid local cache and uses one ordinary bootstrap if the API is missing',async()=>{
+  mockCrypto();
+  try{
+   const rpc=vi.fn<SelectiveRpc>().mockResolvedValueOnce({data:null,error:{code:'PGRST202',message:'Missing'}}).mockResolvedValueOnce({data:{...base,state:{...state,products:changed}},error:null});
+   expect(await readSelectiveSnapshot(rpc,{adaptive:true,catalogCache:true,cachedCatalog:'[{"id":1},{"id":1}]'})).toEqual({...rev,state:{...state,products:changed}});
+   expect(rpc.mock.calls).toEqual([['farmi_candidate_bootstrap_catalog',{p_catalog_sha256:null,p_logo_sha256:null}],['farmi_candidate_bootstrap']]);
+  }finally{vi.unstubAllGlobals();}
+ });
+ it('retains the exact catalog while hydrating revision-bound pages',async()=>{
+  mockCrypto();
+  try{
+   const rpc=fixture();rpc.mockResolvedValueOnce({data:{...core,state,cached_catalog_sha256:hash},error:null});
+   expect(await readSelectiveSnapshot(rpc,{adaptive:true,catalogCache:true,cachedCatalog:oldJson})).toEqual({...rev,state:{...state,products:old,sales:rows,purchases:[]},catalogJson:oldJson});
+  }finally{vi.unstubAllGlobals();}
+ });
+});
