@@ -25,7 +25,7 @@ declare
   product jsonb;
   lot jsonb;
   ledger jsonb;
-  purchase_id bigint := 99501200;
+  purchase_id bigint := 99501300;
 begin
   if current_database() <> 'farmi_race' or to_regclass('public.audit_race_sale_inputs') is null then
     raise exception 'Disposable race fixture required';

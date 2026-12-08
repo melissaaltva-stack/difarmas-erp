@@ -156,7 +156,7 @@ write_purchase "$tmp/purchase-b.sql" "$seller" farmi-race-loser ""
 run_race purchase-fefo-credit "$tmp/purchase-a.sql" "$tmp/purchase-b.sql" 40001
 sql <<'SQL'
 do $$
-declare inv jsonb; winner jsonb; receipt_ids constant jsonb := '[99501201,99501202]';
+declare inv jsonb; winner jsonb; receipt_ids constant jsonb := '[99501301,99501302]';
 begin
  select state into strict inv from private.farmi_shared_inventory where singleton;
  select state into strict winner from public.erp_state where user_id='11111111-1111-4111-8111-111111111111';
@@ -165,7 +165,7 @@ begin
    raise exception 'FEFO inventory does not reconcile';
  end if;
  if (select count(*) from jsonb_array_elements(inv->'inventoryLots') l where l->>'sourceReference'='AUDIT-RACE-FEFO')<>1
-    or (select count(*) from jsonb_array_elements(inv->'lotKardex') m where m->>'reference'='AUDIT-RACE-FEFO' and m->>'lotId'='race-fefo-99501201')<>1
+    or (select count(*) from jsonb_array_elements(inv->'lotKardex') m where m->>'reference'='AUDIT-RACE-FEFO' and m->>'lotId'='race-fefo-99501301')<>1
     or (select count(*) from jsonb_array_elements(inv->'lotKardex') m where m->>'reference'='AUDIT-RACE-FEFO')<>1
     or (select count(*) from jsonb_array_elements(inv->'inventoryMovements') m where receipt_ids @> jsonb_build_array(m->'referenceId'))<>1 then
    raise exception 'Purchase created duplicate or missing lot or movement';
@@ -173,7 +173,7 @@ begin
  if (select count(*) from public.erp_state w cross join lateral jsonb_array_elements(coalesce(w.state->'purchases','[]')) p where p->>'invoiceNumber'='AUDIT-RACE-FEFO')<>1
     or (select count(*) from public.erp_state w cross join lateral jsonb_array_elements(coalesce(w.state->'payables','[]')) d where receipt_ids @> jsonb_build_array(d->'purchaseId'))<>1
     or (select count(*) from public.erp_state w cross join lateral jsonb_array_elements(coalesce(w.state->'purchaseCostHistory','[]')) c where receipt_ids @> jsonb_build_array(c->'purchaseId'))<>1
-    or not coalesce(winner->'payables' @> '[{"purchaseId":99501201,"total":20,"paid":0}]',false) then
+    or not coalesce(winner->'payables' @> '[{"purchaseId":99501301,"total":20,"paid":0}]',false) then
    raise exception 'Purchase, payable or cost history did not post exactly once';
  end if;
 end $$;
