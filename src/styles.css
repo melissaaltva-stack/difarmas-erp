@@ -8565,3 +8565,29 @@ button.icon-btn:focus-visible svg,
 }
 
 .farmi-list-pagination{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px}.farmi-list-pagination>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.farmi-list-pagination button:disabled{opacity:.5;cursor:not-allowed}
+
+
+/* Farmi shared icon action standard — retain text buttons and theme variants. */
+#root .app button:is(.icon-btn,.icon-button,.register-customer-icon),
+#root .app button.action-btn:has(>svg:only-child){
+  box-sizing:border-box;display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  width:34px!important;min-width:34px!important;max-width:34px!important;
+  height:34px!important;min-height:34px!important;max-height:34px!important;
+  flex:0 0 34px!important;padding:0!important;gap:0!important;
+  border:1px solid var(--farmi-icon-border,#c8e3d9)!important;
+  border-radius:7px!important;background:var(--farmi-icon-bg,#e5f2ed)!important;
+  color:var(--farmi-icon-fg,#086b59)!important;box-shadow:0 1px 2px #102f2f0d;
+}
+#root .app button:is(.icon-btn,.icon-button,.register-customer-icon)>svg,
+#root .app button.action-btn:has(>svg:only-child)>svg{width:16px!important;height:16px!important;flex:0 0 16px!important;pointer-events:none}
+#root .app button:is(.icon-btn,.icon-button,.register-customer-icon):hover:not(:disabled),
+#root .app button.action-btn:has(>svg:only-child):hover:not(:disabled){background:var(--farmi-icon-hover,#d5ebe2)!important;border-color:var(--farmi-icon-fg,#086b59)!important}
+#root .app button:is(.icon-btn,.icon-button,.register-customer-icon):focus-visible,
+#root .app button.action-btn:has(>svg:only-child):focus-visible{outline:2px solid currentColor;outline-offset:2px}
+#root .app button:is(.icon-btn,.icon-button,.register-customer-icon):disabled,
+#root .app button.action-btn:has(>svg:only-child):disabled{opacity:.45;cursor:not-allowed}
+:root[data-farmi-theme] #root .app{--farmi-icon-bg:var(--farmi-ui-primary-soft,#e5f2ed);--farmi-icon-fg:var(--farmi-ui-primary-dark,#086b59);--farmi-icon-border:var(--farmi-ui-border,#c8e3d9);--farmi-icon-hover:color-mix(in srgb,var(--farmi-ui-primary,#086b59) 15%,white)}
+#root .app[data-theme="dark"]{--farmi-icon-bg:#263832;--farmi-icon-fg:#d8e6df;--farmi-icon-border:#3b5148;--farmi-icon-hover:#31483e}
+#root .app :is(.invoice-history-actions,.orders-pending-actions,.inventory-row-actions,.hr-row-actions,.customer-actions){display:flex;flex-direction:row;align-items:center;gap:5px;flex-wrap:wrap}
+#root .app .inventory-products-table :is(th,td):last-child{width:156px;min-width:156px;max-width:156px}
+#root .app .inventory-products-table .inventory-row-actions{white-space:normal}
