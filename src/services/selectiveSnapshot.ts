@@ -21,23 +21,33 @@ function parseCore(raw:unknown):Core{
 /** Null means only that the new core endpoint is absent. Any malformed page,
  * failure, or changed revision rejects the entire read. No intermediate state
  * or revision is published to the normal snapshot/write path. */
-export async function readSelectiveSnapshot(rpc:SelectiveRpc,options:{deferAccounting?:boolean}={}):Promise<(Revision&{state:Record<string,unknown>;deferredAccounting?:true})|null>{
+export async function readSelectiveSnapshot(rpc:SelectiveRpc,options:{deferAccounting?:boolean;pageConcurrency?:number}={}):Promise<(Revision&{state:Record<string,unknown>;deferredAccounting?:true})|null>{
  const first=await rpc('farmi_candidate_core');
  if(first.error){if(missing(first.error.code))return null;throw new Error(first.error.message);}
  const core=parseCore(first.data);
  const state={...core.state};
  const limit=250;
+ const concurrency=Number.isSafeInteger(options.pageConcurrency)?Math.max(1,Math.min(4,options.pageConcurrency!)):1;
  let deferredAccounting=false;
  for(const scope of historyScopes){
   const total=core.counts[scope];
   if(total===undefined)continue;
   if(scope==='accountingEntries'&&options.deferAccounting&&total>0){deferredAccounting=true;continue;}
   const rows:unknown[]=[];
-  for(let offset=0;offset<total;offset+=limit){
+  const readPage=async(offset:number)=>{
    const {data,error}=await rpc('farmi_candidate_history',{p_scope:scope,p_inventory_revision:core.inventory_revision,p_personal_revision:core.personal_revision,p_offset:offset,p_limit:limit});
    if(error)throw new Error(error.message);
    if(!isRecord(data)||data.scope!==scope||data.offset!==offset||data.total!==total||data.inventory_revision!==core.inventory_revision||data.personal_revision!==core.personal_revision||!Array.isArray(data.rows)||data.rows.length!==Math.min(limit,total-offset))throw new Error('Página de historial incompleta o revisión inconsistente.');
-   for(const row of data.rows){if(!isRecord(row))throw new Error('Registro histórico inválido.');rows.push(row);}
+   for(const row of data.rows)if(!isRecord(row))throw new Error('Registro histórico inválido.');
+   return data.rows;
+  };
+  // Bounded windows, not an unbounded Promise.all over the whole ledger.
+  // Wait for the entire current window to settle before starting another.
+  for(let offset=0;offset<total;offset+=limit*concurrency){
+   const offsets=Array.from({length:Math.min(concurrency,Math.ceil((total-offset)/limit))},(_,i)=>offset+i*limit);
+   const pages=await Promise.allSettled(offsets.map(readPage));
+   for(const page of pages)if(page.status==='rejected')throw page.reason;
+   for(const page of pages)if(page.status==='fulfilled')for(const row of page.value)rows.push(row);
   }
   state[scope]=rows;
  }
