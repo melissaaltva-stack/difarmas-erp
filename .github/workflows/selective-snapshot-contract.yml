@@ -7,6 +7,8 @@ on:
       - 'supabase/tests/history_addition_contract.sql'
       - 'supabase/tests/report_period_contract.sql'
       - 'supabase/tests/projected_history_contract.sql'
+      - 'supabase/tests/cached_logo_contract.sql'
+      - 'supabase/experimental/**'
       - '.github/workflows/selective-snapshot-contract.yml'
       - 'supabase/migrations/**'
 permissions:
@@ -45,3 +47,8 @@ jobs:
           docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 -d postgres -f - < supabase/tests/report_period_contract.sql
 
           docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 -d postgres -f - < supabase/tests/projected_history_contract.sql
+
+          for file in supabase/experimental/activate_testing_history_optimization.sql supabase/experimental/adaptive_testing_bootstrap.sql supabase/experimental/cached_logo_bootstrap.sql; do
+            docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 --single-transaction -d postgres -f - < "$file"
+          done
+          docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 -d postgres -f - < supabase/tests/cached_logo_contract.sql
