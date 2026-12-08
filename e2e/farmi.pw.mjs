@@ -130,7 +130,7 @@ async function openPos(page){
  await page.getByRole('button',{name:'Ventas / POS',exact:true}).click();
  await expect(page.getByRole('textbox',{name:'Buscar o escanear código de producto'})).toBeVisible();
 }
-async function checkout(page){
+async function checkout(page,{beforeConfirm=()=>{}}={}){
  const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
  await search.fill('AUDIT-001');await search.press('Enter');
  await page.getByRole('button',{name:'Cobrar',exact:true}).click();
@@ -138,6 +138,7 @@ async function checkout(page){
  const amount=page.getByRole('spinbutton',{name:'Monto entregado por el cliente',exact:true});
  await expect(amount).toBeVisible();
  await amount.fill('20');
+ beforeConfirm();
  await page.getByRole('button',{name:'Confirmar cobro',exact:true}).click();
 }
 test('desktop light/dark and mobile demo navigation',async({page})=>{
@@ -2432,5 +2433,105 @@ test.describe('selective opt-in synthetic browser',()=>{
   await expect.poll(()=>page.evaluate(k=>localStorage.getItem(k),key)).toBe(raw());
   expect(backend.commits()).toBe(0);
   console.log('FARMI_CATALOG_BROWSER '+JSON.stringify({cold:true,warm:true,changed:true,requests:reads.length}));
+ });
+});
+
+test.describe('performance comparison isolated browser',()=>{
+ test.skip(!['baseline','optimized'].includes(process.env.FARMI_PERF_MODE),'Requires dedicated performance workflow');
+ const mode=process.env.FARMI_PERF_MODE;
+ const products=Array.from({length:1754},(_,i)=>({...product,id:i+1,code:'AUDIT-'+String(i+1).padStart(3,'0'),name:i===0?product.name:'Producto de rendimiento '+(i+1),laboratory:'Laboratorio de prueba',imageUrl:'https://example.invalid/'+(i+1)+'.webp'}));
+ const logo='data:image/png;base64,'+'AAAA'.repeat(83800);
+ const settings={...printSettings,logoDataUrl:logo};
+ const fixture={...empty,products,settings};
+ const pgJson=value=>value===null||typeof value!=='object'?JSON.stringify(value):Array.isArray(value)?'['+value.map(pgJson).join(', ')+']':'{'+Object.keys(value).sort((a,b)=>Buffer.byteLength(a)-Buffer.byteLength(b)||Buffer.compare(Buffer.from(a),Buffer.from(b))).map(key=>JSON.stringify(key)+': '+pgJson(value[key])).join(', ')+'}';
+ const raw=pgJson(products),hash=createHash('sha256').update(raw).digest('hex'),logoHash=createHash('sha256').update(logo).digest('hex');
+ const key='farmi_account_11111111-1111-4111-8111-111111111111_farmi_shared_catalog_cache_v1';
+ async function backendFor(page){
+  const backend=await setup(page,{fixture});
+  backend.release();
+  const reads=[];
+  await page.route(/\/rest\/v1\/rpc\/(?:farmi_shared_inventory_read_compact|farmi_candidate_bootstrap_catalog)$/,async route=>{
+   const cors={'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'*'};
+   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors,body:''});
+   const candidate=route.request().url().endsWith('farmi_candidate_bootstrap_catalog');
+   const args=route.request().postDataJSON()||{};
+   const state={...fixture,settings:{...settings}};
+   const response={inventory_revision:'audit-rev-1',personal_revision:null,state};
+   if(candidate){
+    response.complete=true;
+    if(args.p_catalog_sha256===hash){delete state.products;response.cached_catalog_sha256=hash;}
+    else response.catalog_sha256=hash;
+    if(args.p_logo_sha256===logoHash){delete state.settings.logoDataUrl;response.cached_logo_sha256=logoHash;}
+   }
+   const body=JSON.stringify(response);
+   reads.push({bytes:Buffer.byteLength(body),catalogHit:!state.products,logoHit:!state.settings.logoDataUrl});
+   // Deterministic simulated bandwidth: 10 Mbps, plus 35 ms latency.
+   await new Promise(resolve=>setTimeout(resolve,35+Math.ceil(Buffer.byteLength(body)/1250)));
+   return route.fulfill({status:200,headers:{...cors,'content-type':'application/json'},body});
+  });
+  return {...backend,reads};
+ }
+ const synced=async(page)=>await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ test('measures cold and warm startup with identical 1754-product fixtures',async({page})=>{
+  const backend=await backendFor(page);
+  const samples=[];
+  for(let i=0;i<4;i++){
+   const start=performance.now();
+   if(i===0)await page.goto('/');else await page.reload();
+   await synced(page);
+   samples.push({ms:Math.round(performance.now()-start),...backend.reads[i]});
+   if(mode==='optimized')await expect.poll(()=>page.evaluate(k=>localStorage.getItem(k),key)).toBe(raw);
+   else await expect.poll(()=>page.evaluate(k=>Boolean(localStorage.getItem(k)),key)).toBe(true);
+  }
+  expect(backend.reads).toHaveLength(4);
+  expect(samples[0].catalogHit).toBe(false);
+  if(mode==='optimized'){
+   expect(samples.slice(1).every(s=>s.catalogHit&&s.logoHit)).toBe(true);
+   expect(samples[1].bytes).toBeLessThan(samples[0].bytes/5);
+  }
+  expect(backend.commits()).toBe(0);
+  console.log('FARMI_PERF_STARTUP '+JSON.stringify({mode,synthetic:true,products:products.length,bandwidthMbps:10,latencyMs:35,samples}));
+ });
+ test('measures inventory navigation and confirmed product edit',async({page})=>{
+  const backend=await backendFor(page);
+  await page.goto('/');await synced(page);
+  const start=performance.now();
+  await page.getByRole('button',{name:'Inventario',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Editar '+product.name,exact:true})).toBeVisible();
+  const navigationMs=Math.round(performance.now()-start);
+  await page.getByRole('button',{name:'Editar '+product.name,exact:true}).click();
+  const modal=page.locator('.product-edit-modal');
+  await modal.getByRole('textbox',{name:'Nombre del producto',exact:true}).fill('Producto editado para rendimiento');
+  const saveStart=performance.now();
+  await modal.getByRole('button',{name:'Guardar producto',exact:true}).click();
+  await expect(modal).toHaveCount(0);
+  await synced(page);
+  await expect.poll(backend.commits).toBe(1);
+  expect(backend.patches[0].products.find(p=>p.id===1).name).toBe('Producto editado para rendimiento');
+  console.log('FARMI_PERF_PRODUCT '+JSON.stringify({mode,synthetic:true,navigationMs,saveMs:Math.round(performance.now()-saveStart)}));
+ });
+ test('measures confirmed POS payment',async({page})=>{
+  const backend=await backendFor(page);
+  await openPos(page);await synced(page);
+  let start=0;
+  await checkout(page,{beforeConfirm:()=>{start=performance.now();}});
+  await expect(page.getByRole('heading',{name:'Factura lista'})).toBeVisible();
+  await expect.poll(backend.commits).toBe(1);
+  expect(backend.patches[0].products.find(p=>p.id===1).stock).toBe(4);
+  console.log('FARMI_PERF_PAYMENT '+JSON.stringify({mode,synthetic:true,confirmMs:Math.round(performance.now()-start)}));
+ });
+ test('measures confirmed purchase receipt',async({page})=>{
+  const backend=await backendFor(page);
+  await enterPurchase(page,{submit:false});
+  const start=performance.now();
+  await page.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
+  await expect(page.getByPlaceholder('N.º de factura',{exact:true})).toHaveValue('');
+  await synced(page);
+  await expect.poll(backend.commits).toBe(1);
+  const patch=backend.patches[0];
+  expect(patch.products.find(p=>p.id===1).stock).toBe(6);
+  expect(patch.purchases).toHaveLength(1);
+  expect(patch.payables).toHaveLength(1);
+  console.log('FARMI_PERF_PURCHASE '+JSON.stringify({mode,synthetic:true,receiveMs:Math.round(performance.now()-start)}));
  });
 });
