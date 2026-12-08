@@ -1,0 +1,34 @@
+name: Selective snapshot contract
+on:
+  push:
+    branches: ['feat/**']
+    paths:
+      - 'supabase/tests/selective_snapshot_contract.sql'
+      - '.github/workflows/selective-snapshot-contract.yml'
+      - 'supabase/migrations/**'
+permissions:
+  contents: read
+jobs:
+  isolated-read-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: disposable-test-only
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Test selective read in a disposable database
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in supabase/tests/bootstrap_test_database.sql supabase/migrations/202610170001_erp_state.sql supabase/migrations/202611020001_erp_state_role_write_guard.sql supabase/migrations/20261201000100_erp_state_fail_closed.sql supabase/migrations/20261201000200_admin_management_lock.sql supabase/migrations/20261201000300_account_workspaces.sql supabase/migrations/20261201000400_global_invoice_registry.sql supabase/migrations/20261201000500_shared_inventory.sql; do
+            docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 --single-transaction -d postgres -f - < "$file"
+          done
+          docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 -d postgres -f - < supabase/tests/selective_snapshot_contract.sql
