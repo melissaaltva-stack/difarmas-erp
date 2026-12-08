@@ -1,0 +1,47 @@
+name: Farmi performance comparison
+on:
+  push:
+    branches: ['feat/**']
+    paths:
+      - 'e2e/farmi.pw.mjs'
+      - '.github/workflows/performance-browser.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [baseline, optimized]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Build comparison with isolated fake credentials
+        run: npm run build
+        env:
+          VERCEL: '1'
+          VITE_SUPABASE_URL: https://farmi-e2e.invalid
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_fixture
+          VITE_FARMI_SHARED_INVENTORY: 'true'
+          VITE_FARMI_CLOUD_WORKSPACES: 'true'
+          VITE_FARMI_SELECTIVE_READ: ${{ matrix.mode == 'optimized' && 'true' || 'false' }}
+          VITE_FARMI_ADAPTIVE_HISTORY: ${{ matrix.mode == 'optimized' && 'true' || 'false' }}
+          VITE_FARMI_CACHE_COMPANY_LOGO: ${{ matrix.mode == 'optimized' && 'true' || 'false' }}
+          VITE_FARMI_CACHE_CATALOG: ${{ matrix.mode == 'optimized' && 'true' || 'false' }}
+          VITE_FARMI_DEFER_ACCOUNTING: ${{ matrix.mode == 'optimized' && 'true' || 'false' }}
+          VITE_FARMI_DEFER_PURCHASE_COSTS: ${{ matrix.mode == 'optimized' && 'true' || 'false' }}
+          VITE_FARMI_PARALLEL_HISTORY: ${{ matrix.mode == 'optimized' && 'true' || 'false' }}
+          VITE_FARMI_PERIOD_REPORTS: ${{ matrix.mode == 'optimized' && 'true' || 'false' }}
+      - run: npm run test:browser -- --grep "performance comparison isolated browser"
+        env:
+          VERCEL: '1'
+          FARMI_PERF_MODE: ${{ matrix.mode }}
+      - name: Print browser failure context
+        if: failure()
+        run: find test-results -name error-context.md -print -exec head -c 4000 {} +
