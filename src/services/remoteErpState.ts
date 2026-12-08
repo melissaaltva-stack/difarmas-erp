@@ -4,6 +4,7 @@ import type {
 } from '../domain/types';
 import { requireSupabase } from './supabaseClient';
 import {readSelectiveSnapshot} from './selectiveSnapshot';
+import {planIdentifiedHistoryAddition} from './historyDelta';
 
 export type ErpSnapshot = {
   customers: Customer[];
@@ -373,6 +374,23 @@ export function saveProductDelta(userId:string,product:Product,isNew:boolean,mov
  return next;
 }
 
+/** Only immutable additions are eligible; edits and deletions retain the existing write path. */
+export function planPurchaseHistoryDelta(baseline:ErpSnapshot,next:ErpSnapshot,patch:Record<string,unknown>){
+ const additions:Record<string,unknown>={};
+ const rest={...patch};
+ const keys=['purchases','purchaseCostHistory','inventoryMovements','lotKardex'] as const;
+ for(const key of keys){
+  if(!(key in rest))continue;
+  const before=baseline[key]??[],after=next[key];
+  if(!after)return null;
+  const rows=planIdentifiedHistoryAddition<{id:string|number}>(before,after,key==='purchases'||key==='purchaseCostHistory'?'prepend':'append');
+  if(!rows?.length)return null;
+  additions[key]=rows;delete rest[key];
+ }
+ if(!Array.isArray(additions.purchases)||additions.purchases.length!==1||!additions.purchaseCostHistory||!additions.inventoryMovements)return null;
+ return {additions,patch:rest};
+}
+
 /** Send only changed catalog rows for a purchase; preserve the atomic server validation. */
 export function savePurchaseDelta(userId:string,nextSnapshot:ErpSnapshot):Promise<void>{
  const previous=saveQueues.get(userId)??Promise.resolve();
@@ -387,7 +405,13 @@ export function savePurchaseDelta(userId:string,nextSnapshot:ErpSnapshot):Promis
   const changed=changedExistingProducts(baseline.products,nextSnapshot.products);
   if(!changed?.length){await saveSharedSnapshot(userId,nextSnapshot);return;}
   delete patch.products;
-  const {data,error}=await requireSupabase().rpc('farmi_save_purchase_delta',{p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision,p_changed_products:changed,p_patch:patch});
+  const client=requireSupabase();
+  const common={p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision,p_changed_products:changed};
+  const incremental=import.meta.env.VITE_FARMI_INCREMENTAL_PURCHASE==='true'?planPurchaseHistoryDelta(baseline,nextSnapshot,patch):null;
+  let result=incremental?await client.rpc('farmi_candidate_purchase_incremental',{...common,p_patch:incremental.patch,p_additions:incremental.additions}):await client.rpc('farmi_save_purchase_delta',{...common,p_patch:patch});
+  // Only an absent RPC permits fallback; a rejected or ambiguous write never replays.
+  if(incremental&&result.error?.code==='PGRST202')result=await client.rpc('farmi_save_purchase_delta',{...common,p_patch:patch});
+  const {data,error}=result;
   if(error?.code==='PGRST202'){await saveSharedSnapshot(userId,nextSnapshot);return;}
   if(error?.code==='40001')throw new Error('Otra sesión modificó el inventario. Recarga antes de confirmar la compra.');
   if(error?.code==='23505')throw new Error('La factura o identificador ya está registrado. Verifica el historial.');
