@@ -1,3 +1,4 @@
+import {catalogDigest,parseVerifiedCatalog} from './catalogCache';
 import {companyLogoDigest,logoImageSource} from './companyLogo';
 // Experimental selective read. A partial response is never an ErpSnapshot.
 export const historyScopes=['sales','purchases','purchaseCostHistory','inventoryMovements','lotKardex','accountingEntries','paymentTransactions','cashMovements'] as const;
@@ -22,10 +23,14 @@ function parseCore(raw:unknown):Core{
 /** Null means only that the new core endpoint is absent. Any malformed page,
  * failure, or changed revision rejects the entire read. No intermediate state
  * or revision is published to the normal snapshot/write path. */
-export async function readSelectiveSnapshot(rpc:SelectiveRpc,options:{deferAccounting?:boolean;deferPurchaseCosts?:boolean;pageConcurrency?:number;adaptive?:boolean;cachedLogo?:string}={}):Promise<(Revision&{state:Record<string,unknown>;deferredAccounting?:true;deferredPurchaseCosts?:true})|null>{
+export async function readSelectiveSnapshot(rpc:SelectiveRpc,options:{deferAccounting?:boolean;deferPurchaseCosts?:boolean;pageConcurrency?:number;adaptive?:boolean;cachedLogo?:string;catalogCache?:boolean;cachedCatalog?:string}={}):Promise<(Revision&{state:Record<string,unknown>;deferredAccounting?:true;deferredPurchaseCosts?:true;catalogJson?:string})|null>{
  const logo=options.adaptive?logoImageSource(options.cachedLogo):undefined;
  const digest=logo?await companyLogoDigest(logo):undefined;
- let first=digest?await rpc('farmi_candidate_bootstrap_cached',{p_logo_sha256:digest}):await rpc(options.adaptive?'farmi_candidate_bootstrap':'farmi_candidate_core');
+ const useCatalog=Boolean(options.adaptive&&options.catalogCache&&globalThis.crypto?.subtle);
+ const cachedRows=useCatalog?parseVerifiedCatalog(options.cachedCatalog):undefined;
+ const cachedDigest=cachedRows&&options.cachedCatalog!==undefined?await catalogDigest(options.cachedCatalog):undefined;
+ let first=useCatalog?await rpc('farmi_candidate_bootstrap_catalog',{p_catalog_sha256:cachedDigest??null,p_logo_sha256:digest??null}):digest?await rpc('farmi_candidate_bootstrap_cached',{p_logo_sha256:digest}):await rpc(options.adaptive?'farmi_candidate_bootstrap':'farmi_candidate_core');
+ if(useCatalog&&first.error&&missing(first.error.code))first=digest?await rpc('farmi_candidate_bootstrap_cached',{p_logo_sha256:digest}):await rpc('farmi_candidate_bootstrap');
  if(digest&&first.error&&missing(first.error.code))first=await rpc('farmi_candidate_bootstrap');
  if(first.error){if(missing(first.error.code))return null;throw new Error(first.error.message);}
  if(isRecord(first.data)&&Object.prototype.hasOwnProperty.call(first.data,'cached_logo_sha256')){
@@ -34,13 +39,30 @@ export async function readSelectiveSnapshot(rpc:SelectiveRpc,options:{deferAccou
   const {cached_logo_sha256:_,...rest}=raw;
   first={data:{...rest,state:{...raw.state,settings:{...raw.state.settings,logoDataUrl:logo}}},error:null};
  }
+ let catalogJson:string|undefined;
+ if(isRecord(first.data)&&(Object.prototype.hasOwnProperty.call(first.data,'cached_catalog_sha256')||Object.prototype.hasOwnProperty.call(first.data,'catalog_json')||Object.prototype.hasOwnProperty.call(first.data,'catalog_sha256'))){
+  const raw=first.data;
+  if(!useCatalog||!isRecord(raw.state)||Object.prototype.hasOwnProperty.call(raw.state,'products'))throw new Error('Respuesta de caché del catálogo inválida.');
+  const {cached_catalog_sha256,catalog_json,catalog_sha256,...rest}=raw;
+  let products:unknown;
+  if(cached_catalog_sha256!==undefined){
+   if(!cachedDigest||!cachedRows||cached_catalog_sha256!==cachedDigest||catalog_json!==undefined||catalog_sha256!==undefined)throw new Error('La caché del catálogo no coincide con el servidor.');
+   products=cachedRows;catalogJson=options.cachedCatalog;
+  }else{
+   if(typeof catalog_json!=='string'||typeof catalog_sha256!=='string'||!/^([a-f0-9]{64})$/.test(catalog_sha256))throw new Error('Catálogo incompleto.');
+   products=parseVerifiedCatalog(catalog_json);
+   if(!products||await catalogDigest(catalog_json)!==catalog_sha256)throw new Error('No se pudo verificar el catálogo.');
+   catalogJson=catalog_json;
+  }
+  first={data:{...rest,state:{...raw.state,products}},error:null};
+ }
  // A compact bootstrap is accepted only from the opt-in endpoint; malformed
  // responses fail closed rather than becoming writable empty histories.
  if(options.adaptive&&isRecord(first.data)&&first.data.complete===true){
   const raw=first.data;
   if(!validRevision(raw)||!isRecord(raw.state)||Object.prototype.hasOwnProperty.call(raw,'history_counts'))throw new Error('Respuesta inicial compacta inválida.');
   for(const scope of historyScopes)if(Object.prototype.hasOwnProperty.call(raw.state,scope)&&(!Array.isArray(raw.state[scope])||!(raw.state[scope] as unknown[]).every(isRecord)))throw new Error('Historial compacto inválido.');
-  return {state:{...raw.state},inventory_revision:raw.inventory_revision,personal_revision:raw.personal_revision};
+  return {state:{...raw.state},inventory_revision:raw.inventory_revision,personal_revision:raw.personal_revision,...(catalogJson!==undefined?{catalogJson}:{})};
  }
  const core=parseCore(first.data);
  const state={...core.state};
@@ -70,5 +92,5 @@ export async function readSelectiveSnapshot(rpc:SelectiveRpc,options:{deferAccou
   }
   state[scope]=rows;
  }
- return {state,inventory_revision:core.inventory_revision,personal_revision:core.personal_revision,...(deferredAccounting?{deferredAccounting:true as const}:{}),...(deferredPurchaseCosts?{deferredPurchaseCosts:true as const}:{})};
+ return {state,inventory_revision:core.inventory_revision,personal_revision:core.personal_revision,...(deferredAccounting?{deferredAccounting:true as const}:{}),...(deferredPurchaseCosts?{deferredPurchaseCosts:true as const}:{}),...(catalogJson!==undefined?{catalogJson}:{})};
 }
