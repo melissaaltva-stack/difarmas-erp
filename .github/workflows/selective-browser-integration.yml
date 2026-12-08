@@ -4,6 +4,7 @@ on:
     branches: ['feat/**']
     paths:
       - 'src/services/selectiveSnapshot*'
+      - 'src/services/companyLogo.ts'
       - 'src/services/remoteErpState*'
       - 'src/services/reportPeriod*'
       - 'src/hooks/useReportPeriod.ts'
@@ -34,6 +35,8 @@ jobs:
           VITE_FARMI_SHARED_INVENTORY: 'true'
           VITE_FARMI_CLOUD_WORKSPACES: 'true'
           VITE_FARMI_SELECTIVE_READ: 'true'
+          VITE_FARMI_ADAPTIVE_HISTORY: 'true'
+          VITE_FARMI_CACHE_COMPANY_LOGO: 'true'
           VITE_FARMI_DEFER_ACCOUNTING: 'true'
           VITE_FARMI_DEFER_PURCHASE_COSTS: 'true'
           VITE_FARMI_PARALLEL_HISTORY: 'true'
