@@ -604,13 +604,14 @@ test.describe('inventory movement history',()=>{
  });
 });
 
-test('authorized workspaces preload once, preserve pending edits and reopen without new reads',async({page})=>{
+test('authorized workspaces load on demand, preserve pending edits and reopen without new reads',async({page})=>{
  const backend=await setup(page,{workspaceDelay:750,workspaceWriteDelay:600});backend.release();
  await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
- await expect.poll(()=>backend.workspaceReads.slice().sort()).toEqual(['order_drafts','social_sales']);
  await page.waitForTimeout(850);
+ expect(backend.workspaceReads).toEqual([]);
  expect(backend.workspaceWrites).toHaveLength(0);
  await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
+ await expect.poll(()=>backend.workspaceReads).toEqual(['order_drafts']);
  const title=page.getByRole('textbox',{name:'Nombre de la pestaña del pedido',exact:true}).first();
  await expect(title).toBeVisible();
  await title.fill('Borrador conservado');
@@ -625,11 +626,11 @@ test('authorized workspaces preload once, preserve pending edits and reopen with
  expect(backend.workspaceReads.slice().sort()).toEqual(['order_drafts','social_sales']);
  expect(backend.workspaceWrites.filter(w=>w.scope==='order_drafts').every(w=>w.expected?.startsWith('eq.'))).toBeTruthy();
 });
-test('workspace prefetch is read only, including missing remote records',async({page})=>{
+test('unopened workspaces do not read or initialize missing remote records',async({page})=>{
  const backend=await setup(page,{workspaceMissing:true,workspaceDelay:100});backend.release();
  await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
- await expect.poll(()=>backend.workspaceReads.length).toBe(2);
- await page.waitForTimeout(400);
+ await page.waitForTimeout(850);
+ expect(backend.workspaceReads).toHaveLength(0);
  expect(backend.workspaceWrites).toHaveLength(0);
 });
 test('HR cannot prefetch unauthorized workspaces',async({page})=>{

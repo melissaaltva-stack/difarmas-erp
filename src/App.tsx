@@ -105,8 +105,8 @@ function ActiveApp({ userId, userEmail, userAppMetadata, signOut }: { userId: st
   const canSee=(module:string)=>module==='farmi_movil'?((demoMode||userAppMetadata.farmi_active===true)&&(metadataRole==='Administrador'||(['Supervisor','Ventas'].includes(metadataRole??'')&&permissions.includes('ventas')))):(module==='crm_comercial'||module==='auditoria_operaciones'||module==='tienda_online')?(!demoMode&&metadataRole==='Administrador'&&userAppMetadata.farmi_active===true):module==='notificaciones'?metadataRole!=='RRHH'&&(metadataRole==='Administrador'||permissions.includes('dashboard')):module==='inteligencia_360'?(!demoMode&&metadataRole==='Administrador'&&userAppMetadata.farmi_active===true):metadataRole==='Administrador'?true:module==='pedidos'?permissions.includes('ventas'):module==='contabilidad'&&['Supervisor','Finanzas','Solo lectura'].includes(metadataRole??'')?true:permissions.includes(module as Module);
   // Preload authorized workspaces after the secure core data is ready. The
   // hook stays mounted here, so navigation cannot interrupt a pending save.
-  const orderWorkspace=useOrderWorkspace(userId,{enabled:canSee('pedidos'),start:remoteReady||active==='pedidos'||active==='farmi_movil'||active==='tienda_online',active:active==='pedidos'||active==='farmi_movil'||active==='tienda_online'});
-  const socialWorkspace=useSocialWorkspace(userId,{enabled:canSee('redes_sociales'),start:remoteReady||active==='redes_sociales',active:active==='redes_sociales'});
+  const orderWorkspace=useOrderWorkspace(userId,{enabled:canSee('pedidos'),start:active==='pedidos'||active==='farmi_movil'||active==='tienda_online',active:active==='pedidos'||active==='farmi_movil'||active==='tienda_online'});
+  const socialWorkspace=useSocialWorkspace(userId,{enabled:canSee('redes_sociales'),start:active==='redes_sociales',active:active==='redes_sociales'});
   // Warm only permitted, commonly used module code after the secure data load.
   // The queue is sequential and cancellable; it does not fetch or cache ERP data.
   const preloadKey = ['ventas','inventario','compras','facturacion_estandar'].filter(canSee).slice(0,3).join(',');

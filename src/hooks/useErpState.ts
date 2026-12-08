@@ -479,8 +479,11 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     }
   };
 
-  const catalogSearchIndex=useMemo(()=>buildCatalogSearchIndex(products,p=>[p.code,p.name,p.category,p.laboratory]),[products]);
-  const filtered=useMemo(()=>searchCatalog(catalogSearchIndex,search),[catalogSearchIndex,search]);
+  // Inventory is the only consumer of this index. Do not normalize the entire
+  // catalog on login, or after a stock change while another module is active.
+  const inventorySearchActive=active==='inventario'&&search.length>0;
+  const catalogSearchIndex=useMemo(()=>inventorySearchActive?buildCatalogSearchIndex(products,p=>[p.code,p.name,p.category,p.laboratory]):null,[products,inventorySearchActive]);
+  const filtered=useMemo(()=>active!=='inventario'?[]:catalogSearchIndex?searchCatalog(catalogSearchIndex,search):products.filter(p=>!p.archivedAt),[active,catalogSearchIndex,search,products]);
 
   const recordMissingProduct=(request:Omit<MissingProductRequest,'id'|'requestedAt'|'status'>):boolean=>{
     if (!canWriteSnapshotNow()) return false;
