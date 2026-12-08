@@ -19,7 +19,7 @@ export function PurchaseOrders({settings,products,suppliers,records,fefoIds,read
  const index=useMemo(()=>buildCatalogSearchIndex(products.filter(p=>p.itemType!=='Servicio'),p=>[p.code,p.name,p.laboratory,p.presentation,...(p.activeIngredients??[]),...(p.activeIngredientDetails??[]).map(x=>x.name+' '+x.strength+' '+x.unit)].map(normalized)),[products]);
  const results=useMemo(()=>query.trim()?searchCatalog(index,normalized(query),8):[],[index,query]);
  const rows=useMemo(()=>records.filter(r=>(!status||stateLabel(r)===status)&&normalized([number(r),r.procurement?.requestNumber,r.supplier,r.status,...(r.procurement?.lines.map(l=>l.name)??r.items.map(i=>i.name))].join(' ')).includes(normalized(filter))).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)),[records,status,filter]);
- const pagination=useListPagination(rows,25);
+ const pagination=useListPagination(rows,filter+'|'+status);
  const saved=draft?records.find(r=>r.id===draft.id):undefined;
  const details=draft?.procurement;
  const editable=Boolean(draft&&details&&ready&&!busy&&!batch&&draft.status!=='Cancelada'&&draft.status!=='Recibida'&&!draft.receivedItems?.length&&!draft.purchaseRegistered);
