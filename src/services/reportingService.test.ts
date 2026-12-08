@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {businessDateKey,salesEvents,summarizeSales,receivableBalance,csvCell,productProfitability,inventoryValuation,taxAdjustmentWarnings} from './reportingService';
+import {businessDateKey,salesEvents,salesEventsForPeriod,summarizeSales,receivableBalance,csvCell,productProfitability,inventoryValuation,taxAdjustmentWarnings} from './reportingService';
 import type {SaleRecord,SaleAdjustmentRecord,Product,InventoryLot} from '../domain/types';
 const sale:SaleRecord={id:1,date:'2026-11-30T23:00:00Z',total:115,taxTotal:15,cost:60,profit:40,payment:'Efectivo',type:'factura_estandar',customer:'Cliente'};
 const adjustment:SaleAdjustmentRecord={id:2,saleId:1,invoiceNumber:'F1',date:'2026-12-01T08:00:00Z',type:'Devolución parcial',reason:'Prueba',items:[{productId:1,productName:'Producto',quantity:1,unitPrice:25,unitCost:15,returnToStock:true}],amount:25,paymentMethod:'Efectivo',notes:''};
@@ -29,3 +29,22 @@ describe('product and inventory reporting',()=>{
 });
 
 it('does not subtract refunded tax from net revenue or profit',()=>{const a={...adjustment,amount:28.75,netAmount:25,taxAmount:3.75,items:[{...adjustment.items[0],netAmount:25,taxAmount:3.75}]};expect(summarizeSales(salesEvents([sale],[a]))).toEqual({amount:86.25,revenue:75,profit:30,margin:.4});expect(taxAdjustmentWarnings([sale],[a])).toHaveLength(0)});
+
+describe('period report equivalence',()=>{
+ it('includes returns of earlier invoices without counting original revenue',()=>{
+  const result=salesEventsForPeriod([sale],[adjustment],'2026-12-01','2026-12-01');
+  expect(result.events).toEqual([salesEvents([sale],[adjustment])[1]]);
+  expect(result.warnings).toEqual([adjustment]);
+  expect(summarizeSales(result.events).revenue).toBe(-25);
+ });
+ it('matches full-history filtering and preserves ordering across timezone boundaries',()=>{
+  const invoices=[sale,{...sale,id:3,date:'2026-12-02T03:00:00Z'},{...sale,id:4,date:'2026-12-02T06:00:00Z'},{...sale,id:5,date:'invalid'}];
+  const refunds=[adjustment,{...adjustment,id:6,saleId:3,date:'2026-12-02T06:00:00Z'},{...adjustment,id:7,saleId:999}];
+  for(const [from,to] of [['',''],['2026-12-01','2026-12-01'],['2026-12-02',''],['','2026-11-30'],['2026-12-03','2026-12-01']]){
+   const inRange=(date:string)=>{const d=businessDateKey(date);return !!d&&(!from||d>=from)&&(!to||d<=to);};
+   const actual=salesEventsForPeriod(invoices,refunds,from,to);
+   expect(actual.events).toEqual(salesEvents(invoices,refunds).filter(e=>inRange(e.date)));
+   expect(actual.warnings).toEqual(taxAdjustmentWarnings(invoices,refunds.filter(a=>inRange(a.date))));
+  }
+ });
+});
