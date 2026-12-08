@@ -486,3 +486,29 @@
  #root .app .pos-checkout-compact>.checkout-grand-total strong{font-size:23px;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--farmi-ui-primary)}
  #root .app .pos-checkout-compact>button.checkout-btn{width:100%;margin:0;min-height:38px;justify-content:center}
 }
+
+/* Shared purchase/CRM filter geometry: the outer search field owns its height.
+   Prevent the responsive input minimum from overflowing its compound wrapper. */
+@media screen {
+  #root .app .farmi-page .purchase-list-filters :is(.purchase-list-filter-search,select,input:not(.purchase-list-filter-search input),button.secondary) {
+    box-sizing:border-box;
+    height:var(--farmi-page-control-height) !important;
+    min-height:var(--farmi-page-control-height) !important;
+    border-radius:var(--farmi-control-radius) !important;
+  }
+  #root .app .farmi-page .purchase-list-filters .purchase-list-filter-search {
+    display:flex;align-items:center;min-width:0;width:100%;margin:0;gap:8px;
+  }
+  #root .app .farmi-page .purchase-list-filters .purchase-list-filter-search>svg {flex:0 0 15px}
+  #root .app .farmi-page .purchase-list-filters .purchase-list-filter-search>input {
+    flex:1 1 0;min-width:0;min-height:0 !important;height:100% !important;
+    margin:0 !important;padding:0 !important;outline:none;
+  }
+  #root .app .farmi-page .commercial-crm .crm-filters {padding:0;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto}
+  #root .app .farmi-page .commercial-crm .crm-filters label {text-align:start;min-width:0}
+  @media(max-width:760px){
+    #root .app .farmi-page .commercial-crm .crm-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
+    #root .app .farmi-page .commercial-crm .crm-filters>label:first-child,
+    #root .app .farmi-page .commercial-crm .crm-filters>button {grid-column:1/-1}
+  }
+}

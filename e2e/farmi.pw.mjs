@@ -454,6 +454,27 @@ for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name
    await visualNavigate(page,parent,child,title,mobile);
    await expectSharedPageLayout(page,title);
    if(['Inventario','Clientes','Proveedores'].includes(title))await expectSharedDirectoryStyle(page,title);
+   if(title==='CRM comercial'||title==='Lista de compras'){
+    const filters=page.locator(title==='CRM comercial'?'.crm-filters':'.purchase-list-filters').first();
+    const geometry=await filters.evaluate(el=>{
+     const root=document.querySelector('.farmi-page');
+     const probe=document.createElement('span');probe.style.height='var(--farmi-page-control-height)';root.append(probe);
+     const expected=parseFloat(getComputedStyle(probe).height);probe.remove();
+     const wrapper=el.querySelector('.purchase-list-filter-search');
+     const rect=wrapper.getBoundingClientRect(),input=wrapper.querySelector('input').getBoundingClientRect();
+     const controls=[...el.querySelectorAll('select,button.secondary')].filter(n=>n.getClientRects().length).map(n=>({height:n.getBoundingClientRect().height,radius:getComputedStyle(n).borderTopLeftRadius}));
+     return {expected,search:rect.height,inputInside:input.top>=rect.top-1&&input.bottom<=rect.bottom+1&&input.left>=rect.left-1&&input.right<=rect.right+1,controls};
+    });
+    expect(geometry.search,title+' search height').toBeCloseTo(geometry.expected,0);
+    expect(geometry.inputInside,title+' compound search overflow').toBeTruthy();
+    for(const control of geometry.controls)expect(control.height,title+' filter height').toBeCloseTo(geometry.expected,0);
+    if(title==='CRM comercial'){
+     await expect(page.locator('.commercial-crm .page-intro')).toHaveCount(0);
+     const search=filters.getByPlaceholder('Nombre, código, RTN o teléfono');
+     await search.fill('filtro sintético');await filters.getByRole('button',{name:'Limpiar',exact:true}).click();
+     await expect(search).toHaveValue('');
+    }
+   }
    await visualCapture(page,testInfo,mode.name+'-'+String(i).padStart(2,'0'),{emit:(mode.name==='desktop-light'&&[0,1,2,6,8].includes(i))||(mode.name==='desktop-dark'&&[0,1,6,10].includes(i))||(mode.name==='mobile-light'&&[1,6].includes(i))});
    if(i===0){
     const layout=await page.locator('.company-dashboard-grid').evaluate(el=>({gap:getComputedStyle(el).gap,cardCount:el.children.length,first:el.getBoundingClientRect().left}));

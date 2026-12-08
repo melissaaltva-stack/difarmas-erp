@@ -2,6 +2,12 @@
 Actualizado: 2026-12-08 (America/Tegucigalpa).
 Este archivo es el punto de partida para continuar Farmi desde cualquier chat. Consultar el HEAD de la rama y la evidencia actual antes de modificar código: el registro puede quedar desactualizado. Actualizar este mismo archivo al finalizar cada bloque de trabajo.
 
+## Continuidad visual del 8 de diciembre
+- Work implementó el marco común de páginas, márgenes y estilos de tarjetas, campos, tablas y botones en 0766b80c364316af308699b8caa3a8b5fc5eb715. Build 48146634130, seguridad DB 48146634401, integración selectiva 48146634294 y rendimiento 48146634286 aprobados. Browser smoke 48146634229 pendiente de conclusión en la consulta. No confundir el preview anterior con el nuevo código.
+- Se detectó una incompatibilidad de CSS entre el campo de búsqueda compuesto de Compras/CRM (altura fija 34px) y el mínimo adaptable de su input (36/44px). Se ajustó exclusivamente la capa visual compartida para igualar las alturas, impedir que el input sobresalga y conservar una cuadrícula móvil legible en CRM. Se añadieron comprobaciones de geometría, ausencia del encabezado duplicado y limpieza del filtro en la auditoría E2E existente. Pendiente comprobar CI del nuevo commit; no marcar pruebas nuevas como aprobadas.
+- Último preview READY consultado antes de este cambio: https://difarmas-5t8v32lyy-melissaaltva-2389.vercel.app (785ff415, anterior a 0766b80). Main comprobado sin cambios: 0b74b46c5634a6d47c3b815d7bf5bb0d494e2342. No modificar producción, ni reglas comerciales, ni tamaños de impresión.
+- Siguiente: revisar resultados de la auditoría visual en escritorio y móvil; corregir cualquier desbordamiento con evidencia. Mantener pendiente la medición real autenticada de compras y cobros en Farmi-testing.
+
 ## Continuación del 8 de diciembre — compras, cobros y validación
 
 - Rama `feat/orders-page-multidrafts`. La revisión `52daa71cd5ea80a9af5e1d153e2ee34c7f616b4e` amplía las pruebas y las mediciones. La revisión `7f282f24734c329aa2e3fa72aaef8c36df370748` corrige una colisión entre los identificadores sintéticos de ventas y compras detectada en la primera ejecución de CI. El código de la aplicación corresponde a `07e19b08ef4f1e96a4d0aab1cc55bc7f5c30a892`, que incluye el ajuste de filtros de CRM y los botones de acción con icono.
