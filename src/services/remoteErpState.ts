@@ -113,12 +113,15 @@ type SharedRevision={inventory_revision:string;personal_revision:string|null};
 const sharedRevisions=new Map<string,SharedRevision>();
 const sharedBaselines=new Map<string,ErpSnapshot>();
 const deferredAccountingUsers=new Set<string>();
+const deferredPurchaseCostUsers=new Set<string>();
+export const hasDeferredPurchaseCosts=(userId:string)=>deferredPurchaseCostUsers.has(userId);
 export const hasDeferredAccounting=(userId:string)=>deferredAccountingUsers.has(userId);
-function assertAccountingWriteSafe(userId:string,snapshot:ErpSnapshot){
+function assertDeferredWriteSafe(userId:string,snapshot:ErpSnapshot){
  if(hasDeferredAccounting(userId)&&snapshot.accountingEntries!==undefined)throw new Error('El historial contable aún no se ha cargado. No se puede modificar.');
+ if(hasDeferredPurchaseCosts(userId)&&snapshot.purchaseCostHistory!==undefined)throw new Error('El historial de costos aún no se ha cargado. No se puede modificar.');
 }
 export function acceptSharedSnapshotBaseline(userId:string,snapshot:ErpSnapshot){
- if(sharedInventoryEnabled()&&sharedRevisions.has(userId)){assertAccountingWriteSafe(userId,snapshot);sharedBaselines.set(userId,structuredClone(snapshot));}
+ if(sharedInventoryEnabled()&&sharedRevisions.has(userId)){assertDeferredWriteSafe(userId,snapshot);sharedBaselines.set(userId,structuredClone(snapshot));}
 }
 /** Return changed existing rows only when the catalog identity and order are unchanged.
  * Insertions, deletions and reordering use the original full-catalog path. */
@@ -179,7 +182,7 @@ export function planSharedSnapshotWrite(previous:ErpSnapshot,next:ErpSnapshot){
  return {patch:buildSnapshotPatchWithProductDelta(previous,next,changedProducts),changedProducts};
 }
 async function saveSharedSnapshot(userId:string,next:ErpSnapshot){
- assertAccountingWriteSafe(userId,next);
+ assertDeferredWriteSafe(userId,next);
  const revision=sharedRevisions.get(userId),baseline=sharedBaselines.get(userId);
  if(!revision||!baseline)throw new Error('No se ha cargado el inventario compartido.');
  const {patch,changedProducts:changed}=planSharedSnapshotWrite(baseline,next);
@@ -202,18 +205,19 @@ async function saveSharedSnapshot(userId:string,next:ErpSnapshot){
  sharedBaselines.set(userId,structuredClone(next));
 }
 
-export async function loadErpSnapshot(userId: string,options:{deferAccounting?:boolean}={}): Promise<ErpSnapshot | null> {
+export async function loadErpSnapshot(userId: string,options:{deferAccounting?:boolean;deferPurchaseCosts?:boolean}={}): Promise<ErpSnapshot | null> {
   const client = requireSupabase();
   if(sharedInventoryEnabled()){
-    sharedRevisions.delete(userId);sharedBaselines.delete(userId);deferredAccountingUsers.delete(userId);
+    sharedRevisions.delete(userId);sharedBaselines.delete(userId);deferredAccountingUsers.delete(userId);deferredPurchaseCostUsers.delete(userId);
     // Opt-in only for an isolated environment with the experimental read APIs.
     // Hydrate all pages before publishing a writable baseline. Never set the
     // feature flag against a live database until its contracts are verified.
     if(import.meta.env.VITE_FARMI_SELECTIVE_READ==='true'){
-      const selective=await readSelectiveSnapshot((name,args)=>client.rpc(name,args),{deferAccounting:options.deferAccounting&&import.meta.env.VITE_FARMI_DEFER_ACCOUNTING==='true',pageConcurrency:import.meta.env.VITE_FARMI_PARALLEL_HISTORY==='true'?4:1});
+      const selective=await readSelectiveSnapshot((name,args)=>client.rpc(name,args),{deferAccounting:options.deferAccounting&&import.meta.env.VITE_FARMI_DEFER_ACCOUNTING==='true',pageConcurrency:import.meta.env.VITE_FARMI_PARALLEL_HISTORY==='true'?4:1,deferPurchaseCosts:options.deferPurchaseCosts&&import.meta.env.VITE_FARMI_DEFER_PURCHASE_COSTS==='true'});
       if(selective){
         const state=normalizeSnapshot(selective.state);
         if(selective.deferredAccounting){delete state.accountingEntries;deferredAccountingUsers.add(userId);}
+        if(selective.deferredPurchaseCosts){delete state.purchaseCostHistory;deferredPurchaseCostUsers.add(userId);}
         sharedRevisions.set(userId,{inventory_revision:selective.inventory_revision,personal_revision:selective.personal_revision});
         sharedBaselines.set(userId,structuredClone(state));
         return state;
@@ -349,7 +353,7 @@ export function saveProductDelta(userId:string,product:Product,isNew:boolean,mov
   const client=requireSupabase();
   const common={p_product:product,p_is_new:isNew,p_movement:movement??null};
   if(sharedInventoryEnabled()){
-   assertAccountingWriteSafe(userId,nextSnapshot);
+   assertDeferredWriteSafe(userId,nextSnapshot);
    const revision=sharedRevisions.get(userId);
    if(!revision||!sharedBaselines.has(userId))throw new Error('No se ha cargado el inventario compartido.');
    const {data,error}=await client.rpc('farmi_save_shared_product_delta',{...common,p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision});
@@ -393,10 +397,11 @@ export function planPurchaseHistoryDelta(baseline:ErpSnapshot,next:ErpSnapshot,p
 
 /** Send only changed catalog rows for a purchase; preserve the atomic server validation. */
 export function savePurchaseDelta(userId:string,nextSnapshot:ErpSnapshot):Promise<void>{
+ if(hasDeferredPurchaseCosts(userId))return Promise.reject(new Error('Carga el historial de costos antes de recibir una compra.'));
  const previous=saveQueues.get(userId)??Promise.resolve();
  const next=previous.catch(()=>undefined).then(async()=>{
   if(!sharedInventoryEnabled()){await saveErpSnapshotNow(userId,nextSnapshot);return;}
-  assertAccountingWriteSafe(userId,nextSnapshot);
+  assertDeferredWriteSafe(userId,nextSnapshot);
   const revision=sharedRevisions.get(userId),baseline=sharedBaselines.get(userId);
   if(!revision||!baseline)throw new Error('No se ha cargado el inventario compartido.');
   const patch=buildSnapshotPatch(baseline,nextSnapshot);
@@ -454,7 +459,7 @@ export function savePosSaleDelta(userId:string,nextSnapshot:ErpSnapshot,sale:Sal
  const previous=saveQueues.get(userId)??Promise.resolve();
  const next=previous.catch(()=>undefined).then(async()=>{
   if(!sharedInventoryEnabled()){await saveErpSnapshotNow(userId,nextSnapshot);return;}
-  assertAccountingWriteSafe(userId,nextSnapshot);
+  assertDeferredWriteSafe(userId,nextSnapshot);
   const revision=sharedRevisions.get(userId),baseline=sharedBaselines.get(userId);
   if(!revision||!baseline)throw new Error('No se ha cargado el inventario compartido.');
   const plan=planPosSaleDelta(baseline,nextSnapshot,sale,sequence);
