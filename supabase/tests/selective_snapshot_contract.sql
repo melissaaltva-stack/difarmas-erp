@@ -59,7 +59,7 @@ UPDATE auth.users SET raw_app_meta_data='{"farmi_active":true,"farmi_role":"Admi
 UPDATE auth.users SET raw_app_meta_data='{"farmi_active":true,"farmi_role":"Ventas","farmi_permissions":["ventas"]}' WHERE id='22222222-2222-4222-8222-222222222222';
 INSERT INTO public.erp_state(user_id,state) VALUES
  ('11111111-1111-4111-8111-111111111111',jsonb_build_object('sales',(SELECT jsonb_agg(jsonb_build_object('id',n,'invoiceNumber','PERF-'||n,'items',jsonb_build_array(jsonb_build_object('productId',1,'qty',1,'name','Synthetic product'))) ORDER BY n) FROM generate_series(1,2500) n),'purchases','[]'::jsonb,'monthlyGoal',100000)),
- ('22222222-2222-4222-8222-222222222222','{"sales":[{"id":99999}]}');
+ ('22222222-2222-4222-8222-222222222222','{"sales":[{"id":99999,"invoiceNumber":"PERF-OTHER-99999"}]}');
 INSERT INTO private.farmi_shared_inventory(state) VALUES(jsonb_build_object('products','[{"id":1,"stock":5}]'::jsonb,'inventoryMovements',(SELECT jsonb_agg(jsonb_build_object('id',n,'referenceId',n) ORDER BY n) FROM generate_series(1,501) n),'lotKardex','[]'::jsonb));
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111"}',true);
@@ -89,7 +89,7 @@ SELECT set_config('request.jwt.claims','{"sub":"22222222-2222-4222-8222-22222222
 DO $$ DECLARE c jsonb; p jsonb; BEGIN
  c:=public.farmi_candidate_core();
  p:=public.farmi_candidate_history('sales',(c->>'inventory_revision')::uuid,(c->>'personal_revision')::timestamptz,0,25);
- IF p->'rows' IS DISTINCT FROM '[{"id":99999}]'::jsonb THEN RAISE EXCEPTION 'Account isolation failed'; END IF;
+ IF p->'rows' IS DISTINCT FROM '[{"id":99999,"invoiceNumber":"PERF-OTHER-99999"}]'::jsonb THEN RAISE EXCEPTION 'Account isolation failed'; END IF;
 END $$;
 RESET ROLE;
 UPDATE auth.users SET raw_app_meta_data='{"farmi_active":false,"farmi_role":"Ventas","farmi_permissions":["ventas"]}' WHERE id='22222222-2222-4222-8222-222222222222';
