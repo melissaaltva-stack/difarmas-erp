@@ -295,3 +295,45 @@ it('reads compact inventory references without expanding photos and falls back o
  await expect(loadErpSnapshot('compact-denied')).rejects.toThrow('Denied');expect(mocks.client.rpc).toHaveBeenCalledTimes(4);
  }finally{vi.unstubAllEnvs();}
 });
+
+describe('selective read integration and write barrier',()=>{
+ const revision={inventory_revision:'selective-inv-1',personal_revision:'selective-own-1'};
+ const sales=Array.from({length:251},(_,i)=>({id:i+1,invoiceNumber:'TEST-'+(i+1)} as import('../domain/types').SaleRecord));
+ const {sales:_sales,purchases:_purchases,inventoryMovements:_movements,...coreState}=emptySnapshot;
+ const core={...revision,complete:false,state:coreState,history_counts:{sales:251,purchases:0,inventoryMovements:0}};
+ const page=(offset:number)=>({...revision,scope:'sales',offset,total:251,rows:sales.slice(offset,offset+250)});
+ beforeEach(()=>{vi.resetModules();vi.clearAllMocks();vi.stubEnv('VITE_FARMI_SHARED_INVENTORY','true');vi.stubEnv('VITE_FARMI_SELECTIVE_READ','true');});
+ it('never allows a write before every history page has been verified',async()=>{
+  try{
+   const {loadErpSnapshot,saveErpSnapshot,recoveryRevision}=await import('./remoteErpState');
+   let release!:(value:unknown)=>void;
+   const pending=new Promise(resolve=>{release=resolve;});
+   mocks.client.rpc.mockResolvedValueOnce({data:core,error:null}).mockResolvedValueOnce({data:page(0),error:null}).mockReturnValueOnce(pending);
+   const reading=loadErpSnapshot('selective-pending');
+   await vi.waitFor(()=>expect(mocks.client.rpc).toHaveBeenCalledTimes(3));
+   expect(recoveryRevision('selective-pending')).toBeNull();
+   await expect(saveErpSnapshot('selective-pending',emptySnapshot)).rejects.toThrow(/No se ha cargado/);
+   expect(mocks.client.rpc).toHaveBeenCalledTimes(3);
+   release({data:page(250),error:null});
+   const complete=(await reading)!;
+   expect(complete.sales).toEqual(sales);
+   expect(recoveryRevision('selective-pending')).toBe(JSON.stringify(['shared',revision.inventory_revision,revision.personal_revision]));
+   mocks.client.rpc.mockResolvedValueOnce({data:{inventory_revision:'selective-inv-2',personal_revision:'selective-own-2'},error:null});
+   await saveErpSnapshot('selective-pending',{...complete,monthlyGoal:120000});
+   expect(mocks.client.rpc).toHaveBeenLastCalledWith('farmi_shared_inventory_commit',{p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision,p_patch:{monthlyGoal:120000}});
+  }finally{vi.unstubAllEnvs();}
+ });
+ it('clears a previously writable baseline when a new selective read fails',async()=>{
+  try{
+   const {loadErpSnapshot,saveErpSnapshot,recoveryRevision}=await import('./remoteErpState');
+   mocks.client.rpc.mockResolvedValueOnce({data:null,error:{code:'PGRST202',message:'Missing'}}).mockResolvedValueOnce({data:{...revision,state:emptySnapshot},error:null});
+   await loadErpSnapshot('selective-conflict');
+   expect(recoveryRevision('selective-conflict')).not.toBeNull();
+   mocks.client.rpc.mockResolvedValueOnce({data:core,error:null}).mockResolvedValueOnce({data:page(0),error:null}).mockResolvedValueOnce({data:null,error:{code:'40001',message:'Snapshot revision conflict'}});
+   await expect(loadErpSnapshot('selective-conflict')).rejects.toThrow('Snapshot revision conflict');
+   expect(recoveryRevision('selective-conflict')).toBeNull();
+   await expect(saveErpSnapshot('selective-conflict',emptySnapshot)).rejects.toThrow(/No se ha cargado/);
+   expect(mocks.client.rpc).toHaveBeenCalledTimes(5);
+  }finally{vi.unstubAllEnvs();}
+ });
+});
