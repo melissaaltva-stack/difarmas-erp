@@ -13,6 +13,10 @@
     --farmi-control-radius:7px;
     --farmi-modal-radius:12px;
     --farmi-ui-shadow:0 1px 2px rgba(19,45,36,.035);
+    --farmi-panel:var(--farmi-ui-paper);
+    --farmi-page-gutter:16px;
+    --farmi-page-gap:12px;
+    --farmi-page-control-height:var(--farmi-control-height);
   }
   :root[data-theme="dark"] {
     --farmi-pro-nav:#102f28;
@@ -21,6 +25,7 @@
     --farmi-pro-soft:#1a2a25;
     --farmi-pro-head:#20332c;
     --farmi-ui-shadow:none;
+    --farmi-panel:var(--surface-muted);
   }
   #root .app {font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-feature-settings:"tnum" 1}
   /* Slim navigation, stable collapse geometry, and a clear active rail. */
@@ -149,6 +154,100 @@
     #root .app .dashboard-kpis .metric>strong {font-size:18px !important}
   }
   @media(prefers-reduced-motion:reduce){#root .app .sidebar .nav {transition:none}}
+}
+
+@media screen {
+  /* The application frame owns the page edges. Module layouts start at the
+     same position and use the whole work area, including split and tabbed views. */
+  #root .app .farmi-page {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    align-content:start;
+    gap:var(--farmi-page-gap);
+    min-width:0;
+    padding:var(--farmi-page-gap) var(--farmi-page-gutter) calc(24px + env(safe-area-inset-bottom,0px));
+  }
+  #root .app .farmi-page > .content {
+    width:100%;
+    min-width:0;
+    max-width:none;
+    margin:0;
+    padding:0 !important;
+  }
+
+  #root .app .farmi-page .card:not(:where(.sales-document-workspace,.orders-tab-panel,.purchase-inline-header,.search-pos)) {
+    border-radius:var(--farmi-card-radius) !important;
+    border-color:var(--farmi-ui-line) !important;
+    background-color:var(--farmi-panel) !important;
+  }
+  #root .app :is(dialog,[role="dialog"]) {
+    background-color:var(--farmi-panel);
+    border-color:var(--farmi-ui-line);
+    border-radius:var(--farmi-modal-radius);
+  }
+  #root .app .farmi-page .content > :is(.card-title,.page-head,.page-intro,.section-heading) {
+    gap:var(--farmi-page-gap);
+    min-width:0;
+    text-align:start;
+  }
+
+  /* Compound search inputs share the outer field. Inline quantity fields and
+     document editors keep their own geometry and native control behavior. */
+  #root .app .farmi-page :is(.search,.search-box,.search-pos,.invoice-search,.invoice-search-control,.receivables-search-control,.inventory-movement-search,.purchase-list-filter-search) {
+    background-color:var(--farmi-ui-field) !important;
+    border-color:var(--farmi-ui-line) !important;
+    border-radius:var(--farmi-control-radius) !important;
+    color:var(--farmi-ui-caption);
+  }
+  #root .app .farmi-page :is(.search,.search-box,.search-pos,.invoice-search,.invoice-search-control,.receivables-search-control,.inventory-movement-search,.purchase-list-filter-search):focus-within {
+    border-color:var(--farmi-ui-primary) !important;
+    box-shadow:0 0 0 2px var(--farmi-pro-focus);
+  }
+  #root .app .farmi-page :is(.search,.search-box,.search-pos,.invoice-search,.invoice-search-control,.receivables-search-control,.inventory-movement-search,.purchase-list-filter-search) input {
+    background:transparent !important;
+    border:0 !important;
+    box-shadow:none !important;
+    color:var(--farmi-ui-ink);
+    font-weight:400;
+    text-align:start;
+  }
+  #root .app .farmi-page :is(.farmi-filter-grid,.farmi-filter-bar,.purchase-list-filters,.invoice-history-filters,.inventory-movement-filters,.expiry-filter-row,.notification-filters,.store-catalog-filters) > label {
+    color:var(--farmi-ui-caption);
+    font-size:var(--farmi-ui-meta);
+    text-align:start !important;
+  }
+  #root .app .farmi-page :is(.farmi-filter-grid,.farmi-filter-bar,.farmi-filter-toolbar,.form-grid,.settings-form-grid,.accounting-form-grid,.hr-form-grid,.crm-filters,.notification-filters,.store-catalog-filters) :is(input:not([type="checkbox"],[type="radio"],[type="color"],[type="range"],[type="file"]),select,textarea) {
+    font-family:inherit;
+    color:var(--farmi-ui-ink);
+    background-color:var(--farmi-ui-field);
+    border-color:var(--farmi-ui-line);
+    border-radius:var(--farmi-control-radius);
+  }
+  #root .app .farmi-page :is(.farmi-filter-grid,.farmi-filter-bar,.farmi-filter-toolbar,.crm-filters,.notification-filters,.store-catalog-filters) :is(input:not([type="checkbox"],[type="radio"]),select) {
+    min-height:var(--farmi-page-control-height) !important;
+  }
+
+  #root .app .farmi-page :is(button.primary,button.secondary,button.outline,button.checkout-btn):not(:where(.type,.inventory-tab,.icon-btn,.icon-button,td button)) {
+    min-height:var(--farmi-page-control-height) !important;
+  }
+  #root .app .farmi-page :is(.table-wrap,.finance-table,.hr-table-wrap,.inventory-products-scroll,.directory-table,.procurement-inner-table,.purchase-record-table) thead th {
+    background:var(--farmi-pro-head) !important;
+    color:var(--farmi-ui-caption) !important;
+    border-bottom-color:var(--farmi-ui-line);
+    font-size:var(--farmi-ui-meta) !important;
+    font-weight:700;
+  }
+  #root .app .farmi-page :is(.table-wrap,.finance-table,.hr-table-wrap,.inventory-products-scroll,.directory-table,.procurement-inner-table,.purchase-record-table) tbody td {
+    border-bottom-color:var(--farmi-ui-line);
+  }
+
+  @media (max-width:760px) {
+    :root {
+      --farmi-page-gutter:10px;
+      --farmi-page-gap:8px;
+      --farmi-page-control-height:44px;
+    }
+  }
 }
 
 @media screen{#root .app .accounting-print-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}#root .app .accounting-print-actions button{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}}

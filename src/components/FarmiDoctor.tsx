@@ -44,14 +44,14 @@ export function FarmiDoctor() {
     <section className="card farmi-doctor-hero">
       <div className="farmi-doctor-brand">
         <span className="farmi-doctor-mark"><HeartPulse size={25}/></span>
-        <div><p className="eyebrow">DIFARMÁS · ORIENTACIÓN DE SALUD</p><h2>Farmi</h2><p>Asistente virtual de orientación médica y bienestar</p></div>
+        <div className="card-title"><div><h3>Orientación de salud</h3><p>Asistente virtual de orientación médica y bienestar</p></div></div>
       </div>
       <div className="farmi-doctor-disclaimer"><ShieldCheck size={17}/><span>Farmi ofrece información general. No es un médico, no diagnostica ni sustituye una valoración profesional.</span></div>
     </section>
 
     <section className="card farmi-doctor-chat">
-      <div className="farmi-doctor-chat-head">
-        <div><Sparkles size={18}/><div><strong>Conversación con Farmi</strong><small>Describe la situación sin incluir nombres ni datos personales.</small></div></div>
+      <div className="card-title farmi-doctor-chat-head">
+        <div><div><h3><Sparkles size={18}/> Conversación con Farmi</h3><p>Describe la situación sin incluir nombres ni datos personales.</p></div></div>
         <button className="secondary" type="button" disabled={!messages.length||busy} onClick={()=>{setMessages([]);setError('');setDraft('');}}><Trash2 size={15}/> Limpiar</button>
       </div>
       <div className="farmi-doctor-emergency"><AlertTriangle size={17}/><span>Si hay dificultad para respirar, dolor intenso de pecho, signos de derrame cerebral, pérdida del conocimiento, sangrado abundante o una emergencia, busca atención inmediata.</span></div>

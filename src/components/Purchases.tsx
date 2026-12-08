@@ -192,7 +192,7 @@ export function Purchases({historyUserId='',remoteHistory=false,settings,product
   }).sort((a,b)=>purchaseDateKey(b).localeCompare(purchaseDateKey(a))||b.id-a.id):[],[section,purchases,normalizedSearch,purchaseListSupplier,purchaseListPayment,purchaseListFrom,purchaseListTo]);
   const [purchasePage,setPurchasePage]=useState(1);
   const purchasePagination={...useOperationalHistory('purchases',historyUserId,remoteHistory&&section==='lista-compras',{from:purchaseListFrom,to:purchaseListTo,search:purchaseListSearch,supplier:purchaseListSupplier,payment:purchaseListPayment},purchasePage,filteredPurchases),setPage:setPurchasePage};
-  if(section==='proveedores'&&showSuppliers)return <div id="suppliers-panel"><Suppliers suppliers={suppliers} setSuppliers={setSuppliers} products={products} purchases={purchases} costHistory={costHistory} records={records} setRecords={setRecords} onDispatch={onDispatch} onResolve={onResolve}/></div>;
+  if(section==='proveedores'&&showSuppliers)return <Suppliers suppliers={suppliers} setSuppliers={setSuppliers} products={products} purchases={purchases} costHistory={costHistory} records={records} setRecords={setRecords} onDispatch={onDispatch} onResolve={onResolve}/>;
   const addRecommendedBatch=(entries:{product:Product;quantity:number}[])=>{
     if(receiving||receivingRef.current||!restockReady||!entries.length||new Set(entries.map(e=>e.product.id)).size!==entries.length)return false;
     const valid=entries.every(({product,quantity})=>Number.isSafeInteger(quantity)&&quantity>0&&!product.archivedAt&&Number.isFinite(product.cost)&&product.cost>0);

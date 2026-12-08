@@ -322,6 +322,16 @@ const visualRoutes=[
  ['Asistentes IA','Asistente administrativo','Asistentes IA'],
  ['Asistentes IA','Farmi · Orientación médica','Farmi · Orientación médica'],
 ];
+const visualSubpages=[
+ ['Notificaciones',null,'Notificaciones'],
+ ['Clientes','CRM comercial','CRM comercial'],
+ ['Compras','Órdenes de compra','Órdenes de compra'],
+ ['Inteligencia 360',null,'Inteligencia 360'],
+ ['Auditoría de operaciones',null,'Auditoría de operaciones'],
+ ['Farmi Móvil',null,'Farmi Móvil'],
+ ['Tienda en línea',null,'Tienda en línea'],
+ ...['Gastos','Ventas registradas','Compras recibidas','Historial de cobros y pagos','Movimientos de caja','Cierre de caja diario','Historial de cierres','Gestión y análisis'].map(title=>['Finanzas',title,title]),
+];
 async function visualNavigate(page, parent, child, expected, mobile){
  const started=Date.now();
  await page.evaluate(()=>{
@@ -388,6 +398,43 @@ async function visualCapture(page,testInfo,slug,{emit=false}={}){
  expect(data.outsideActions,slug+' buttons outside action group').toEqual([]);
  return data;
 }
+async function expectSharedPageLayout(page,title){
+ const layout=await page.locator('.farmi-page').evaluate(frame=>{
+  const main=frame.parentElement.getBoundingClientRect();
+  const style=getComputedStyle(frame);
+  const roots=[...frame.querySelectorAll(':scope > .content')].filter(node=>node.getClientRects().length);
+  return {gutter:parseFloat(style.paddingInlineStart),pages:roots.map(node=>{
+   const box=node.getBoundingClientRect();
+   return {left:box.left-main.left,right:main.right-box.right,padding:getComputedStyle(node).paddingInline};
+  })};
+ });
+ const gutter=(await page.evaluate(()=>innerWidth))<=760?10:16;
+ expect(layout.gutter,title+' shared page gutter').toBe(gutter);
+ expect(layout.pages.length,title+' page content').toBeGreaterThan(0);
+ for(const bounds of layout.pages){
+  expect(bounds.left,title+' left edge').toBeCloseTo(gutter,0);
+  expect(bounds.right,title+' right edge').toBeCloseTo(gutter,0);
+  expect(bounds.padding,title+' internal gutter').toBe('0px');
+ }
+}
+async function expectSharedDirectoryStyle(page,title){
+ const table=title==='Inventario'?'.inventory-products-table':'.directory-table';
+ const tokens=await page.locator('.farmi-page').evaluate(frame=>{
+  const probe=document.createElement('span');
+  probe.style.cssText='background:var(--farmi-pro-head);color:var(--farmi-ui-field);border-radius:var(--farmi-card-radius)';
+  frame.append(probe);
+  const style=getComputedStyle(probe);
+  const result={table:style.backgroundColor,field:style.color,cardRadius:style.borderRadius};
+  probe.remove();
+  return result;
+ });
+ const list=page.locator('.farmi-page');
+ const search=list.locator('.inventory-toolbar .search:visible').first();
+ await expect(search).toHaveCSS('background-color',tokens.field);
+ await expect(search.locator('input')).toHaveCSS('border-top-width','0px');
+ await expect(list.locator('.inventory-toolbar:visible').first()).toHaveCSS('border-radius',tokens.cardRadius);
+ await expect(list.locator(table+' thead th:visible').first()).toHaveCSS('background-color',tokens.table);
+}
 for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name:'desktop-dark',width:1440,height:900,dark:true},{name:'laptop-light',width:1280,height:800,dark:false},{name:'tablet-light',width:768,height:900,dark:false},{name:'mobile-light',width:390,height:844,dark:false},{name:'mobile-dark',width:390,height:844,dark:true}]){
  test('visual system '+mode.name,async({page},testInfo)=>{
   test.setTimeout(150000);
@@ -401,9 +448,12 @@ for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name
    await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
   }
   const mobile=mode.width<600;
-  for(let i=0;i<visualRoutes.length;i++){
-   const [parent,child,title]=visualRoutes[i];
+  const routes=['desktop-light','mobile-dark'].includes(mode.name)?[...visualRoutes,...visualSubpages]:visualRoutes;
+  for(let i=0;i<routes.length;i++){
+   const [parent,child,title]=routes[i];
    await visualNavigate(page,parent,child,title,mobile);
+   await expectSharedPageLayout(page,title);
+   if(['Inventario','Clientes','Proveedores'].includes(title))await expectSharedDirectoryStyle(page,title);
    await visualCapture(page,testInfo,mode.name+'-'+String(i).padStart(2,'0'),{emit:(mode.name==='desktop-light'&&[0,1,2,6,8].includes(i))||(mode.name==='desktop-dark'&&[0,1,6,10].includes(i))||(mode.name==='mobile-light'&&[1,6].includes(i))});
    if(i===0){
     const layout=await page.locator('.company-dashboard-grid').evaluate(el=>({gap:getComputedStyle(el).gap,cardCount:el.children.length,first:el.getBoundingClientRect().left}));

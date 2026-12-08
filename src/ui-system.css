@@ -1416,14 +1416,7 @@
 }
 
 
-/* Shared customer and supplier directory layout. Overrides obsolete fixed-width customer table rules. */
-#root .app .content.directory-page {
-  padding:24px calc(2 * var(--farmi-compact-page,16px)) 20px !important;
-  width:100%;
-  max-width:none;
-  min-width:0;
-  box-sizing:border-box;
-}
+/* Shared customer and supplier directory layout. */
 #root .app .directory-page > .directory-search-toolbar,
 #root .app .directory-page > .directory-filter-bar,
 #root .app .directory-page > .directory-metrics,
@@ -1468,7 +1461,6 @@
 #root .app .directory-page > .directory-table td small {overflow-wrap:anywhere;font-size:11px!important;line-height:1.4}
 #root .app .directory-page > .directory-table :is(.customer-actions,.supplier-actions) {flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:center;gap:6px}
 @media(max-width:760px) {
-  #root .app .content.directory-page {padding:12px var(--farmi-compact-page,10px) 20px!important}
   #root .app .directory-page .directory-metrics .alert-card small {display:block}
 }
 

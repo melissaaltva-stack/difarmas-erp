@@ -208,15 +208,15 @@
   .catalog-product-image img{max-height:120px!important}
 }
 
-.ai-hero{margin:28px 34px 0;max-width:1500px;border-radius:18px;padding:26px 30px;background:linear-gradient(120deg,#123b3a,#267b68);color:white;display:flex;justify-content:space-between;align-items:center;gap:24px}
-.ai-hero h2{font-size:25px;margin:12px 0 7px}.ai-hero p{margin:0;color:#d0e8e1;max-width:720px;line-height:1.5}.ai-hero>svg{flex-shrink:0;color:#bcebdc}
+.ai-hero{margin:0 0 12px}
+.ai-hero .card-title{margin:0}
 .ai-page .ai-metrics{margin-top:18px}.ai-page .metric{min-width:0}.ai-page .metric strong{font-size:24px;overflow-wrap:anywhere}.ai-page .metric small{display:block;color:#6d8580;line-height:1.4;margin-top:6px}
 .ai-warning{display:inline-flex;align-items:center;gap:4px;color:#a75d16;background:#fff2dc;border-radius:99px;padding:5px 8px;font-size:11px;margin-top:10px;width:max-content;max-width:100%}
 .ai-query{margin-top:18px}.ai-query h3{display:flex;align-items:center;gap:8px;margin:0 0 16px}.ai-query form{display:flex;gap:10px}.ai-query form input{flex:1;min-width:0;border:1px solid #d5e2de;border-radius:10px;padding:12px 14px;font:inherit}.ai-query form button{display:flex;align-items:center;gap:7px}
 .ai-prompts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.ai-prompts button{font-size:12px;padding:8px 11px}
 .ai-answer{margin-top:18px}.ai-answer-head{display:flex;align-items:center;gap:9px}.ai-answer-head strong{flex:1}.ai-answer pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.65;color:#263c38;margin:18px 0 0}
 .ai-disclaimer{font-size:12px;color:#6c817c;line-height:1.55;margin:18px 0}
-@media(max-width:800px){.ai-hero{margin:18px 16px 0;padding:20px}.ai-page.content{padding:18px 16px}.ai-page .ai-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.ai-query form{flex-direction:column}.ai-query form button{justify-content:center}}
+@media(max-width:800px){.ai-page .ai-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.ai-query form{flex-direction:column}.ai-query form button{justify-content:center}}
 @media print{.ai-query,.ai-prompts,.ai-answer-head button{display:none!important}.ai-hero{background:#fff!important;color:#111!important;border:1px solid #ccc}.ai-hero p{color:#333!important}}
 
 
@@ -5069,7 +5069,7 @@ button.icon-btn:focus-visible svg,
 
 
 /* FARMI agent: in-app operational alert center */
-.ai-view-tabs{display:flex;gap:8px;margin:18px 34px 0;border-bottom:1px solid #e0eae5;padding-bottom:9px}
+.ai-view-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;border-bottom:1px solid var(--farmi-ui-line);padding-bottom:8px}
 .ai-view-tabs button{display:inline-flex;align-items:center;gap:8px;border:1px solid transparent;border-radius:10px;padding:10px 14px;background:transparent;color:#60766e;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
 .ai-view-tabs button.active{background:var(--farmi-ui-primary-soft,#e6f4ee);border-color:var(--farmi-ui-primary,#168568);color:var(--farmi-ui-primary-dark,#12634e)}
 .ai-view-tabs button span{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:#fff0df;color:#9b5b16;font-size:10px}
@@ -5109,7 +5109,7 @@ button.icon-btn:focus-visible svg,
 .agent-history-row strong,.agent-history-row small{display:block;overflow-wrap:anywhere}
 .agent-history-row strong{font-size:11px;color:#38564b}
 .agent-history-row small{margin-top:4px;color:#82938d;font-size:10px}
-@media(max-width:800px){.ai-view-tabs{margin:16px 16px 0}.agent-alert-card{flex-wrap:wrap}.agent-alert-action{margin-left:48px}.agent-alert-toolbar{align-items:flex-start;flex-direction:column}.agent-alert-summary{align-items:flex-start;flex-direction:column}.agent-alert-summary>strong{margin-left:54px}}
+@media(max-width:800px){.agent-alert-card{flex-wrap:wrap}.agent-alert-action{margin-left:48px}.agent-alert-toolbar{align-items:flex-start;flex-direction:column}.agent-alert-summary{align-items:flex-start;flex-direction:column}.agent-alert-summary>strong{margin-left:54px}}
 @media(max-width:480px){.ai-view-tabs button{flex:1;justify-content:center;padding:9px 8px;font-size:11px}.agent-history-row{align-items:flex-start;flex-direction:column}.agent-alert-action{margin-left:0}}
 
 
@@ -5158,9 +5158,7 @@ button.icon-btn:focus-visible svg,
 .farmi-assistant-popover-body{min-height:0;flex:1;overflow:auto}
 .farmi-assistant-popover-body .ai-page-floating{width:100%;max-width:none;margin:0;padding:16px}
 .farmi-assistant-popover-body .ai-page-floating .ai-hero{margin:0 0 12px;padding:14px 16px}
-.farmi-assistant-popover-body .ai-page-floating .ai-hero h2{font-size:18px}
 .farmi-assistant-popover-body .ai-page-floating .ai-hero p{font-size:11px}
-.farmi-assistant-popover-body .ai-page-floating .ai-hero>svg{width:34px;height:34px}
 .farmi-assistant-popover-body .ai-page-floating .ai-view-tabs{margin:0 0 12px}
 .farmi-assistant-popover-body .ai-page-floating .agent-alert-summary{margin-top:0}
 .farmi-assistant-popover-body .ai-page-floating .ai-analysis-grid{grid-template-columns:1fr}
@@ -5574,22 +5572,15 @@ button.icon-btn:focus-visible svg,
 @media(max-width:600px){.pharmacy-ai-heading{align-items:flex-start}.pharmacy-ai-heading>div{flex:1}.pharmacy-ai-heading>button{width:100%}.pharmacy-ai-form{align-items:stretch;flex-direction:column}.pharmacy-ai-form button{width:100%}.pharmacy-ai-footer{align-items:flex-start;flex-direction:column}}
 
 /* Farmi: módulo independiente de orientación de salud */
-.farmi-doctor-page{display:grid;gap:14px;max-width:1120px}
+.farmi-doctor-page{display:grid;gap:var(--farmi-page-gap,12px)}
 .farmi-doctor-hero{display:grid;gap:14px;padding:19px}
 .farmi-doctor-brand{display:flex;align-items:center;gap:14px;min-width:0}
 .farmi-doctor-mark{display:grid;place-items:center;flex:0 0 54px;width:54px;height:54px;border-radius:15px;background:var(--farmi-ui-primary-soft,#e7f4ef);color:var(--farmi-ui-primary,#16856b)}
-.farmi-doctor-brand .eyebrow{margin:0 0 4px;color:var(--farmi-ui-primary,#16856b);font-size:10px;font-weight:800;letter-spacing:.08em}
-.farmi-doctor-brand h2{margin:0;color:var(--farmi-ui-primary-dark,#155b4b);font-size:23px;line-height:1.15}
-.farmi-doctor-brand p:last-child{margin:4px 0 0;color:var(--muted,#718a85);font-size:12px}
+.farmi-doctor-brand .card-title,.farmi-doctor-chat-head{margin:0}
 .farmi-doctor-disclaimer{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border:1px solid var(--farmi-ui-border,#dce8e3);border-radius:10px;background:var(--surface-muted,#f7faf9);color:var(--text,#29443b);font-size:11px;line-height:1.55}
 .farmi-doctor-disclaimer svg{flex:0 0 auto;color:var(--farmi-ui-primary,#16856b)}
 .farmi-doctor-chat{display:grid;gap:13px;padding:18px}
 .farmi-doctor-chat-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.farmi-doctor-chat-head>div{display:flex;align-items:center;gap:9px;color:var(--farmi-ui-primary,#16856b)}
-.farmi-doctor-chat-head strong,.farmi-doctor-chat-head small{display:block}
-.farmi-doctor-chat-head strong{color:var(--text,#29443b);font-size:13px}
-.farmi-doctor-chat-head small{margin-top:3px;color:var(--muted,#718a85);font-size:10px}
-.farmi-doctor-chat-head button{display:inline-flex;align-items:center;gap:6px;font-size:11px}
 .farmi-doctor-emergency{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border:1px solid #f0d7ad;border-radius:10px;background:#fff9ef;color:#704b18;font-size:11px;line-height:1.55}
 .farmi-doctor-emergency svg{flex:0 0 auto;margin-top:1px}
 .farmi-doctor-messages{display:flex;flex-direction:column;gap:10px;min-height:340px;max-height:56vh;overflow:auto;padding:14px;border:1px solid var(--farmi-ui-border,#e2ebe6);border-radius:12px;background:var(--surface-muted,#f8fbf9)}
@@ -5613,7 +5604,7 @@ button.icon-btn:focus-visible svg,
 @media(max-width:640px){
   .farmi-doctor-hero,.farmi-doctor-chat{padding:13px}
   .farmi-doctor-chat-head{align-items:flex-start}
-  .farmi-doctor-chat-head small{max-width:210px}
+  .farmi-doctor-chat-head p{max-width:210px}
   .farmi-doctor-messages{min-height:300px;max-height:58vh;padding:9px}
   .farmi-doctor-message{max-width:94%}
   .farmi-doctor-form{grid-template-columns:1fr}
