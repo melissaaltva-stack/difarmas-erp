@@ -17,7 +17,7 @@ import { ensureSupplierCodes, nextSupplierCode } from '../services/supplierCodeS
 import { canWriteSnapshot, guardSnapshotSetter } from '../services/snapshotWriteGuard';
 import { isExpiryAtLeastSixMonths } from '../services/expiryService';
 import { isValidDateOnly } from '../utils/dates';
-import { compactCatalogCache, scheduleCatalogCache, sharedCatalogCacheKey } from '../services/catalogCache';
+import { compactCatalogCache, scheduleCatalogCache, sharedCatalogCacheKey, readExactCatalogCache, saveExactCatalogCache } from '../services/catalogCache';
 
 const initialProducts: Product[] = [
   { id: 1, code: '750100000001', name: 'Eutirox 50 mcg', category: 'Medicamentos', laboratory: 'Merck', presentation: 'Caja x 50 tabletas', cost: 250, retail: 330, wholesale: 310, stock: 18, minStock: 8, lot: 'EUT-2607', expiry: '2027-07-31', supplier: 'Distribuidora Nacional' },
@@ -122,6 +122,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   const [quotes,setQuotes]=useState<QuoteRecord[]>(()=>loadJson<QuoteRecord[]>('difarmas_quotes',[]));
   const [suppliers,setSuppliersRaw]=useState<Supplier[]>(()=>ensureSupplierCodes(loadJson<Supplier[]>('difarmas_suppliers',[])));
   const setSuppliers=(value:Supplier[]|((current:Supplier[])=>Supplier[]))=>setSuppliersRaw(current=>ensureSupplierCodes(typeof value==='function'?value(current):value,current));
+  const verifiedCatalogCache=useRef<{userId:string;products:Product[];raw:string}|null>(null);
   const [products, setProducts] = useState<Product[]>(() => {
     if(!demoMode&&!hrOnly&&sharedInventoryEnabled()){
       const cached=loadStoredJson<Product[]|null>(scopedKey(sharedCatalogCacheKey),null);
@@ -276,7 +277,11 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     if(demoMode||!sharedInventoryEnabled()){saveJson('difarmas_products',products);return;}
     if(!remoteReady||syncStatus!=='synced'||!allowLocalWrite)return;
     const key=scopedKey(sharedCatalogCacheKey);
-    return scheduleCatalogCache(()=>{saveStoredJson(key,compactCatalogCache(products));});
+    return scheduleCatalogCache(()=>{
+      const verified=verifiedCatalogCache.current;
+      if(import.meta.env.VITE_FARMI_CACHE_CATALOG==='true'&&verified?.userId===userId&&verified.products===products&&saveExactCatalogCache(key,verified.raw))return;
+      saveStoredJson(key,compactCatalogCache(products));
+    });
   },[products,remoteReady,syncStatus,userId,demoMode,allowLocalWrite]);
   useEffect(()=>{saveNumber('difarmas_monthly_goal',monthlyGoal)},[monthlyGoal]);
   useEffect(()=>{saveNumber('difarmas_fixed_expenses',fixedExpenses)},[fixedExpenses]);
@@ -323,7 +328,8 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     setSyncError(null);
 
     const previouslyLoaded=loadedHistoryUser.current===userId;
-    loadErpSnapshot(userId,{cachedLogo:loadStoredJson<ErpSettings|undefined>(scopedKey('difarmas_settings'),undefined)?.logoDataUrl,deferAccounting:active!=='contabilidad'&&(!previouslyLoaded||accountingDeferred),deferPurchaseCosts:!['compras','proveedores','logistica'].includes(active)&&(!previouslyLoaded||purchaseCostsDeferred)}).then(remote => {
+    let verifiedCatalogRaw:string|undefined;
+    loadErpSnapshot(userId,{cachedCatalog:import.meta.env.VITE_FARMI_CACHE_CATALOG==='true'?readExactCatalogCache(scopedKey(sharedCatalogCacheKey)):undefined,onVerifiedCatalog:raw=>{verifiedCatalogRaw=raw;},cachedLogo:loadStoredJson<ErpSettings|undefined>(scopedKey('difarmas_settings'),undefined)?.logoDataUrl,deferAccounting:active!=='contabilidad'&&(!previouslyLoaded||accountingDeferred),deferPurchaseCosts:!['compras','proveedores','logistica'].includes(active)&&(!previouslyLoaded||purchaseCostsDeferred)}).then(remote => {
       if (!activeRequest) return;
       if (remote) {
         sharedHydrating.current=sharedInventoryEnabled();
@@ -331,6 +337,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
         setQuotes(remote.quotes ?? []);
         rememberQuoteSequence(highestQuoteSequence(remote.quotes??[]));
         setSuppliers(remote.suppliers ?? []);
+        verifiedCatalogCache.current=verifiedCatalogRaw!==undefined?{userId,products:remote.products,raw:verifiedCatalogRaw}:null;
         setProducts(remote.products);
         setSales(remote.sales);
         setAccountingAccounts(remote.accountingAccounts ?? []);
