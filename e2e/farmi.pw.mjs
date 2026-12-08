@@ -2268,4 +2268,23 @@ test.describe('selective opt-in synthetic browser',()=>{
   }finally{backend.releasePage();}
  });
 
+ test('loads deferred ledger pages only when opening Accounting',async({page})=>{
+  const ledger=Array.from({length:501},(_,i)=>({id:'LEDGER-'+i,date:'2026-01-01',description:'Asiento de prueba '+i,reference:'REF-'+i,lines:[]}));
+  const backend=await selectiveBackend(page,{ledger});
+  try{
+   await page.goto('/');
+   await expect.poll(()=>backend.requests.length).toBe(2);
+   backend.releasePage();
+   await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+   expect(backend.requests.filter(r=>r.p_scope==='accountingEntries')).toHaveLength(0);
+   const started=performance.now();
+   await page.getByRole('button',{name:'Contabilidad',exact:true}).click();
+   await expect.poll(()=>backend.requests.filter(r=>r.p_scope==='accountingEntries').length).toBe(3);
+   await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+   expect(backend.requests.filter(r=>r.p_scope==='accountingEntries').map(r=>r.p_offset)).toEqual([0,250,500]);
+   expect(backend.commits()).toBe(0);
+   console.log('FARMI_LEDGER_ON_DEMAND '+JSON.stringify({rows:501,pages:3,elapsedMs:Math.round(performance.now()-started)}));
+  }finally{backend.releasePage();}
+ });
+
 });
