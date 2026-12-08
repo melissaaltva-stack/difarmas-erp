@@ -56,7 +56,10 @@ BEGIN
  PERFORM public.farmi_candidate_purchase_incremental((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,changes,patch,additions);
  RAISE NOTICE 'FARMI_PURCHASE_INCREMENTAL elapsed_ms=%',extract(epoch FROM clock_timestamp()-started)*1000;
  after_read:=public.farmi_shared_inventory_read();
- IF after_read->'state'->'purchases' IS DISTINCT FROM additions->'purchases'||coalesce(r->'state'->'purchases','[]') OR after_read->'state'->'purchaseCostHistory' IS DISTINCT FROM additions->'purchaseCostHistory'||coalesce(r->'state'->'purchaseCostHistory','[]') OR after_read->'state'->'inventoryMovements' IS DISTINCT FROM coalesce(r->'state'->'inventoryMovements','[]')||additions->'inventoryMovements' OR NOT (after_read->'state'->'payables' @> jsonb_build_array(debt)) THEN RAISE EXCEPTION 'Purchase history or debt mismatch'; END IF;
+ IF (after_read->'state'->'purchases') IS DISTINCT FROM ((additions->'purchases')||coalesce(r->'state'->'purchases','[]')) THEN RAISE EXCEPTION 'Purchase document mismatch'; END IF;
+ IF (after_read->'state'->'purchaseCostHistory') IS DISTINCT FROM ((additions->'purchaseCostHistory')||coalesce(r->'state'->'purchaseCostHistory','[]')) THEN RAISE EXCEPTION 'Cost history mismatch'; END IF;
+ IF (after_read->'state'->'inventoryMovements') IS DISTINCT FROM (coalesce(r->'state'->'inventoryMovements','[]')||(additions->'inventoryMovements')) THEN RAISE EXCEPTION 'Movement history mismatch'; END IF;
+ IF NOT coalesce((after_read->'state'->'payables') @> jsonb_build_array(debt),false) THEN RAISE EXCEPTION 'Debt mismatch'; END IF;
  BEGIN
   PERFORM public.farmi_candidate_purchase_incremental((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,changes,patch,additions);
   RAISE EXCEPTION 'Stale revision accepted';
