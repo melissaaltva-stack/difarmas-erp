@@ -1,0 +1,36 @@
+.procurement-page{display:grid;gap:12px;min-width:0}
+.procurement-page .card{min-width:0}
+.procurement-page .purchase-page-heading{margin:0;gap:12px;flex-wrap:wrap}
+.procurement-heading>div:first-child{min-width:0}
+.procurement-heading h2{overflow-wrap:anywhere}
+.procurement-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.procurement-stats button{display:grid;text-align:left;gap:6px;cursor:pointer;color:inherit}
+.procurement-stats button[aria-pressed=true]{border-color:var(--farmi-ui-primary,#168568)}
+.procurement-stats strong{font-size:1.35rem}
+.procurement-page table{width:100%;min-width:640px}
+.procurement-page .table-scroll{overflow:auto;max-width:100%}
+.procurement-page td{vertical-align:middle}
+.procurement-page td input[type=number]{width:100px;max-width:100%}
+.procurement-page td input[type=checkbox]{width:16px;height:16px;min-height:0}
+.procurement-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.procurement-actions label{min-width:200px;flex:1}
+.procurement-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.procurement-fields label,.procurement-search label{display:grid;gap:5px;min-width:0}
+.procurement-fields input,.procurement-fields select,.procurement-fields textarea{width:100%;min-width:0}
+.procurement-fields textarea{min-height:62px;resize:vertical}
+.procurement-search{display:grid;gap:8px;margin-block:8px 12px}
+.procurement-search-results{display:grid;gap:4px;max-height:300px;overflow:auto}
+.procurement-search-results button{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;padding:9px 12px;border:1px solid var(--farmi-ui-border,#dce7df);border-radius:8px;color:inherit;background:transparent}
+.procurement-search-results button:hover{border-color:var(--farmi-ui-primary,#168568)}
+.procurement-search-results small,.procurement-subline{display:block;color:var(--farmi-ui-caption);margin-top:4px}
+.procurement-offers{display:grid;gap:10px;margin-top:12px}
+.procurement-offer{border:1px solid var(--farmi-ui-border,#dce7df);border-radius:8px;padding:12px;min-width:0}
+.procurement-offer-header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.procurement-offer-header span{margin-left:auto}
+.procurement-receipt{margin-top:12px;display:grid;gap:10px}
+.procurement-receipt table{min-width:820px}
+.procurement-receipt td input[type=text],.procurement-receipt td input[type=date]{min-width:120px}
+.modal.procurement-manual{width:min(660px,calc(100vw - 24px));max-height:88dvh;overflow:auto;margin:auto;color:inherit;border:1px solid var(--farmi-ui-border,#dce7df)}
+.procurement-manual::backdrop{background:rgb(15 32 29 / 58%)}
+.procurement-manual .procurement-actions{justify-content:flex-end;margin-top:12px}
+@media(max-width:700px){.procurement-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.procurement-fields{grid-template-columns:1fr}.procurement-page .purchase-page-heading{align-items:flex-start}}
