@@ -2,7 +2,11 @@
 Actualizado: 2026-12-08 (America/Tegucigalpa).
 Este archivo es el punto de partida para continuar Farmi desde cualquier chat. Consultar el HEAD de la rama y la evidencia actual antes de modificar código: el registro puede quedar desactualizado. Actualizar este mismo archivo al finalizar cada bloque de trabajo.
 
-## Última intervención: orden del menú lateral
+## Última intervención: retirar asistentes IA de Ventas / POS
+- Se retiró la tarjeta PharmacyAssistant (consultas OpenAI) de POS y se excluyó Ventas / POS del asistente administrativo flotante de App. Se conservan las fichas farmacológicas de referencia (openFDA/datos registrados, no IA), los asistentes de Facturación estándar y el módulo Asistentes IA.
+- Añadida prueba de navegador para ausencia de ambos asistentes IA en POS, conservación en Facturación y navegación. Confirmar compilación, ejecución E2E y preview READY. Producción intacta.
+
+## Intervención anterior: orden del menú lateral
 - Prioridad solicitada: Dashboard, Notificaciones, Ventas / POS, Facturación, Inventario, Clientes, Compras. Los demás módulos conservan su orden relativo, los nombres existentes y sus permisos/submenús. Cambio limitado a src/App.tsx y prueba de menú en e2e/farmi.pw.mjs.
 - Verificar build, prueba de orden en escritorio/móvil y preview READY. Mantener producción intacta.
 - El despliegue anterior del formulario principal fue aceptado por Vercel (dpl_G8jDkbzxPKVuhaeJTceRibPuzP3q); no confundirlo con el nuevo cambio de menú.

@@ -2710,3 +2710,19 @@ test('sidebar prioritizes daily operations in the requested order on desktop and
  await expect(page.locator('#purchases-subnav').getByRole('button',{name:'Órdenes de compra',exact:true})).toBeVisible();
  expect(backend.commits()).toBe(0);
 });
+
+test('POS omits AI assistants while standard billing and general assistant remain accessible',async({page})=>{
+ const backend=await setup(page);backend.release();
+ await openPos(page);
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await expect(page.locator('.pharmacy-ai-card,.farmi-floating-assistant')).toHaveCount(0);
+ await expect(page.getByRole('textbox',{name:'Buscar o escanear código de producto'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Abrir devoluciones',exact:true})).toBeVisible();
+ await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',false);
+ await expect(page.locator('.pharmacy-ai-card')).toBeVisible();
+ await expect(page.locator('.farmi-floating-assistant')).toBeVisible();
+ await expect(page.locator('button[aria-controls="ai-subnav"]')).toBeVisible();
+ await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);
+ await expect(page.locator('.pharmacy-ai-card,.farmi-floating-assistant')).toHaveCount(0);
+ expect(backend.commits()).toBe(0);
+});
