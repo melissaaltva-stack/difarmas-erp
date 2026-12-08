@@ -305,7 +305,13 @@ export async function printDocument(settings:ErpSettings,key:PrintDesignKey,data
  if(key==='standard'||key==='factura'||key==='pos-ticket'||key==='pos-letter'||key==='order'||key==='order-ticket'){
   await printInvoiceDocument(settings,key,data,undefined,onDispatch);return;
  }
- const layout=layoutFor(settings,key),html=renderLayoutHtml(layout,data);
+ const original=layoutFor(settings,key);
+ // RFQs are not confirmed purchase orders. Preserve the configured geometry,
+ // but force an unambiguous title and hide prices/payment totals for requests.
+ const layout=key==='orden_compra'&&data.title==='Solicitud de cotización'
+  ?{...original,fields:original.fields.map(f=>f.binding==='title'?{...f,text:'SOLICITUD DE COTIZACIÓN',visible:true}:['payment','terms','total','subtotal','tax','discount'].includes(f.binding)?{...f,visible:false}:f)}
+  :original;
+ const html=renderLayoutHtml(layout,data);
  const ticket=layout.paper==='ticket';
  await printSheetHtml(ticket?thermalBrowserPageHtml(html):html,data.title,ticket);
 }

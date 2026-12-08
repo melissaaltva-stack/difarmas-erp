@@ -83,3 +83,20 @@ export function validateProcurementChange(previous:PurchaseLogisticsRecord|undef
  }
  return '';
 }
+
+/** Move a planned purchase cart into a quotation, expressed in base units.
+ * No invoice or stock movement is created. */
+export function procurementFromCart(cart:PurchaseItem[],products:Product[]):PurchaseLogisticsRecord{
+ const request=newProcurement(),lines=new Map<number,ProcurementLine>();
+ for(const item of cart){
+  const product=products.find(p=>p.id===item.id&&!p.archivedAt&&p.itemType!=='Servicio');
+  const units=item.baseUnitsPerPurchase??1,quantity=item.qty*units;
+  if(!product||!Number.isSafeInteger(units)||units<=0||!Number.isSafeInteger(quantity)||quantity<=0)throw Error('Revisa las unidades de los productos del carrito.');
+  const existing=lines.get(item.id);
+  if(existing)existing.quantity+=quantity;
+  else lines.set(item.id,{...procurementLine(product),quantity});
+ }
+ const next={...request,procurement:{...request.procurement!,lines:[...lines.values()]}};
+ const issue=validateProcurementDetails(next.procurement);if(issue)throw Error(issue);
+ return next;
+}
