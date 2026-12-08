@@ -110,3 +110,62 @@ describe('adaptive history bootstrap',()=>{
   expect(rpc).toHaveBeenCalledTimes(1);
  });
 });
+
+describe('server-confirmed company logo cache',()=>{
+ const logo='data:image/png;base64,AAAA';
+ const changed='data:image/png;base64,BBBB';
+ const hash='ab'.repeat(32);
+ const mockCrypto=()=>vi.stubGlobal('crypto',{subtle:{digest:vi.fn(async()=>new Uint8Array(32).fill(0xab).buffer)}});
+ const state={...core.state,settings:{businessName:'Testing',logoDataUrl:logo}};
+ const without={...core.state,settings:{businessName:'Testing'}};
+ it('reconstructs the exact original logo in a compact snapshot without another request',async()=>{
+  mockCrypto();
+  try{
+   const rpc=vi.fn<SelectiveRpc>().mockResolvedValueOnce({data:{...rev,complete:true,state:without,cached_logo_sha256:hash},error:null});
+   expect(await readSelectiveSnapshot(rpc,{adaptive:true,cachedLogo:logo})).toEqual({...rev,state});
+   expect(rpc.mock.calls).toEqual([['farmi_candidate_bootstrap_cached',{p_logo_sha256:hash}]]);
+  }finally{vi.unstubAllGlobals();}
+ });
+ it('honors a new server logo rather than the old cached one',async()=>{
+  mockCrypto();
+  try{
+   const rpc=vi.fn<SelectiveRpc>().mockResolvedValueOnce({data:{...rev,complete:true,state:{...state,settings:{...state.settings,logoDataUrl:changed}}},error:null});
+   const result=await readSelectiveSnapshot(rpc,{adaptive:true,cachedLogo:logo});
+   expect(result?.state.settings).toEqual({...state.settings,logoDataUrl:changed});
+  }finally{vi.unstubAllGlobals();}
+ });
+ it('rejects a wrong cache marker and never returns a writable state',async()=>{
+  mockCrypto();
+  try{
+   const rpc=vi.fn<SelectiveRpc>().mockResolvedValueOnce({data:{...rev,complete:true,state:without,cached_logo_sha256:'cd'.repeat(32)},error:null});
+   await expect(readSelectiveSnapshot(rpc,{adaptive:true,cachedLogo:logo})).rejects.toThrow(/caché del logotipo/);
+  }finally{vi.unstubAllGlobals();}
+ });
+ it('falls back to the existing bootstrap when the new API is absent',async()=>{
+  mockCrypto();
+  try{
+   const rpc=vi.fn<SelectiveRpc>().mockResolvedValueOnce({data:null,error:{code:'PGRST202',message:'Missing'}}).mockResolvedValueOnce({data:{...rev,complete:true,state},error:null});
+   expect(await readSelectiveSnapshot(rpc,{adaptive:true,cachedLogo:logo})).toEqual({...rev,state});
+   expect(rpc.mock.calls[1]).toEqual(['farmi_candidate_bootstrap']);
+  }finally{vi.unstubAllGlobals();}
+ });
+ it('downloads the original when hashing is unavailable',async()=>{
+  vi.stubGlobal('crypto',undefined);
+  try{
+   const rpc=vi.fn<SelectiveRpc>().mockResolvedValueOnce({data:{...rev,complete:true,state},error:null});
+   expect(await readSelectiveSnapshot(rpc,{adaptive:true,cachedLogo:logo})).toEqual({...rev,state});
+   expect(rpc.mock.calls).toEqual([['farmi_candidate_bootstrap']]);
+  }finally{vi.unstubAllGlobals();}
+ });
+ it('rejects an unsolicited cache marker without a matching local logo',async()=>{
+  const rpc=vi.fn<SelectiveRpc>().mockResolvedValueOnce({data:{...rev,complete:true,state:without,cached_logo_sha256:hash},error:null});
+  await expect(readSelectiveSnapshot(rpc,{adaptive:true})).rejects.toThrow(/caché del logotipo/);
+ });
+ it('retains the original logo during paginated hydration',async()=>{
+  mockCrypto();
+  try{
+   const rpc=fixture();rpc.mockResolvedValueOnce({data:{...core,state:without,cached_logo_sha256:hash},error:null});
+   expect(await readSelectiveSnapshot(rpc,{adaptive:true,cachedLogo:logo})).toEqual({...rev,state:{...state,sales:rows,purchases:[]}});
+  }finally{vi.unstubAllGlobals();}
+ });
+});
