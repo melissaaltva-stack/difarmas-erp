@@ -2427,7 +2427,7 @@ test.describe('selective opt-in synthetic browser',()=>{
   await visualNavigate(page,'Inventario',null,'Inventario',false);
   const updated=page.getByRole('button',{name:/Ver información de Producto actualizado de prueba/});
   await expect(updated).toBeVisible();
-  await expect(updated.getByRole('cell',{name:'3',exact:true})).toBeVisible();
+  await expect(updated.locator('td').nth(5).locator('.stock')).toHaveText('3');
   await expect(page.getByRole('button',{name:/Ver información de Producto eliminado de prueba/})).toHaveCount(0);
   await expect.poll(()=>page.evaluate(k=>localStorage.getItem(k),key)).toBe(raw());
   expect(backend.commits()).toBe(0);
