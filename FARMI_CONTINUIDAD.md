@@ -2,7 +2,13 @@
 Actualizado: 2026-12-08 (America/Tegucigalpa).
 Este archivo es el punto de partida para continuar Farmi desde cualquier chat. Consultar el HEAD de la rama y la evidencia actual antes de modificar código: el registro puede quedar desactualizado. Actualizar este mismo archivo al finalizar cada bloque de trabajo.
 
-## Última intervención: unificación visual de Órdenes de compra
+## Última intervención: ajuste fino de la pantalla de solicitud (captura 8 diciembre 10:17)
+- Corrección visual 5892dffeeb388070200ac50b38985a11f72dc3a2: selector de proveedor y botones alineados a 36px escritorio/44px móvil, buscadores de una sola altura, observaciones compactas y redimensionables, estados vacíos de 40px, columnas definidas y acciones icono de 34px. Sin cambio en reglas comerciales.
+- Pruebas específicas de geometría incorporadas en c10b4a74b50abb2d39957db7fb5cdfb2f71ea126. Validación pendiente: https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48104314499. Comprobar preview READY del commit antes de compartir enlace actualizado.
+- La auditoría anterior de 749866f601eed85500edcc59ee09cd743f8247d6 aprobó 64 pruebas de navegador, incluyendo ambas modalidades visuales claro/oscuro y escritorio/móvil: https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48102814490. Es evidencia de la versión anterior, no de la nueva corrección.
+- Producción verificada sin cambios.
+ 
+## Intervención anterior: unificación visual de Órdenes de compra
 - Diseño implementado en src/components/PurchaseOrders.tsx y purchase-orders.css con controles, buscadores, botones, tablas, estados, tipografía y diálogos compartidos de Farmi; sin modificar las reglas comerciales.
 - Preview verificado READY: https://difarmas-koh341490-melissaaltva-2389.vercel.app (27bae4857bede34842e490553535e86be4dcc798). Build y seguridad DB aprobados: https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48102447179 y https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48102447128.
 - Se añadió cobertura visual con datos sintéticos, modo claro/oscuro y escritorio/móvil, capturas y verificación de desbordamientos, en 749866f601eed85500edcc59ee09cd743f8247d6. Verificar resultado de Browser smoke de este commit; no marcar pruebas visuales como aprobadas hasta comprobar evidencia. Si falla, corregir solamente lo visual y volver a probar.
