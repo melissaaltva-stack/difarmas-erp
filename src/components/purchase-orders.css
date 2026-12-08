@@ -175,3 +175,12 @@
  #root .app .procurement-document-fields{grid-template-columns:minmax(0,1fr)}
  #root .app .procurement-page :is(.procurement-toolbar,.procurement-search-toolbar,.procurement-supplier-row) button:is(.primary,.secondary){height:auto!important;min-height:var(--procurement-control-height)!important}
 }
+
+/* The document editor is now the primary screen. Keep history and document
+   actions together, allowing wrapping instead of squeezing the title. */
+#root .app .procurement-editor-header .procurement-heading{flex:1 1 260px;gap:8px}
+#root .app .procurement-editor-header .procurement-header-actions{flex:0 1 auto}
+@media(max-width:700px){
+ #root .app .procurement-editor-header .procurement-header-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;flex-basis:100%}
+ #root .app .procurement-editor-header .procurement-header-actions button{width:100%;min-width:0;white-space:normal;justify-content:center}
+}

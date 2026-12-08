@@ -2544,7 +2544,9 @@ test('purchase requests quote an unknown product, compare suppliers and receive 
  await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:/^Compras(?:\s|$)/}).click();
  await page.getByRole('button',{name:'Órdenes de compra',exact:true}).click();
- await page.getByRole('button',{name:'Nueva solicitud',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Solicitud de cotización',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Guardar',exact:true})).toBeDisabled();
+ expect(backend.commits()).toBe(0);
  const search=page.getByRole('textbox',{name:'Buscar producto para cotizar'});
  await search.fill('Producto de auditoría');
  await page.getByRole('button',{name:/Producto de auditoría.*Stock:/}).click();
@@ -2632,6 +2634,11 @@ for(const dark of [false,true]){
   await visualNavigate(page,'Inventario',null,'Inventario',false);
   const primaryStyle=await styleOf(page.getByRole('button',{name:'Nuevo producto',exact:true}));
   await visualNavigate(page,'Compras','Órdenes de compra','Órdenes de compra',false);
+  await expect(page.getByRole('heading',{name:'Solicitud de cotización',exact:true})).toBeVisible();
+  await expect(page.getByRole('textbox',{name:'Buscar producto para cotizar'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Guardar',exact:true})).toBeDisabled();
+  expect(backend.commits()).toBe(0);
+  await page.getByRole('button',{name:'Historial de órdenes',exact:true}).click();
   await expect(page.locator('.procurement-list-table tbody tr')).toHaveCount(2);
   expect(await styleOf(page.getByRole('button',{name:'Nueva solicitud',exact:true}))).toEqual(primaryStyle);
   const verifyLayout=async(slug,emit=false)=>{
@@ -2651,12 +2658,12 @@ for(const dark of [false,true]){
   await page.getByRole('button',{name:'Ver '+ref,exact:true}).click();
   await expect(page.getByRole('heading',{name:'Recepción de mercancía',exact:true})).toBeVisible();
   await verifyLayout('procurement-'+theme+'-desktop-editor',dark);
-  await page.getByRole('button',{name:'Volver',exact:true}).click();
+  await page.getByRole('button',{name:'Historial de órdenes',exact:true}).click();
   await page.setViewportSize({width:390,height:844});
   await verifyLayout('procurement-'+theme+'-mobile-list',false);
   await page.getByRole('button',{name:ref,exact:true}).click();
   await verifyLayout('procurement-'+theme+'-mobile-editor',false);
-  await page.getByRole('button',{name:'Volver',exact:true}).click();
+  await page.getByRole('button',{name:'Historial de órdenes',exact:true}).click();
   await page.getByRole('button',{name:'Nueva solicitud',exact:true}).click();
   // Check precisely the uneven controls seen in the user's desktop screenshot.
   await page.setViewportSize({width:1440,height:900});
