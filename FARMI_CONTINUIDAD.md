@@ -1,6 +1,16 @@
 # Farmi — registro de continuidad
-Actualizado: 2026-12-08, 09:40 (America/Tegucigalpa).
+Actualizado: 2026-12-08 (America/Tegucigalpa).
 Este archivo es el punto de partida para continuar Farmi desde cualquier chat. Consultar el HEAD de la rama y la evidencia actual antes de modificar código: el registro puede quedar desactualizado. Actualizar este mismo archivo al finalizar cada bloque de trabajo.
+
+## Última intervención: órdenes de compra (prioridad inmediata)
+- Preview READY: https://difarmas-8s5n6pjuz-melissaaltva-2389.vercel.app (dpl_CCpGGWFKDoDvCaBVL9mBBYoyNYzG, commit 69c48df252580367448c18897a91359accf133ed). No se promovió a producción.
+- Implementada sección Compras > Órdenes de compra, solicitudes RFQ con líneas de productos no registrados (sin IDs de catálogo), búsqueda por código, nombre, principio activo, presentación y laboratorio, cotizaciones de varios proveedores con cantidades disponibles y costos unitarios, selección de oferta completa, impresión y WhatsApp (abre el mensaje, no lo envía automáticamente), registro nuevo precargado con stock cero, vinculación explícita, recepción parcial/total y cancelación sin borrar historial. Nueva compra > Cotizar carrito reutiliza recomendaciones, convierte cantidades a unidades base y conserva el carrito si el guardado falla.
+- Archivos principales: src/components/PurchaseOrders.tsx, purchase-orders.css, src/services/procurement.ts, procurement.test.ts, src/domain/types.ts, src/App.tsx, src/hooks/useErpState.ts, src/components/Purchases.tsx, src/components/Inventory.tsx, src/services/purchasePlanner.ts, src/services/printLayout.ts. Reutiliza purchaseLogistics con metadata procurement; no hay migración nueva ni cambio de producción. Los registros pertenecen al ámbito de cuenta existente. Una orden admite una factura; recepción parcial con factura registra una sola deuda por el total de la factura, sin duplicarla en la entrega final. Selección de una oferta completa por orden; pedidos divididos entre varios proveedores o múltiples facturas son ampliaciones futuras.
+- Recepción existente refactorizada para confirmar todo el snapshot antes de publicar stock, movimientos, costos, lotes, compra, deuda y estado de orden. Usa el contrato de compra/logística existente; no relajar integridad. No aplicar en producción sin pruebas.
+- Compilación y 495 pruebas unitarias aprobadas, incluidas 7 nuevas: https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48100629476
+- Prueba SQL específica falló inicialmente por expresión JSONB ambigua (no es error de aplicación); se corrigió en 69c48df. Nueva ejecución pendiente de verificar: https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48100629489
+- Prueba E2E específica de solicitud con producto desconocido, comparación, registro, vinculación y dos recepciones: https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48100629530 (pendiente de resultado). Si falla, inspeccionar contexto y corregir sin marcarla aprobada.
+- Siguiente: validar SQL y navegador, repetir si fallan; comprobar visualmente en preview y confirmar permisos, FEFO y rechazo de recepción duplicada; mantener producción intacta. Luego retomar pendiente de velocidad de compra/cobro descrito abajo.
 
 ## Límites obligatorios
 - Repositorio: `melissaaltva-stack/difarmas-erp`. Rama de trabajo: `feat/orders-page-multidrafts`. No fusionar a main, promover despliegues ni aplicar migraciones en producción sin autorización explícita.
