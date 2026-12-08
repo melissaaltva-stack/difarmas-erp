@@ -205,7 +205,7 @@ async function saveSharedSnapshot(userId:string,next:ErpSnapshot){
  sharedBaselines.set(userId,structuredClone(next));
 }
 
-export async function loadErpSnapshot(userId: string,options:{deferAccounting?:boolean;deferPurchaseCosts?:boolean}={}): Promise<ErpSnapshot | null> {
+export async function loadErpSnapshot(userId: string,options:{deferAccounting?:boolean;deferPurchaseCosts?:boolean;cachedLogo?:string}={}): Promise<ErpSnapshot | null> {
   const client = requireSupabase();
   if(sharedInventoryEnabled()){
     sharedRevisions.delete(userId);sharedBaselines.delete(userId);deferredAccountingUsers.delete(userId);deferredPurchaseCostUsers.delete(userId);
@@ -213,7 +213,7 @@ export async function loadErpSnapshot(userId: string,options:{deferAccounting?:b
     // Hydrate all pages before publishing a writable baseline. Never set the
     // feature flag against a live database until its contracts are verified.
     if(import.meta.env.VITE_FARMI_SELECTIVE_READ==='true'){
-      const selective=await readSelectiveSnapshot((name,args)=>client.rpc(name,args),{deferAccounting:options.deferAccounting&&import.meta.env.VITE_FARMI_DEFER_ACCOUNTING==='true',adaptive:import.meta.env.VITE_FARMI_ADAPTIVE_HISTORY==='true',pageConcurrency:import.meta.env.VITE_FARMI_PARALLEL_HISTORY==='true'?4:1,deferPurchaseCosts:options.deferPurchaseCosts&&import.meta.env.VITE_FARMI_DEFER_PURCHASE_COSTS==='true'});
+      const selective=await readSelectiveSnapshot((name,args)=>client.rpc(name,args),{deferAccounting:options.deferAccounting&&import.meta.env.VITE_FARMI_DEFER_ACCOUNTING==='true',adaptive:import.meta.env.VITE_FARMI_ADAPTIVE_HISTORY==='true',cachedLogo:import.meta.env.VITE_FARMI_CACHE_COMPANY_LOGO==='true'?options.cachedLogo:undefined,pageConcurrency:import.meta.env.VITE_FARMI_PARALLEL_HISTORY==='true'?4:1,deferPurchaseCosts:options.deferPurchaseCosts&&import.meta.env.VITE_FARMI_DEFER_PURCHASE_COSTS==='true'});
       if(selective){
         const state=normalizeSnapshot(selective.state);
         if(selective.deferredAccounting){delete state.accountingEntries;deferredAccountingUsers.add(userId);}
