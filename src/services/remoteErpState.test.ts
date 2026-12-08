@@ -403,3 +403,32 @@ describe('incremental purchase save integration',()=>{
   }finally{vi.unstubAllEnvs();}
  });
 });
+
+it('does not download or replace deferred purchase costs until a verified module read',async()=>{
+ vi.resetModules();vi.clearAllMocks();vi.stubEnv('VITE_FARMI_SHARED_INVENTORY','true');vi.stubEnv('VITE_FARMI_SELECTIVE_READ','true');vi.stubEnv('VITE_FARMI_DEFER_PURCHASE_COSTS','true');
+ try{
+  const {loadErpSnapshot,saveErpSnapshot,savePurchaseDelta,hasDeferredPurchaseCosts}=await import('./remoteErpState');
+  const revision={inventory_revision:'inv1',personal_revision:'own1'};
+  const {sales,purchases,inventoryMovements,...state}=emptySnapshot;
+  const core={...revision,complete:false,state,history_counts:{sales:0,purchases:0,inventoryMovements:0,purchaseCostHistory:501}};
+  const costs=Array.from({length:501},(_,i)=>({id:i+1,unitCost:10}));
+  mocks.client.rpc.mockResolvedValueOnce({data:core,error:null});
+  const loaded=(await loadErpSnapshot('costs',{deferPurchaseCosts:true}))!;
+  expect(hasDeferredPurchaseCosts('costs')).toBe(true);
+  expect(loaded.purchaseCostHistory).toBeUndefined();
+  expect(mocks.client.rpc).toHaveBeenCalledTimes(1);
+  await expect(saveErpSnapshot('costs',{...loaded,purchaseCostHistory:[]})).rejects.toThrow(/historial de costos/);
+  await expect(savePurchaseDelta('costs',loaded)).rejects.toThrow(/historial de costos/);
+  expect(mocks.client.rpc).toHaveBeenCalledTimes(1);
+  mocks.client.rpc.mockResolvedValueOnce({data:{inventory_revision:'inv2',personal_revision:'own2'},error:null});
+  await saveErpSnapshot('costs',{...loaded,monthlyGoal:120000});
+  expect(mocks.client.rpc).toHaveBeenLastCalledWith('farmi_shared_inventory_commit',{p_inventory_revision:'inv1',p_personal_revision:'own1',p_patch:{monthlyGoal:120000}});
+  const revision2={inventory_revision:'inv2',personal_revision:'own2'};
+  mocks.client.rpc.mockResolvedValueOnce({data:{...core,...revision2},error:null});
+  for(const offset of [0,250,500])mocks.client.rpc.mockResolvedValueOnce({data:{...revision2,scope:'purchaseCostHistory',offset,total:501,rows:costs.slice(offset,offset+250)},error:null});
+  const full=await loadErpSnapshot('costs');
+  expect(full?.purchaseCostHistory).toEqual(costs);
+  expect(hasDeferredPurchaseCosts('costs')).toBe(false);
+  console.log('FARMI_COST_HISTORY_DEFERRED '+JSON.stringify({rows:costs.length,bytes:new TextEncoder().encode(JSON.stringify(costs)).length}));
+ }finally{vi.unstubAllEnvs();}
+});
