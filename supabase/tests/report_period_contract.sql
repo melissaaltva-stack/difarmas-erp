@@ -33,7 +33,7 @@ UPDATE auth.users SET raw_app_meta_data='{"farmi_active":true,"farmi_role":"Vent
 INSERT INTO public.erp_state(user_id,state) VALUES
  ('11111111-1111-4111-8111-111111111111',jsonb_build_object('purchases',(SELECT jsonb_agg(jsonb_build_object('id',n,'date',CASE WHEN n<=251 THEN '2026-12-02T03:00:00Z' ELSE '2026-11-01' END,'invoiceDate','2026-11-01','total',10) ORDER BY n) FROM generate_series(1,2500)n),'paymentTransactions','[{"id":1,"date":"2026-12-01"},{"id":2,"date":"2026-12-02T06:00:00Z"}]'::jsonb,'cashMovements','[{"id":3,"date":"2026-12-01"}]'::jsonb)),
  ('22222222-2222-4222-8222-222222222222','{"purchases":[{"id":99999,"date":"2026-12-01"}]}');
-INSERT INTO private.farmi_shared_inventory(state) VALUES('{"products":[],"inventoryMovements":[{"id":1,"date":"2026-12-02T03:00:00Z"},{"id":2,"date":"2026-12-02T06:00:00Z"}]}'::jsonb);
+UPDATE private.farmi_shared_inventory SET state='{"products":[],"inventoryMovements":[{"id":1,"date":"2026-12-02T03:00:00Z"},{"id":2,"date":"2026-12-02T06:00:00Z"}]}'::jsonb WHERE singleton;
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111"}',true);
 DO $$ DECLARE r jsonb; first_page jsonb; second_page jsonb; rows jsonb; expected jsonb; inv uuid; personal timestamptz; k text; BEGIN
