@@ -2197,27 +2197,36 @@ test('movement history fetches all pages for Excel independently of the visible 
 test.describe('selective opt-in synthetic browser',()=>{
  test.skip(process.env.FARMI_SELECTIVE_E2E!=='true','Requires the isolated selective build');
  const sales=Array.from({length:251},(_,i)=>({id:i+1000,invoiceNumber:'HIST-'+(i+1),type:'minorista',date:'2026-01-01T12:00:00Z',customer:'Cliente histórico',payment:'Efectivo',total:20,cost:10,profit:10,items:[]}));
- async function selectiveBackend(page,{conflict=false,ledger=[],costs=[]}={}){
-  const fixture={...empty,sales,accountingEntries:ledger,purchaseCostHistory:costs};
+ async function selectiveBackend(page,{conflict=false,ledger=[],costs=[],reportPurchases=[]}={}){
+  const fixture={...empty,sales,accountingEntries:ledger,purchaseCostHistory:costs,purchases:reportPurchases};
   const backend=await setup(page,{fixture});
   backend.release();
   const revision={inventory_revision:'audit-rev-1',personal_revision:null};
   const {sales:_sales,purchases:_purchases,inventoryMovements:_movements,accountingEntries:_ledger,purchaseCostHistory:_costs,...state}=fixture;
   let releasePage;const gate=new Promise(resolve=>{releasePage=resolve;});
-  const requests=[];
+  const requests=[],reportReads=[];
   const cors={'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'*'};
   await page.route('**/rest/v1/rpc/farmi_candidate_*',async route=>{
    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors,body:''});
    const respond=(json,status=200)=>route.fulfill({status,headers:cors,json});
-   if(route.request().url().endsWith('farmi_candidate_core'))return respond({...revision,complete:false,state,history_counts:{sales:251,purchases:0,inventoryMovements:0,accountingEntries:ledger.length,purchaseCostHistory:costs.length}});
-   const args=route.request().postDataJSON();requests.push(args);
+   if(route.request().url().endsWith('farmi_candidate_core'))return respond({...revision,complete:false,state,history_counts:{sales:251,purchases:reportPurchases.length,inventoryMovements:0,accountingEntries:ledger.length,purchaseCostHistory:costs.length}});
+   const args=route.request().postDataJSON();
+   if(route.request().url().endsWith('farmi_candidate_report_period')){
+    reportReads.push(args);
+    const day=row=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Tegucigalpa',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(row.date));
+    const selected=reportPurchases.filter(row=>(!args.p_from||day(row)>=args.p_from)&&(!args.p_to||day(row)<=args.p_to));
+    await new Promise(resolve=>setTimeout(resolve,300));
+    return respond({...revision,scope:args.p_scope,offset:args.p_offset,total:selected.length,rows:selected.slice(args.p_offset,args.p_offset+args.p_limit)});
+   }
+   requests.push(args);
+   if(args.p_scope==='purchases')return respond({...revision,scope:args.p_scope,offset:args.p_offset,total:reportPurchases.length,rows:reportPurchases.slice(args.p_offset,args.p_offset+args.p_limit)});
    if(args.p_scope==='purchaseCostHistory')return respond({...revision,scope:args.p_scope,offset:args.p_offset,total:costs.length,rows:costs.slice(args.p_offset,args.p_offset+args.p_limit)});
    if(args.p_scope==='accountingEntries')return respond({...revision,scope:args.p_scope,offset:args.p_offset,total:ledger.length,rows:ledger.slice(args.p_offset,args.p_offset+args.p_limit)});
    if(args.p_offset===250)await gate;
    if(conflict&&args.p_offset===250)return respond({code:'40001',message:'Snapshot revision conflict'},409);
    return respond({...revision,scope:args.p_scope,offset:args.p_offset,total:sales.length,rows:sales.slice(args.p_offset,args.p_offset+args.p_limit)});
   });
-  return {...backend,requests,releasePage};
+  return {...backend,requests,reportReads,releasePage};
  }
  test('waits for complete history before enabling a commercial write',async({page})=>{
   const backend=await selectiveBackend(page);
@@ -2323,6 +2332,32 @@ test.describe('selective opt-in synthetic browser',()=>{
    expect(backend.requests.filter(r=>r.p_scope==='purchaseCostHistory').map(r=>r.p_offset).sort((a,b)=>a-b)).toEqual([0,250,500]);
    expect(backend.commits()).toBe(0);
    console.log('FARMI_COST_ON_DEMAND '+JSON.stringify({rows:costs.length,pages:3,elapsedMs:Math.round(performance.now()-started)}));
+  }finally{backend.releasePage();}
+ });
+
+ test('reports request the selected business period and keep exports blocked until ready',async({page})=>{
+  const reportPurchases=[
+   {id:101,date:'2026-12-02T03:00:00Z',supplier:'Compra del período',paymentMethod:'Efectivo',total:10},
+   {id:102,date:'2026-12-02T06:00:00Z',supplier:'Compra posterior',paymentMethod:'Efectivo',total:20},
+   {id:103,date:'2026-11-30T12:00:00Z',supplier:'Compra anterior',paymentMethod:'Efectivo',total:30}
+  ];
+  const backend=await selectiveBackend(page,{reportPurchases});
+  try{
+   await page.goto('/');
+   await expect.poll(()=>backend.requests.filter(r=>r.p_scope==='sales').length).toBe(2);
+   backend.releasePage();
+   await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+   await page.getByRole('button',{name:'Reportes e impresión',exact:true}).click();
+   await page.getByLabel('Tipo de reporte').selectOption('compras');
+   await page.getByLabel('Desde',{exact:true}).fill('2026-12-01');
+   await page.getByLabel('Hasta',{exact:true}).fill('2026-12-01');
+   await expect(page.getByRole('button',{name:/Descargar reporte/})).toBeDisabled();
+   await expect.poll(()=>backend.reportReads.some(r=>r.p_from==='2026-12-01'&&r.p_to==='2026-12-01')).toBe(true);
+   await expect(page.getByRole('cell',{name:'Compra del período',exact:true})).toBeVisible();
+   await expect(page.getByRole('cell',{name:'Compra posterior',exact:true})).toHaveCount(0);
+   await expect(page.getByRole('cell',{name:'Compra anterior',exact:true})).toHaveCount(0);
+   await expect(page.getByRole('button',{name:/Descargar reporte/})).toBeEnabled();
+   expect(backend.commits()).toBe(0);
   }finally{backend.releasePage();}
  });
 });
