@@ -2197,20 +2197,21 @@ test('movement history fetches all pages for Excel independently of the visible 
 test.describe('selective opt-in synthetic browser',()=>{
  test.skip(process.env.FARMI_SELECTIVE_E2E!=='true','Requires the isolated selective build');
  const sales=Array.from({length:251},(_,i)=>({id:i+1000,invoiceNumber:'HIST-'+(i+1),type:'minorista',date:'2026-01-01T12:00:00Z',customer:'Cliente histórico',payment:'Efectivo',total:20,cost:10,profit:10,items:[]}));
- async function selectiveBackend(page,{conflict=false,ledger=[]}={}){
-  const fixture={...empty,sales,accountingEntries:ledger};
+ async function selectiveBackend(page,{conflict=false,ledger=[],costs=[]}={}){
+  const fixture={...empty,sales,accountingEntries:ledger,purchaseCostHistory:costs};
   const backend=await setup(page,{fixture});
   backend.release();
   const revision={inventory_revision:'audit-rev-1',personal_revision:null};
-  const {sales:_sales,purchases:_purchases,inventoryMovements:_movements,accountingEntries:_ledger,...state}=fixture;
+  const {sales:_sales,purchases:_purchases,inventoryMovements:_movements,accountingEntries:_ledger,purchaseCostHistory:_costs,...state}=fixture;
   let releasePage;const gate=new Promise(resolve=>{releasePage=resolve;});
   const requests=[];
   const cors={'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'*'};
   await page.route('**/rest/v1/rpc/farmi_candidate_*',async route=>{
    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors,body:''});
    const respond=(json,status=200)=>route.fulfill({status,headers:cors,json});
-   if(route.request().url().endsWith('farmi_candidate_core'))return respond({...revision,complete:false,state,history_counts:{sales:251,purchases:0,inventoryMovements:0,accountingEntries:ledger.length}});
+   if(route.request().url().endsWith('farmi_candidate_core'))return respond({...revision,complete:false,state,history_counts:{sales:251,purchases:0,inventoryMovements:0,accountingEntries:ledger.length,purchaseCostHistory:costs.length}});
    const args=route.request().postDataJSON();requests.push(args);
+   if(args.p_scope==='purchaseCostHistory')return respond({...revision,scope:args.p_scope,offset:args.p_offset,total:costs.length,rows:costs.slice(args.p_offset,args.p_offset+args.p_limit)});
    if(args.p_scope==='accountingEntries')return respond({...revision,scope:args.p_scope,offset:args.p_offset,total:ledger.length,rows:ledger.slice(args.p_offset,args.p_offset+args.p_limit)});
    if(args.p_offset===250)await gate;
    if(conflict&&args.p_offset===250)return respond({code:'40001',message:'Snapshot revision conflict'},409);
@@ -2227,7 +2228,7 @@ test.describe('selective opt-in synthetic browser',()=>{
    expect(backend.commits()).toBe(0);
    backend.releasePage();
    await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
-   expect(backend.requests.map(r=>r.p_offset)).toEqual([0,250]);
+   expect(backend.requests.map(r=>r.p_offset).sort((a,b)=>a-b)).toEqual([0,250]);
    await page.getByRole('button',{name:'Ventas / POS',exact:true}).click();
    await expect(page.getByRole('textbox',{name:'Buscar o escanear código de producto'})).toBeVisible();
    await checkout(page);
@@ -2281,10 +2282,47 @@ test.describe('selective opt-in synthetic browser',()=>{
    await page.getByRole('button',{name:'Contabilidad',exact:true}).click();
    await expect.poll(()=>backend.requests.filter(r=>r.p_scope==='accountingEntries').length).toBe(3);
    await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
-   expect(backend.requests.filter(r=>r.p_scope==='accountingEntries').map(r=>r.p_offset)).toEqual([0,250,500]);
+   expect(backend.requests.filter(r=>r.p_scope==='accountingEntries').map(r=>r.p_offset).sort((a,b)=>a-b)).toEqual([0,250,500]);
    expect(backend.commits()).toBe(0);
    console.log('FARMI_LEDGER_ON_DEMAND '+JSON.stringify({rows:501,pages:3,elapsedMs:Math.round(performance.now()-started)}));
   }finally{backend.releasePage();}
  });
 
+
+ test('does not download or overwrite purchase costs during a POS sale',async({page})=>{
+  const costs=Array.from({length:501},(_,i)=>({id:i+1,purchaseId:i+1,productId:1,productName:'Producto de prueba',productCode:'TEST',supplier:'Proveedor de prueba',quantity:1,unitCost:10,date:'2026-01-01'}));
+  const backend=await selectiveBackend(page,{costs});
+  try{
+   await page.goto('/');
+   await expect.poll(()=>backend.requests.length).toBe(2);
+   backend.releasePage();
+   await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+   expect(backend.requests.filter(r=>r.p_scope==='purchaseCostHistory')).toHaveLength(0);
+   await page.getByRole('button',{name:'Ventas / POS',exact:true}).click();
+   await checkout(page);
+   await expect(page.getByRole('heading',{name:'Factura lista'})).toBeVisible();
+   expect(backend.commits()).toBe(1);
+   expect(backend.patches[0]).not.toHaveProperty('purchaseCostHistory');
+   expect(backend.requests.filter(r=>r.p_scope==='purchaseCostHistory')).toHaveLength(0);
+   console.log('FARMI_COST_DEFERRED_BROWSER '+JSON.stringify({rows:costs.length,bytes:Buffer.byteLength(JSON.stringify(costs))}));
+  }finally{backend.releasePage();}
+ });
+ test('loads purchase costs on module entry without writing history',async({page})=>{
+  const costs=Array.from({length:501},(_,i)=>({id:i+1,purchaseId:i+1,productId:1,productName:'Producto de prueba',productCode:'TEST',supplier:'Proveedor de prueba',quantity:1,unitCost:10,date:'2026-01-01'}));
+  const backend=await selectiveBackend(page,{costs});
+  try{
+   await page.goto('/');
+   await expect.poll(()=>backend.requests.length).toBe(2);
+   backend.releasePage();
+   await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+   expect(backend.requests.filter(r=>r.p_scope==='purchaseCostHistory')).toHaveLength(0);
+   const started=performance.now();
+   await page.getByRole('button',{name:'Compras',exact:true}).click();
+   await expect.poll(()=>backend.requests.filter(r=>r.p_scope==='purchaseCostHistory').length).toBe(3);
+   await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+   expect(backend.requests.filter(r=>r.p_scope==='purchaseCostHistory').map(r=>r.p_offset).sort((a,b)=>a-b)).toEqual([0,250,500]);
+   expect(backend.commits()).toBe(0);
+   console.log('FARMI_COST_ON_DEMAND '+JSON.stringify({rows:costs.length,pages:3,elapsedMs:Math.round(performance.now()-started)}));
+  }finally{backend.releasePage();}
+ });
 });
