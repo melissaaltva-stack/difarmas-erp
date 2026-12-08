@@ -2,7 +2,12 @@
 Actualizado: 2026-12-08 (America/Tegucigalpa).
 Este archivo es el punto de partida para continuar Farmi desde cualquier chat. Consultar el HEAD de la rama y la evidencia actual antes de modificar código: el registro puede quedar desactualizado. Actualizar este mismo archivo al finalizar cada bloque de trabajo.
 
-## Última intervención: formulario de orden como pantalla principal
+## Última intervención: orden del menú lateral
+- Prioridad solicitada: Dashboard, Notificaciones, Ventas / POS, Facturación, Inventario, Clientes, Compras. Los demás módulos conservan su orden relativo, los nombres existentes y sus permisos/submenús. Cambio limitado a src/App.tsx y prueba de menú en e2e/farmi.pw.mjs.
+- Verificar build, prueba de orden en escritorio/móvil y preview READY. Mantener producción intacta.
+- El despliegue anterior del formulario principal fue aceptado por Vercel (dpl_G8jDkbzxPKVuhaeJTceRibPuzP3q); no confundirlo con el nuevo cambio de menú.
+
+## Intervención anterior: formulario de orden como pantalla principal
 - Implementado en f567a8420a739f68e4a6770be67da06b8fd860bb: entrar a Compras > Órdenes de compra muestra el formulario nuevo directamente, sin pasar por listado. Botón Historial de órdenes abre el listado con filtros; Nueva solicitud permite volver al formulario. Los cambios no guardados o una recepción preparada requieren confirmación antes de descartarse. Un formulario vacío no genera escrituras ni pide confirmación.
 - Compilación aprobada: https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48104854758. Prueba funcional/visual actual pendiente de conclusión: https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48104854819.
 - La corrección visual anterior (alineación de proveedor, buscador, observaciones, estados vacíos, iconos) aprobó 64 pruebas de navegador, incluyendo geometría específica y modos claro/oscuro: https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48104314499.

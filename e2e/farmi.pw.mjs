@@ -2691,3 +2691,22 @@ for(const dark of [false,true]){
   console.log('FARMI_PROCUREMENT_VISUAL '+theme+' desktop and mobile passed; no writes');
  });
 }
+
+test('sidebar prioritizes daily operations in the requested order on desktop and mobile',async({page})=>{
+ const backend=await setup(page);backend.release();
+ await page.goto('/');
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const labels=async()=>page.locator('.sidebar > .nav, .sidebar > .nav-group > .nav-parent').evaluateAll(nodes=>nodes.map(node=>node.classList.contains('nav-parent')?node.querySelector('span').textContent.trim():node.textContent.trim()));
+ const expected=['Dashboard','Notificaciones','Ventas / POS','Facturación','Inventario','Clientes','Compras'];
+ const desktop=await labels();
+ expect(desktop.slice(0,7)).toEqual(expected);
+ expect(desktop.slice(7,11)).toEqual(['Inteligencia 360','Auditoría de operaciones','Farmi Móvil','Tienda en línea']);
+ expect(new Set(desktop).size).toBe(desktop.length);
+ await page.setViewportSize({width:390,height:844});
+ await page.getByRole('button',{name:'Abrir menú',exact:true}).click();
+ const purchaseMenu=page.locator('.sidebar > .nav-group > button[aria-controls="purchases-subnav"]');
+ expect(await labels()).toEqual(desktop);
+ if(await purchaseMenu.getAttribute('aria-expanded')!=='true')await purchaseMenu.click();
+ await expect(page.locator('#purchases-subnav').getByRole('button',{name:'Órdenes de compra',exact:true})).toBeVisible();
+ expect(backend.commits()).toBe(0);
+});

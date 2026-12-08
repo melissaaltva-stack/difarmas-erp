@@ -93,8 +93,30 @@ function ActiveApp({ userId, userEmail, userAppMetadata, signOut }: { userId: st
   } = useErpState(userId, demoMode, userAppMetadata.farmi_role==='Solo lectura', userAppMetadata.farmi_role==='RRHH');
 
   const nav = [
-    ['dashboard', 'Dashboard', LayoutDashboard], ['inteligencia_360','Inteligencia 360',BarChart3], ['notificaciones','Notificaciones',Bell], ['auditoria_operaciones','Auditoría de operaciones',ShieldCheck], ['facturacion', 'Facturación', Printer], ['facturacion_estandar', 'Facturación estándar', Printer], ['ventas', 'Ventas / POS', ShoppingCart], ['farmi_movil','Farmi Móvil',Smartphone], ['tienda_online','Tienda en línea',ShoppingCart], ['pedidos', 'Pedidos', ClipboardList], ['redes_sociales', 'Redes sociales / Ventas', MessagesSquare],
-    ['inventario', 'Inventario', Boxes], ['clientes', 'Clientes', UsersRound], ['compras', 'Compras', ShoppingCart], ['finanzas', 'Finanzas', Wallet], ['contabilidad', 'Contabilidad', Calculator], ['cuentas_cobrar', 'Cuentas por cobrar', HandCoins], ['cuentas_pagar', 'Cuentas por pagar', CreditCard], ['reportes', 'Reportes e impresión', Printer], ['asistente_ia', 'Asistentes IA', BrainCircuit], ['proveedores', 'Proveedores', Truck], ['rrhh', 'Recursos Humanos', UsersRound], ['configuracion', 'Configuración', SettingsIcon],
+    // Daily operations first; keep the relative order of every remaining module.
+    ['dashboard', 'Dashboard', LayoutDashboard],
+    ['notificaciones','Notificaciones',Bell],
+    ['ventas', 'Ventas / POS', ShoppingCart],
+    ['facturacion', 'Facturación', Printer],
+    ['inventario', 'Inventario', Boxes],
+    ['clientes', 'Clientes', UsersRound],
+    ['compras', 'Compras', ShoppingCart],
+    ['inteligencia_360','Inteligencia 360',BarChart3],
+    ['auditoria_operaciones','Auditoría de operaciones',ShieldCheck],
+    ['facturacion_estandar', 'Facturación estándar', Printer],
+    ['farmi_movil','Farmi Móvil',Smartphone],
+    ['tienda_online','Tienda en línea',ShoppingCart],
+    ['pedidos', 'Pedidos', ClipboardList],
+    ['redes_sociales', 'Redes sociales / Ventas', MessagesSquare],
+    ['finanzas', 'Finanzas', Wallet],
+    ['contabilidad', 'Contabilidad', Calculator],
+    ['cuentas_cobrar', 'Cuentas por cobrar', HandCoins],
+    ['cuentas_pagar', 'Cuentas por pagar', CreditCard],
+    ['reportes', 'Reportes e impresión', Printer],
+    ['asistente_ia', 'Asistentes IA', BrainCircuit],
+    ['proveedores', 'Proveedores', Truck],
+    ['rrhh', 'Recursos Humanos', UsersRound],
+    ['configuracion', 'Configuración', SettingsIcon],
   ] as const;
   const roleOptions:UserAccess['role'][]=['Administrador','Supervisor','Ventas','Compras','Finanzas','RRHH','Solo lectura'];
   const metadataRole=typeof userAppMetadata.farmi_role==='string'&&roleOptions.includes(userAppMetadata.farmi_role as UserAccess['role'])?userAppMetadata.farmi_role as UserAccess['role']:undefined;
