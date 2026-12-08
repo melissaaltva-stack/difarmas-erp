@@ -2122,6 +2122,33 @@ test('compact inventory loads photos only in product views without changing stor
  expect(backend.commits()).toBe(0);
 });
 
+test('synthetic large history measures startup payload and bounded POS history',async({page})=>{
+ const sales=Array.from({length:2500},(_,i)=>({id:i+1,date:new Date(Date.UTC(2026,0,1,12,0,i)).toISOString(),type:'minorista',invoiceNumber:'PERF-'+String(i+1).padStart(5,'0'),customer:'Cliente de prueba '+(i+1),payment:'Efectivo',total:20,cost:10,profit:10,items:[]}));
+ const backend=await setup(page,{fixture:{...empty,sales}});backend.release();
+ const snapshotPromise=page.waitForResponse(r=>r.url().includes('/rest/v1/rpc/farmi_shared_inventory_read_compact')&&r.status()===200);
+ const start=performance.now();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const startupMs=Math.round(performance.now()-start);
+ const snapshot=await snapshotPromise;
+ const initialBytes=(await snapshot.body()).length;
+ expect(backend.historyReads).toHaveLength(0);
+ await page.getByRole('button',{name:'Ventas / POS',exact:true}).click();
+ await expect(page.getByRole('textbox',{name:'Buscar o escanear código de producto'})).toBeVisible();
+ await page.getByRole('button',{name:/Historial de facturas/}).click();
+ const dialog=page.getByRole('dialog',{name:'Historial de facturas POS'});
+ const pagePromise=page.waitForResponse(r=>r.url().includes('/rest/v1/rpc/farmi_pos_history_page')&&r.status()===200&&!r.request().postDataJSON()?.p_from&&!r.request().postDataJSON()?.p_to&&r.request().postDataJSON()?.p_page===1);
+ const historyStart=performance.now();
+ await dialog.getByRole('button',{name:'Todo el historial',exact:true}).click();
+ await expect(dialog.getByText('1–25 de 2500',{exact:true})).toBeVisible();
+ const historyMs=Math.round(performance.now()-historyStart);
+ const historyResponse=await pagePromise;
+ const pageBytes=(await historyResponse.body()).length;
+ await expect(dialog.locator('tbody tr')).toHaveCount(25);
+ expect(pageBytes).toBeLessThan(initialBytes);
+ expect(backend.commits()).toBe(0);
+ console.log('FARMI_PERFORMANCE '+JSON.stringify({synthetic:true,sales:2500,startupMs,initialBytes,historyMs,pageBytes,historyRows:25}));
+});
+
 test('POS invoice history requests bounded pages and filters from the server',async({page})=>{
  const sales=Array.from({length:61},(_,i)=>({id:i+1,date:new Date(Date.UTC(2026,0,1,12,0,i)).toISOString(),type:'minorista',invoiceNumber:'PAGE-'+String(i+1).padStart(3,'0'),customer:'Cliente '+(i+1),payment:'Efectivo',total:20,cost:10,profit:10,items:[]}));
  const backend=await setup(page,{fixture:{...empty,sales}});backend.release();
