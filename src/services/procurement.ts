@@ -1,3 +1,4 @@
+import {isValidDateOnly} from '../utils/dates';
 import type { Product, PurchaseItem, PurchaseLogisticsRecord, ProcurementLine, ProcurementOffer, ProcurementDetails } from '../domain/types';
 
 const text=(value:string)=>value.trim();
@@ -59,7 +60,7 @@ export function remainingProcurementItems(record:PurchaseLogisticsRecord):Purcha
 }
 export function canReceiveProcurement(record:PurchaseLogisticsRecord,products:Product[]):boolean{
  const p=record.procurement;
- return Boolean(p?.kind==='orden'&&['Confirmada','Recepción parcial','En tránsito','Incidencia'].includes(record.status)&&p.lines.length===record.items.length&&p.lines.every(l=>l.productId!==undefined&&products.some(pr=>pr.id===l.productId&&!pr.archivedAt&&pr.itemType!=='Servicio'))&&record.invoiceNumber.trim()&&record.invoiceDate&&Number.isFinite(record.total)&&record.total>=0&&remainingProcurementItems(record).length);
+ return Boolean(p?.kind==='orden'&&['Confirmada','Recepción parcial','En tránsito','Incidencia'].includes(record.status)&&p.lines.length===record.items.length&&p.lines.every(l=>l.productId!==undefined&&products.some(pr=>pr.id===l.productId&&!pr.archivedAt&&pr.itemType!=='Servicio'))&&record.invoiceNumber.trim()&&isValidDateOnly(record.invoiceDate)&&(record.paymentMethod!=='Crédito'||isValidDateOnly(record.dueDate))&&Number.isFinite(record.total)&&record.total>=0&&remainingProcurementItems(record).length);
 }
 export function validateProcurementChange(previous:PurchaseLogisticsRecord|undefined,next:PurchaseLogisticsRecord,products:Product[]):string{
  if(!next.procurement)return 'Registro de orden inválido.';
@@ -67,6 +68,7 @@ export function validateProcurementChange(previous:PurchaseLogisticsRecord|undef
  if(previous&&(!previous.procurement||previous.status==='Recibida'||previous.status==='Cancelada'||(previous.receivedItems??[]).length||previous.purchaseRegistered))return 'No se puede editar una orden con recepción registrada o cancelada.';
  if(next.receivedItems?.length||next.purchaseId!==undefined||next.purchaseRegistered||next.receivedAt)return 'La recepción debe confirmarse por separado.';
  if(previous&&(previous.id!==next.id||previous.createdAt!==next.createdAt||previous.procurement?.requestNumber!==next.procurement.requestNumber))return 'No se puede cambiar el identificador de la solicitud.';
+ if(next.status==='Cancelada'&&previous){return JSON.stringify({...previous,status:'Cancelada'})===JSON.stringify(next)?'':'No modifiques la orden al cancelarla.';}
  if(next.procurement.kind==='solicitud'){
   if(previous?.procurement?.kind==='orden'||next.items.length||!['Solicitada','Cancelada'].includes(next.status)||next.invoiceNumber||next.supplier||next.total!==0)return 'La solicitud no puede registrar una compra.';
  }else{
@@ -76,6 +78,8 @@ export function validateProcurementChange(previous:PurchaseLogisticsRecord|undef
   if(!offer||!offerComplete(next.procurement,offer)||offer.supplier!==next.supplier)return 'Oferta seleccionada inválida.';
   try{const expected=procurementItems(next.procurement,products);if(expected.length!==next.items.length||expected.some((item,i)=>{const actual=next.items[i];return actual.id!==item.id||actual.purchaseLineId!==item.purchaseLineId||actual.qty!==item.qty||actual.unitCost!==item.unitCost||actual.baseUnitsPerPurchase!==1;}))return 'Las líneas de la orden no coinciden con la oferta.';}catch(e){return e instanceof Error?e.message:'Productos inválidos.';}
   if(!Number.isFinite(next.total)||next.total<0)return 'Total inválido.';
+  if(next.invoiceDate&&!isValidDateOnly(next.invoiceDate)||next.dueDate&&!isValidDateOnly(next.dueDate))return 'Revisa las fechas de la factura.';
+  if(previous?.procurement?.kind==='orden'&&(JSON.stringify(previous.procurement.offers)!==JSON.stringify(next.procurement.offers)||JSON.stringify(previous.procurement.lines.map(({productId,...line})=>line))!==JSON.stringify(next.procurement.lines.map(({productId,...line})=>line))))return 'No se pueden cambiar los productos, cantidades ni ofertas de una orden confirmada.';
  }
  return '';
 }
