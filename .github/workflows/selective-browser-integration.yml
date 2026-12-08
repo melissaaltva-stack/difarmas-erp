@@ -32,6 +32,8 @@ jobs:
           VITE_FARMI_CLOUD_WORKSPACES: 'true'
           VITE_FARMI_SELECTIVE_READ: 'true'
           VITE_FARMI_DEFER_ACCOUNTING: 'true'
+          VITE_FARMI_DEFER_PURCHASE_COSTS: 'true'
+          VITE_FARMI_PARALLEL_HISTORY: 'true'
       - run: npm run test:browser -- --grep "selective opt-in synthetic browser"
         env:
           VERCEL: '1'
