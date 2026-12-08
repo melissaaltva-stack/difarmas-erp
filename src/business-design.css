@@ -574,3 +574,13 @@
  @media(max-width:760px){#root .app .intelligence360-nav button{flex:1 1 140px;white-space:normal}}
  @media(max-width:360px){#root .app .intelligence360-summary-metrics{grid-template-columns:1fr}}
 }
+
+/* Enterprise management sits inside Intelligence 360, with one operation
+   visible at a time. Hidden panels retain transaction/retry state. */
+@media screen{
+ #root .app .intelligence360-page .company-dashboard{padding:0!important;margin:0!important;gap:8px;min-width:0}
+ #root .app .company-management-panels{grid-template-columns:minmax(0,1fr)!important;min-width:0}
+ #root .app .company-management-panels>div{min-width:0}
+ #root .app .company-management-panels>div[hidden]{display:none!important}
+ #root .app .company-management-panels>div>.card{margin:0;min-width:0}
+}

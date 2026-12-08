@@ -477,10 +477,7 @@ for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name
     }
    }
    await visualCapture(page,testInfo,mode.name+'-'+String(i).padStart(2,'0'),{emit:(mode.name==='desktop-light'&&[0,1,2,6,8].includes(i))||(mode.name==='desktop-dark'&&[0,1,6,10].includes(i))||(mode.name==='mobile-light'&&[1,6].includes(i))});
-   if(i===0){
-    const layout=await page.locator('.company-dashboard-grid').evaluate(el=>({gap:getComputedStyle(el).gap,cardCount:el.children.length,first:el.getBoundingClientRect().left}));
-    expect(layout.gap).toBe(mode.width<=760?'8px':'12px');expect(layout.cardCount).toBe(7);
-   }
+   if(i===0)await expect(page.locator('.company-dashboard')).toHaveCount(0);
    if(mode.dark&&(i===3||i===4)){
     const surfaces=await page.locator('.orders-tabs-bar, .orders-tab, .orders-tab-add').evaluateAll(nodes=>nodes.map(el=>({cls:el.className,bg:getComputedStyle(el).backgroundColor,fg:getComputedStyle(el).color})));
     expect(surfaces.length).toBeGreaterThanOrEqual(3);
@@ -3022,5 +3019,27 @@ test('Intelligence 360 shows one compact section at a time and preserves commiss
  await nav.getByRole('button',{name:'Resumen',exact:true}).click();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
  await expect(nav.getByRole('button',{name:'Clientes inactivos',exact:true})).toBeVisible();
+ expect(backend.commits()).toBe(0);
+});
+
+test('enterprise management moves from dashboard to Intelligence 360 and exposes one operation at a time',async({page})=>{
+ const backend=await setup(page,{fixture:visualFixture});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await expect(page.locator('.company-dashboard')).toHaveCount(0);
+ await visualNavigate(page,'Inteligencia 360',null,'Inteligencia 360',false);
+ const nav=page.getByRole('navigation',{name:'Secciones de Inteligencia 360'});
+ await nav.getByRole('button',{name:'Gestión empresarial',exact:true}).click();
+ const company=page.locator('.company-dashboard');
+ await expect(company).toBeVisible();
+ const companyNav=company.getByRole('navigation',{name:'Secciones de gestión empresarial'});
+ const panels=company.locator('.company-management-panels>div');
+ await expect(panels).toHaveCount(7);
+ for(const name of ['Consolidado','Conciliación de cajas','Operaciones','Cobros por transferencia','Pagos a proveedores','Reembolsos','Cobros en efectivo']){
+  await companyNav.getByRole('button',{name,exact:true}).click();
+  await expect(companyNav.locator('button[aria-pressed="true"]')).toHaveCount(1);
+  await expect(company.locator('.company-management-panels>div:visible')).toHaveCount(1);
+ }
+ await nav.getByRole('button',{name:'Resumen',exact:true}).click();await expect(company).toBeHidden();
+ await nav.getByRole('button',{name:'Gestión empresarial',exact:true}).click();await expect(companyNav.getByRole('button',{name:'Cobros en efectivo',exact:true})).toHaveAttribute('aria-pressed','true');
  expect(backend.commits()).toBe(0);
 });

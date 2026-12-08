@@ -1,5 +1,5 @@
-import {useMemo,useState} from 'react';
-import {AlertTriangle,Award,BarChart3,Boxes,CalendarClock,ChartPie,History,Search,Target,TrendingUp,UsersRound} from 'lucide-react';
+import {useMemo,useState,type ReactNode} from 'react';
+import {AlertTriangle,Award,BarChart3,Boxes,CalendarClock,ChartPie,BriefcaseBusiness,History,Search,Target,TrendingUp,UsersRound} from 'lucide-react';
 import type {Customer,InventoryLot,Product,SaleAdjustmentRecord,SaleRecord} from '../domain/types';
 import {businessDateKey} from '../services/reportingService';
 import {buildIntelligence360} from '../services/intelligence360';
@@ -9,14 +9,14 @@ import {SellerCommissions} from './SellerCommissions';
 const money=(n:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL',maximumFractionDigits:2}).format(n);
 const pct=(n:number|null)=>n===null?'—':(n*100).toFixed(1)+'%';
 type DetailTab='profit'|'rotation'|'expiry'|'margins'|'clients';
-type Tab='overview'|DetailTab|'commissions'|'historical';
-export function Intelligence360({historicalSimulation=false,products,sales,adjustments,customers,lots,fefoIds,monthlyGoal,remoteReady,onInventory,onCustomers}:{historicalSimulation?:boolean;products:Product[];sales:SaleRecord[];adjustments:SaleAdjustmentRecord[];customers:Customer[];lots:InventoryLot[];fefoIds:number[];monthlyGoal:number;remoteReady:boolean;onInventory:()=>void;onCustomers:()=>void}){
+type Tab='overview'|DetailTab|'commissions'|'historical'|'company';
+export function Intelligence360({companyManagement,historicalSimulation=false,products,sales,adjustments,customers,lots,fefoIds,monthlyGoal,remoteReady,onInventory,onCustomers}:{companyManagement?:ReactNode;historicalSimulation?:boolean;products:Product[];sales:SaleRecord[];adjustments:SaleAdjustmentRecord[];customers:Customer[];lots:InventoryLot[];fefoIds:number[];monthlyGoal:number;remoteReady:boolean;onInventory:()=>void;onCustomers:()=>void}){
  const today=businessDateKey(new Date());
  const model=useMemo(()=>buildIntelligence360({products,sales,adjustments,customers,lots,fefoIds,today,monthlyGoal}),[products,sales,adjustments,customers,lots,fefoIds,today,monthlyGoal]);
  const [tab,setTab]=useState<Tab>('overview'),[search,setSearch]=useState('');
- const [visited,setVisited]=useState({commissions:false,historical:false});
- const selectedTab=tab==='historical'&&!historicalSimulation?'overview':tab;
- const open=(next:Tab)=>{setTab(next);setSearch('');if(next==='commissions'||next==='historical')setVisited(v=>({...v,[next]:true}));};
+ const [visited,setVisited]=useState({commissions:false,historical:false,company:false});
+ const selectedTab=(tab==='historical'&&!historicalSimulation)||(tab==='company'&&!companyManagement)?'overview':tab;
+ const open=(next:Tab)=>{setTab(next);setSearch('');if(next==='commissions'||next==='historical'||next==='company')setVisited(v=>({...v,[next]:true}));};
  const tables=useMemo<Record<DetailTab,{headers:string[];rows:{id:string;name:string;cells:string[]}[]}>>(()=>({
   profit:{headers:['Producto','Unidades netas','Ventas netas','Utilidad bruta'],rows:model.topProducts.map(r=>({id:String(r.id),name:r.name,cells:[String(r.units),money(r.revenue),money(r.profit)]}))},
   rotation:{headers:['Producto','Existencia','Valor al costo'],rows:model.slow.map(r=>({id:String(r.id),name:r.name,cells:[String(r.stock),r.value===null?'Sin conciliar':money(r.value)]}))},
@@ -29,7 +29,7 @@ export function Intelligence360({historicalSimulation=false,products,sales,adjus
  const pagination=useListPagination(rows,JSON.stringify([selectedTab,search]));
  const max=Math.max(1,...model.trend.map(r=>Math.abs(r.revenue)),monthlyGoal);
  const cards=[{title:'Margen bruto del mes',value:pct(model.monthTotals.margin),detail:'Ventas netas de ISV y devoluciones',Icon:TrendingUp},{title:'Inventario sin venta neta (90 días)',value:money(model.capital),detail:'Según el historial de esta cuenta',Icon:Boxes},{title:'Proyección de ventas del mes',value:model.projection===null?'—':money(model.projection),detail:'Ritmo diario observado; no es una garantía',Icon:Target},{title:'Riesgo por vencimiento',value:money(model.expiryValue),detail:'Vencidos y próximos 120 días',Icon:AlertTriangle}];
- const tabs=[{id:'overview',name:'Resumen',Icon:BarChart3},{id:'profit',name:'Rentabilidad',Icon:TrendingUp},{id:'rotation',name:'Rotación',Icon:Boxes},{id:'expiry',name:'Vencimientos',Icon:CalendarClock},{id:'margins',name:'Márgenes',Icon:ChartPie},{id:'clients',name:'Clientes inactivos',Icon:UsersRound},{id:'commissions',name:'Comisiones',Icon:Award},...(historicalSimulation?[{id:'historical',name:'Rotación histórica',Icon:History}]:[])] as {id:Tab;name:string;Icon:typeof BarChart3}[];
+ const tabs=[{id:'overview',name:'Resumen',Icon:BarChart3},{id:'profit',name:'Rentabilidad',Icon:TrendingUp},{id:'rotation',name:'Rotación',Icon:Boxes},{id:'expiry',name:'Vencimientos',Icon:CalendarClock},{id:'margins',name:'Márgenes',Icon:ChartPie},{id:'clients',name:'Clientes inactivos',Icon:UsersRound},{id:'commissions',name:'Comisiones',Icon:Award},...(companyManagement?[{id:'company',name:'Gestión empresarial',Icon:BriefcaseBusiness}]:[]),...(historicalSimulation?[{id:'historical',name:'Rotación histórica',Icon:History}]:[])] as {id:Tab;name:string;Icon:typeof BarChart3}[];
  return <div className="content intelligence360-page">
   <nav className="card intelligence360-nav" aria-label="Secciones de Inteligencia 360">{tabs.map(({id,name,Icon})=><button type="button" className={selectedTab===id?'primary':'secondary'} aria-pressed={selectedTab===id} key={id} onClick={()=>open(id)}><Icon size={16} aria-hidden="true"/><span>{name}</span></button>)}</nav>
   {!remoteReady?<p className="muted" role="status">Cargando datos…</p>:<>
@@ -43,9 +43,10 @@ export function Intelligence360({historicalSimulation=false,products,sales,adjus
   <button type="button" className="secondary" onClick={()=>open('clients')}><UsersRound size={17}/><span>Contactar {model.inactive.length} clientes sin compra registrada en 60 días</span></button></div></section></div>
   {(!model.hasRotationData||model.missingDetail>0||model.unreconciled>0)&&<p className="settings-hint"><AlertTriangle size={16}/> {!model.hasRotationData?'El historial no permite confirmar una cobertura completa de 90 días. ':''}{model.missingDetail?model.missingDetail+' ventas sin detalle de productos. ':''}{model.unreconciled?model.unreconciled+' productos sin conciliación de lotes; su valor no se incluye en el capital estimado.':''}</p>}
   <p className="muted intelligence360-scope">Ventas de esta cuenta · Inventario disponible en la sesión · {today}</p></section>}
-  {table&&<section className="card intelligence360-detail" aria-label={tabs.find(t=>t.id===selectedTab)?.name}><div className="card-title"><h3>{selectedTab==='margins'?'Márgenes de precios':tabs.find(t=>t.id===selectedTab)?.name}</h3></div><div className="farmi-filter-toolbar intelligence360-toolbar"><div className="search"><Search size={16}/><input aria-label="Buscar registro" placeholder="Buscar por nombre" value={search} onChange={e=>setSearch(e.target.value)}/></div><span className="count">{rows.length} registros</span><button type="button" className="secondary" onClick={selectedTab==='clients'?onCustomers:onInventory}>{selectedTab==='clients'?'Ver clientes':'Ver inventario'}</button></div>
+  {table&&<section role="region" className="card intelligence360-detail" aria-label={tabs.find(t=>t.id===selectedTab)?.name}><div className="card-title"><h3>{selectedTab==='margins'?'Márgenes de precios':tabs.find(t=>t.id===selectedTab)?.name}</h3></div><div className="farmi-filter-toolbar intelligence360-toolbar"><div className="search"><Search size={16}/><input aria-label="Buscar registro" placeholder="Buscar por nombre" value={search} onChange={e=>setSearch(e.target.value)}/></div><span className="count">{rows.length} registros</span><button type="button" className="secondary" onClick={selectedTab==='clients'?onCustomers:onInventory}>{selectedTab==='clients'?'Ver clientes':'Ver inventario'}</button></div>
   <div className="table-wrap"><table><thead><tr>{table.headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{pagination.rows.map(r=><tr key={r.id}><td>{r.name}</td>{r.cells.map((c,i)=><td key={i}>{c}</td>)}</tr>)}{!rows.length&&<tr><td colSpan={table.headers.length}>Sin registros para mostrar.</td></tr>}</tbody></table></div><ListPagination {...pagination}/>{selectedTab==='margins'&&<p className="muted">Los márgenes de precios son teóricos (precio menos costo, dividido entre precio); no representan utilidad neta.</p>}{(selectedTab==='rotation'||selectedTab==='profit')&&(!model.hasRotationData||model.missingDetail>0||model.unreconciled>0)&&<p className="settings-hint"><AlertTriangle size={16}/> {!model.hasRotationData?'El historial no permite confirmar una cobertura completa de 90 días. ':''}{model.missingDetail?model.missingDetail+' ventas sin detalle de productos. ':''}{model.unreconciled?model.unreconciled+' productos sin conciliación de lotes; su valor no se incluye en el capital estimado.':''}</p>}</section>}
   {historicalSimulation&&visited.historical&&<div className="intelligence360-section" hidden={selectedTab!=='historical'}><HistoricalDemandSimulation products={products} lots={lots} fefoIds={fefoIds} mode="rotation"/></div>}
+  {companyManagement&&visited.company&&<div className="intelligence360-section" hidden={selectedTab!=='company'}>{companyManagement}</div>}
   {visited.commissions&&<div className="intelligence360-section" hidden={selectedTab!=='commissions'}><SellerCommissions sales={sales} adjustments={adjustments} today={today}/></div>}
   </>}
  </div>;

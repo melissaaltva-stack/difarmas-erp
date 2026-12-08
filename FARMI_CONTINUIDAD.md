@@ -2,6 +2,11 @@
 Actualizado: 2026-12-08 (America/Tegucigalpa).
 Este archivo es el punto de partida para continuar Farmi desde cualquier chat. Consultar el HEAD de la rama y la evidencia actual antes de modificar código: el registro puede quedar desactualizado. Actualizar este mismo archivo al finalizar cada bloque de trabajo.
 
+## Gestión empresarial en Inteligencia 360
+- Traslado de CompanySummary (consolidado, conciliación de cajas, operaciones, cobros por transferencia, pagos, reembolsos, cobros en efectivo) desde Dashboard a Inteligencia 360; el Dashboard conserva sus métricas y configuración de metas. No se toca Gestión y análisis de Finanzas, que es otra funcionalidad.
+- Los administradores ven el nuevo botón Gestión empresarial; los supervisores/finanzas que ya tenían permiso empresarial acceden a Inteligencia 360 únicamente para gestión empresarial, sin ampliar su acceso a los demás análisis. Se conserva la autorización de cobros en efectivo y los RPC. Los paneles permanecen montados tras abrir la sección para conservar formularios y operaciones pendientes al cambiar botones.
+- Se añadió regresión de navegación/visibilidad de las siete operaciones, se actualizó la auditoría de Dashboard y se añadió role=region explícito a los análisis para resolver el fallo de localización de Rentabilidad del navegador 48173772921. Pendiente comprobar todas las pruebas, sin declarar corrección verificada aún. Producción sin cambios.
+
 ## Inteligencia 360 — navegación compacta
 - Se separó el contenido en botones Resumen, Rentabilidad, Rotación, Vencimientos, Márgenes, Clientes inactivos, Comisiones y Rotación histórica (solo entorno de pruebas autorizado). Solo la sección activa es visible. Resumen conserva indicadores, gráfica y recomendaciones que navegan a su análisis. Comisiones conserva parámetros al cambiar de sección; la simulación histórica no consulta datos hasta abrirla. Se mantienen cálculos, alcance, permisos y exportaciones existentes. CSS compacto adaptable al estilo Farmi.
 - Se actualizó la prueba de comisiones para navegar por su botón y se añadió una prueba de navegación, exclusividad de vistas, conservación de parámetros y geometría móvil. Pendiente comprobar CI y preview. Sin modificaciones comerciales ni de producción.
