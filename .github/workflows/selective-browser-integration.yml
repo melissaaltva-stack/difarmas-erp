@@ -5,6 +5,9 @@ on:
     paths:
       - 'src/services/selectiveSnapshot*'
       - 'src/services/remoteErpState*'
+      - 'src/services/reportPeriod*'
+      - 'src/hooks/useReportPeriod.ts'
+      - 'src/components/FinancialModules.tsx'
       - 'src/hooks/useErpState.ts'
       - 'src/App.tsx'
       - 'e2e/farmi.pw.mjs'
@@ -34,6 +37,7 @@ jobs:
           VITE_FARMI_DEFER_ACCOUNTING: 'true'
           VITE_FARMI_DEFER_PURCHASE_COSTS: 'true'
           VITE_FARMI_PARALLEL_HISTORY: 'true'
+          VITE_FARMI_PERIOD_REPORTS: 'true'
       - run: npm run test:browser -- --grep "selective opt-in synthetic browser"
         env:
           VERCEL: '1'
