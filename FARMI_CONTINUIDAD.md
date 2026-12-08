@@ -2,15 +2,45 @@
 Actualizado: 2026-12-08 (America/Tegucigalpa).
 Este archivo es el punto de partida para continuar Farmi desde cualquier chat. Consultar el HEAD de la rama y la evidencia actual antes de modificar código: el registro puede quedar desactualizado. Actualizar este mismo archivo al finalizar cada bloque de trabajo.
 
+## Continuación del 8 de diciembre — compras, cobros y validación
+
+- Rama `feat/orders-page-multidrafts`. La revisión `52daa71cd5ea80a9af5e1d153e2ee34c7f616b4e` amplía las pruebas y las mediciones. La revisión `7f282f24734c329aa2e3fa72aaef8c36df370748` corrige una colisión entre los identificadores sintéticos de ventas y compras detectada en la primera ejecución de CI. El código de la aplicación corresponde a `07e19b08ef4f1e96a4d0aab1cc55bc7f5c30a892`, que incluye el ajuste de filtros de CRM y los botones de acción con icono.
+- Se corrigió la prueba que fallaba desde `7870eb0`. En Facturación estándar, la prueba abre **Asistente IA** y comprueba el contenido del diálogo. En Ventas / POS comprueba que los dos asistentes estén ausentes al entrar y al volver desde Facturación. El fallo anterior se puede consultar en [Browser smoke de 07e19b0](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48138032563).
+- El contrato de compra FEFO ejecuta el mismo RPC incremental experimental en PostgreSQL desechable. Comprueba el rechazo de una recepción sin movimiento de Kardex y la ausencia de cambios tras ese rechazo. Dos conexiones con el mismo número de factura y la misma revisión compiten por el inventario. La segunda espera el bloqueo y recibe `40001`. Se comprueban una factura, una cuenta por pagar, un registro de costo, un movimiento de compra y la conciliación de existencias con los lotes. El lote recibido vence en 30 días y se usa el contrato vigente de Nueva compra.
+- El preview [Farmi](https://difarmas-j23wzzmi9-melissaaltva-2389.vercel.app) está `READY`. Tanto la portada como su archivo JavaScript principal respondieron HTTP 200. Se comprobó que el código desplegado apunta a Farmi-testing. En Farmi-testing se confirmó por consulta de solo lectura que están instalados el RPC incremental, el de caché de catálogo y la regla de vencimiento vigente para Nueva compra. Falta medir el flujo completo con una sesión de prueba autorizada y datos aislados. Las mediciones siguientes se realizaron con datos sintéticos.
+- Producción conserva el despliegue `dpl_4J1QDxCTPdYD2F5GjJSVDaiGFt1a` de `main` en `0b74b46c5634a6d47c3b815d7bf5bb0d494e2342`.
+- Aprobadas en GitHub Actions la compilación con [495 pruebas unitarias](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48144449180), la [integración selectiva con 9 pruebas](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48144019593) y la [seguridad DB con las cuatro pruebas de concurrencia y restauración](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48144449151).
+- La [prueba de navegador repetida](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48144019820) aprobó 66 casos. Los 15 casos omitidos corresponden a modos que tienen sus propias ejecuciones. El asistente de Facturación y su ausencia en POS quedaron comprobados en la nueva corrida.
+
+### Medición de cobro y recepción
+
+Cinco ejecuciones independientes por variante con 1,754 productos y el mismo servidor simulado a 35 ms de latencia de escritura y 10 Mbps. El tiempo de operación empieza en el clic real y termina cuando Playwright observa la confirmación. La espera de Playwright hasta el clic, el tiempo del clic a la solicitud, la escritura simulada y la espera posterior a preparar la respuesta se registran por separado. Para aislar la escritura con historial grande, la prueba entrega los historiales completos al iniciar. El historial grande contiene 2,500 compras, 2,500 registros de costo y 5,000 movimientos de inventario.
+
+Mediana en milisegundos, con mínimo y máximo entre paréntesis. [Resultados de las tres variantes en GitHub Actions](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48144019603).
+
+| Operación | Base | Lectura optimizada | Lectura optimizada y compra incremental |
+|---|---:|---:|---:|
+| Cobro POS | 108 (108–111) | 119 (114–130) | 125 (122–138) |
+| Compra con historial vacío | 100 (96–101) | 115 (114–117) | 117 (112–127) |
+| Compra con historial grande | 1,953 (1,951–1,957) | 1,980 (1,976–1,993) | 149 (145–156) |
+
+| JSON de la solicitud | Base | Lectura optimizada | Lectura optimizada y compra incremental |
+|---|---:|---:|---:|
+| Cobro POS | 995 B | 995 B | 995 B |
+| Compra con historial vacío | 1,373 B | 1,373 B | 1,389 B |
+| Compra con historial grande | 1,895,263 B | 1,895,263 B | 1,389 B |
+
+En la compra incremental con historial vacío, la espera mediana hasta el clic real fue de 260 ms. Desde el clic hasta el envío transcurrieron 20 ms. Esa espera de automatización explica buena parte de los tiempos iniciales de recepción. Con historial grande, la mediana de escritura simulada pasó de 1,558 a 53 ms de base a incremental. El efecto se concentra en el tamaño de la escritura de compras. La medición de cobro usó el mismo RPC y volumen en las tres variantes.
+
 ## Intervención del 8 diciembre: validación y auditoría repetida
 - HEAD de código comprobado: 7870eb08f2971e0fe7497ca220d452f3f8c1e60f. Build, seguridad DB, integración selectiva y comparación de rendimiento anterior exitosos (runs 48123380037, 48123379614, 48123380041, 48123379737). Browser smoke 48123379691 aún en ejecución al consultar; comprobar resultado. Menú 0915218: todos los workflows reportan success, incluido Browser smoke 48121777791. Formulario principal: Browser smoke 48104854819 completado con success.
 - Preview confirmado READY del commit 7870eb08: https://difarmas-dg18twfmn-melissaaltva-2389.vercel.app (dpl_gHoJweSCmvEn3BdLH3oVisKzvjCs, target preview). El bloqueo histórico de cuota ya no impidió este despliegue. Producción READY sigue en main 0b74b46c5634a6d47c3b815d7bf5bb0d494e2342, dpl_4J1QDxCTPdYD2F5GjJSVDaiGFt1a. No tocar producción ni cambiar variables/planes.
 - Se amplió exclusivamente la infraestructura de pruebas de rendimiento: 5 ejecuciones independientes por variante (base, lectura optimizada y lectura + compra incremental), un worker, latencia simulada de escritura 35 ms + transferencia 10 Mbps, bytes JSON reales de la solicitud, tiempo antes de interceptación, hasta respuesta lista y posterior hasta confirmación visible. No equivalen a tiempo puro CPU ni a latencia real. CI publica mediana/mínimo/máximo y exige 5 muestras válidas. Fixture sintético de 1754 productos y sin historial grande. Mock incremental reconstruye adiciones de historial, comprueba revisión inicial y rechaza duplicados; prueba conflicto sin reintento, stock, compra, movimiento, costo y deuda únicos. No se modificó código comercial ni DB.
-- PENDIENTE: consultar ejecución del nuevo commit (performance, browser, build, DB, integración), corregir cualquier fallo antes de declarar éxito. El mock no sustituye pruebas de contrato SQL; faltan comparación con historiales grandes, FEFO/concurrencia incremental y sesiones reales autorizadas en Farmi-testing. No afirmar aceleración hasta obtener muestras y evidencia. Actualizar registro con resultados.
+- La ejecución de `b2cea0f` aprobó [compilación](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48123980946), [seguridad DB](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48123980638), [integración selectiva](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48123980645) y [rendimiento](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48123980731). Su prueba de navegador falló por la apertura del asistente descrita en la continuación. Sus tiempos empezaban antes del clic real.
 
 ## Última intervención: retirar asistentes IA de Ventas / POS
 - Se retiró la tarjeta PharmacyAssistant (consultas OpenAI) de POS y se excluyó Ventas / POS del asistente administrativo flotante de App. Se conservan las fichas farmacológicas de referencia (openFDA/datos registrados, no IA), los asistentes de Facturación estándar y el módulo Asistentes IA.
-- Añadida prueba de navegador para ausencia de ambos asistentes IA en POS, conservación en Facturación y navegación. Confirmar compilación, ejecución E2E y preview READY. Producción intacta.
+- Añadida prueba de navegador para ausencia de ambos asistentes IA en POS, conservación en Facturación y navegación. La continuación registra la corrección de esta prueba y su repetición.
 
 ## Intervención anterior: orden del menú lateral
 - Prioridad solicitada: Dashboard, Notificaciones, Ventas / POS, Facturación, Inventario, Clientes, Compras. Los demás módulos conservan su orden relativo, los nombres existentes y sus permisos/submenús. Cambio limitado a src/App.tsx y prueba de menú en e2e/farmi.pw.mjs.
@@ -56,8 +86,8 @@ Este archivo es el punto de partida para continuar Farmi desde cualquier chat. C
 - Conservar diseño, formatos de impresión, nitidez, correlativos, seguridad de acceso y flujos comerciales.
 
 ## Punto de acceso
-- Preview verificado READY: https://difarmas-80xv0ltfq-melissaaltva-2389.vercel.app (despliegue dpl_H37eAsXxnP47o8Jpzfo5t4tokyKW, commit 1c48f8bd164417062b7fbbc217fcb8176dfae72a).
-- Último commit de código/pruebas conocido: 6266f835e2df8d7544efd7f0ad5c63e029177d5b (corrección de instalación en auditoría). El commit de este registro es documental.
+- Preview verificado READY: https://difarmas-j23wzzmi9-melissaaltva-2389.vercel.app (despliegue dpl_4DU8XZ1ncFJhQBjccKtF1DkhKwKV, commit 7f282f24734c329aa2e3fa72aaef8c36df370748).
+- Última revisión de aplicación: `07e19b08ef4f1e96a4d0aab1cc55bc7f5c30a892`. La revisión del preview incluye las pruebas actualizadas. El commit de este registro es documental.
 - Producción verificada sin cambios: despliegue dpl_4J1QDxCTPdYD2F5GjJSVDaiGFt1a, main 0b74b46c5634a6d47c3b815d7bf5bb0d494e2342, READY.
 
 ## Implementaciones realizadas
@@ -93,10 +123,9 @@ Mismo fixture de 1,754 productos, servidor simulado, latencia 35 ms y ancho de b
 Muestras inicio base: 1063, 933, 931, 923 ms. Optimizada: 1086, 236, 261, 194 ms. Primera respuesta optimizada: 892717 bytes. Carga posterior aproximadamente 74.7% menor tiempo en la simulación. No afirmar mejora global: cobro y compra tienen tiempos mayores en esta única observación; hay que repetir y aislar las causas.
 
 ## Próxima tarea exacta
-1. Investigar recepción de compras (74→304 ms) y cobros (115→131 ms), sin alterar producción. Repetir mediciones con varias muestras independientes en condiciones equivalentes; medir mediana y dispersión, fases (cálculo cliente, solicitud/confirmación, render) y bytes de solicitudes de escritura. Añadir latencia de escritura controlada y verificar que no se duplican transacciones.
-2. Ampliar el backend simulado para soportar el RPC incremental de compras y activar ese flag únicamente en la prueba optimizada correspondiente. Comparar por separado efecto de lectura y escritura incremental; validar lotes FEFO, conflictos de revisión, pago a crédito y conciliación de existencias, sin relajar validaciones. Revisar si la discrepancia se explica por esperas de Playwright o rehidratación, no asumir causa.
-3. Medir sesiones reales de Farmi-testing cuando se disponga de acceso de prueba autorizado (sin pedir credenciales sensibles en el chat); evaluar carga fría/caliente, navegación, cobro, guardado y compras. No etiquetar los tiempos simulados como reales.
-4. Si todo se valida, conservar un enlace preview READY y entregar evidencia; solicitar aprobación explícita antes de cualquier cambio en producción. Actualizar este registro.
+
+1. Cuando haya una sesión autorizada de Farmi-testing con datos de ensayo aislados, medir carga fría y caliente, navegación, cobro, guardado de producto y recepción de compra con historiales pequeños y grandes. Registrar latencia y transferencia observadas, junto con el tiempo hasta confirmación visible.
+2. Comparar dichas muestras con la auditoría simulada y verificar la paginación de historiales grandes durante una sesión real. Mantener el RPC incremental limitado al preview experimental hasta una revisión explícita de producción.
 
 ## Cómo continuar
 En un chat nuevo: «Continúa Farmi desde el archivo FARMI_CONTINUIDAD.md de la rama feat/orders-page-multidrafts en GitHub. Comprueba los resultados más recientes, ejecuta el siguiente pendiente y actualiza el registro. Producción intacta».
