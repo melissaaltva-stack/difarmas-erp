@@ -26,7 +26,7 @@ export function pendingPurchaseQuantities(orders:PurchaseLogisticsRecord[]){
  const units=(i:PurchaseItem)=>{const n=i.qty*(i.baseUnitsPerPurchase??1);return Number.isFinite(n)&&n>0?n:0;};
  const seen=new Set<string>();
  for(const order of orders){
-  if(order.status==='Recibida'||seen.has(order.id))continue;
+  if(order.status==='Recibida'||order.status==='Cancelada'||order.procurement?.kind==='solicitud'||seen.has(order.id))continue;
   seen.add(order.id);
   const ordered=cartBaseQuantities(order.items.filter(i=>units(i)>0));
   const received=cartBaseQuantities((order.receivedItems??[]).filter(i=>units(i)>0));
