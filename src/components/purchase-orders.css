@@ -123,3 +123,55 @@
 }
 
 #root .app .procurement-list-table td:nth-child(2){overflow-wrap:anywhere}
+
+/* Compact document controls: the generic select has no height outside a form-grid.
+   Use the same dimensions and theme tokens as the shared Farmi buttons. */
+#root .app .procurement-content{--procurement-control-height:36px}
+#root .app .procurement-page :is(.procurement-toolbar,.procurement-search-toolbar) .search{
+ display:flex;align-items:center;gap:8px;box-sizing:border-box;
+ height:var(--procurement-control-height)!important;min-height:var(--procurement-control-height)!important;
+ padding:0 10px!important;margin:0!important;
+ border:1px solid var(--farmi-ui-line)!important;background:var(--farmi-ui-field)!important;
+}
+#root .app .procurement-page :is(.procurement-toolbar,.procurement-search-toolbar) .search>input{
+ height:100%!important;min-height:0!important;max-height:100%;padding:0!important;margin:0!important;
+ font-size:var(--farmi-ui-font,14px)!important;
+}
+#root .app .procurement-page :is(.procurement-toolbar,.procurement-search-toolbar,.procurement-supplier-row) button:is(.primary,.secondary){
+ height:var(--procurement-control-height)!important;min-height:var(--procurement-control-height)!important;
+}
+#root .app .procurement-page :is(.procurement-toolbar,.procurement-supplier-row,.procurement-fields) select,
+#root .app .procurement-fields input:not([type=checkbox]):not([type=radio]),
+#root .app .procurement-document-fields textarea{
+ display:block;box-sizing:border-box;height:var(--procurement-control-height,36px)!important;min-height:var(--procurement-control-height,36px)!important;
+ max-width:100%;padding:6px 10px!important;margin:0!important;border:1px solid var(--farmi-ui-line)!important;
+ border-radius:var(--farmi-control-radius,8px)!important;background:var(--farmi-ui-field)!important;
+ color:var(--farmi-ui-ink)!important;font-family:inherit;font-size:var(--farmi-ui-font,14px)!important;
+ font-weight:400!important;text-align:start!important;
+}
+#root .app .procurement-document-fields textarea{resize:vertical;height:auto!important;line-height:22px}
+#root .app .procurement-document-fields{grid-template-columns:minmax(160px,250px) minmax(0,1fr);align-items:start}
+#root .app .procurement-section{gap:6px}
+#root .app .procurement-supplier-row{display:flex;align-items:flex-end;gap:8px}
+#root .app .procurement-supplier-row label{
+ text-align:start!important;font-weight:600;font-size:var(--farmi-ui-meta,12px)!important;line-height:1.35;
+ color:var(--farmi-ui-caption);margin:0;gap:4px;
+}
+#root .app .procurement-supplier-row select{width:100%;appearance:auto}
+#root .app .procurement-page .procurement-inline-empty{
+ display:flex;align-items:center;justify-content:center;flex-direction:row;gap:7px;
+ min-height:40px!important;padding:5px 8px!important;margin:0!important;
+ font-size:var(--farmi-ui-meta,12px);line-height:1.4;
+}
+#root .app .procurement-page .procurement-products-table table{table-layout:fixed;min-width:620px}
+#root .app .procurement-product-quantity{width:110px}
+#root .app .procurement-product-unit{width:110px}
+#root .app .procurement-product-cost{width:145px}
+#root .app .procurement-product-actions{width:106px}
+#root .app .procurement-products-table .procurement-row-actions{justify-content:center}
+#root .app .procurement-products-table .procurement-row-actions .icon-btn{width:34px!important;height:34px!important;min-height:34px!important;flex:0 0 34px}
+@media(max-width:700px){
+ #root .app .procurement-content{--procurement-control-height:44px}
+ #root .app .procurement-document-fields{grid-template-columns:minmax(0,1fr)}
+ #root .app .procurement-page :is(.procurement-toolbar,.procurement-search-toolbar,.procurement-supplier-row) button:is(.primary,.secondary){height:auto!important;min-height:var(--procurement-control-height)!important}
+}
