@@ -37,3 +37,14 @@ export async function readCompanyLogo(file: File): Promise<string> {
   }
   return source;
 }
+
+/** A local cache is only a hint. The server must confirm its exact content.
+ * No insecure hash fallback: unsupported browsers simply download the logo. */
+export async function companyLogoDigest(value:unknown):Promise<string|undefined>{
+ const source=logoImageSource(value);
+ if(!source||!globalThis.crypto?.subtle)return undefined;
+ try{
+  const digest=await globalThis.crypto.subtle.digest('SHA-256',new TextEncoder().encode(source));
+  return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+ }catch{return undefined;}
+}
