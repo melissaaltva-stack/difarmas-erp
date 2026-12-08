@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {createHash} from 'node:crypto';
 const product={id:1,code:'AUDIT-001',name:'Producto de auditoría',category:'Medicamentos',laboratory:'Prueba',presentation:'Unidad',cost:10,retail:20,wholesale:15,stock:5,minStock:1,lot:'AUDIT',expiry:'2099-12-31',supplier:'Prueba'};
 const empty={customers:[],products:[product],sales:[],purchases:[],expenses:[],receivables:[],payables:[],inventoryMovements:[],monthlyGoal:100000,fixedExpenses:25000};
 const printSettings={
@@ -2209,7 +2210,7 @@ test.describe('selective opt-in synthetic browser',()=>{
   await page.route('**/rest/v1/rpc/farmi_candidate_*',async route=>{
    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors,body:''});
    const respond=(json,status=200)=>route.fulfill({status,headers:cors,json});
-   if(route.request().url().endsWith('farmi_candidate_core'))return respond({...revision,complete:false,state,history_counts:{sales:251,purchases:reportPurchases.length,inventoryMovements:0,accountingEntries:ledger.length,purchaseCostHistory:costs.length}});
+   if(/farmi_candidate_(?:core|bootstrap)$/.test(route.request().url()))return respond({...revision,complete:false,state,history_counts:{sales:251,purchases:reportPurchases.length,inventoryMovements:0,accountingEntries:ledger.length,purchaseCostHistory:costs.length}});
    const args=route.request().postDataJSON();
    if(route.request().url().endsWith('farmi_candidate_report_period')){
     reportReads.push(args);
@@ -2360,5 +2361,35 @@ test.describe('selective opt-in synthetic browser',()=>{
    await expect(page.getByRole('button',{name:/Descargar reporte/})).toBeEnabled();
    expect(backend.commits()).toBe(0);
   }finally{backend.releasePage();}
+ });
+
+ test('verified cached company logo retains the exact document preview image',async({page})=>{
+  const logo='data:image/svg+xml;base64,'+Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#168568"/></svg>').toString('base64');
+  const hash=createHash('sha256').update(logo,'utf8').digest('hex');
+  const settings={...printSettings,logoDataUrl:logo};
+  const fixture={...empty,settings};
+  const backend=await setup(page,{fixture});
+  backend.release();
+  await page.addInitScript(settings=>{localStorage.setItem('farmi_account_11111111-1111-4111-8111-111111111111_difarmas_settings',JSON.stringify(settings));},settings);
+  const reads=[];
+  await page.route('**/rest/v1/rpc/farmi_candidate_bootstrap_cached',async route=>{
+   const cors={'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'*'};
+   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors,body:''});
+   reads.push(route.request().postDataJSON());
+   const {logoDataUrl,...without}=settings;
+   return route.fulfill({status:200,headers:cors,json:{inventory_revision:'audit-rev-1',personal_revision:null,complete:true,state:{...fixture,settings:without},cached_logo_sha256:hash}});
+  });
+  await page.goto('/');
+  await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+  expect(reads).toEqual([{p_logo_sha256:hash}]);
+  await visualNavigate(page,'Configuración',null,'Configuración',false);
+  await page.getByRole('button',{name:'Formatos de documentos',exact:true}).click();
+  const designer=page.locator('.full-designer');
+  await designer.getByRole('button',{name:'Vista previa',exact:true}).click();
+  const preview=page.frameLocator('iframe[title="Vista previa de impresión"]').getByRole('img',{name:'Logotipo',exact:true});
+  await expect(preview).toHaveAttribute('src',logo);
+  await expect.poll(()=>preview.evaluate(img=>img.naturalWidth)).toBe(40);
+  expect(backend.commits()).toBe(0);
+  console.log('FARMI_LOGO_BROWSER '+JSON.stringify({cached:true,originalWidth:40,requests:reads.length}));
  });
 });
