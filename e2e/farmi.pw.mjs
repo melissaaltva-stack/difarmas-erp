@@ -2870,3 +2870,42 @@ test('POS omits AI assistants while standard billing and general assistant remai
  await expect(page.locator('.pharmacy-ai-card,.farmi-floating-assistant')).toHaveCount(0);
  expect(backend.commits()).toBe(0);
 });
+
+test('shared desktop dialog dragging preserves dimensions, controls, screen bounds and resets on reopen',async({page})=>{
+ const backend=await setup(page,{fixture:visualFixture});backend.release();
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ async function dragTitle(modal,heading,dx,dy){
+  await expect(modal).toBeVisible();const before=await modal.boundingBox(),handle=await heading.boundingBox();
+  expect(before).not.toBeNull();expect(handle).not.toBeNull();
+  const x=handle.x+Math.min(handle.width/2,80),y=handle.y+handle.height/2;
+  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+dx,y+dy,{steps:10});await page.mouse.up();
+  const after=await modal.boundingBox();expect(after.width).toBeCloseTo(before.width,0);expect(after.height).toBeCloseTo(before.height,0);
+  expect(after.left??after.x).toBeGreaterThanOrEqual(-1);expect(after.x+after.width).toBeLessThanOrEqual(1441);
+  expect(after.y).toBeGreaterThanOrEqual(-1);expect(after.y+after.height).toBeLessThanOrEqual(901);
+  return {before,after};
+ }
+ await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',false);
+ const openHistory=page.getByRole('button',{name:/Historial de facturas/});
+ await openHistory.click();const history=page.locator('.invoice-history-modal');
+ const title=history.getByRole('heading',{name:'Historial de facturas',exact:true});
+ const moved=await dragTitle(history,title,80,40);
+ expect(moved.after.x-moved.before.x).toBeCloseTo(80,0);expect(moved.after.y-moved.before.y).toBeCloseTo(40,0);
+ await history.getByPlaceholder('Buscar por número o cliente').fill('prueba de arrastre');
+ await expect(history.getByPlaceholder('Buscar por número o cliente')).toHaveValue('prueba de arrastre');
+ const clamped=await dragTitle(history,title,-1000,-1000);
+ expect(clamped.after.x).toBeGreaterThanOrEqual(0);expect(clamped.after.y).toBeGreaterThanOrEqual(0);
+ await history.getByRole('button',{name:'Cerrar historial de facturas',exact:true}).click();await expect(history).toHaveCount(0);
+ await openHistory.click();const reopened=await history.boundingBox();
+ expect(reopened.x).toBeCloseTo(moved.before.x,0);
+ await history.getByRole('button',{name:'Cerrar historial de facturas',exact:true}).click();
+ await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
+ const shortcut=page.getByRole('button',{name:'Compras inteligentes',exact:true});await shortcut.click();
+ const planner=page.getByRole('dialog',{name:'Compras inteligentes',exact:true});
+ const plannerTitle=planner.getByRole('heading',{name:'Compras inteligentes',exact:true});
+ const native=await dragTitle(planner,plannerTitle,50,25);expect(native.after.x-native.before.x).toBeCloseTo(50,0);
+ await planner.getByRole('button',{name:'Cerrar compras inteligentes',exact:true}).click();await expect(planner).toBeHidden();
+ await shortcut.click();await expect(planner).toBeVisible();
+ expect((await planner.boundingBox()).x).toBeCloseTo(native.before.x,0);
+ await page.keyboard.press('Escape');await expect(planner).toBeHidden();expect(backend.commits()).toBe(0);
+});

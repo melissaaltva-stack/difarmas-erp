@@ -512,3 +512,12 @@
     #root .app .farmi-page .commercial-crm .crm-filters>button {grid-column:1/-1}
   }
 }
+
+/* Movable dialogs: screen-only translation, never alter configured dimensions,
+   modal layering, focus management or print geometry. */
+@media screen and (any-pointer:fine){
+ #root .app [data-farmi-moved]{translate:var(--farmi-drag-x,0px) var(--farmi-drag-y,0px)}
+ #root .app [data-farmi-dragging]{user-select:none;transition:none!important}
+ #root .app :is(dialog,[role="dialog"],.modal,.modal-card,.product-edit-modal,.orders-pending-modal,.pos-cash-closure-modal,.pos-cash-movement-modal,.pos-receivables-modal) :is(.modal-head,.modal-header,.dialog-head,.dialog-header,.customer-form-header,.customer-detail-header,.inventory-detail-head,.invoice-history-heading,.invoice-ai-modal-header,.pos-receivables-modal-head,.pos-cash-closure-header,.pos-cash-movement-header,.medication-modal-header,.orders-pending-modal-header,.purchase-detail-heading,.purchase-pricing-header,.returns-modal-head,[data-farmi-drag-handle]){cursor:grab}
+ #root .app [data-farmi-dragging],#root .app [data-farmi-dragging] *:not(button,input,select,textarea,a){cursor:grabbing!important}
+}

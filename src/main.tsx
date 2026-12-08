@@ -9,7 +9,10 @@ import './sales-priority.css';
 import './sales-document.css';
 import {installGlobalSpellcheck} from './services/spanishAccents';
 
+import {installDialogDragging} from './services/dialogDragging';
+
 installGlobalSpellcheck();
+installDialogDragging();
 
 type BoundaryState = { error: string | null };
 
