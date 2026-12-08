@@ -1,4 +1,4 @@
-import {catalogDigest,parseVerifiedCatalog} from './catalogCache';
+import {catalogDigest,parseVerifiedCatalog,reconstructCatalogJson} from './catalogCache';
 import {companyLogoDigest,logoImageSource} from './companyLogo';
 // Experimental selective read. A partial response is never an ErpSnapshot.
 export const historyScopes=['sales','purchases','purchaseCostHistory','inventoryMovements','lotKardex','accountingEntries','paymentTransactions','cashMovements'] as const;
@@ -42,12 +42,22 @@ export async function readSelectiveSnapshot(rpc:SelectiveRpc,options:{deferAccou
  let catalogJson:string|undefined;
  if(isRecord(first.data)&&(Object.prototype.hasOwnProperty.call(first.data,'cached_catalog_sha256')||Object.prototype.hasOwnProperty.call(first.data,'catalog_json')||Object.prototype.hasOwnProperty.call(first.data,'catalog_sha256'))){
   const raw=first.data;
-  if(!useCatalog||!isRecord(raw.state)||Object.prototype.hasOwnProperty.call(raw.state,'products'))throw new Error('Respuesta de caché del catálogo inválida.');
+  if(!useCatalog||!isRecord(raw.state))throw new Error('Respuesta de caché del catálogo inválida.');
+  const includesProducts=Object.prototype.hasOwnProperty.call(raw.state,'products');
   const {cached_catalog_sha256,catalog_json,catalog_sha256,...rest}=raw;
   let products:unknown;
   if(cached_catalog_sha256!==undefined){
-   if(!cachedDigest||!cachedRows||cached_catalog_sha256!==cachedDigest||catalog_json!==undefined||catalog_sha256!==undefined)throw new Error('La caché del catálogo no coincide con el servidor.');
+   if(includesProducts||!cachedDigest||!cachedRows||cached_catalog_sha256!==cachedDigest||catalog_json!==undefined||catalog_sha256!==undefined)throw new Error('La caché del catálogo no coincide con el servidor.');
    products=cachedRows;catalogJson=options.cachedCatalog;
+  }else if(includesProducts){
+   // The server supplied the entire authoritative catalog in ordinary JSON.
+   // Cache only if it can be reconstructed byte-for-byte; otherwise keep the
+   // full server rows and use ordinary transport next time.
+   if(catalog_json!==undefined||typeof catalog_sha256!=='string'||!/^[a-f0-9]{64}$/.test(catalog_sha256))throw new Error('Catálogo incompleto.');
+   const candidate=reconstructCatalogJson(raw.state.products);
+   if(!Array.isArray(raw.state.products)||!raw.state.products.every(isRecord))throw new Error('Catálogo inválido.');
+   products=raw.state.products;
+   if(candidate!==undefined&&await catalogDigest(candidate)===catalog_sha256)catalogJson=candidate;
   }else{
    if(typeof catalog_json!=='string'||typeof catalog_sha256!=='string'||!/^([a-f0-9]{64})$/.test(catalog_sha256))throw new Error('Catálogo incompleto.');
    products=parseVerifiedCatalog(catalog_json);
