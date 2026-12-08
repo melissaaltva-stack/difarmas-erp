@@ -1,3 +1,4 @@
+import {companyLogoDigest,logoImageSource} from './companyLogo';
 // Experimental selective read. A partial response is never an ErpSnapshot.
 export const historyScopes=['sales','purchases','purchaseCostHistory','inventoryMovements','lotKardex','accountingEntries','paymentTransactions','cashMovements'] as const;
 type Scope=typeof historyScopes[number];
@@ -21,9 +22,18 @@ function parseCore(raw:unknown):Core{
 /** Null means only that the new core endpoint is absent. Any malformed page,
  * failure, or changed revision rejects the entire read. No intermediate state
  * or revision is published to the normal snapshot/write path. */
-export async function readSelectiveSnapshot(rpc:SelectiveRpc,options:{deferAccounting?:boolean;deferPurchaseCosts?:boolean;pageConcurrency?:number;adaptive?:boolean}={}):Promise<(Revision&{state:Record<string,unknown>;deferredAccounting?:true;deferredPurchaseCosts?:true})|null>{
- const first=await rpc(options.adaptive?'farmi_candidate_bootstrap':'farmi_candidate_core');
+export async function readSelectiveSnapshot(rpc:SelectiveRpc,options:{deferAccounting?:boolean;deferPurchaseCosts?:boolean;pageConcurrency?:number;adaptive?:boolean;cachedLogo?:string}={}):Promise<(Revision&{state:Record<string,unknown>;deferredAccounting?:true;deferredPurchaseCosts?:true})|null>{
+ const logo=options.adaptive?logoImageSource(options.cachedLogo):undefined;
+ const digest=logo?await companyLogoDigest(logo):undefined;
+ let first=digest?await rpc('farmi_candidate_bootstrap_cached',{p_logo_sha256:digest}):await rpc(options.adaptive?'farmi_candidate_bootstrap':'farmi_candidate_core');
+ if(digest&&first.error&&missing(first.error.code))first=await rpc('farmi_candidate_bootstrap');
  if(first.error){if(missing(first.error.code))return null;throw new Error(first.error.message);}
+ if(isRecord(first.data)&&Object.prototype.hasOwnProperty.call(first.data,'cached_logo_sha256')){
+  const raw=first.data;
+  if(!digest||!logo||raw.cached_logo_sha256!==digest||!isRecord(raw.state)||!isRecord(raw.state.settings)||Object.prototype.hasOwnProperty.call(raw.state.settings,'logoDataUrl'))throw new Error('La caché del logotipo no coincide con el servidor.');
+  const {cached_logo_sha256:_,...rest}=raw;
+  first={data:{...rest,state:{...raw.state,settings:{...raw.state.settings,logoDataUrl:logo}}},error:null};
+ }
  // A compact bootstrap is accepted only from the opt-in endpoint; malformed
  // responses fail closed rather than becoming writable empty histories.
  if(options.adaptive&&isRecord(first.data)&&first.data.complete===true){
