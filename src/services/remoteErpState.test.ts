@@ -392,8 +392,8 @@ describe('incremental purchase save integration',()=>{
     expect(writes).toHaveLength(scenario==='missing'?2:1);
    }
    if(scenario==='edited'||scenario==='missing'){
-    expect(writes.at(-1)?.[0]).toBe('farmi_save_purchase_delta');
-    expect(writes.at(-1)?.[1].p_patch.purchaseCostHistory).toEqual(next.purchaseCostHistory);
+    expect(writes[writes.length-1]?.[0]).toBe('farmi_save_purchase_delta');
+    expect(writes[writes.length-1]?.[1].p_patch.purchaseCostHistory).toEqual(next.purchaseCostHistory);
    }
    if(scenario==='success'){
     const fullBytes=new TextEncoder().encode(JSON.stringify({purchases:next.purchases,purchaseCostHistory:next.purchaseCostHistory,inventoryMovements:next.inventoryMovements,lotKardex:next.lotKardex})).length;
