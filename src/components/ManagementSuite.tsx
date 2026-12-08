@@ -36,13 +36,28 @@ function ProductProfitability({sales,saleAdjustments}:{sales:SaleRecord[];saleAd
   </section>;
 }
 
-export function GoalsSettings({monthlyGoal,setMonthlyGoal,fixedExpenses,setFixedExpenses}:{monthlyGoal:number;setMonthlyGoal:(v:number)=>void;fixedExpenses:number;setFixedExpenses:(v:number)=>void}) {
+export function GoalsSettings({monthlyGoal,fixedExpenses,canEdit,onSave}:{monthlyGoal:number;fixedExpenses:number;canEdit:boolean;onSave:(goal:number,expenses:number)=>boolean}) {
+  const [goal,setGoal]=useState(String(monthlyGoal)),[expenses,setExpenses]=useState(String(fixedExpenses)),[error,setError]=useState('');
+  React.useEffect(()=>{setGoal(String(monthlyGoal));setExpenses(String(fixedExpenses));setError('');},[monthlyGoal,fixedExpenses]);
+  const nextGoal=Number(goal),nextExpenses=Number(expenses);
+  const valid=goal.trim()!==''&&expenses.trim()!==''&&Number.isFinite(nextGoal)&&nextGoal>=0&&Number.isFinite(nextExpenses)&&nextExpenses>=0;
+  const dirty=goal!==String(monthlyGoal)||expenses!==String(fixedExpenses);
+  const save=(event:React.FormEvent<HTMLFormElement>)=>{
+    event.preventDefault();
+    if(!canEdit||!dirty||!valid)return;
+    if(!onSave(nextGoal,nextExpenses)){setError('No se pudieron aplicar los cambios. Revisa la sincronización e inténtalo de nuevo.');return;}
+    setGoal(String(nextGoal));setExpenses(String(nextExpenses));setError('');
+  };
   return <section className="card goal-settings">
     <div className="card-title goal-settings-head"><div><h3>Configuración de metas</h3><p>Ajusta los valores usados en el avance mensual y el punto de equilibrio.</p></div><span className="goal-settings-icon"><DollarSign size={19}/></span></div>
-    <div className="goal-settings-fields">
-      <label className="goal-setting-field" htmlFor="dashboard-monthly-goal"><span className="goal-setting-label">Meta de ventas mensual</span><span className="goal-setting-help">Objetivo total de ventas del mes</span><span className="goal-setting-input"><span aria-hidden="true">L</span><input id="dashboard-monthly-goal" type="number" min="0" step="0.01" inputMode="decimal" value={monthlyGoal} onChange={e=>setMonthlyGoal(Math.max(0,Number(e.target.value)||0))} /></span></label>
-      <label className="goal-setting-field" htmlFor="dashboard-fixed-expenses"><span className="goal-setting-label">Gastos fijos mensuales</span><span className="goal-setting-help">Costos fijos para calcular el equilibrio</span><span className="goal-setting-input"><span aria-hidden="true">L</span><input id="dashboard-fixed-expenses" type="number" min="0" step="0.01" inputMode="decimal" value={fixedExpenses} onChange={e=>setFixedExpenses(Math.max(0,Number(e.target.value)||0))} /></span></label>
-    </div>
+    <form onSubmit={save}>
+      <div className="goal-settings-fields">
+        <label className="goal-setting-field" htmlFor="dashboard-monthly-goal"><span className="goal-setting-label">Meta de ventas mensual</span><span className="goal-setting-help">Objetivo total de ventas del mes</span><span className="goal-setting-input"><span aria-hidden="true">L</span><input id="dashboard-monthly-goal" type="number" min="0" step="0.01" inputMode="decimal" required disabled={!canEdit} value={goal} onChange={e=>{setGoal(e.target.value);setError('');}} /></span></label>
+        <label className="goal-setting-field" htmlFor="dashboard-fixed-expenses"><span className="goal-setting-label">Gastos fijos mensuales</span><span className="goal-setting-help">Costos fijos para calcular el equilibrio</span><span className="goal-setting-input"><span aria-hidden="true">L</span><input id="dashboard-fixed-expenses" type="number" min="0" step="0.01" inputMode="decimal" required disabled={!canEdit} value={expenses} onChange={e=>{setExpenses(e.target.value);setError('');}} /></span></label>
+      </div>
+      {error&&<p role="alert" className="form-error">{error}</p>}
+      <div className="goal-settings-actions"><button type="button" className="secondary" disabled={!dirty} onClick={()=>{setGoal(String(monthlyGoal));setExpenses(String(fixedExpenses));setError('');}}>Cancelar</button><button type="submit" className="primary" disabled={!canEdit||!dirty||!valid}>Guardar cambios</button></div>
+    </form>
   </section>;
 }
 

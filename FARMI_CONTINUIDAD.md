@@ -1,3 +1,6 @@
+## Dashboard — edición de metas sin actualización por tecla
+- Meta mensual y gastos fijos se mantienen en campos de borrador locales, sin modificar indicadores, estado ERP ni persistencia mientras se escribe. Guardar cambios aplica ambos importes en un único evento React, con la guarda de sincronización/roles existente; Cancelar restablece los valores actuales. Se rechazan importes vacíos, negativos o no finitos. Se añadió prueba de escritura lenta, cancelación, único commit de ambos valores y persistencia tras recarga. Pendiente comprobar CI y preview; producción intacta.
+
 ## Ajuste solicitado — Gestión empresarial sin submenú
 - Restaurado exactamente CompanySummary.tsx del commit 61f8860, con las siete tarjetas en la cuadrícula original, sin botones de navegación internos. Se conserva la ubicación en Inteligencia 360 y los permisos introducidos en a5e2ebb/30eff40. Se quita únicamente el CSS de los paneles ocultos, manteniendo el estilo original. Se actualiza la regresión de navegador para comprobar las siete tarjetas visibles y ausencia del submenú. Pendiente validar CI y preview; producción intacta.
 

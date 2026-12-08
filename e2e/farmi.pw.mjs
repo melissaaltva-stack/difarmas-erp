@@ -3039,3 +3039,25 @@ test('enterprise management retains its original seven-card layout inside Intell
  await nav.getByRole('button',{name:'Gestión empresarial',exact:true}).click();await expect(cards).toHaveCount(7);
  expect(backend.commits()).toBe(0);
 });
+
+test('dashboard goal configuration drafts both amounts and commits only on explicit save',async({page})=>{
+ const backend=await setup(page,{fixture:{...empty},persistFixture:true});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const form=page.locator('.goal-settings');
+ const goal=form.locator('#dashboard-monthly-goal'),expenses=form.locator('#dashboard-fixed-expenses');
+ const save=form.getByRole('button',{name:'Guardar cambios',exact:true});
+ await expect(goal).toHaveValue('100000');await expect(expenses).toHaveValue('25000');await expect(save).toBeDisabled();
+ await goal.fill('');await goal.pressSequentially('150000',{delay:120});
+ await expenses.fill('39000');await page.waitForTimeout(1100);
+ expect(backend.commits()).toBe(0);
+ await expect(goal).toHaveValue('150000');await expect(expenses).toHaveValue('39000');
+ await form.getByRole('button',{name:'Cancelar',exact:true}).click();
+ await expect(goal).toHaveValue('100000');await expect(expenses).toHaveValue('25000');
+ expect(backend.commits()).toBe(0);
+ await goal.fill('150000');await expenses.fill('39000');await save.click();
+ await expect.poll(()=>backend.commits()).toBe(1);
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ expect(backend.patches[0]).toMatchObject({monthlyGoal:150000,fixedExpenses:39000});
+ await expect(save).toBeDisabled();
+ await page.reload();await expect(goal).toHaveValue('150000');await expect(expenses).toHaveValue('39000');
+});

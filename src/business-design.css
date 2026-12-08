@@ -579,3 +579,6 @@
 @media screen{
  #root .app .intelligence360-page .company-dashboard{padding:0!important;margin:0!important;min-width:0}
 }
+
+/* Apply dashboard goals only on explicit form submission. */
+@media screen{#root .app .goal-settings-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;margin-top:12px}}
