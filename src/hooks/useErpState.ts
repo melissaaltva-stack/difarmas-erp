@@ -15,7 +15,7 @@ import { loadErpSnapshot, saveErpSnapshot, saveQuotesForUser, saveProductDelta, 
 import { ensureCustomerCodes } from '../services/customerCodeService';
 import { ensureSupplierCodes, nextSupplierCode } from '../services/supplierCodeService';
 import { canWriteSnapshot, guardSnapshotSetter } from '../services/snapshotWriteGuard';
-import { isExpiryAtLeastSixMonths } from '../services/expiryService';
+import {validateProcurementChange,canReceiveProcurement} from '../services/procurement';
 import { isValidDateOnly } from '../utils/dates';
 import { compactCatalogCache, scheduleCatalogCache, sharedCatalogCacheKey, readExactCatalogCache, saveExactCatalogCache, reconstructCatalogJson } from '../services/catalogCache';
 
@@ -1215,10 +1215,11 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   const guardedSetPaymentTransactions = guardSnapshotSetter(setPaymentTransactions, canWriteSnapshotNow);
   const guardedSetMissingProductRequests = guardSnapshotSetter(setMissingProductRequests, canWriteSnapshotNow);
   const guardedSetSupplierReturns = guardSnapshotSetter(setSupplierReturns, canWriteSnapshotNow);
-  const receivePurchaseLogistics=(orderId:string,items:PurchaseItem[]):boolean=>{
+  const receivePurchaseLogistics=async(orderId:string,items:PurchaseItem[]):Promise<boolean>=>{
     if(purchaseCostsDeferred||!canWriteSnapshotNow()||logisticsReceiptInProgress.current.has(orderId))return false;
     const order=purchaseLogistics.find(record=>record.id===orderId);
-    if(!order||order.status==='Recibida'||!items.length)return false;
+    if(!order||order.status==='Recibida'||order.status==='Cancelada'||!items.length||items.some(item=>!products.some(p=>p.id===item.id&&!p.archivedAt)))return false;
+    if(order.procurement&&!canReceiveProcurement(order,products))return false;
     const lineKey=(item:PurchaseItem)=>item.purchaseLineId??String(item.id);
     const orderedByLine=new Map(order.items.map(item=>[lineKey(item),item]));
     const receivedByLine=new Map<string,number>();
@@ -1226,11 +1227,11 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     const batchByLine=new Map<string,number>();
     for(const item of items){
       const key=lineKey(item);const ordered=orderedByLine.get(key);
-      if(!ordered||ordered.id!==item.id||!Number.isFinite(item.qty)||item.qty<=0||!Number.isFinite(item.unitCost)||item.unitCost<0)return false;
+      if(!ordered||ordered.id!==item.id||!Number.isSafeInteger(item.qty)||item.qty<=0||!Number.isFinite(item.unitCost)||item.unitCost<0||(item.baseUnitsPerPurchase??1)!==(ordered.baseUnitsPerPurchase??1))return false;
       batchByLine.set(key,(batchByLine.get(key)??0)+item.qty);
       if((batchByLine.get(key)??0)+(receivedByLine.get(key)??0)>ordered.qty+0.000001)return false;
-      if(!isExpiryAtLeastSixMonths(item.expiry))return false;
-      if(fefoProductIds.includes(item.id)&&!item.lot?.trim())return false;
+      if(item.expiry&&!isValidDateOnly(item.expiry))return false;
+      if(fefoProductIds.includes(item.id)&&(!item.lot?.trim()||!isValidDateOnly(item.expiry)))return false;
     }
     const supplierKey=order.supplier.trim().toLocaleLowerCase();
     const invoiceKey=order.invoiceNumber.trim().toLocaleLowerCase();
@@ -1256,27 +1257,34 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     const remaining=order.items.some(ordered=>ordered.qty>(updatedReceived.filter(item=>lineKey(item)===lineKey(ordered)).reduce((sum,item)=>sum+item.qty,0)+0.000001));
     const shouldRegisterPurchase=!order.purchaseRegistered&&(Boolean(invoiceKey)||!remaining);
     logisticsReceiptInProgress.current.add(orderId);
-    const purchaseId=order.purchaseId??nextPurchaseId();
-    setProducts(updatedProducts);
-    setInventoryMovements(current=>[...current,...createInventoryMovementsForPurchase(products,inventoryItems,purchaseId,nextInventoryMovementId)]);
-    if(newLots.length){setInventoryLots(current=>[...current,...newLots]);setLotKardex(current=>[...current,...lotMovements]);}
-    setPurchaseCostHistory(current=>[
-      ...inventoryItems.map((item):PurchaseCostHistoryEntry=>({id:nextPurchaseCostHistoryId(),purchaseId,productId:item.id,productCode:item.code,productName:item.name,supplier:order.supplier,unitCost:item.unitCost,quantity:item.qty,date:receivedAt})),
-      ...current,
-    ]);
-    if(shouldRegisterPurchase){
-      setPurchases(current=>[{id:purchaseId,supplier:order.supplier,total:order.total,paymentMethod:order.paymentMethod,date:receivedAt,invoiceNumber:order.invoiceNumber,invoiceDate:order.invoiceDate,notes:order.notes,paymentTerms:order.paymentTerms,dueDate:order.paymentMethod==='Crédito'?order.dueDate:undefined},...current]);
-      if(order.paymentMethod==='Crédito'){
-        const payable=createPayableFromPurchase(order.items,order.supplier,order.dueDate,new Date(),purchaseId,order.invoiceNumber,nextPayableId());
-        setPayables(current=>[...current,{...payable,total:order.total}]);
-      }
-    }
-    setPurchaseLogistics(current=>current.map(record=>record.id===orderId?{...record,purchaseId,purchaseRegistered:record.purchaseRegistered||shouldRegisterPurchase,receivedItems:updatedReceived,status:remaining?'Recepción parcial':'Recibida',receivedAt}:record));
-    return true;
+    try{
+      const purchaseId=order.purchaseId??nextPurchaseId();
+      const nextMovements=[...inventoryMovements,...createInventoryMovementsForPurchase(products,inventoryItems,purchaseId,nextInventoryMovementId)];
+      const nextLots=newLots.length?[...inventoryLots,...newLots]:inventoryLots;
+      const nextKardex=lotMovements.length?[...lotKardex,...lotMovements]:lotKardex;
+      const nextHistory=[...inventoryItems.map((item):PurchaseCostHistoryEntry=>({id:nextPurchaseCostHistoryId(),purchaseId,productId:item.id,productCode:item.code,productName:item.name,supplier:order.supplier,unitCost:item.unitCost,quantity:item.qty,date:receivedAt})),...purchaseCostHistory];
+      const nextPurchases:PurchaseRecord[]=shouldRegisterPurchase?[{id:purchaseId,supplier:order.supplier,total:order.total,paymentMethod:order.paymentMethod,date:receivedAt,invoiceNumber:order.invoiceNumber,invoiceDate:order.invoiceDate,notes:order.notes,paymentTerms:order.paymentTerms,dueDate:order.paymentMethod==='Crédito'?order.dueDate:undefined},...purchases]:purchases;
+      const nextPayables=shouldRegisterPurchase&&order.paymentMethod==='Crédito'?[...payables,{...createPayableFromPurchase(order.items,order.supplier,order.dueDate,new Date(),purchaseId,order.invoiceNumber,nextPayableId()),total:order.total}]:payables;
+      const nextOrders:PurchaseLogisticsRecord[]=purchaseLogistics.map(record=>record.id===orderId?{...record,purchaseId,purchaseRegistered:record.purchaseRegistered||shouldRegisterPurchase,receivedItems:updatedReceived,status:remaining?'Recepción parcial':'Recibida',receivedAt}:record);
+      const nextSnapshot={...snapshot,products:updatedProducts,inventoryMovements:nextMovements,inventoryLots:nextLots,lotKardex:nextKardex,purchaseCostHistory:nextHistory,purchases:nextPurchases,payables:nextPayables,purchaseLogistics:nextOrders};
+      // Use the existing locked purchase/logistics contract; no UI state is
+      // published before the server acknowledges the whole transaction.
+      return await confirmSaleSnapshot(nextSnapshot,()=>{
+        setProducts(updatedProducts);setInventoryMovements(nextMovements);setInventoryLots(nextLots);setLotKardex(nextKardex);setPurchaseCostHistory(nextHistory);setPurchases(nextPurchases);setPayables(nextPayables);setPurchaseLogistics(nextOrders);
+      });
+    }finally{logisticsReceiptInProgress.current.delete(orderId);}
+  };
+  const saveProcurement=async(record:PurchaseLogisticsRecord):Promise<boolean>=>{
+    if(!canWriteSnapshotNow())return false;
+    const previous=purchaseLogistics.find(order=>order.id===record.id);
+    const issue=validateProcurementChange(previous,record,products);
+    if(issue)throw new Error(issue);
+    const next=previous?purchaseLogistics.map(order=>order.id===record.id?record:order):[record,...purchaseLogistics];
+    return confirmSaleSnapshot({...snapshot,purchaseLogistics:next},()=>setPurchaseLogistics(next));
   };
 
   const guardedSetPurchaseLogistics=guardSnapshotSetter(setPurchaseLogistics,canWriteSnapshotNow);
   const guardedSetSaleAdjustments = guardSnapshotSetter(setSaleAdjustments, canWriteSnapshotNow);
 
-  return {active,setActive,accountingDeferred,purchaseCostsDeferred,applyPhysicalCount,saveAccounting,saveFinance,saveDocumentSettings,inventoryTransfers,createInventoryTransfer,receiveInventoryTransfer,fractionInventoryProduct,purchaseLogistics,setPurchaseLogistics:guardedSetPurchaseLogistics,inventoryLots,lotKardex,fefoProductIds,registerOpeningLot,activateFefo,adjustInventoryLot,hrEmployees,setHrEmployees:guardedSetHrEmployees,hrAttendance,setHrAttendance:guardedSetHrAttendance,hrLeaveRequests,setHrLeaveRequests:guardedSetHrLeaveRequests,accountingAccounts,setAccountingAccounts:guardedSetAccountingAccounts,accountingEntries,setAccountingEntries:guardedSetAccountingEntries,orders,saveOrder,saveWebOrder,updateOrder,deleteOrder,customers,setCustomers:guardedSetCustomers,quotes,setQuotes:guardedSetQuotes,saveQuote,suppliers,createSupplier,setSuppliers:guardedSetSuppliers,products,setProducts:guardedSetProducts,search,setSearch,monthlyGoal,setMonthlyGoal:guardedSetMonthlyGoal,fixedExpenses,setFixedExpenses:guardedSetFixedExpenses,settings,setSettings:guardedSetSettings,showForm,setShowForm,editing,setEditing,cart,setCart,saleType,setSaleType,payment,setPayment,saleSearch,setSaleSearch,purchaseCart,setPurchaseCart,purchaseSearch,setPurchaseSearch,purchaseSupplier,setPurchaseSupplier,sales,setSales:guardedSetSales,purchases,purchaseCostHistory,receivePurchaseLogistics,expenses,setExpenses:guardedSetExpenses,receivables,setReceivables:guardedSetReceivables,payables,setPayables:guardedSetPayables,inventoryMovements,cashClosures,setCashClosures:guardedSetCashClosures,cashMovements,setCashMovements:guardedSetCashMovements,cashOpenings,setCashOpenings:guardedSetCashOpenings,paymentTransactions,setPaymentTransactions:guardedSetPaymentTransactions,missingProductRequests,setMissingProductRequests:guardedSetMissingProductRequests,supplierReturns,setSupplierReturns:guardedSetSupplierReturns,saleAdjustments,setSaleAdjustments:guardedSetSaleAdjustments,recordSupplierDispatch,resolveSupplierReturn,recordSaleAdjustment,recordMissingProduct,filtered,recordSale,updateStandardInvoice,saveProduct,importProducts,deleteProduct,restoreProduct,receivePurchase,syncStatus,syncError,remoteReady,retrySync,canRetrySync,recoveryChecking};
+  return {active,setActive,accountingDeferred,purchaseCostsDeferred,applyPhysicalCount,saveAccounting,saveFinance,saveDocumentSettings,inventoryTransfers,createInventoryTransfer,receiveInventoryTransfer,fractionInventoryProduct,purchaseLogistics,saveProcurement,setPurchaseLogistics:guardedSetPurchaseLogistics,inventoryLots,lotKardex,fefoProductIds,registerOpeningLot,activateFefo,adjustInventoryLot,hrEmployees,setHrEmployees:guardedSetHrEmployees,hrAttendance,setHrAttendance:guardedSetHrAttendance,hrLeaveRequests,setHrLeaveRequests:guardedSetHrLeaveRequests,accountingAccounts,setAccountingAccounts:guardedSetAccountingAccounts,accountingEntries,setAccountingEntries:guardedSetAccountingEntries,orders,saveOrder,saveWebOrder,updateOrder,deleteOrder,customers,setCustomers:guardedSetCustomers,quotes,setQuotes:guardedSetQuotes,saveQuote,suppliers,createSupplier,setSuppliers:guardedSetSuppliers,products,setProducts:guardedSetProducts,search,setSearch,monthlyGoal,setMonthlyGoal:guardedSetMonthlyGoal,fixedExpenses,setFixedExpenses:guardedSetFixedExpenses,settings,setSettings:guardedSetSettings,showForm,setShowForm,editing,setEditing,cart,setCart,saleType,setSaleType,payment,setPayment,saleSearch,setSaleSearch,purchaseCart,setPurchaseCart,purchaseSearch,setPurchaseSearch,purchaseSupplier,setPurchaseSupplier,sales,setSales:guardedSetSales,purchases,purchaseCostHistory,receivePurchaseLogistics,expenses,setExpenses:guardedSetExpenses,receivables,setReceivables:guardedSetReceivables,payables,setPayables:guardedSetPayables,inventoryMovements,cashClosures,setCashClosures:guardedSetCashClosures,cashMovements,setCashMovements:guardedSetCashMovements,cashOpenings,setCashOpenings:guardedSetCashOpenings,paymentTransactions,setPaymentTransactions:guardedSetPaymentTransactions,missingProductRequests,setMissingProductRequests:guardedSetMissingProductRequests,supplierReturns,setSupplierReturns:guardedSetSupplierReturns,saleAdjustments,setSaleAdjustments:guardedSetSaleAdjustments,recordSupplierDispatch,resolveSupplierReturn,recordSaleAdjustment,recordMissingProduct,filtered,recordSale,updateStandardInvoice,saveProduct,importProducts,deleteProduct,restoreProduct,receivePurchase,syncStatus,syncError,remoteReady,retrySync,canRetrySync,recoveryChecking};
 }
