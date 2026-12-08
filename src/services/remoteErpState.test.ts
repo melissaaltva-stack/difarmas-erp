@@ -363,3 +363,43 @@ it('omits a deferred accounting ledger from ordinary writes and rejects accident
   expect(hasDeferredAccounting('ledger')).toBe(false);
  }finally{vi.unstubAllEnvs();}
 });
+
+describe('incremental purchase save integration',()=>{
+ it.each(['success','missing','conflict','edited'] as const)('handles %s without losing historical rows',async scenario=>{
+  vi.resetModules();vi.clearAllMocks();vi.stubEnv('VITE_FARMI_SHARED_INVENTORY','true');vi.stubEnv('VITE_FARMI_SELECTIVE_READ','false');vi.stubEnv('VITE_FARMI_INCREMENTAL_PURCHASE','true');
+  try{
+   const {loadErpSnapshot,savePurchaseDelta}=await import('./remoteErpState');
+   const rev={inventory_revision:'inv1',personal_revision:'own1'};
+   const old=Array.from({length:2500},(_,i)=>({id:i+1}));
+   mocks.client.rpc.mockResolvedValueOnce({data:{...rev,state:{...emptySnapshot,products:[{id:1,stock:10}],purchases:old,purchaseCostHistory:old,inventoryMovements:old,lotKardex:[{id:'old-lot'}]}},error:null});
+   const before=(await loadErpSnapshot('purchase-test'))!;
+   const purchase={id:2501} as typeof before.purchases[number];
+   const cost={id:2501} as NonNullable<typeof before.purchaseCostHistory>[number];
+   const move={id:2501} as typeof before.inventoryMovements[number];
+   const lotMove={id:'new-lot'} as NonNullable<typeof before.lotKardex>[number];
+   const products=[{...before.products[0],stock:12}];
+   const purchases=[purchase,...before.purchases];
+   const next={...before,products,purchases,purchaseCostHistory:[cost,...before.purchaseCostHistory!],inventoryMovements:[...before.inventoryMovements,move],lotKardex:[...before.lotKardex!,lotMove]};
+   if(scenario==='edited')next.purchaseCostHistory[1]={...next.purchaseCostHistory[1],unitCost:999};
+   if(scenario==='missing')mocks.client.rpc.mockResolvedValueOnce({data:null,error:{code:'PGRST202',message:'Missing function'}});
+   if(scenario==='conflict')mocks.client.rpc.mockResolvedValueOnce({data:null,error:{code:'40001',message:'Conflict'}});
+   else mocks.client.rpc.mockResolvedValueOnce({data:{inventory_revision:'inv2',personal_revision:'own2'},error:null});
+   if(scenario==='conflict')await expect(savePurchaseDelta('purchase-test',next)).rejects.toThrow(/Otra sesión/);
+   else await savePurchaseDelta('purchase-test',next);
+   const writes=mocks.client.rpc.mock.calls.slice(1);
+   if(scenario!=='edited'){
+    expect(writes[0]).toEqual(['farmi_candidate_purchase_incremental',{p_inventory_revision:'inv1',p_personal_revision:'own1',p_changed_products:products,p_patch:{},p_additions:{purchases:[purchase],purchaseCostHistory:[cost],inventoryMovements:[move],lotKardex:[lotMove]}}]);
+    expect(writes).toHaveLength(scenario==='missing'?2:1);
+   }
+   if(scenario==='edited'||scenario==='missing'){
+    expect(writes.at(-1)?.[0]).toBe('farmi_save_purchase_delta');
+    expect(writes.at(-1)?.[1].p_patch.purchaseCostHistory).toEqual(next.purchaseCostHistory);
+   }
+   if(scenario==='success'){
+    const fullBytes=new TextEncoder().encode(JSON.stringify({purchases:next.purchases,purchaseCostHistory:next.purchaseCostHistory,inventoryMovements:next.inventoryMovements,lotKardex:next.lotKardex})).length;
+    const deltaBytes=new TextEncoder().encode(JSON.stringify(writes[0][1].p_additions)).length;
+    console.log('FARMI_PURCHASE_RPC '+JSON.stringify({fullBytes,deltaBytes,oldRows:7501,newRows:4}));
+   }
+  }finally{vi.unstubAllEnvs();}
+ });
+});
