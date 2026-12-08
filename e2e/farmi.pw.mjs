@@ -2658,6 +2658,21 @@ for(const dark of [false,true]){
   await verifyLayout('procurement-'+theme+'-mobile-editor',false);
   await page.getByRole('button',{name:'Volver',exact:true}).click();
   await page.getByRole('button',{name:'Nueva solicitud',exact:true}).click();
+  // Check precisely the uneven controls seen in the user's desktop screenshot.
+  await page.setViewportSize({width:1440,height:900});
+  const measures=await page.locator('#procurement-panel').evaluate(panel=>{
+   const rect=selector=>{const el=panel.querySelector(selector);const r=el.getBoundingClientRect();return {height:r.height,top:r.top,bottom:r.bottom,textAlign:getComputedStyle(el).textAlign};};
+   return {supplier:rect('.procurement-supplier-row select'),add:rect('.procurement-supplier-row button'),search:rect('.procurement-search-toolbar .search'),manual:rect('.procurement-search-toolbar button'),date:rect('.procurement-document-fields input'),notes:rect('.procurement-document-fields textarea'),label:rect('.procurement-supplier-row label'),empty:rect('.procurement-products-table .procurement-inline-empty')};
+  });
+  expect(measures.supplier.height).toBeGreaterThanOrEqual(34);
+  expect(Math.abs(measures.supplier.height-measures.add.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(measures.supplier.bottom-measures.add.bottom)).toBeLessThanOrEqual(1);
+  expect(Math.abs(measures.search.height-measures.manual.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(measures.date.top-measures.notes.top)).toBeLessThanOrEqual(1);
+  expect(measures.notes.height).toBeLessThanOrEqual(40);
+  expect(measures.empty.height).toBeLessThanOrEqual(48);
+  await verifyLayout('procurement-'+theme+'-desktop-new-compact',!dark);
+  await page.setViewportSize({width:390,height:844});
   await page.getByRole('textbox',{name:'Buscar producto para cotizar'}).fill('Producto no registrado de auditoría');
   await page.getByRole('button',{name:'Agregar producto no registrado',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'Producto no registrado'});
