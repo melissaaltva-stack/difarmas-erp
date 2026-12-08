@@ -233,3 +233,31 @@ describe('exact catalog cache handshake',()=>{
   }finally{vi.unstubAllGlobals();}
  });
 });
+
+describe('ordinary catalog cache miss transport',()=>{
+ const products=[{id:1,stock:3,retail:22}];
+ const raw='[{"id": 1, "stock": 3, "retail": 22}]';
+ const hash='ab'.repeat(32);
+ const payload={...rev,complete:true,state:{products},catalog_sha256:hash};
+ it('reconstructs cache bytes without an escaped duplicate array',async()=>{
+  vi.stubGlobal('crypto',{subtle:{digest:vi.fn(async(_algorithm:unknown,input:Uint8Array)=>new Uint8Array(32).fill(new TextDecoder().decode(input)===raw?0xab:0xcd).buffer)}});
+  try{
+   const rpc=vi.fn<SelectiveRpc>().mockResolvedValueOnce({data:payload,error:null});
+   expect(await readSelectiveSnapshot(rpc,{adaptive:true,catalogCache:true})).toEqual({...rev,state:{products},catalogJson:raw});
+  }finally{vi.unstubAllGlobals();}
+ });
+ it('uses the full authoritative response but does not cache unconfirmed serialization',async()=>{
+  vi.stubGlobal('crypto',{subtle:{digest:vi.fn(async()=>new Uint8Array(32).fill(0xcd).buffer)}});
+  try{
+   const rpc=vi.fn<SelectiveRpc>().mockResolvedValueOnce({data:payload,error:null});
+   expect(await readSelectiveSnapshot(rpc,{adaptive:true,catalogCache:true})).toEqual({...rev,state:{products}});
+  }finally{vi.unstubAllGlobals();}
+ });
+ it('rejects duplicate IDs even on ordinary full transport',async()=>{
+  vi.stubGlobal('crypto',{subtle:{digest:vi.fn(async()=>new Uint8Array(32).fill(0xab).buffer)}});
+  try{
+   const rpc=vi.fn<SelectiveRpc>().mockResolvedValueOnce({data:{...payload,state:{products:[{id:1},{id:1}]}},error:null});
+   await expect(readSelectiveSnapshot(rpc,{adaptive:true,catalogCache:true})).rejects.toThrow(/Catálogo inválido/);
+  }finally{vi.unstubAllGlobals();}
+ });
+});

@@ -1,4 +1,4 @@
-import {catalogDigest,parseVerifiedCatalog,reconstructCatalogJson} from './catalogCache';
+import {catalogDigest,parseVerifiedCatalog,reconstructCatalogJson,validCatalogRows} from './catalogCache';
 import {companyLogoDigest,logoImageSource} from './companyLogo';
 // Experimental selective read. A partial response is never an ErpSnapshot.
 export const historyScopes=['sales','purchases','purchaseCostHistory','inventoryMovements','lotKardex','accountingEntries','paymentTransactions','cashMovements'] as const;
@@ -55,7 +55,7 @@ export async function readSelectiveSnapshot(rpc:SelectiveRpc,options:{deferAccou
    // full server rows and use ordinary transport next time.
    if(catalog_json!==undefined||typeof catalog_sha256!=='string'||!/^[a-f0-9]{64}$/.test(catalog_sha256))throw new Error('Catálogo incompleto.');
    const candidate=reconstructCatalogJson(raw.state.products);
-   if(!Array.isArray(raw.state.products)||!raw.state.products.every(isRecord))throw new Error('Catálogo inválido.');
+   if(!validCatalogRows(raw.state.products))throw new Error('Catálogo inválido.');
    products=raw.state.products;
    if(candidate!==undefined&&await catalogDigest(candidate)===catalog_sha256)catalogJson=candidate;
   }else{

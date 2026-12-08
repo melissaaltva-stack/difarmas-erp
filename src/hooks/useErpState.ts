@@ -17,7 +17,7 @@ import { ensureSupplierCodes, nextSupplierCode } from '../services/supplierCodeS
 import { canWriteSnapshot, guardSnapshotSetter } from '../services/snapshotWriteGuard';
 import { isExpiryAtLeastSixMonths } from '../services/expiryService';
 import { isValidDateOnly } from '../utils/dates';
-import { compactCatalogCache, scheduleCatalogCache, sharedCatalogCacheKey, readExactCatalogCache, saveExactCatalogCache } from '../services/catalogCache';
+import { compactCatalogCache, scheduleCatalogCache, sharedCatalogCacheKey, readExactCatalogCache, saveExactCatalogCache, reconstructCatalogJson } from '../services/catalogCache';
 
 const initialProducts: Product[] = [
   { id: 1, code: '750100000001', name: 'Eutirox 50 mcg', category: 'Medicamentos', laboratory: 'Merck', presentation: 'Caja x 50 tabletas', cost: 250, retail: 330, wholesale: 310, stock: 18, minStock: 8, lot: 'EUT-2607', expiry: '2027-07-31', supplier: 'Distribuidora Nacional' },
@@ -279,7 +279,10 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     const key=scopedKey(sharedCatalogCacheKey);
     return scheduleCatalogCache(()=>{
       const verified=verifiedCatalogCache.current;
-      if(import.meta.env.VITE_FARMI_CACHE_CATALOG==='true'&&verified?.userId===userId&&verified.products===products&&saveExactCatalogCache(key,verified.raw))return;
+      if(import.meta.env.VITE_FARMI_CACHE_CATALOG==='true'){
+        const candidate=verified?.userId===userId&&verified.products===products?verified.raw:reconstructCatalogJson(products);
+        if(candidate!==undefined&&saveExactCatalogCache(key,candidate))return;
+      }
       saveStoredJson(key,compactCatalogCache(products));
     });
   },[products,remoteReady,syncStatus,userId,demoMode,allowLocalWrite]);

@@ -2401,7 +2401,8 @@ test.describe('selective opt-in synthetic browser',()=>{
   const backend=await setup(page,{fixture:{...empty,products:initial}});
   backend.release();
   const reads=[];
-  const raw=()=>JSON.stringify(rows,null,1);
+  const pgJson=value=>value===null||typeof value!=='object'?JSON.stringify(value):Array.isArray(value)?'['+value.map(pgJson).join(', ')+']':'{'+Object.keys(value).sort((a,b)=>Buffer.byteLength(a)-Buffer.byteLength(b)||Buffer.compare(Buffer.from(a),Buffer.from(b))).map(key=>JSON.stringify(key)+': '+pgJson(value[key])).join(', ')+'}';
+  const raw=()=>pgJson(rows);
   const digest=()=>createHash('sha256').update(raw(),'utf8').digest('hex');
   const key='farmi_account_11111111-1111-4111-8111-111111111111_farmi_shared_catalog_cache_v1';
   await page.route('**/rest/v1/rpc/farmi_candidate_bootstrap_catalog',async route=>{
@@ -2409,8 +2410,9 @@ test.describe('selective opt-in synthetic browser',()=>{
    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors,body:''});
    const args=route.request().postDataJSON();reads.push(args);
    const {products,...state}=empty;
-   const catalog=args.p_catalog_sha256===digest()?{cached_catalog_sha256:digest()}:{catalog_json:raw(),catalog_sha256:digest()};
-   return route.fulfill({status:200,headers:cors,json:{inventory_revision:revision,personal_revision:null,complete:true,state,...catalog}});
+   const hit=args.p_catalog_sha256===digest();
+   const catalog=hit?{cached_catalog_sha256:digest()}:{catalog_sha256:digest()};
+   return route.fulfill({status:200,headers:cors,json:{inventory_revision:revision,personal_revision:null,complete:true,state:hit?state:{...state,products:rows},...catalog}});
   });
   const synced=async()=>await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
   await page.goto('/');await synced();

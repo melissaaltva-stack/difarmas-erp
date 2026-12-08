@@ -27,14 +27,17 @@ export function parseVerifiedCatalog(raw:unknown):Product[]|undefined{
  if(typeof raw!=='string'||raw.length>maxVerifiedCatalogBytes)return undefined;
  try{
   const rows:unknown=JSON.parse(raw);
-  if(!Array.isArray(rows))return undefined;
-  const ids=new Set<number>();
-  for(const p of rows){
-   if(!p||typeof p!=='object'||Array.isArray(p)||typeof p.id!=='number'||!Number.isSafeInteger(p.id)||ids.has(p.id))return undefined;
-   ids.add(p.id);
-  }
-  return rows as Product[];
+  return validCatalogRows(rows)?rows:undefined;
  }catch{return undefined;}
+}
+export function validCatalogRows(rows:unknown):rows is Product[]{
+ if(!Array.isArray(rows))return false;
+ const ids=new Set<number>();
+ for(const p of rows){
+  if(!p||typeof p!=='object'||Array.isArray(p)||typeof p.id!=='number'||!Number.isSafeInteger(p.id)||ids.has(p.id))return false;
+  ids.add(p.id);
+ }
+ return true;
 }
 export async function catalogDigest(raw:string):Promise<string|undefined>{
  if(!globalThis.crypto?.subtle||raw.length>maxVerifiedCatalogBytes)return undefined;
