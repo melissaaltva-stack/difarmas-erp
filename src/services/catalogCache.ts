@@ -53,3 +53,32 @@ export function saveExactCatalogCache(key:string,raw:string):boolean{
  if(!rows||rows.some(p=>typeof p.imageUrl==='string'&&/^data:image\//i.test(p.imageUrl)))return false;
  try{localStorage.setItem(key,raw);return true;}catch{return false;}
 }
+
+/** Best-effort reconstruction of jsonb text: exact hash confirmation is still
+ * mandatory. Numeric formatting or encoding differences simply disable reuse. */
+export function reconstructCatalogJson(rows:unknown):string|undefined{
+ if(!Array.isArray(rows))return undefined;
+ try{
+  const encoder=new TextEncoder();
+  const keyBytes=new Map<string,Uint8Array>();
+  const bytes=(key:string)=>{let b=keyBytes.get(key);if(!b){b=encoder.encode(key);keyBytes.set(key,b);}return b;};
+  const compare=(a:string,b:string)=>{
+   const x=bytes(a),y=bytes(b);
+   if(x.length!==y.length)return x.length-y.length;
+   for(let i=0;i<x.length;i++)if(x[i]!==y[i])return x[i]-y[i];
+   return 0;
+  };
+  const encode=(value:unknown):string=>{
+   if(value===null||typeof value==='boolean'||typeof value==='string')return JSON.stringify(value);
+   if(typeof value==='number'&&Number.isFinite(value))return JSON.stringify(value);
+   if(Array.isArray(value))return '['+value.map(encode).join(', ')+']';
+   if(value&&typeof value==='object'){
+    const record=value as Record<string,unknown>;
+    return '{'+Object.keys(record).sort(compare).map(k=>JSON.stringify(k)+': '+encode(record[k])).join(', ')+'}';
+   }
+   throw new Error('Invalid JSON value');
+  };
+  const raw=encode(rows);
+  return parseVerifiedCatalog(raw)?raw:undefined;
+ }catch{return undefined;}
+}
