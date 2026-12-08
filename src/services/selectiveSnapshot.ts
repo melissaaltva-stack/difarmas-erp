@@ -21,9 +21,17 @@ function parseCore(raw:unknown):Core{
 /** Null means only that the new core endpoint is absent. Any malformed page,
  * failure, or changed revision rejects the entire read. No intermediate state
  * or revision is published to the normal snapshot/write path. */
-export async function readSelectiveSnapshot(rpc:SelectiveRpc,options:{deferAccounting?:boolean;deferPurchaseCosts?:boolean;pageConcurrency?:number}={}):Promise<(Revision&{state:Record<string,unknown>;deferredAccounting?:true;deferredPurchaseCosts?:true})|null>{
- const first=await rpc('farmi_candidate_core');
+export async function readSelectiveSnapshot(rpc:SelectiveRpc,options:{deferAccounting?:boolean;deferPurchaseCosts?:boolean;pageConcurrency?:number;adaptive?:boolean}={}):Promise<(Revision&{state:Record<string,unknown>;deferredAccounting?:true;deferredPurchaseCosts?:true})|null>{
+ const first=await rpc(options.adaptive?'farmi_candidate_bootstrap':'farmi_candidate_core');
  if(first.error){if(missing(first.error.code))return null;throw new Error(first.error.message);}
+ // A compact bootstrap is accepted only from the opt-in endpoint; malformed
+ // responses fail closed rather than becoming writable empty histories.
+ if(options.adaptive&&isRecord(first.data)&&first.data.complete===true){
+  const raw=first.data;
+  if(!validRevision(raw)||!isRecord(raw.state)||Object.prototype.hasOwnProperty.call(raw,'history_counts'))throw new Error('Respuesta inicial compacta inválida.');
+  for(const scope of historyScopes)if(Object.prototype.hasOwnProperty.call(raw.state,scope)&&(!Array.isArray(raw.state[scope])||!(raw.state[scope] as unknown[]).every(isRecord)))throw new Error('Historial compacto inválido.');
+  return {state:{...raw.state},inventory_revision:raw.inventory_revision,personal_revision:raw.personal_revision};
+ }
  const core=parseCore(first.data);
  const state={...core.state};
  const limit=250;
