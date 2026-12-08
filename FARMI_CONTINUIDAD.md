@@ -2,6 +2,10 @@
 Actualizado: 2026-12-08 (America/Tegucigalpa).
 Este archivo es el punto de partida para continuar Farmi desde cualquier chat. Consultar el HEAD de la rama y la evidencia actual antes de modificar código: el registro puede quedar desactualizado. Actualizar este mismo archivo al finalizar cada bloque de trabajo.
 
+## Inteligencia 360 — navegación compacta
+- Se separó el contenido en botones Resumen, Rentabilidad, Rotación, Vencimientos, Márgenes, Clientes inactivos, Comisiones y Rotación histórica (solo entorno de pruebas autorizado). Solo la sección activa es visible. Resumen conserva indicadores, gráfica y recomendaciones que navegan a su análisis. Comisiones conserva parámetros al cambiar de sección; la simulación histórica no consulta datos hasta abrirla. Se mantienen cálculos, alcance, permisos y exportaciones existentes. CSS compacto adaptable al estilo Farmi.
+- Se actualizó la prueba de comisiones para navegar por su botón y se añadió una prueba de navegación, exclusividad de vistas, conservación de parámetros y geometría móvil. Pendiente comprobar CI y preview. Sin modificaciones comerciales ni de producción.
+
 ## Primera carga de Pedidos y Redes sociales
 - Se detectó que ambos módulos iniciaban una consulta independiente de farmi_account_workspaces únicamente al entrar; la importación anticipada del módulo no calentaba los datos. Se inicia la lectura autorizada de ambos espacios y la importación de sus módulos al expandir Facturación, después de la sincronización principal. La intención se conserva por sesión para reutilizar peticiones; no se añade tráfico al inicio de sesión.
 - Se preservan permisos, validación de revisión, recuperación de errores y cola de escritura. La precarga no crea registros faltantes ni escribe borradores: la inicialización permanece condicionada al editor activo. No se modifica la base de datos.

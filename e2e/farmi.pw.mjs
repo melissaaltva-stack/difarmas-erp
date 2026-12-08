@@ -1705,6 +1705,7 @@ test('seller commission report deducts adjustments and exports filtered estimate
  await page.goto('/');
  await expect(page.locator('.topbar')).toBeVisible();
  await page.getByRole('button',{name:'Inteligencia 360',exact:true}).click();
+ await page.getByRole('navigation',{name:'Secciones de Inteligencia 360'}).getByRole('button',{name:'Comisiones',exact:true}).click();
  const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Comisiones y metas por vendedor',exact:true})});
  await expect(panel).toBeVisible();
  await panel.getByLabel('Comisión (%)').fill('5');
@@ -2990,5 +2991,36 @@ test('inventory pagination preserves the list viewport and outer scroll even on 
   await prev.click();await expect(rows).toHaveCount(25);await prev.click();await expect(pager).toContainText('Página 1 de 3');
   expect((await read()).height).toBeCloseTo(start.height,0);
  }
+ expect(backend.commits()).toBe(0);
+});
+
+test('Intelligence 360 shows one compact section at a time and preserves commission parameters',async({page})=>{
+ const backend=await setup(page,{fixture:visualFixture});backend.release();
+ await page.setViewportSize({width:1280,height:800});
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Inteligencia 360',null,'Inteligencia 360',false);
+ const nav=page.getByRole('navigation',{name:'Secciones de Inteligencia 360'});
+ const overview=page.getByRole('region',{name:'Resumen de Inteligencia 360'});
+ await expect(overview).toBeVisible();await expect(nav.getByRole('button',{name:'Resumen',exact:true})).toHaveAttribute('aria-pressed','true');
+ await expect(page.getByRole('heading',{name:'Comisiones y metas por vendedor',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('textbox',{name:'Buscar registro'})).toHaveCount(0);
+ await overview.getByRole('button',{name:/productos sin venta neta/}).click();
+ await expect(nav.getByRole('button',{name:'Rotación',exact:true})).toHaveAttribute('aria-pressed','true');
+ for(const name of ['Rentabilidad','Rotación','Vencimientos','Márgenes','Clientes inactivos']){
+  await nav.getByRole('button',{name,exact:true}).click();await expect(overview).toHaveCount(0);
+  await expect(page.getByRole('region',{name,exact:true})).toBeVisible();
+  await expect(page.getByRole('textbox',{name:'Buscar registro'})).toBeVisible();
+  await expect(nav.locator('button[aria-pressed="true"]')).toHaveCount(1);
+ }
+ await nav.getByRole('button',{name:'Comisiones',exact:true}).click();
+ await page.getByLabel('Comisión (%)').fill('5');
+ await nav.getByRole('button',{name:'Resumen',exact:true}).click();
+ await expect(overview).toBeVisible();await expect(page.getByLabel('Comisión (%)')).toBeHidden();
+ await nav.getByRole('button',{name:'Comisiones',exact:true}).click();
+ await expect(page.getByLabel('Comisión (%)')).toHaveValue('5');
+ await page.setViewportSize({width:390,height:844});
+ await nav.getByRole('button',{name:'Resumen',exact:true}).click();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
+ await expect(nav.getByRole('button',{name:'Clientes inactivos',exact:true})).toBeVisible();
  expect(backend.commits()).toBe(0);
 });

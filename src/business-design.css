@@ -548,3 +548,29 @@
    #root .app .inventory-products-scroll[data-paginated="true"]{height:clamp(240px,calc(100dvh - 330px),520px)}
  }
 }
+
+/* Intelligence 360: one compact workspace at a time; ordinary Farmi buttons. */
+@media screen{
+ #root .app .farmi-page .intelligence360-page{gap:10px;min-width:0}
+ #root .app .intelligence360-nav{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px;min-width:0}
+ #root .app .intelligence360-nav button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--farmi-page-control-height,36px);padding:6px 12px;white-space:nowrap;flex:0 0 auto}
+ #root .app .intelligence360-nav button svg{flex-shrink:0}
+ #root .app .intelligence360-overview{display:grid;gap:10px;min-width:0}
+ #root .app .intelligence360-summary-metrics{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+ #root .app .intelligence360-summary-metrics .metric{padding:10px;min-width:0;gap:5px}
+ #root .app .intelligence360-summary-metrics .metric strong{font-size:clamp(16px,1.5vw,22px);overflow-wrap:anywhere}
+ #root .app .intelligence360-panels{gap:10px}
+ #root .app .intelligence360-panels>.card{padding:12px;min-width:0}
+ #root .app .intelligence360-chart{gap:8px;margin:8px 0}
+ #root .app .intelligence360-recs{gap:6px;margin-top:8px}
+ #root .app .intelligence360-scope{margin:0}
+ #root .app .intelligence360-detail{min-width:0}
+ #root .app .intelligence360-toolbar{margin:8px 0;gap:8px}
+ #root .app .intelligence360-toolbar .search{flex:1 1 200px;min-width:0}
+ #root .app .intelligence360-toolbar .search input{min-width:0;width:100%}
+ #root .app .intelligence360-section{min-width:0}
+ #root .app .intelligence360-section[hidden]{display:none!important}
+ @media(max-width:1000px){#root .app .intelligence360-summary-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+ @media(max-width:760px){#root .app .intelligence360-nav button{flex:1 1 140px;white-space:normal}}
+ @media(max-width:360px){#root .app .intelligence360-summary-metrics{grid-template-columns:1fr}}
+}
