@@ -21,15 +21,17 @@ function parseCore(raw:unknown):Core{
 /** Null means only that the new core endpoint is absent. Any malformed page,
  * failure, or changed revision rejects the entire read. No intermediate state
  * or revision is published to the normal snapshot/write path. */
-export async function readSelectiveSnapshot(rpc:SelectiveRpc):Promise<(Revision&{state:Record<string,unknown>})|null>{
+export async function readSelectiveSnapshot(rpc:SelectiveRpc,options:{deferAccounting?:boolean}={}):Promise<(Revision&{state:Record<string,unknown>;deferredAccounting?:true})|null>{
  const first=await rpc('farmi_candidate_core');
  if(first.error){if(missing(first.error.code))return null;throw new Error(first.error.message);}
  const core=parseCore(first.data);
  const state={...core.state};
  const limit=250;
+ let deferredAccounting=false;
  for(const scope of historyScopes){
   const total=core.counts[scope];
   if(total===undefined)continue;
+  if(scope==='accountingEntries'&&options.deferAccounting&&total>0){deferredAccounting=true;continue;}
   const rows:unknown[]=[];
   for(let offset=0;offset<total;offset+=limit){
    const {data,error}=await rpc('farmi_candidate_history',{p_scope:scope,p_inventory_revision:core.inventory_revision,p_personal_revision:core.personal_revision,p_offset:offset,p_limit:limit});
@@ -39,5 +41,5 @@ export async function readSelectiveSnapshot(rpc:SelectiveRpc):Promise<(Revision&
   }
   state[scope]=rows;
  }
- return {state,inventory_revision:core.inventory_revision,personal_revision:core.personal_revision};
+ return {state,inventory_revision:core.inventory_revision,personal_revision:core.personal_revision,...(deferredAccounting?{deferredAccounting:true as const}:{})};
 }

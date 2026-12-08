@@ -337,3 +337,29 @@ describe('selective read integration and write barrier',()=>{
   }finally{vi.unstubAllEnvs();}
  });
 });
+
+it('omits a deferred accounting ledger from ordinary writes and rejects accidental replacement',async()=>{
+ vi.resetModules();vi.clearAllMocks();vi.stubEnv('VITE_FARMI_SHARED_INVENTORY','true');vi.stubEnv('VITE_FARMI_SELECTIVE_READ','true');vi.stubEnv('VITE_FARMI_DEFER_ACCOUNTING','true');
+ try{
+  const {loadErpSnapshot,saveErpSnapshot,hasDeferredAccounting}=await import('./remoteErpState');
+  const revision={inventory_revision:'inv1',personal_revision:'own1'};
+  const {sales,purchases,inventoryMovements,...state}=emptySnapshot;
+  const core={...revision,complete:false,state,history_counts:{sales:0,purchases:0,inventoryMovements:0,accountingEntries:1}};
+  mocks.client.rpc.mockResolvedValueOnce({data:core,error:null});
+  const loaded=(await loadErpSnapshot('ledger',{deferAccounting:true}))!;
+  expect(hasDeferredAccounting('ledger')).toBe(true);
+  expect(loaded.accountingEntries).toBeUndefined();
+  expect(mocks.client.rpc).toHaveBeenCalledTimes(1);
+  await expect(saveErpSnapshot('ledger',{...loaded,accountingEntries:[]})).rejects.toThrow(/historial contable/);
+  expect(mocks.client.rpc).toHaveBeenCalledTimes(1);
+  mocks.client.rpc.mockResolvedValueOnce({data:{inventory_revision:'inv2',personal_revision:'own2'},error:null});
+  await saveErpSnapshot('ledger',{...loaded,monthlyGoal:120000});
+  expect(mocks.client.rpc).toHaveBeenLastCalledWith('farmi_shared_inventory_commit',{p_inventory_revision:'inv1',p_personal_revision:'own1',p_patch:{monthlyGoal:120000}});
+  const revision2={inventory_revision:'inv2',personal_revision:'own2'};
+  const entries=[{id:'TEST-LEDGER',lines:[]}];
+  mocks.client.rpc.mockResolvedValueOnce({data:{...core,...revision2},error:null}).mockResolvedValueOnce({data:{...revision2,scope:'accountingEntries',offset:0,total:1,rows:entries},error:null});
+  const full=await loadErpSnapshot('ledger');
+  expect(full?.accountingEntries).toEqual(entries);
+  expect(hasDeferredAccounting('ledger')).toBe(false);
+ }finally{vi.unstubAllEnvs();}
+});

@@ -11,7 +11,7 @@ import { fractionPlan } from '../services/fractionService';
 import { buildSaleRecord, createReceivableFromSale } from '../services/salesService';
 import { createPayableFromPurchase } from '../services/purchaseService';
 import { createInventoryMovementsForPurchase, createInventoryMovementsForSale } from '../services/inventoryMovementService';
-import { loadErpSnapshot, saveErpSnapshot, saveQuotesForUser, saveProductDelta, savePurchaseDelta, savePosSaleDelta, snapshotFieldsEqual, recoveryRevision, verifyRecoveryRevision, sharedInventoryEnabled, acceptSharedSnapshotBaseline, getCentralInvoiceNumber, type ErpSnapshot } from '../services/remoteErpState';
+import { loadErpSnapshot, saveErpSnapshot, saveQuotesForUser, saveProductDelta, savePurchaseDelta, savePosSaleDelta, snapshotFieldsEqual, recoveryRevision, verifyRecoveryRevision, sharedInventoryEnabled, hasDeferredAccounting, acceptSharedSnapshotBaseline, getCentralInvoiceNumber, type ErpSnapshot } from '../services/remoteErpState';
 import { ensureCustomerCodes } from '../services/customerCodeService';
 import { ensureSupplierCodes, nextSupplierCode } from '../services/supplierCodeService';
 import { canWriteSnapshot, guardSnapshotSetter } from '../services/snapshotWriteGuard';
@@ -236,6 +236,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   };
   const [supplierReturns, setSupplierReturns] = useState<SupplierReturnRecord[]>(()=>loadJson<SupplierReturnRecord[]>('difarmas_supplier_returns',[]));
   const [saleAdjustments, setSaleAdjustments] = useState<SaleAdjustmentRecord[]>(()=>loadJson<SaleAdjustmentRecord[]>('difarmas_sale_adjustments',[]));
+  const [accountingDeferred,setAccountingDeferred]=useState(false);
   const [remoteReady, setRemoteReady] = useState(false);
   const [syncStatus, setSyncStatus] = useState<'loading'|'saving'|'synced'|'error'>('loading');
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -279,7 +280,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   useEffect(()=>{saveNumber('difarmas_fixed_expenses',fixedExpenses)},[fixedExpenses]);
   useHistoryCache(scopedKey('difarmas_sales'),sales,allowLocalWrite,!demoMode&&sharedInventoryEnabled(),remoteReady&&syncStatus==='synced');
   useEffect(()=>{saveJson('farmi_accounting_accounts',accountingAccounts)},[accountingAccounts]);
-  useHistoryCache(scopedKey('farmi_accounting_entries'),accountingEntries,allowLocalWrite,!demoMode&&sharedInventoryEnabled(),remoteReady&&syncStatus==='synced');
+  useHistoryCache(scopedKey('farmi_accounting_entries'),accountingEntries,allowLocalWrite&&!accountingDeferred,!demoMode&&sharedInventoryEnabled(),remoteReady&&syncStatus==='synced');
   useEffect(()=>{saveJson('farmi_hr_employees',hrEmployees)},[hrEmployees]);
   useEffect(()=>{saveJson('farmi_hr_attendance',hrAttendance)},[hrAttendance]);
   useEffect(()=>{saveJson('farmi_hr_leave_requests',hrLeaveRequests)},[hrLeaveRequests]);
@@ -306,8 +307,8 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
 
   const snapshot = useMemo<ErpSnapshot>(() => ({
     customers, quotes, suppliers, products, sales, orders, purchases, purchaseLogistics, purchaseCostHistory, settings, expenses, receivables, payables,
-    inventoryMovements, inventoryLots, inventoryTransfers, lotKardex, fefoProductIds, monthlyGoal, fixedExpenses, cashClosures, cashMovements, cashOpenings, paymentTransactions, missingProductRequests, supplierReturns, saleAdjustments, accountingAccounts, accountingEntries, hrEmployees, hrAttendance, hrLeaveRequests,
-  }), [customers, quotes, suppliers, products, sales, purchases, purchaseCostHistory, settings, expenses, receivables, payables, inventoryMovements, inventoryLots, inventoryTransfers, lotKardex, fefoProductIds, monthlyGoal, fixedExpenses, cashClosures, cashMovements, cashOpenings, paymentTransactions, missingProductRequests, supplierReturns, saleAdjustments, orders, purchaseLogistics, accountingAccounts, accountingEntries, hrEmployees, hrAttendance, hrLeaveRequests]);
+    inventoryMovements, inventoryLots, inventoryTransfers, lotKardex, fefoProductIds, monthlyGoal, fixedExpenses, cashClosures, cashMovements, cashOpenings, paymentTransactions, missingProductRequests, supplierReturns, saleAdjustments, accountingAccounts, ...(!accountingDeferred?{accountingEntries}:{}), hrEmployees, hrAttendance, hrLeaveRequests,
+  }), [customers, quotes, suppliers, products, sales, purchases, purchaseCostHistory, settings, expenses, receivables, payables, inventoryMovements, inventoryLots, inventoryTransfers, lotKardex, fefoProductIds, monthlyGoal, fixedExpenses, cashClosures, cashMovements, cashOpenings, paymentTransactions, missingProductRequests, supplierReturns, saleAdjustments, orders, purchaseLogistics, accountingAccounts, accountingEntries, accountingDeferred, hrEmployees, hrAttendance, hrLeaveRequests]);
 
   // Load the signed-in user's snapshot before allowing remote writes. A first login
   // seeds the cloud record from this browser's existing local data.
@@ -319,7 +320,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     setSyncStatus('loading');
     setSyncError(null);
 
-    loadErpSnapshot(userId).then(remote => {
+    loadErpSnapshot(userId,{deferAccounting:active!=='contabilidad'}).then(remote => {
       if (!activeRequest) return;
       if (remote) {
         sharedHydrating.current=sharedInventoryEnabled();
@@ -330,6 +331,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
         setProducts(remote.products);
         setSales(remote.sales);
         setAccountingAccounts(remote.accountingAccounts ?? []);
+        setAccountingDeferred(hasDeferredAccounting(userId));
         setAccountingEntries(remote.accountingEntries ?? []);
         setHrEmployeesRaw(remote.hrEmployees ?? []);
         setHrAttendanceRaw(remote.hrAttendance ?? []);
@@ -368,6 +370,14 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     });
     return () => { activeRequest = false; };
   }, [userId, demoMode, readOnly, hrOnly, readRetry]);
+
+  // A deferred ledger is never rendered or saved as an empty ledger. Open the
+  // accounting module by rehydrating a fresh full revision, not by merging stale pages.
+  useEffect(()=>{
+    if(!accountingDeferred||active!=='contabilidad'||!remoteReady||syncStatus!=='synced'||numberingInProgress.current||saleInProgress.current)return;
+    syncStateRef.current={remoteReady:false,syncStatus:'loading'};
+    setRemoteReady(false);setSyncStatus('loading');setReadRetry(n=>n+1);
+  },[accountingDeferred,active,remoteReady,syncStatus]);
 
   // Initial reads may be retried; they do not replay a commercial write.
   useEffect(()=>{
@@ -716,6 +726,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     if(patch.cashOpenings)setCashOpenings(patch.cashOpenings);
   });
   const saveAccounting=async(nextAccounts:AccountingAccount[],nextEntries:AccountingEntry[]):Promise<boolean>=>{
+    if(accountingDeferred)return false;
     return confirmSaleSnapshot({...snapshot,accountingAccounts:nextAccounts,accountingEntries:nextEntries},()=>{
       setAccountingAccounts(nextAccounts);
       setAccountingEntries(nextEntries);
@@ -1170,8 +1181,8 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   const guardedSetSuppliers = guardSnapshotSetter(setSuppliers, canWriteSnapshotNow);
   const guardedSetProducts = guardSnapshotSetter(setProducts, canWriteSnapshotNow);
   const guardedSetMonthlyGoal = guardSnapshotSetter(setMonthlyGoal, canWriteSnapshotNow);
-  const guardedSetAccountingAccounts = guardSnapshotSetter(setAccountingAccounts, canWriteSnapshotNow);
-  const guardedSetAccountingEntries = guardSnapshotSetter(setAccountingEntries, canWriteSnapshotNow);
+  const guardedSetAccountingAccounts = guardSnapshotSetter(setAccountingAccounts, ()=>!accountingDeferred&&canWriteSnapshotNow());
+  const guardedSetAccountingEntries = guardSnapshotSetter(setAccountingEntries, ()=>!accountingDeferred&&canWriteSnapshotNow());
   const guardedSetHrEmployees = guardSnapshotSetter(setHrEmployeesRaw, canWriteSnapshotNow);
   const guardedSetHrAttendance = guardSnapshotSetter(setHrAttendanceRaw, canWriteSnapshotNow);
   const guardedSetHrLeaveRequests = guardSnapshotSetter(setHrLeaveRequestsRaw, canWriteSnapshotNow);
@@ -1250,5 +1261,5 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   const guardedSetPurchaseLogistics=guardSnapshotSetter(setPurchaseLogistics,canWriteSnapshotNow);
   const guardedSetSaleAdjustments = guardSnapshotSetter(setSaleAdjustments, canWriteSnapshotNow);
 
-  return {active,setActive,applyPhysicalCount,saveAccounting,saveFinance,saveDocumentSettings,inventoryTransfers,createInventoryTransfer,receiveInventoryTransfer,fractionInventoryProduct,purchaseLogistics,setPurchaseLogistics:guardedSetPurchaseLogistics,inventoryLots,lotKardex,fefoProductIds,registerOpeningLot,activateFefo,adjustInventoryLot,hrEmployees,setHrEmployees:guardedSetHrEmployees,hrAttendance,setHrAttendance:guardedSetHrAttendance,hrLeaveRequests,setHrLeaveRequests:guardedSetHrLeaveRequests,accountingAccounts,setAccountingAccounts:guardedSetAccountingAccounts,accountingEntries,setAccountingEntries:guardedSetAccountingEntries,orders,saveOrder,saveWebOrder,updateOrder,deleteOrder,customers,setCustomers:guardedSetCustomers,quotes,setQuotes:guardedSetQuotes,saveQuote,suppliers,createSupplier,setSuppliers:guardedSetSuppliers,products,setProducts:guardedSetProducts,search,setSearch,monthlyGoal,setMonthlyGoal:guardedSetMonthlyGoal,fixedExpenses,setFixedExpenses:guardedSetFixedExpenses,settings,setSettings:guardedSetSettings,showForm,setShowForm,editing,setEditing,cart,setCart,saleType,setSaleType,payment,setPayment,saleSearch,setSaleSearch,purchaseCart,setPurchaseCart,purchaseSearch,setPurchaseSearch,purchaseSupplier,setPurchaseSupplier,sales,setSales:guardedSetSales,purchases,purchaseCostHistory,receivePurchaseLogistics,expenses,setExpenses:guardedSetExpenses,receivables,setReceivables:guardedSetReceivables,payables,setPayables:guardedSetPayables,inventoryMovements,cashClosures,setCashClosures:guardedSetCashClosures,cashMovements,setCashMovements:guardedSetCashMovements,cashOpenings,setCashOpenings:guardedSetCashOpenings,paymentTransactions,setPaymentTransactions:guardedSetPaymentTransactions,missingProductRequests,setMissingProductRequests:guardedSetMissingProductRequests,supplierReturns,setSupplierReturns:guardedSetSupplierReturns,saleAdjustments,setSaleAdjustments:guardedSetSaleAdjustments,recordSupplierDispatch,resolveSupplierReturn,recordSaleAdjustment,recordMissingProduct,filtered,recordSale,updateStandardInvoice,saveProduct,importProducts,deleteProduct,restoreProduct,receivePurchase,syncStatus,syncError,remoteReady,retrySync,canRetrySync,recoveryChecking};
+  return {active,setActive,accountingDeferred,applyPhysicalCount,saveAccounting,saveFinance,saveDocumentSettings,inventoryTransfers,createInventoryTransfer,receiveInventoryTransfer,fractionInventoryProduct,purchaseLogistics,setPurchaseLogistics:guardedSetPurchaseLogistics,inventoryLots,lotKardex,fefoProductIds,registerOpeningLot,activateFefo,adjustInventoryLot,hrEmployees,setHrEmployees:guardedSetHrEmployees,hrAttendance,setHrAttendance:guardedSetHrAttendance,hrLeaveRequests,setHrLeaveRequests:guardedSetHrLeaveRequests,accountingAccounts,setAccountingAccounts:guardedSetAccountingAccounts,accountingEntries,setAccountingEntries:guardedSetAccountingEntries,orders,saveOrder,saveWebOrder,updateOrder,deleteOrder,customers,setCustomers:guardedSetCustomers,quotes,setQuotes:guardedSetQuotes,saveQuote,suppliers,createSupplier,setSuppliers:guardedSetSuppliers,products,setProducts:guardedSetProducts,search,setSearch,monthlyGoal,setMonthlyGoal:guardedSetMonthlyGoal,fixedExpenses,setFixedExpenses:guardedSetFixedExpenses,settings,setSettings:guardedSetSettings,showForm,setShowForm,editing,setEditing,cart,setCart,saleType,setSaleType,payment,setPayment,saleSearch,setSaleSearch,purchaseCart,setPurchaseCart,purchaseSearch,setPurchaseSearch,purchaseSupplier,setPurchaseSupplier,sales,setSales:guardedSetSales,purchases,purchaseCostHistory,receivePurchaseLogistics,expenses,setExpenses:guardedSetExpenses,receivables,setReceivables:guardedSetReceivables,payables,setPayables:guardedSetPayables,inventoryMovements,cashClosures,setCashClosures:guardedSetCashClosures,cashMovements,setCashMovements:guardedSetCashMovements,cashOpenings,setCashOpenings:guardedSetCashOpenings,paymentTransactions,setPaymentTransactions:guardedSetPaymentTransactions,missingProductRequests,setMissingProductRequests:guardedSetMissingProductRequests,supplierReturns,setSupplierReturns:guardedSetSupplierReturns,saleAdjustments,setSaleAdjustments:guardedSetSaleAdjustments,recordSupplierDispatch,resolveSupplierReturn,recordSaleAdjustment,recordMissingProduct,filtered,recordSale,updateStandardInvoice,saveProduct,importProducts,deleteProduct,restoreProduct,receivePurchase,syncStatus,syncError,remoteReady,retrySync,canRetrySync,recoveryChecking};
 }
