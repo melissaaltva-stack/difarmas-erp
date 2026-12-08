@@ -3,6 +3,7 @@ import type {
   Receivable, SaleRecord, OrderRecord, MissingProductRequest, SupplierReturnRecord, SaleAdjustmentRecord, QuoteRecord, AccountingAccount, AccountingEntry, HrEmployee, HrAttendanceRecord, HrLeaveRequest, InventoryLot, LotKardexMovement, InventoryTransfer,
 } from '../domain/types';
 import { requireSupabase } from './supabaseClient';
+import {readSelectiveSnapshot} from './selectiveSnapshot';
 
 export type ErpSnapshot = {
   customers: Customer[];
@@ -198,6 +199,18 @@ export async function loadErpSnapshot(userId: string): Promise<ErpSnapshot | nul
   const client = requireSupabase();
   if(sharedInventoryEnabled()){
     sharedRevisions.delete(userId);sharedBaselines.delete(userId);
+    // Opt-in only for an isolated environment with the experimental read APIs.
+    // Hydrate all pages before publishing a writable baseline. Never set the
+    // feature flag against a live database until its contracts are verified.
+    if(import.meta.env.VITE_FARMI_SELECTIVE_READ==='true'){
+      const selective=await readSelectiveSnapshot((name,args)=>client.rpc(name,args));
+      if(selective){
+        const state=normalizeSnapshot(selective.state);
+        sharedRevisions.set(userId,{inventory_revision:selective.inventory_revision,personal_revision:selective.personal_revision});
+        sharedBaselines.set(userId,structuredClone(state));
+        return state;
+      }
+    }
     let {data,error}=await client.rpc('farmi_shared_inventory_read_compact');
     // Older deployments keep the expanded read; never fall back on auth or network failures.
     if(error?.code==='PGRST202'||error?.code==='42883')({data,error}=await client.rpc('farmi_shared_inventory_read'));

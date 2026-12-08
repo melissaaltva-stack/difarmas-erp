@@ -1,0 +1,43 @@
+// Experimental selective read. A partial response is never an ErpSnapshot.
+export const historyScopes=['sales','purchases','purchaseCostHistory','inventoryMovements','lotKardex','accountingEntries','paymentTransactions','cashMovements'] as const;
+type Scope=typeof historyScopes[number];
+type Revision={inventory_revision:string;personal_revision:string|null};
+type Core=Revision&{state:Record<string,unknown>;counts:Partial<Record<Scope,number>>};
+export type SelectiveRpc=(name:string,args?:Record<string,unknown>)=>PromiseLike<{data:unknown;error:{code?:string;message:string}|null}>;
+const isRecord=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==null&&!Array.isArray(v);
+const validRevision=(v:Record<string,unknown>):v is Record<string,unknown>&Revision=>
+ typeof v.inventory_revision==='string'&&v.inventory_revision.length>0&&(v.personal_revision===null||typeof v.personal_revision==='string'&&v.personal_revision.length>0);
+const missing=(code?:string)=>code==='PGRST202'||code==='42883';
+function parseCore(raw:unknown):Core{
+ if(!isRecord(raw)||!validRevision(raw)||raw.complete!==false||!isRecord(raw.state)||!isRecord(raw.history_counts))throw new Error('Respuesta inicial selectiva inválida.');
+ const counts:Core['counts']={};
+ for(const [key,value] of Object.entries(raw.history_counts)){
+  if(!historyScopes.includes(key as Scope)||typeof value!=='number'||!Number.isSafeInteger(value)||value<0)throw new Error('Manifiesto de historiales inválido.');
+  counts[key as Scope]=value;
+ }
+ for(const key of historyScopes)if(Object.prototype.hasOwnProperty.call(raw.state,key))throw new Error('La respuesta inicial contiene un historial no separado.');
+ return {state:{...raw.state},counts,inventory_revision:raw.inventory_revision,personal_revision:raw.personal_revision};
+}
+/** Null means only that the new core endpoint is absent. Any malformed page,
+ * failure, or changed revision rejects the entire read. No intermediate state
+ * or revision is published to the normal snapshot/write path. */
+export async function readSelectiveSnapshot(rpc:SelectiveRpc):Promise<(Revision&{state:Record<string,unknown>})|null>{
+ const first=await rpc('farmi_candidate_core');
+ if(first.error){if(missing(first.error.code))return null;throw new Error(first.error.message);}
+ const core=parseCore(first.data);
+ const state={...core.state};
+ const limit=250;
+ for(const scope of historyScopes){
+  const total=core.counts[scope];
+  if(total===undefined)continue;
+  const rows:unknown[]=[];
+  for(let offset=0;offset<total;offset+=limit){
+   const {data,error}=await rpc('farmi_candidate_history',{p_scope:scope,p_inventory_revision:core.inventory_revision,p_personal_revision:core.personal_revision,p_offset:offset,p_limit:limit});
+   if(error)throw new Error(error.message);
+   if(!isRecord(data)||data.scope!==scope||data.offset!==offset||data.total!==total||data.inventory_revision!==core.inventory_revision||data.personal_revision!==core.personal_revision||!Array.isArray(data.rows)||data.rows.length!==Math.min(limit,total-offset))throw new Error('Página de historial incompleta o revisión inconsistente.');
+   for(const row of data.rows){if(!isRecord(row))throw new Error('Registro histórico inválido.');rows.push(row);}
+  }
+  state[scope]=rows;
+ }
+ return {state,inventory_revision:core.inventory_revision,personal_revision:core.personal_revision};
+}
