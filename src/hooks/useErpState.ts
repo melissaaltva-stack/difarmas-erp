@@ -323,7 +323,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     setSyncError(null);
 
     const previouslyLoaded=loadedHistoryUser.current===userId;
-    loadErpSnapshot(userId,{deferAccounting:active!=='contabilidad'&&(!previouslyLoaded||accountingDeferred),deferPurchaseCosts:!['compras','proveedores','logistica'].includes(active)&&(!previouslyLoaded||purchaseCostsDeferred)}).then(remote => {
+    loadErpSnapshot(userId,{cachedLogo:loadStoredJson<ErpSettings|undefined>(scopedKey('difarmas_settings'),undefined)?.logoDataUrl,deferAccounting:active!=='contabilidad'&&(!previouslyLoaded||accountingDeferred),deferPurchaseCosts:!['compras','proveedores','logistica'].includes(active)&&(!previouslyLoaded||purchaseCostsDeferred)}).then(remote => {
       if (!activeRequest) return;
       if (remote) {
         sharedHydrating.current=sharedInventoryEnabled();
