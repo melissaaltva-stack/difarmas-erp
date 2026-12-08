@@ -81,6 +81,20 @@ function highestQuoteSequence(quotes:readonly QuoteRecord[]):number{
   },0);
 }
 
+// Large histories remain authoritative in Supabase. Preserve the local fallback,
+ // but do not synchronously serialize it before cloud hydration or after a write
+ // that has not been confirmed. Local-only/demo accounts retain immediate saves.
+function useHistoryCache<T>(key:string,value:T,allowWrite:boolean,shared:boolean,confirmed:boolean){
+ const lastSaved=useRef<{key:string;value:T}|null>(null);
+ useEffect(()=>{
+  if(!allowWrite|| (shared&&!confirmed))return;
+  if(lastSaved.current?.key===key&&lastSaved.current.value===value)return;
+  const persist=()=>{if(saveStoredJson(key,value))lastSaved.current={key,value};};
+  if(shared)return scheduleCatalogCache(persist);
+  persist();
+ },[key,value,allowWrite,shared,confirmed]);
+}
+
 export function useErpState(userId: string, demoMode = false, readOnly = false, hrOnly = false) {
   const [active, setActive] = useState<Module>('dashboard');
   const scopedKey = (key: string) => demoMode ? `farmi_demo_${key}` : `farmi_account_${userId}_${key}`;
@@ -94,7 +108,10 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       : key === 'difarmas_settings' ? demoSettings as unknown as T
       : fallback
       : fallback;
-    return hrOnly ? fallback : loadStoredJson<T>(scopedKey(key), legacyOwned() ? loadStoredJson<T>(key,demoFallback) : demoFallback);
+    if(hrOnly)return fallback;
+    // A scoped hit must not parse the legacy history as an eager fallback.
+    const scoped=loadStoredJson<T|undefined>(scopedKey(key),undefined);
+    return scoped!==undefined?scoped:legacyOwned()?loadStoredJson<T>(key,demoFallback):demoFallback;
   };
   const saveJson = <T,>(key: string, value: T) => allowLocalWrite ? saveStoredJson(scopedKey(key), value) : false;
   const loadNumber = (key: string, fallback: number) => hrOnly?fallback:loadStoredNumber(scopedKey(key), legacyOwned()?loadStoredNumber(key,fallback):fallback);
@@ -260,29 +277,29 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   },[products,remoteReady,syncStatus,userId,demoMode,allowLocalWrite]);
   useEffect(()=>{saveNumber('difarmas_monthly_goal',monthlyGoal)},[monthlyGoal]);
   useEffect(()=>{saveNumber('difarmas_fixed_expenses',fixedExpenses)},[fixedExpenses]);
-  useEffect(()=>{saveJson('difarmas_sales',sales)},[sales]);
+  useHistoryCache(scopedKey('difarmas_sales'),sales,allowLocalWrite,!demoMode&&sharedInventoryEnabled(),remoteReady&&syncStatus==='synced');
   useEffect(()=>{saveJson('farmi_accounting_accounts',accountingAccounts)},[accountingAccounts]);
-  useEffect(()=>{saveJson('farmi_accounting_entries',accountingEntries)},[accountingEntries]);
+  useHistoryCache(scopedKey('farmi_accounting_entries'),accountingEntries,allowLocalWrite,!demoMode&&sharedInventoryEnabled(),remoteReady&&syncStatus==='synced');
   useEffect(()=>{saveJson('farmi_hr_employees',hrEmployees)},[hrEmployees]);
   useEffect(()=>{saveJson('farmi_hr_attendance',hrAttendance)},[hrAttendance]);
   useEffect(()=>{saveJson('farmi_hr_leave_requests',hrLeaveRequests)},[hrLeaveRequests]);
   useEffect(()=>{saveJson('difarmas_orders',orders)},[orders]);
-  useEffect(()=>{saveJson('difarmas_purchases',purchases)},[purchases]);
+  useHistoryCache(scopedKey('difarmas_purchases'),purchases,allowLocalWrite,!demoMode&&sharedInventoryEnabled(),remoteReady&&syncStatus==='synced');
   useEffect(()=>{saveJson('difarmas_purchase_logistics',purchaseLogistics)},[purchaseLogistics]);
-  useEffect(()=>{saveJson('difarmas_purchase_cost_history',purchaseCostHistory)},[purchaseCostHistory]);
+  useHistoryCache(scopedKey('difarmas_purchase_cost_history'),purchaseCostHistory,allowLocalWrite,!demoMode&&sharedInventoryEnabled(),remoteReady&&syncStatus==='synced');
   useEffect(()=>{saveJson('difarmas_settings',settings)},[settings]);
   useEffect(()=>{saveJson('difarmas_expenses',expenses)},[expenses]);
   useEffect(()=>{saveJson('difarmas_receivables',receivables)},[receivables]);
   useEffect(()=>{saveJson('difarmas_payables',payables)},[payables]);
-  useEffect(()=>{saveJson('difarmas_inventory_movements',inventoryMovements)},[inventoryMovements]);
+  useHistoryCache(scopedKey('difarmas_inventory_movements'),inventoryMovements,allowLocalWrite,!demoMode&&sharedInventoryEnabled(),remoteReady&&syncStatus==='synced');
   useEffect(()=>{saveJson('farmi_inventory_lots',inventoryLots)},[inventoryLots]);
   useEffect(()=>{saveJson('farmi_inventory_transfers',inventoryTransfers)},[inventoryTransfers]);
-  useEffect(()=>{saveJson('farmi_lot_kardex',lotKardex)},[lotKardex]);
+  useHistoryCache(scopedKey('farmi_lot_kardex'),lotKardex,allowLocalWrite,!demoMode&&sharedInventoryEnabled(),remoteReady&&syncStatus==='synced');
   useEffect(()=>{saveJson('farmi_fefo_product_ids',fefoProductIds)},[fefoProductIds]);
   useEffect(()=>{saveJson('difarmas_cash_closures',cashClosures)},[cashClosures]);
-  useEffect(()=>{saveJson('difarmas_cash_movements',cashMovements)},[cashMovements]);
+  useHistoryCache(scopedKey('difarmas_cash_movements'),cashMovements,allowLocalWrite,!demoMode&&sharedInventoryEnabled(),remoteReady&&syncStatus==='synced');
   useEffect(()=>{saveJson('difarmas_cash_openings',cashOpenings)},[cashOpenings]);
-  useEffect(()=>{saveJson('difarmas_payment_transactions',paymentTransactions)},[paymentTransactions]);
+  useHistoryCache(scopedKey('difarmas_payment_transactions'),paymentTransactions,allowLocalWrite,!demoMode&&sharedInventoryEnabled(),remoteReady&&syncStatus==='synced');
   useEffect(()=>{saveJson('difarmas_missing_product_requests',missingProductRequests)},[missingProductRequests]);
   useEffect(()=>{saveJson('difarmas_supplier_returns',supplierReturns)},[supplierReturns]);
   useEffect(()=>{saveJson('difarmas_sale_adjustments',saleAdjustments)},[saleAdjustments]);
