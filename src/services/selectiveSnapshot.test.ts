@@ -46,3 +46,39 @@ describe('selective snapshot read contract',()=>{
   await expect(readSelectiveSnapshot(rpc)).rejects.toThrow('Missing history');
  });
 });
+
+describe('bounded parallel hydration',()=>{
+ it.each([10000,50000,100000])('loads %i records without exceeding four requests',async count=>{
+  const dataRows=Array.from({length:count},(_,i)=>({id:i+1}));
+  async function measure(pageConcurrency:number){
+   let active=0,peak=0,calls=0;
+   const rpc:SelectiveRpc=async(name,args)=>{
+    if(name==='farmi_candidate_core')return {data:{...rev,complete:false,state:{},history_counts:{sales:count}},error:null};
+    const offset=Number(args?.p_offset);calls++;active++;peak=Math.max(peak,active);
+    await new Promise(resolve=>setTimeout(resolve,1+(offset/250)%3));
+    active--;
+    return {data:{...rev,scope:'sales',offset,total:count,rows:dataRows.slice(offset,offset+250)},error:null};
+   };
+   const start=performance.now();
+   const result=await readSelectiveSnapshot(rpc,{pageConcurrency});
+   const elapsedMs=Math.round(performance.now()-start);
+   expect(result?.state.sales).toEqual(dataRows);
+   expect(calls).toBe(Math.ceil(count/250));
+   return {elapsedMs,peak,calls};
+  }
+  const sequential=await measure(1),parallel=await measure(4);
+  expect(sequential.peak).toBe(1);expect(parallel.peak).toBe(4);
+  console.log('FARMI_HISTORY_SCALE '+JSON.stringify({synthetic:true,rows:count,sequential,parallel}));
+ },15000);
+ it('rejects a failed window and never requests a later window',async()=>{
+  const requested:number[]=[];
+  const rpc:SelectiveRpc=async(name,args)=>{
+   if(name==='farmi_candidate_core')return {data:{...rev,complete:false,state:{},history_counts:{sales:1500}},error:null};
+   const offset=Number(args?.p_offset);requested.push(offset);
+   if(offset===250)return {data:null,error:{code:'40001',message:'revision conflict'}};
+   return {data:{...rev,scope:'sales',offset,total:1500,rows:Array.from({length:250},(_,i)=>({id:offset+i}))},error:null};
+  };
+  await expect(readSelectiveSnapshot(rpc,{pageConcurrency:4})).rejects.toThrow('revision conflict');
+  expect(requested).toEqual([0,250,500,750]);
+ });
+});
