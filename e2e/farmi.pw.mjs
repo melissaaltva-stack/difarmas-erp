@@ -2327,6 +2327,7 @@ test.describe('selective opt-in synthetic browser',()=>{
    expect(backend.requests.filter(r=>r.p_scope==='purchaseCostHistory')).toHaveLength(0);
    const started=performance.now();
    await page.getByRole('button',{name:/^Compras(?:\s|$)/}).click();
+   await page.getByRole('button',{name:'Nueva compra',exact:true}).click();
    await expect.poll(()=>backend.requests.filter(r=>r.p_scope==='purchaseCostHistory').length).toBe(3);
    await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
    expect(backend.requests.filter(r=>r.p_scope==='purchaseCostHistory').map(r=>r.p_offset).sort((a,b)=>a-b)).toEqual([0,250,500]);
