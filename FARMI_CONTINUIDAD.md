@@ -1,3 +1,6 @@
+## Ajuste solicitado — Gestión empresarial sin submenú
+- Restaurado exactamente CompanySummary.tsx del commit 61f8860, con las siete tarjetas en la cuadrícula original, sin botones de navegación internos. Se conserva la ubicación en Inteligencia 360 y los permisos introducidos en a5e2ebb/30eff40. Se quita únicamente el CSS de los paneles ocultos, manteniendo el estilo original. Se actualiza la regresión de navegador para comprobar las siete tarjetas visibles y ausencia del submenú. Pendiente validar CI y preview; producción intacta.
+
 # Farmi — registro de continuidad
 Actualizado: 2026-12-08 (America/Tegucigalpa).
 Este archivo es el punto de partida para continuar Farmi desde cualquier chat. Consultar el HEAD de la rama y la evidencia actual antes de modificar código: el registro puede quedar desactualizado. Actualizar este mismo archivo al finalizar cada bloque de trabajo.

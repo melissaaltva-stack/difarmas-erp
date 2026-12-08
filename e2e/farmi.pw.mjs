@@ -3022,7 +3022,7 @@ test('Intelligence 360 shows one compact section at a time and preserves commiss
  expect(backend.commits()).toBe(0);
 });
 
-test('enterprise management moves from dashboard to Intelligence 360 and exposes one operation at a time',async({page})=>{
+test('enterprise management retains its original seven-card layout inside Intelligence 360',async({page})=>{
  const backend=await setup(page,{fixture:visualFixture});backend.release();
  await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  await expect(page.locator('.company-dashboard')).toHaveCount(0);
@@ -3031,15 +3031,11 @@ test('enterprise management moves from dashboard to Intelligence 360 and exposes
  await nav.getByRole('button',{name:'Gestión empresarial',exact:true}).click();
  const company=page.locator('.company-dashboard');
  await expect(company).toBeVisible();
- const companyNav=company.getByRole('navigation',{name:'Secciones de gestión empresarial'});
- const panels=company.locator('.company-management-panels>div');
- await expect(panels).toHaveCount(7);
- for(const name of ['Consolidado','Conciliación de cajas','Operaciones','Cobros por transferencia','Pagos a proveedores','Reembolsos','Cobros en efectivo']){
-  await companyNav.getByRole('button',{name,exact:true}).click();
-  await expect(companyNav.locator('button[aria-pressed="true"]')).toHaveCount(1);
-  await expect(company.locator('.company-management-panels>div:visible')).toHaveCount(1);
- }
+ await expect(company.locator('.company-management-nav')).toHaveCount(0);
+ const cards=company.locator('.company-dashboard-grid > .card');
+ await expect(cards).toHaveCount(7);
+ for(const card of await cards.all())await expect(card).toBeVisible();
  await nav.getByRole('button',{name:'Resumen',exact:true}).click();await expect(company).toBeHidden();
- await nav.getByRole('button',{name:'Gestión empresarial',exact:true}).click();await expect(companyNav.getByRole('button',{name:'Cobros en efectivo',exact:true})).toHaveAttribute('aria-pressed','true');
+ await nav.getByRole('button',{name:'Gestión empresarial',exact:true}).click();await expect(cards).toHaveCount(7);
  expect(backend.commits()).toBe(0);
 });
