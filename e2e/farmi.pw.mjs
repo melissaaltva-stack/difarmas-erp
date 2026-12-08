@@ -2193,3 +2193,59 @@ test('movement history fetches all pages for Excel independently of the visible 
  expect(backend.historyReads.filter(r=>r.p_scope==='inventoryMovements').map(r=>r.p_page)).toContain(3);
  expect(backend.commits()).toBe(0);
 });
+
+test.describe('selective opt-in synthetic browser',()=>{
+ test.skip(process.env.FARMI_SELECTIVE_E2E!=='true','Requires the isolated selective build');
+ const sales=Array.from({length:251},(_,i)=>({id:i+1000,invoiceNumber:'HIST-'+(i+1),type:'minorista',date:'2026-01-01T12:00:00Z',customer:'Cliente histórico',payment:'Efectivo',total:20,cost:10,profit:10,items:[]}));
+ async function selectiveBackend(page,{conflict=false}={}){
+  const fixture={...empty,sales};
+  const backend=await setup(page,{fixture});
+  backend.release();
+  const revision={inventory_revision:'audit-rev-1',personal_revision:null};
+  const {sales:_sales,purchases:_purchases,inventoryMovements:_movements,...state}=fixture;
+  let releasePage;const gate=new Promise(resolve=>{releasePage=resolve;});
+  const requests=[];
+  const cors={'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'*'};
+  await page.route('**/rest/v1/rpc/farmi_candidate_*',async route=>{
+   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors,body:''});
+   const respond=(json,status=200)=>route.fulfill({status,headers:cors,json});
+   if(route.request().url().endsWith('farmi_candidate_core'))return respond({...revision,complete:false,state,history_counts:{sales:251,purchases:0,inventoryMovements:0}});
+   const args=route.request().postDataJSON();requests.push(args);
+   if(args.p_offset===250)await gate;
+   if(conflict&&args.p_offset===250)return respond({code:'40001',message:'Snapshot revision conflict'},409);
+   return respond({...revision,scope:args.p_scope,offset:args.p_offset,total:sales.length,rows:sales.slice(args.p_offset,args.p_offset+args.p_limit)});
+  });
+  return {...backend,requests,releasePage};
+ }
+ test('waits for complete history before enabling a commercial write',async({page})=>{
+  const backend=await selectiveBackend(page);
+  try{
+   await page.goto('/');
+   await expect.poll(()=>backend.requests.length).toBe(2);
+   await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toHaveCount(0);
+   expect(backend.commits()).toBe(0);
+   backend.releasePage();
+   await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+   expect(backend.requests.map(r=>r.p_offset)).toEqual([0,250]);
+   await page.getByRole('button',{name:'Ventas / POS',exact:true}).click();
+   await expect(page.getByRole('textbox',{name:'Buscar o escanear código de producto'})).toBeVisible();
+   await checkout(page);
+   await expect(page.getByRole('heading',{name:'Factura lista'})).toBeVisible();
+   expect(backend.commits()).toBe(1);
+   expect(backend.patches[0].sales).toHaveLength(252);
+   expect(backend.patches[0].sales.slice(0,251)).toEqual(sales);
+  }finally{backend.releasePage();}
+ });
+ test('keeps commercial writes blocked after a history revision conflict',async({page})=>{
+  const backend=await selectiveBackend(page,{conflict:true});
+  try{
+   await page.goto('/');
+   await expect.poll(()=>backend.requests.length).toBe(2);
+   backend.releasePage();
+   await expect(page.getByText('Error de sincronización',{exact:true}).first()).toBeVisible();
+   await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toHaveCount(0);
+   expect(backend.commits()).toBe(0);
+   expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
+  }finally{backend.releasePage();}
+ });
+});

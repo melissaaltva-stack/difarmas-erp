@@ -1,0 +1,39 @@
+name: Selective browser integration
+on:
+  push:
+    branches: ['feat/**']
+    paths:
+      - 'src/services/selectiveSnapshot*'
+      - 'src/services/remoteErpState*'
+      - 'src/hooks/useErpState.ts'
+      - 'e2e/farmi.pw.mjs'
+      - '.github/workflows/selective-browser-integration.yml'
+permissions:
+  contents: read
+jobs:
+  isolated-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 20
+      - run: npm install
+      - run: npx playwright install --with-deps chromium
+      - name: Build opt-in mode with synthetic credentials only
+        run: npm run build
+        env:
+          VERCEL: '1'
+          VITE_SUPABASE_URL: https://farmi-e2e.invalid
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_fixture
+          VITE_FARMI_SHARED_INVENTORY: 'true'
+          VITE_FARMI_CLOUD_WORKSPACES: 'true'
+          VITE_FARMI_SELECTIVE_READ: 'true'
+      - run: npm run test:browser -- --grep "selective opt-in synthetic browser"
+        env:
+          VERCEL: '1'
+          FARMI_SELECTIVE_E2E: 'true'
+      - name: Print browser failure context
+        if: failure()
+        run: find test-results -name error-context.md -print -exec head -c 4000 {} +
