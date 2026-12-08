@@ -6,6 +6,7 @@ on:
       - 'src/services/selectiveSnapshot*'
       - 'src/services/remoteErpState*'
       - 'src/hooks/useErpState.ts'
+      - 'src/App.tsx'
       - 'e2e/farmi.pw.mjs'
       - '.github/workflows/selective-browser-integration.yml'
 permissions:
@@ -30,6 +31,7 @@ jobs:
           VITE_FARMI_SHARED_INVENTORY: 'true'
           VITE_FARMI_CLOUD_WORKSPACES: 'true'
           VITE_FARMI_SELECTIVE_READ: 'true'
+          VITE_FARMI_DEFER_ACCOUNTING: 'true'
       - run: npm run test:browser -- --grep "selective opt-in synthetic browser"
         env:
           VERCEL: '1'
