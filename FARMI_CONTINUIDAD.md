@@ -2,6 +2,12 @@
 Actualizado: 2026-12-08 (America/Tegucigalpa).
 Este archivo es el punto de partida para continuar Farmi desde cualquier chat. Consultar el HEAD de la rama y la evidencia actual antes de modificar código: el registro puede quedar desactualizado. Actualizar este mismo archivo al finalizar cada bloque de trabajo.
 
+## Primera carga de Pedidos y Redes sociales
+- Se detectó que ambos módulos iniciaban una consulta independiente de farmi_account_workspaces únicamente al entrar; la importación anticipada del módulo no calentaba los datos. Se inicia la lectura autorizada de ambos espacios y la importación de sus módulos al expandir Facturación, después de la sincronización principal. La intención se conserva por sesión para reutilizar peticiones; no se añade tráfico al inicio de sesión.
+- Se preservan permisos, validación de revisión, recuperación de errores y cola de escritura. La precarga no crea registros faltantes ni escribe borradores: la inicialización permanece condicionada al editor activo. No se modifica la base de datos.
+- Se agregaron pruebas con 900ms de latencia simulada: lectura única de cada espacio, cero escrituras al expandir el menú incluso cuando faltan registros y primera navegación sin nueva petición. Se actualizó el caso de continuidad de borradores. Pendiente comprobar resultados de CI, preview y latencia real.
+- Inventario e8db091: cinco workflows aprobados (Browser smoke 48163963057, build 48163963066, integración 48163962988, DB 48163963091, rendimiento 48163962974). Preview solicitado https://difarmas-7b8y8pin1-melissaaltva-2389.vercel.app. No promover producción.
+
 ## Inventario — paginación estable
 - Se mantiene una altura adaptable constante del área de tabla cuando hay más de una página, incluido el último grupo de menos de 25 registros. Scroll interno, encabezado en flujo normal (sin fijarlo, a petición del usuario), espacio de scrollbar estable, sin cambios de posición del documento ni scroll horizontal; al paginar se reinicia únicamente el scroll vertical interno. Se ajusta también la página solicitada cuando disminuye el total de resultados. Los listados de una sola página conservan su altura natural.
 - Prueba E2E añadida con 51 productos, descripciones de diferente longitud, páginas de 25/25/1, escritorio y móvil; compara posición de tabla, paginador, scroll de documento e interno y ausencia de escrituras. Pendiente comprobar CI. No se toca inventario ni reglas comerciales ni producción.

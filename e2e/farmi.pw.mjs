@@ -697,14 +697,14 @@ test.describe('inventory movement history',()=>{
  });
 });
 
-test('authorized workspaces load on demand, preserve pending edits and reopen without new reads',async({page})=>{
+test('authorized workspaces warm on billing menu intent, preserve pending edits and reopen without new reads',async({page})=>{
  const backend=await setup(page,{workspaceDelay:750,workspaceWriteDelay:600});backend.release();
  await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
  await page.waitForTimeout(850);
  expect(backend.workspaceReads).toEqual([]);
  expect(backend.workspaceWrites).toHaveLength(0);
  await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
- await expect.poll(()=>backend.workspaceReads).toEqual(['order_drafts']);
+ await expect.poll(()=>backend.workspaceReads.slice().sort()).toEqual(['order_drafts','social_sales']);
  const title=page.getByRole('textbox',{name:'Nombre de la pestaña del pedido',exact:true}).first();
  await expect(title).toBeVisible();
  await title.fill('Borrador conservado');
@@ -725,6 +725,35 @@ test('unopened workspaces do not read or initialize missing remote records',asyn
  await page.waitForTimeout(850);
  expect(backend.workspaceReads).toHaveLength(0);
  expect(backend.workspaceWrites).toHaveLength(0);
+});
+test('billing menu preloads permitted workspaces once without opening or creating records',async({page})=>{
+ const backend=await setup(page,{workspaceDelay:900,workspaceMissing:true});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ expect(backend.workspaceReads).toEqual([]);
+ const orders=page.waitForResponse(r=>r.url().includes('/rest/v1/farmi_account_workspaces')&&r.url().includes('scope=eq.order_drafts')&&r.request().method()==='GET');
+ const social=page.waitForResponse(r=>r.url().includes('/rest/v1/farmi_account_workspaces')&&r.url().includes('scope=eq.social_sales')&&r.request().method()==='GET');
+ const parent=page.locator('button[aria-controls="billing-subnav"]');
+ await parent.click();await Promise.all([orders,social]);
+ await expect.poll(()=>backend.workspaceReads.slice().sort()).toEqual(['order_drafts','social_sales']);
+ expect(backend.workspaceWrites).toHaveLength(0);
+ await parent.click();await parent.click();
+ expect(backend.workspaceReads.slice().sort()).toEqual(['order_drafts','social_sales']);
+ expect(backend.workspaceWrites).toHaveLength(0);
+});
+test('first navigation to warmed billing modules does not repeat the workspace request',async({page})=>{
+ const backend=await setup(page,{workspaceDelay:900});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const orders=page.waitForResponse(r=>r.url().includes('/rest/v1/farmi_account_workspaces')&&r.url().includes('scope=eq.order_drafts')&&r.request().method()==='GET');
+ const social=page.waitForResponse(r=>r.url().includes('/rest/v1/farmi_account_workspaces')&&r.url().includes('scope=eq.social_sales')&&r.request().method()==='GET');
+ await page.locator('button[aria-controls="billing-subnav"]').click();
+ await Promise.all([orders,social]);
+ await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
+ await expect(page.getByRole('textbox',{name:'Nombre de la pestaña del pedido',exact:true}).first()).toBeVisible();
+ await expect(page.locator('.farmi-workspace-loading')).toHaveCount(0);
+ await visualNavigate(page,'Facturación','Redes sociales','Redes sociales / Ventas',false);
+ await expect(page.locator('.social-sales')).toBeVisible();
+ expect(backend.workspaceReads.slice().sort()).toEqual(['order_drafts','social_sales']);
+ expect(backend.commits()).toBe(0);
 });
 test('HR cannot prefetch unauthorized workspaces',async({page})=>{
  const backend=await setup(page,{hr:true,workspaceDelay:100});backend.release();
