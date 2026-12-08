@@ -37,6 +37,7 @@ jobs:
 
           docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 -d postgres -f - < supabase/tests/history_addition_contract.sql
 
+          docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 -d postgres -c "INSERT INTO private.farmi_shared_inventory(state) VALUES ('{}');"
           for file in supabase/migrations/20261207233747_pos_history_server_pagination.sql supabase/migrations/20261207234153_purchase_and_inventory_history_pagination.sql supabase/migrations/20261207234921_inventory_movement_row_projection.sql supabase/migrations/20261207235156_sales_history_row_projection.sql supabase/migrations/20261207235618_purchase_and_cost_history_row_projections.sql supabase/migrations/20261207235758_fix_operational_history_projection_aliases.sql supabase/migrations/20261208000018_financial_history_row_projection.sql; do
             docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 --single-transaction -d postgres -f - < "$file"
           done
