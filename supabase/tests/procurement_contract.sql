@@ -16,17 +16,17 @@ begin
  req:=jsonb_build_object('id','PROCUREMENT-AUDIT-99300','supplier','','status','Solicitada','items','[]'::jsonb,'paymentMethod','Efectivo','total',0,'invoiceNumber','','procurement',details);
  perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,jsonb_build_object('purchaseLogistics',orders_before||jsonb_build_array(req)));
  r:=public.farmi_shared_inventory_read();
- if not (r->'state'->'purchaseLogistics' @> jsonb_build_array(req)) or (r->'state'-'purchaseLogistics') is distinct from (initial-'purchaseLogistics') then raise exception 'RFQ changed commercial data';end if;
+ if not (r->'state'->'purchaseLogistics' @> jsonb_build_array(req)) or ((r->'state')-'purchaseLogistics'::text) is distinct from (initial-'purchaseLogistics'::text) then raise exception 'RFQ changed commercial data';end if;
  details:=details||jsonb_build_object('kind','orden','orderNumber','OC-AUDIT-99300','selectedOfferId','offer-1');
  ord:=req||jsonb_build_object('procurement',details,'status','Confirmada','supplier','Audit procurement supplier','total',2*cst);
  perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,jsonb_build_object('purchaseLogistics',orders_before||jsonb_build_array(ord)));
  r:=public.farmi_shared_inventory_read();
- if (r->'state'-'purchaseLogistics') is distinct from (initial-'purchaseLogistics') then raise exception 'Order changed commercial data';end if;
+ if ((r->'state')-'purchaseLogistics'::text) is distinct from (initial-'purchaseLogistics'::text) then raise exception 'Order changed commercial data';end if;
  details:=jsonb_set(details,'{lines,0,productId}',to_jsonb(pid),true);
  ord:=ord||jsonb_build_object('procurement',details,'items',jsonb_build_array(jsonb_build_object('id',pid,'qty',2,'unitCost',cst,'baseUnitsPerPurchase',1,'purchaseLineId','rfq-line')),'invoiceNumber','AUDIT-OC-99300','paymentMethod','Crédito','dueDate','2099-12-31');
  perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,jsonb_build_object('purchaseLogistics',orders_before||jsonb_build_array(ord)));
  r:=public.farmi_shared_inventory_read();
- if (r->'state'-'purchaseLogistics') is distinct from (initial-'purchaseLogistics') then raise exception 'Link or invoice caused early inventory or debt';end if;
+ if ((r->'state')-'purchaseLogistics'::text) is distinct from (initial-'purchaseLogistics'::text) then raise exception 'Link or invoice caused early inventory or debt';end if;
  purchase_doc:=jsonb_build_object('id',99300,'supplier','Audit procurement supplier','total',2*cst,'paymentMethod','Crédito','invoiceNumber','AUDIT-OC-99300','dueDate','2099-12-31');
  debt:=jsonb_build_object('id',99330,'purchaseId',99300,'supplier','Audit procurement supplier','total',2*cst,'paid',0,'dueDate','2099-12-31','invoiceNumber','AUDIT-OC-99300');
  for n in 1..2 loop
