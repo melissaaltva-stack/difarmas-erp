@@ -1,3 +1,7 @@
+## Usuarios — diagnóstico de alta de vendedores
+- Farmi-testing: consultas de solo lectura confirman RPC de bloqueo disponibles a service_role, cero bloqueos vigentes y una cuenta Ventas con identificador sintético existente. Logs recientes muestran GET administrativos, no POST de creación. No hay evidencia suficiente del error específico del usuario. No se creó ni modificó ninguna cuenta real.
+- Se mejoró el alta: validación junto al botón, detección local de usuario ya registrado, respuesta de Auth como confirmación independiente del refresco de lista y copia local; se muestran errores de duplicado, contraseña débil, identificador rechazado y límites por código seguro, sin exponer claves ni errores internos. Se conserva el mínimo de 12 caracteres, bloqueo administrativo, permisos y dominio de login existente. Pruebas unitarias y de navegador con backend simulado; pendientes CI/preview y reproducción real.
+
 ## Dashboard — edición de metas sin actualización por tecla
 - Meta mensual y gastos fijos se mantienen en campos de borrador locales, sin modificar indicadores, estado ERP ni persistencia mientras se escribe. Guardar cambios aplica ambos importes en un único evento React, con la guarda de sincronización/roles existente; Cancelar restablece los valores actuales. Se rechazan importes vacíos, negativos o no finitos. Se añadió prueba de escritura lenta, cancelación, único commit de ambos valores y persistencia tras recarga. Pendiente comprobar CI y preview; producción intacta.
 

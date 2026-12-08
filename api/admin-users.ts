@@ -118,6 +118,15 @@ export function isAdminBodySizeAllowed(contentLength: unknown, body?: unknown): 
     return false;
   }
 }
+export function accountCreationFailure(code:unknown):{status:number;error:string}{
+  switch(code){
+    case 'email_exists':case 'user_already_exists':return {status:409,error:'La cuenta ya está registrada. Elige otro usuario o revisa las cuentas existentes.'};
+    case 'weak_password':return {status:400,error:'Supabase rechazó la contraseña por su política de seguridad. Usa una contraseña más fuerte.'};
+    case 'email_address_invalid':case 'validation_failed':return {status:400,error:'Supabase rechazó el identificador de acceso. Revisa el nombre de usuario o correo.'};
+    case 'over_request_rate_limit':case 'over_email_send_rate_limit':return {status:429,error:'Se alcanzó el límite de solicitudes. Intenta más tarde.'};
+    default:return {status:400,error:'Supabase no confirmó la creación de la cuenta. Revisa la lista de usuarios antes de reintentar.'};
+  }
+}
 function reply(res: Res, status: number, value: unknown) { return res.status(status).json(value); }
 
 export default async function handler(req: Req, res: Res) {
@@ -223,7 +232,7 @@ export default async function handler(req: Req, res: Res) {
           user_metadata: action === 'create-username' ? { full_name: name, username } : { full_name: name },
           app_metadata: metadata,
         });
-        if (error || !data.user) return reply(res, 400, { error: 'No se pudo crear la cuenta. Verifica los datos e inténtalo de nuevo.' });
+        if (error || !data.user) {const failure=accountCreationFailure(error?.code);console.error('[admin-users] create rejected',{action,code:error?.code});return reply(res,failure.status,{error:failure.error});}
         newUser = data.user;
       } else {
         const headerOrigin = req.headers.origin;

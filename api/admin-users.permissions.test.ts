@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { User } from '@supabase/supabase-js';
-import { isAdmin, isUserActive, isPendingActivation, isBootstrapAccount, isAdminBodySizeAllowed, MAX_ADMIN_BODY_BYTES, safeAuthUserId, safePermissions, safeRole } from './admin-users';
+import { accountCreationFailure, isAdmin, isUserActive, isPendingActivation, isBootstrapAccount, isAdminBodySizeAllowed, MAX_ADMIN_BODY_BYTES, safeAuthUserId, safePermissions, safeRole } from './admin-users';
 
 describe('safePermissions', () => {
   it('never lets Ventas gain inventory, finance, or configuration access', () => {
@@ -97,3 +97,5 @@ describe('explicit account authorization',()=>{
  it('rejects suspended and malformed bans',()=>{expect(isUserActive(account({farmi_active:true},'2999-01-01'))).toBe(false);expect(isUserActive(account({farmi_active:true},'invalid'))).toBe(false);});
  it('restricts bootstrap to the configured pending account',()=>{expect(isPendingActivation(account({}))).toBe(true);expect(isBootstrapAccount(account({}),'allowed')).toBe(true);expect(isBootstrapAccount(account({}),'other')).toBe(false);expect(isBootstrapAccount(account({farmi_active:true}),'allowed')).toBe(false);});
 });
+
+ describe('account creation errors',()=>{it('distinguishes existing account, weak password and limits without leaking provider details',()=>{expect(accountCreationFailure('email_exists').status).toBe(409);expect(accountCreationFailure('weak_password').error).toContain('contraseña');expect(accountCreationFailure('over_request_rate_limit').status).toBe(429);expect(accountCreationFailure('private database details').error).not.toContain('private database details');});});

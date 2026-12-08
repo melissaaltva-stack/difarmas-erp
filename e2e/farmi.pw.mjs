@@ -3061,3 +3061,25 @@ test('dashboard goal configuration drafts both amounts and commits only on expli
  await expect(save).toBeDisabled();
  await page.reload();await expect(goal).toHaveValue('150000');await expect(expenses).toHaveValue('39000');
 });
+
+test('seller creation displays validation and keeps successful Auth result when list refresh fails',async({page})=>{
+ const backend=await setup(page);backend.release();
+ let creates=0,lists=0;
+ const seller={id:'11111111-2222-4333-8444-555555555555',email:'vendedor-prueba@users.farmi.invalid',username:'vendedor-prueba',name:'Vendedor prueba',role:'Ventas',permissions:['ventas'],active:true,createdAt:'2026-12-01',lastSignInAt:null,emailConfirmed:true,isAdmin:false};
+ await page.route('**/api/admin-users',async route=>{
+  const body=route.request().postDataJSON();
+  if(body.action==='status')return route.fulfill({json:{isAdmin:true}});
+  if(body.action==='list'){lists++;return lists===1?route.fulfill({json:{users:[]}}):route.fulfill({status:503,json:{error:'Lista temporalmente no disponible'}});}
+  if(body.action==='create-username'){creates++;expect(body.role).toBe('Ventas');expect(body.username).toBe(seller.username);return route.fulfill({status:201,json:{user:seller}});}
+  return route.fulfill({status:400,json:{error:'Unexpected operation'}});
+ });
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Configuración',exact:true}).click();
+ await page.getByRole('button',{name:'Usuarios y permisos',exact:true}).click();
+ const create=page.locator('.settings-editor').filter({has:page.getByRole('heading',{name:'Crear cuenta de acceso'})});
+ await create.getByRole('button',{name:'Crear vendedor',exact:true}).click();await expect(create.getByRole('alert')).toBeVisible();expect(creates).toBe(0);
+ await create.getByPlaceholder('Nombre del vendedor').fill(seller.name);await create.getByPlaceholder('Ej. vendedor01').fill(seller.username);await create.getByPlaceholder('Mínimo 12 caracteres').fill('Test-only-Secret-123!');
+ await create.getByRole('button',{name:'Crear vendedor',exact:true}).click();
+ await expect(create.getByRole('status')).toContainText('Vendedor creado correctamente');
+ await expect(page.getByText('Usuario de acceso: '+seller.username,{exact:true})).toBeVisible();expect(creates).toBe(1);
+});

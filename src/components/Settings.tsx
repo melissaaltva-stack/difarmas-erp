@@ -39,6 +39,7 @@ export function Settings({settings,setSettings,saveDocumentSettings,userEmail,us
   const [tab,setTab]=useState<'empresa'|'documentos'|'usuarios'|'sistema'|'monedas'|'locations'|'backups'>('documentos');
   const [selected,setSelected]=useState<DocumentTemplate['id']|'cotizacion'>('factura');
   const [notice,setNotice]=useState('');
+  const [createNotice,setCreateNotice]=useState<{error:boolean;text:string}|null>(null);
   const [newEmail,setNewEmail]=useState('');
   const [newUsername,setNewUsername]=useState('');
   const [newName,setNewName]=useState('');
@@ -176,20 +177,30 @@ export function Settings({settings,setSettings,saveDocumentSettings,userEmail,us
     finally{setAdminBusy(false);}
   };
   const addUser=async()=>{
+    if(adminBusy)return;
     const email=newEmail.trim().toLowerCase(),username=newUsername.trim().toLowerCase(),name=newName.trim();
-    if(accountMode==='username'&&!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(username)){setNotice('El usuario debe tener entre 3 y 30 caracteres: letras sin acentos, números, punto, guion o guion bajo.');return;}
-    if(accountMode!=='username'&&(!email||!email.includes('@'))){setNotice('Escribe un correo válido para la cuenta.');return;}
-    if(!name){setNotice('Escribe el nombre del colaborador.');return;}
-    if(accountMode!=='invite'&&newPassword.length<12){setNotice('La contraseña debe tener al menos 12 caracteres.');return;}
-    setAdminBusy(true);setNotice('');
+    const fail=(text:string)=>setCreateNotice({error:true,text});
+    if(accountMode==='username'&&!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(username)){fail('El usuario debe tener entre 3 y 30 caracteres, sin espacios, y comenzar con una letra o un número.');return;}
+    if(accountMode!=='username'&&(!email||!email.includes('@'))){fail('Escribe un correo válido para la cuenta.');return;}
+    if(!name){fail('Escribe el nombre del colaborador.');return;}
+    if(accountMode!=='invite'&&newPassword.length<12){fail('La contraseña debe tener al menos 12 caracteres.');return;}
+    if(accountMode==='username'&&managedUsers.some(user=>user.username?.toLowerCase()===username||user.email.toLowerCase()===username+'@users.farmi.invalid')){fail('Ese nombre de usuario ya está registrado. Elige otro o cambia la contraseña de la cuenta existente.');return;}
+    setAdminBusy(true);setNotice('');setCreateNotice(null);
     try{
       const action=accountMode==='username'?'create-username':accountMode;
       const result=await callAdminApi({action,email:accountMode==='username'?undefined:email,username:accountMode==='username'?username:undefined,name,role:newRole,permissions:newPermissions,password:accountMode!=='invite'?newPassword:undefined});
-      if(result.user){const entry:UserAccess={id:result.user.id,email:result.user.email,name:result.user.name,role:result.user.role,permissions:result.user.permissions,active:result.user.active};setSettings({...settings,users:[...settings.users.filter(user=>user.id!==entry.id&&user.email.toLowerCase()!==entry.email.toLowerCase()),entry]});}
-      setNewEmail('');setNewUsername('');setNewName('');setNewPassword('');setNewRole('Ventas');setNewPermissions([...rolePermissions.Ventas]);
-      setNotice(accountMode==='invite'?'Invitación solicitada. El usuario podrá establecer su contraseña desde el enlace de correo.':accountMode==='username'?'Usuario creado sin correo. Entrégale su nombre de usuario y contraseña por un canal seguro.':'Cuenta creada con contraseña temporal. Entrégala por un canal seguro y solicita que la cambie.');
-      await refreshManagedUsers();
-    }catch(error){setNotice(error instanceof Error?error.message:'No se pudo crear la cuenta.');}
+      if(!result.user)throw Error('El servidor no confirmó la cuenta. Actualiza la lista antes de intentar nuevamente.');
+      const confirmed=result.user;
+      setManagedUsers(current=>[...current.filter(user=>user.id!==confirmed.id),confirmed].sort((a,b)=>a.name.localeCompare(b.name,'es')));
+      setNewEmail('');setNewUsername('');setNewName('');setNewPassword('');setShowNewPassword(false);setNewRole('Ventas');setNewPermissions([...rolePermissions.Ventas]);
+      const success=accountMode==='invite'?'Invitación solicitada.':accountMode==='username'?'Vendedor creado correctamente. Entrégale su usuario y contraseña por un canal seguro.':'Cuenta creada correctamente.';
+      setCreateNotice({error:false,text:success});
+      // Auth is authoritative. A failed secondary list refresh must not
+      // report an already-created account as a failed creation.
+      try{await refreshManagedUsers();}catch{setCreateNotice({error:false,text:success+' No se pudo actualizar la lista completa; pulsa Actualizar.'});}
+      const entry:UserAccess={id:confirmed.id,email:confirmed.email,name:confirmed.name,role:confirmed.role,permissions:confirmed.permissions,active:confirmed.active};
+      try{setSettings({...settings,users:[...(settings.users??[]).filter(user=>user.id!==entry.id&&user.email.toLowerCase()!==entry.email.toLowerCase()),entry]});}catch{setNotice('Cuenta creada en Supabase; no se actualizó la copia local de configuración.');}
+    }catch(error){fail(error instanceof Error?error.message:'No se pudo crear la cuenta.');}
     finally{setAdminBusy(false);}
   };
   const updateManagedUser=async(user:ManagedUser,patch:Partial<Pick<ManagedUser,'role'|'active'|'permissions'>>)=>{
@@ -260,6 +271,7 @@ export function Settings({settings,setSettings,saveDocumentSettings,userEmail,us
           <label>Rol inicial<select value={newRole} onChange={e=>{const role=e.target.value as UserAccess['role'];setNewRole(role);setNewPermissions([...rolePermissions[role]]);}}>{roleOptions.map(role=><option key={role}>{role}</option>)}</select></label>
           {accountMode!=='invite'&&<label className="admin-password-field">Contraseña inicial<div className="admin-password-control"><input type={showNewPassword?'text':'password'} autoComplete="new-password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="Mínimo 12 caracteres" minLength={12}/><button type="button" className="icon-btn" aria-label={showNewPassword?'Ocultar contraseña':'Mostrar contraseña'} onClick={()=>setShowNewPassword(value=>!value)}>{showNewPassword?<EyeOff size={16}/>:<Eye size={16}/>}</button></div><small>Compártela de forma privada con el vendedor. No se envía ningún correo.</small></label>}</div>
           <div className="admin-permission-editor"><strong>Permisos por módulo</strong><div className="access-permissions">{modules.map(module=><label key={module.id}><input type="checkbox" checked={newPermissions.includes(module.id)} disabled={newRole==='Administrador'||adminBusy} onChange={e=>setNewPermissions(current=>e.target.checked?[...current,module.id]:current.filter(permission=>permission!==module.id))}/>{module.label}</label>)}</div>{newRole==='Administrador'&&<p className="settings-hint"><Info size={16}/> El rol Administrador mantiene todos los módulos y la gestión de usuarios.</p>}</div>
+          {createNotice&&<p role={createNotice.error?'alert':'status'} className={createNotice.error?'form-error':'settings-notice'}>{createNotice.text}</p>}
           <div className="settings-form-action"><button className="primary" type="button" onClick={addUser} disabled={adminBusy}><UserPlus size={16}/>{adminBusy?'Procesando…':accountMode==='invite'?'Enviar invitación':accountMode==='username'?'Crear vendedor':'Crear usuario'}</button></div>
           <p className="settings-hint"><Info size={16}/>{accountMode==='invite'?'El correo de invitación depende de la configuración de correo de Supabase.':accountMode==='username'?'El vendedor entrará con el usuario y la contraseña asignados. No necesita correo; si pierde la contraseña, el administrador puede asignar otra desde la lista de cuentas.':'Se crea una cuenta confirmada con contraseña, sin enviar invitación. Puedes asignar otra contraseña desde la lista si fuera necesario.'}</p>
         </section>
