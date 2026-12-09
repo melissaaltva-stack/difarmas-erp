@@ -940,6 +940,23 @@ test('urgent expiry ticker scrolls continuously, allows configuration and only s
  await ticker.getByRole('button',{name:'Configurar banda de vencimientos'}).click();
  const config=page.getByRole('dialog',{name:'Configuración de banda'});
  await expect(config).toBeVisible();
+ const fields=config.getByRole('combobox');
+ await expect(fields).toHaveCount(3);
+ for(const field of await fields.all()){
+  const metrics=await field.evaluate(el=>({height:el.getBoundingClientRect().height,token:parseFloat(getComputedStyle(el).getPropertyValue('--farmi-control-height'))||36}));
+  expect(metrics.height).toBeGreaterThanOrEqual(metrics.token-1);
+ }
+ const before=await config.boundingBox(),handle=await config.locator('.sales-expiry-config-drag').boundingBox();
+ const viewport=page.viewportSize();
+ const dx=before.x+before.width+60<viewport.width?60:-60,dy=before.y+before.height+40<viewport.height?40:-40;
+ await page.mouse.move(handle.x+25,handle.y+handle.height/2);
+ await page.mouse.down();await page.mouse.move(handle.x+25+dx,handle.y+handle.height/2+dy,{steps:5});await page.mouse.up();
+ const moved=await config.boundingBox();
+ expect(Math.abs(moved.x-before.x)).toBeGreaterThan(20);
+ expect(moved.x).toBeGreaterThanOrEqual(0);expect(moved.y).toBeGreaterThanOrEqual(0);
+ expect(moved.x+moved.width).toBeLessThanOrEqual(viewport.width+1);
+ expect(moved.y+moved.height).toBeLessThanOrEqual(viewport.height+1);
+ await expect(config).toBeVisible();
  await config.getByRole('combobox',{name:'Anticipación de vencimiento'}).selectOption('30');
  await config.getByRole('combobox',{name:'Velocidad de desplazamiento'}).selectOption('slow');
  await config.getByRole('button',{name:'Guardar cambios'}).click();

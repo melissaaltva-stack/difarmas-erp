@@ -1,4 +1,4 @@
-import {createContext,useContext,useEffect,useId,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
+import {createContext,useContext,useEffect,useId,useLayoutEffect,useMemo,useRef,useState,type ReactNode,type PointerEvent as ReactPointerEvent} from 'react';
 import {Flag,Search,Pencil,BellRing,CalendarClock,X,Clock,Settings2,ChevronRight} from 'lucide-react';
 import type {Product} from '../domain/types';
 import {selectUpcomingExpiryProducts,type SalesPriority} from '../services/salesPriorityService';
@@ -38,7 +38,42 @@ export function SalesExpiryTicker({onSearch}:{onSearch:(value:string)=>void}){
  },[index,settings.days,settings.order,settings.enabled]);
  const identity=items.map(item=>item.product.id).join(',');
  const pixelsPerSecond=settings.speed==='slow'?35:settings.speed==='fast'?100:65;
- const openSettings=()=>{setDraft({...settings});setStorageError(false);setConfigOpen(true);dialog.current?.showModal();};
+ const drag=useRef<{pointerId:number;startX:number;startY:number;left:number;top:number}|null>(null);
+ function placeConfig(left:number,top:number){
+  const el=dialog.current;if(!el?.open)return;
+  const rect=el.getBoundingClientRect(),edge=8;
+  el.style.inset='auto';el.style.margin='0';
+  el.style.left=Math.max(edge,Math.min(left,window.innerWidth-rect.width-edge))+'px';
+  el.style.top=Math.max(edge,Math.min(top,window.innerHeight-rect.height-edge))+'px';
+ }
+ function beginConfigDrag(e:ReactPointerEvent<HTMLElement>){
+  if(e.button!==0||!e.isPrimary||(e.target as Element).closest('button,input,select,textarea,a'))return;
+  const el=dialog.current;if(!el?.open)return;
+  const rect=el.getBoundingClientRect();
+  drag.current={pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,left:rect.left,top:rect.top};
+  e.currentTarget.setPointerCapture(e.pointerId);e.preventDefault();
+ }
+ function moveConfigDrag(e:ReactPointerEvent<HTMLElement>){
+  const d=drag.current;if(!d||d.pointerId!==e.pointerId)return;
+  placeConfig(d.left+e.clientX-d.startX,d.top+e.clientY-d.startY);
+ }
+ function endConfigDrag(e:ReactPointerEvent<HTMLElement>){
+  if(drag.current?.pointerId!==e.pointerId)return;
+  drag.current=null;
+  if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
+ }
+ useEffect(()=>{
+  if(!configOpen)return;
+  const resize=()=>{const el=dialog.current;if(el?.open&&el.style.left){const rect=el.getBoundingClientRect();placeConfig(rect.left,rect.top);}};
+  window.addEventListener('resize',resize);
+  return()=>window.removeEventListener('resize',resize);
+ },[configOpen]);
+ const openSettings=()=>{
+  const el=dialog.current;if(!el||el.open)return;
+  drag.current=null;
+  for(const name of ['inset','margin','left','top'])el.style.removeProperty(name);
+  setDraft({...settings});setStorageError(false);setConfigOpen(true);el.showModal();
+ };
  const closeSettings=()=>dialog.current?.close();
  const viewport=useRef<HTMLDivElement>(null),track=useRef<HTMLDivElement>(null),group=useRef<HTMLDivElement>(null);
  const count=items.length;
@@ -74,8 +109,8 @@ export function SalesExpiryTicker({onSearch}:{onSearch:(value:string)=>void}){
   <span className="sales-expiry-ticker-label"><Clock size={13} aria-hidden="true"/><span>Vence pronto</span></span>
   {count>0?<div className="sales-expiry-ticker-viewport" ref={viewport}><div className="sales-expiry-ticker-track" ref={track} key={identity}><div className="sales-expiry-ticker-group" ref={group}>{renderItems()}</div>{count>1&&<div className="sales-expiry-ticker-group sales-expiry-ticker-copy" aria-hidden="true">{renderItems(true)}</div>}</div></div>:<span className="sales-expiry-ticker-empty" title={message}>{message}</span>}
   <div className="sales-expiry-ticker-actions"><button type="button" className="sales-expiry-ticker-action" aria-label="Configurar banda de vencimientos" title="Configurar banda" aria-haspopup="dialog" onClick={openSettings}><Settings2 size={15} aria-hidden="true"/></button>{count>1&&<button type="button" className="sales-expiry-ticker-action" aria-label="Siguiente vencimiento" onClick={next}><ChevronRight size={15}/></button>}</div>
-  <dialog ref={dialog} className="sales-expiry-dialog sales-expiry-config-dialog" aria-labelledby={titleId} onClose={()=>setConfigOpen(false)} onClick={e=>{if(e.target===e.currentTarget)closeSettings();}}>
-   <header className="sales-expiry-header"><div><Settings2 size={19} aria-hidden="true"/><h3 id={titleId}>Configuración de banda</h3></div><button type="button" className="icon-button" aria-label="Cerrar configuración de banda" onClick={closeSettings}><X size={18}/></button></header>
+  <dialog ref={dialog} className="sales-expiry-dialog sales-expiry-config-dialog" aria-labelledby={titleId} onClose={()=>{drag.current=null;setConfigOpen(false);}} onClick={e=>{if(e.target!==e.currentTarget)return;const rect=e.currentTarget.getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)closeSettings();}}>
+   <header className="sales-expiry-header sales-expiry-config-drag" onPointerDown={beginConfigDrag} onPointerMove={moveConfigDrag} onPointerUp={endConfigDrag} onPointerCancel={endConfigDrag} onLostPointerCapture={()=>{drag.current=null;}}><div><Settings2 size={19} aria-hidden="true"/><h3 id={titleId}>Configuración de banda</h3></div><button type="button" className="icon-button" aria-label="Cerrar configuración de banda" onClick={closeSettings}><X size={18}/></button></header>
    <form className="sales-expiry-config-form" onSubmit={e=>{e.preventDefault();if(save(draft))closeSettings();else setStorageError(true);}}>
     <label className="sales-expiry-config-check"><input type="checkbox" checked={draft.enabled} onChange={e=>setDraft(v=>({...v,enabled:e.target.checked}))}/> Mostrar productos en la banda</label>
     <label>Anticipación de vencimiento<select aria-label="Anticipación de vencimiento" value={draft.days} onChange={e=>setDraft(v=>({...v,days:Number(e.target.value) as TickerSettings['days']}))}>{[30,60,90,120].map(days=><option key={days} value={days}>{days} días</option>)}</select></label>
