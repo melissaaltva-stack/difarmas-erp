@@ -915,7 +915,7 @@ test('urgent expiry ticker scrolls continuously, allows configuration and only s
  await page.mouse.move(1,1);
  const time=()=>track.evaluate(el=>Number(el.getAnimations()[0]?.currentTime??0));
  const initial=await time();await expect.poll(time).toBeGreaterThan(initial+100);
- await ticker.hover();await expect(track).toHaveCSS('animation-play-state','paused');
+ await ticker.locator('.sales-expiry-ticker-viewport').hover();await expect(track).toHaveCSS('animation-play-state','paused');
  await expect(ticker.getByRole('button',{name:'Pausar rotación'})).toHaveCount(0);
  await ticker.getByRole('button',{name:'Configurar banda de vencimientos'}).click();
  const config=page.getByRole('dialog',{name:'Configuración de banda'});
@@ -925,6 +925,26 @@ test('urgent expiry ticker scrolls continuously, allows configuration and only s
  await config.getByRole('button',{name:'Guardar cambios'}).click();
  await expect(config).not.toBeVisible();await expect(firstGroup.getByRole('button')).toHaveCount(2);
  await expect(ticker).not.toContainText('Vencimiento lejano');
+ const configure=ticker.getByRole('button',{name:'Configurar banda de vencimientos'});
+ const verifyResumed=async()=>{
+  await expect(config).not.toBeVisible();await expect(ticker).toHaveAttribute('data-paused','false');
+  await expect(configure).toBeFocused();
+  await expect(track).toHaveCSS('animation-play-state','running');
+  const start=await time();await expect.poll(time).toBeGreaterThan(start+100);
+ };
+ // Native focus restoration must not pause rotation. Do not click elsewhere.
+ await verifyResumed();
+ for(const closeLabel of ['Cancelar','Cerrar configuración de banda']){
+  await configure.click();await expect(track).toHaveCSS('animation-play-state','paused');
+  await config.getByRole('button',{name:closeLabel,exact:true}).click();
+  await verifyResumed();
+ }
+ await configure.press('Enter');await expect(config).toBeVisible();
+ await expect(track).toHaveCSS('animation-play-state','paused');
+ await page.keyboard.press('Escape');await verifyResumed();
+ await configure.click();await config.getByRole('checkbox',{name:'Pausar al colocar el cursor sobre la banda'}).uncheck();
+ await config.getByRole('button',{name:'Guardar cambios'}).click();await verifyResumed();
+ await ticker.locator('.sales-expiry-ticker-viewport').hover();await expect(track).toHaveCSS('animation-play-state','running');
  await ticker.getByRole('button',{name:'Siguiente vencimiento'}).click();
  await firstGroup.getByRole('button',{name:/Localizar Primero urgente/}).focus();
  await firstGroup.getByRole('button',{name:/Localizar Primero urgente/}).press('Enter');

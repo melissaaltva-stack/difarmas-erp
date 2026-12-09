@@ -105,8 +105,10 @@
  #root .app .sales-expiry-ticker-name{animation:none;overflow:visible;text-overflow:clip}
  #root .app .sales-expiry-ticker[data-moving="true"] .sales-expiry-ticker-track{animation:farmi-expiry-scroll var(--expiry-duration,40s) linear infinite;will-change:transform}
  #root .app .sales-expiry-ticker[data-paused="true"] .sales-expiry-ticker-track,
- #root .app .sales-expiry-ticker[data-hover-pause="true"]:hover .sales-expiry-ticker-track,
- #root .app .sales-expiry-ticker:focus-within .sales-expiry-ticker-track{animation-play-state:paused}
+ /* Native dialogs restore focus to the settings trigger. Only the moving
+    product viewport may pause on hover or keyboard focus, never the controls. */
+ #root .app .sales-expiry-ticker[data-hover-pause="true"] .sales-expiry-ticker-viewport:hover .sales-expiry-ticker-track,
+ #root .app .sales-expiry-ticker-track:has(.sales-expiry-ticker-product:focus-visible){animation-play-state:paused}
  #root .app .sales-expiry-ticker[data-moving="false"] .sales-expiry-ticker-track{width:100%}
  #root .app .sales-expiry-ticker[data-moving="false"] .sales-expiry-ticker-group{width:100%;min-width:0;padding:0;justify-content:flex-start}
  #root .app .sales-expiry-ticker[data-moving="false"] .sales-expiry-ticker-product{max-width:100%;min-width:0;flex:0 1 auto}
