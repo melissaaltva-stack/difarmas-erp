@@ -1,3 +1,6 @@
+## Dashboard — retirar acceso a historial importado
+- Eliminado únicamente el contenedor Historial importado y su botón de acceso desde Dashboard. No se eliminan registros, importaciones ni los reportes históricos; se conserva el acceso a través de Reportes e impresión y el acceso financiero existente. Se amplía la regresión del Dashboard para comprobar que la tarjeta ya no se muestra. Pendiente CI y preview. Producción intacta.
+
 ## Dashboard — organización de contenedores
 - Se retira el encabezado visible Metas y punto de equilibrio y su texto redundante. Se conserva la región accesible, las cuatro tarjetas, sus fórmulas y las hipótesis de cálculo (26 días y margen del mes) en sus descripciones. Se elimina el contenedor exterior de esa fila para alinear sus cuatro columnas con los indicadores principales. Espacio uniforme entre secciones, títulos/descripciones de ventas y alertas alineados a la izquierda; importes a la derecha. Se añadió regresión de geometría y móvil. Pendiente comprobar CI y preview; producción intacta.
 

@@ -3250,6 +3250,8 @@ test('Dashboard goal cards align with KPI columns and remove redundant heading',
  await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  const dashboard=page.locator('.dashboard-content');
  await expect(dashboard.getByRole('heading',{name:'Metas y punto de equilibrio',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('heading',{name:'Historial importado',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Ver historial de ventas',exact:true})).toHaveCount(0);
  await expect(dashboard.locator('.dashboard-goals .metric')).toHaveCount(4);
  const geometry=()=>dashboard.evaluate(el=>{
   const rects=s=>[...el.querySelectorAll(s)].map(n=>n.getBoundingClientRect().toJSON());
