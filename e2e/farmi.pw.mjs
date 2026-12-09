@@ -3006,7 +3006,10 @@ test('Intelligence 360 shows one compact section at a time and preserves commiss
  await expect(nav.getByRole('button',{name:'Rotación',exact:true})).toHaveAttribute('aria-pressed','true');
  for(const name of ['Rentabilidad','Rotación','Vencimientos','Márgenes','Clientes inactivos']){
   await nav.getByRole('button',{name,exact:true}).click();await expect(overview).toHaveCount(0);
-  await expect(page.getByRole('region',{name,exact:true})).toBeVisible();
+  const detail=page.locator('.intelligence360-detail');
+  await expect(detail).toBeVisible();
+  await expect(detail.getByRole('heading',{name:name==='Márgenes'?'Márgenes de precios':name,exact:true})).toBeVisible();
+  await expect(detail).toHaveAttribute('aria-labelledby','intelligence360-detail-title');
   await expect(page.getByRole('textbox',{name:'Buscar registro'})).toBeVisible();
   await expect(nav.locator('button[aria-pressed="true"]')).toHaveCount(1);
  }
@@ -3229,7 +3232,8 @@ test('CRM uses only the segment dropdown for segmentation',async({page})=>{
  await visualNavigate(page,'Clientes','CRM comercial','CRM comercial',false);
  const crm=page.locator('.commercial-crm');
  await expect(crm.locator('.crm-metrics,.crm-metric')).toHaveCount(0);
- const segment=crm.getByLabel('Segmento',{exact:true});
+ const segment=crm.getByRole('combobox',{name:'Segmento',exact:true});
+ await expect(segment).toBeVisible();
  await expect(segment.locator('option')).toHaveCount(6);
  const options=await segment.locator('option').evaluateAll(nodes=>nodes.map(el=>el.value));
  expect(options).toEqual(['all','wholesale','inactive','opportunity','due','new']);
