@@ -1,3 +1,14 @@
+## 9 diciembre 2026 — comprobación de continuidad (16:35 Honduras)
+- Revisión de aplicación comprobada: bca99979eecff0b50485b0b3ca4e7a3cb8b5c38e; Vercel READY del mismo SHA: https://difarmas-6roh218fm-melissaaltva-2389.vercel.app (dpl_BsudsANjKBnVVbLQeJ5mMgHWcsf7, preview). La variable pública VITE_SUPABASE_URL específica de esta rama tiene como destino Farmi-testing (euqvcpoicbyzdhemzlwu), no producción. No se cambiaron variables ni se realizaron escrituras de prueba.
+- Compilación y 501 pruebas unitarias de 48 archivos aprobadas; auditoría npm reporta 0 vulnerabilidades. Estado de las cinco ejecuciones del SHA consultado:
+- Build DIFARMÁS ERP: success — https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48421608918
+- Farmi performance comparison: in_progress — https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48421608945
+- Browser smoke: in_progress — https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48421608943
+- Selective browser integration: success — https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48421609006
+- Database security: success — https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/48421609455
+- Main confirmado 0b74b46c5634a6d47c3b815d7bf5bb0d494e2342; Vercel producción READY dpl_4J1QDxCTPdYD2F5GjJSVDaiGFt1a, sin cambios. No se fusionó, promovió ni aplicó migración alguna.
+- Próximo: consultar conclusión de Browser smoke y comparación de rendimiento del SHA anterior; revisar logs si fallan y corregir solamente problemas comprobados. Medir carga, cobro, guardado y recepción con datos aislados cuando exista sesión autenticada autorizada de Farmi-testing; inspección visual manual aún pendiente. No se declaran verificadas las pruebas que siguen en ejecución ni los flujos reales. Esta intervención es exclusivamente documental y de verificación, no modifica código comercial.
+
 ## 9 diciembre — accesos rápidos del resumen financiero
 - Reembolsos a clientes y Reporte financiero histórico sustituidos por botones compactos debajo de indicadores, usando el diseño compartido de Nueva compra. Reembolsos abre diálogo nativo conservando validaciones, referencia, confirmación y guardado; se impide cerrar durante guardado. Reporte histórico mantiene la navegación original a Reportes y su restricción de acceso. Sin cambios en datos ni permisos. Prueba de apertura/cierre añadida; CI y preview pendientes.
 
