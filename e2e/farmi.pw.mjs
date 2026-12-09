@@ -326,7 +326,6 @@ const visualRoutes=[
 const visualSubpages=[
  ['Notificaciones',null,'Notificaciones'],
  ['Clientes','CRM comercial','CRM comercial'],
- ['Compras','Órdenes de compra','Órdenes de compra'],
  ['Inteligencia 360',null,'Inteligencia 360'],
  ['Auditoría de operaciones',null,'Auditoría de operaciones'],
  ['Farmi Móvil',null,'Farmi Móvil'],
@@ -2772,7 +2771,7 @@ test.describe('performance comparison isolated browser',()=>{
  });
 });
 
-test('purchase requests quote an unknown product, compare suppliers and receive a confirmed order without duplicate stock',async({page})=>{
+test.skip('purchase requests quote an unknown product, compare suppliers and receive a confirmed order without duplicate stock (módulo retirado de la interfaz)',async({page})=>{
  const supplier=(id,name)=>({id,name,contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true});
  const fixture={...empty,products:[{...product}],suppliers:[supplier(11,'Proveedor A'),supplier(12,'Proveedor B')]};
  const backend=await setup(page,{fixture,persistFixture:true});backend.release();
@@ -2856,7 +2855,7 @@ test('purchase requests quote an unknown product, compare suppliers and receive 
 /* Procurement visual regression: synthetic documents only. Shared controls and
    contained table scrolling are checked in both themes and on narrow screens. */
 for(const dark of [false,true]){
- test('procurement visual '+(dark?'dark':'light'),async({page},testInfo)=>{
+ test.skip('procurement visual '+(dark?'dark':'light')+' (módulo retirado de la interfaz)',async({page},testInfo)=>{
   test.setTimeout(60000);
   const supplier={id:71,name:'Distribuidora farmacéutica de auditoría con nombre extenso',contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true};
   const line={id:'line-visual',productId:product.id,name:product.name,strength:'500 mg',presentation:'Caja de 30 tabletas',laboratory:'Laboratorio de auditoría',quantity:24,unit:'Unidad',estimatedCost:10,notes:''};
@@ -2985,7 +2984,13 @@ test('sidebar prioritizes daily operations in the requested order on desktop and
  const purchaseMenu=page.locator('.sidebar > .nav-group > button[aria-controls="purchases-subnav"]');
  expect(await labels()).toEqual(desktop);
  if(await purchaseMenu.getAttribute('aria-expanded')!=='true')await purchaseMenu.click();
- await expect(page.locator('#purchases-subnav').getByRole('button',{name:'Órdenes de compra',exact:true})).toBeVisible();
+ const subnav=page.locator('#purchases-subnav');
+ await expect(subnav.getByRole('button',{name:'Órdenes de compra',exact:true})).toHaveCount(0);
+ for(const label of ['Nueva compra','Lista de compras','Registros de proveedores'])await expect(subnav.getByRole('button',{name:label,exact:true})).toBeVisible();
+ await subnav.getByRole('button',{name:'Nueva compra',exact:true}).click();
+ await expect(page.locator('#purchase-order')).toBeVisible();
+ await expect(page.getByRole('button',{name:'Cotizar carrito',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Recibir mercancía',exact:true})).toBeVisible();
  expect(backend.commits()).toBe(0);
 });
 
