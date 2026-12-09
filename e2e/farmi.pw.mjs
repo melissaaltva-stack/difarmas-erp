@@ -3029,6 +3029,34 @@ test('POS history stays stable during slow reads and safely revalidates cached r
  expect(backend.commits()).toBe(0);
 });
 
+test('notification preview icons remain uniform despite long descriptions and unread state',async({page})=>{
+ const products=Array.from({length:6},(_,i)=>({...product,id:i+100,code:'NOTIFY-'+i,stock:0,minStock:1,name:i%2?'Medicamento de auditoría con descripción extensa y presentación de treinta tabletas para comprobar que el texto no reduzca el icono':'Producto '+i}));
+ const backend=await setup(page,{fixture:{...empty,products}});backend.release();
+ await page.setViewportSize({width:1280,height:800});
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const trigger=page.locator('.farmi-notifications-trigger');
+ await trigger.click();
+ const preview=page.getByRole('dialog',{name:'Notificaciones',exact:true});
+ const items=preview.locator('.farmi-notification-item');
+ await expect(items).toHaveCount(6);
+ const check=async()=>{
+  for(const item of await items.all()){
+   const icon=item.locator('.notification-item-icon>svg');
+   await expect(icon).toHaveCSS('width','14px');await expect(icon).toHaveCSS('height','14px');
+   const geometry=await item.evaluate(el=>{const a=el.querySelector('.notification-item-icon').getBoundingClientRect(),b=el.querySelector('.notification-item-copy').getBoundingClientRect(),s=el.querySelector('svg').getBoundingClientRect();return {width:s.width,height:s.height,slot:a.width,gap:b.left-a.right,top:b.top-a.top};});
+   expect(geometry.width).toBeCloseTo(14,0);expect(geometry.height).toBeCloseTo(14,0);expect(geometry.slot).toBeCloseTo(18,0);expect(geometry.gap).toBeGreaterThanOrEqual(7);expect(Math.abs(geometry.top)).toBeLessThanOrEqual(1);
+  }
+ };
+ await check();
+ await page.setViewportSize({width:390,height:844});await check();
+ await preview.getByRole('button',{name:'Marcar leídas',exact:true}).click();
+ await expect(preview.locator('.notification-unread-dot')).toHaveCount(0);await check();
+ await page.setViewportSize({width:1280,height:800});
+ await preview.getByRole('button',{name:/Ver todas/}).click();
+ await expect(page.locator('.farmi-notification-center')).toBeVisible();
+ expect(backend.commits()).toBe(0);
+});
+
 test('inventory pagination uses the document scroll and retains horizontal table scrolling',async({page})=>{
  const products=Array.from({length:51},(_,i)=>({...product,id:i+1,code:'STABLE-'+String(i+1).padStart(3,'0'),name:i<25?'Producto '+(i+1):'Producto con descripción larga, concentración y presentación para verificar altura de fila '+(i+1)}));
  const backend=await setup(page,{fixture:{...empty,products}});backend.release();

@@ -1,3 +1,6 @@
+## 9 diciembre — iconos uniformes de notificaciones
+- Se corrige la compresión de los SVG en el desplegable causada por filas flexibles con descripciones de distintas longitudes. Cada alerta tiene una columna de 18px, SVG fijo de 14px y texto que puede envolver sin reducir el icono; el punto de lectura ocupa una columna estable. En el centro de notificaciones se preservan botones de 34px e iconos de acción de 16px. Se conservan colores, prioridades, acciones, conteos y estado de lectura. Se añade regresión de geometría con descripciones largas, escritorio/móvil y alertas leídas. Pendiente comprobar CI y preview. Producción intacta.
+
 ## 9 diciembre — un solo desplazamiento vertical en Inventario
 - Se elimina la altura fija y el scroll vertical interno de la tabla de productos. La página es el único desplazamiento vertical del contenido; se conserva el horizontal cuando la tabla supera el ancho disponible y la paginación de 25 productos. Al cambiar página se lleva el documento al inicio de la tabla; la altura se adapta a las filas, incluso en la última página. Se reemplaza la regresión del viewport fijo por comprobaciones de ausencia de desbordamiento vertical interno, navegación y scroll horizontal móvil. Sin cambios de inventario, datos ni permisos. Pendiente CI y preview; producción intacta.
 
