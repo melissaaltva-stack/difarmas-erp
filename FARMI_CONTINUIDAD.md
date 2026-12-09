@@ -1,3 +1,6 @@
+## 9 diciembre — limpieza de texto en Dashboard
+- Se elimina exclusivamente el texto «Inventario compartido · No son totales consolidados de la empresa.» del encabezado. Se conserva «Resumen de esta cuenta», sus métricas y alcance real; sin cambios de datos, permisos ni cálculos. Regresión de ausencia del texto añadida. Pendiente comprobar CI y preview. Producción intacta.
+
 ## 9 diciembre — alineación izquierda en documentos de venta
 - Facturación estándar, Pedidos y Cotizaciones: accesos superiores y botones de acción del documento alineados a la izquierda mediante sales-document.css compartido. Se conserva el orden, tamaños, ajuste móvil, totales a la derecha, impresión y lógica comercial. Se añade verificación de posición del primer botón en ambos grupos para escritorio y móvil oscuro. Pendiente comprobar CI y preview. Producción intacta.
 

@@ -81,7 +81,6 @@ export function Dashboard({ products, sales, saleAdjustments, expenses, monthlyG
           <span className="dashboard-hero-eyebrow">DIFARMÁS · PANEL DE CONTROL</span>
           <h2>Resumen de esta cuenta</h2>
           <p>Ventas, gastos y metas de esta cuenta.</p>
-          <small className="dashboard-hero-scope">Inventario compartido · No son totales consolidados de la empresa.</small>
         </div>
       </div>
       <div className="hero-goal dashboard-hero-target">
