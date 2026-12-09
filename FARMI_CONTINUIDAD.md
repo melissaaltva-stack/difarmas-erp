@@ -1,3 +1,6 @@
+## 9 diciembre — Cuentas por cobrar unificadas
+- El acceso Finanzas > Cuentas por cobrar utiliza el módulo completo existente, también accesible desde notificaciones. Se conservan permisos y guardado financiero; se restituyen buscador, facturas, abonos, notas, recibos, estados de cuenta e historial, con exportación PDF/Excel de todas las cuentas. Se unifica el diseño con tarjetas compartidas y controles de altura estándar, sin modificación de datos ni de cuentas por pagar. Se añade prueba de navegación y apertura de abono sin registrar movimientos. CI y preview pendientes; producción intacta.
+
 ## 9 diciembre — limpieza de Notificaciones
 - Se elimina exclusivamente el párrafo explicativo al pie del centro de notificaciones. Se conservan las alertas, filtros, permisos, paginación y estado de lectura local. Se añade verificación de ausencia del texto. Pendiente comprobar CI y preview; producción intacta.
 

@@ -3544,3 +3544,22 @@ test('POS registers missing products in a compact modal',async({page})=>{
  expect(fixture.missingProductRequests[0]).toMatchObject({name:'Producto solicitado de auditoría',quantity:2,status:'Pendiente'});
  expect(fixture.products[0].stock).toBe(5);
 });
+
+test('Finance receivables opens complete customer ledger and aligned shared controls',async({page})=>{
+ const fixture={...empty,receivables:[{id:101,saleId:201,customer:'Cliente de auditoría',total:225.4,paid:0,date:'2026-12-01',dueDate:'2026-12-05'}]};
+ const backend=await setup(page,{fixture});backend.release();await openPos(page);
+ await visualNavigate(page,'Finanzas','Cuentas por cobrar','Cuentas por cobrar',false);
+ const module=page.locator('.farmi-receivables-page');await expect(module).toBeVisible();
+ await expect(module.getByText('Saldo pendiente',{exact:true})).toBeVisible();
+ await expect(module.getByRole('button',{name:'PDF',exact:true})).toBeEnabled();await expect(module.getByRole('button',{name:'Excel',exact:true})).toBeEnabled();
+ const search=module.getByLabel('Cliente',{exact:true});await search.fill('cliente de auditoría');
+ await module.getByRole('button',{name:/Cliente de auditoría/}).click();
+ await expect(module.getByRole('heading',{name:'Facturas del cliente'})).toBeVisible();
+ await expect(module.getByRole('button',{name:'Estado de cuenta'})).toBeVisible();
+ await module.getByRole('button',{name:'Nuevo abono'}).click();
+ const dialog=page.getByRole('dialog',{name:'Nuevo abono'});await expect(dialog).toBeVisible();
+ await expect(dialog.getByRole('button',{name:'Registrar e imprimir recibo'})).toBeDisabled();
+ await dialog.getByRole('button',{name:'Cancelar',exact:true}).click();await expect(dialog).toHaveCount(0);
+ const dimensions=await module.locator('.receivables-search-control').evaluate(el=>({height:el.getBoundingClientRect().height,token:parseFloat(getComputedStyle(el).getPropertyValue('--farmi-control-height'))||36}));expect(dimensions.height).toBeGreaterThanOrEqual(dimensions.token-1);
+ expect(backend.commits()).toBe(0);
+});
