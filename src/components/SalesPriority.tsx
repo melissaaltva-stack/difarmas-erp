@@ -1,12 +1,24 @@
 import {createContext,useContext,useEffect,useId,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
-import {Flag,Search,Pencil,BellRing,CalendarClock,X,Clock,Pause,Play,ChevronRight} from 'lucide-react';
+import {Flag,Search,Pencil,BellRing,CalendarClock,X,Clock,Settings2,ChevronRight} from 'lucide-react';
 import type {Product} from '../domain/types';
 import {selectUpcomingExpiryProducts,type SalesPriority} from '../services/salesPriorityService';
 const PriorityContext=createContext<ReadonlyMap<number,SalesPriority>>(new Map());
 const PriorityReadyContext=createContext(false);
-export function SalesPriorityProvider({items,ready,children}:{items:SalesPriority[];ready:boolean;children:ReactNode}){
+type TickerSettings={enabled:boolean;days:30|60|90|120;speed:'slow'|'normal'|'fast';order:'expiry'|'stock'|'name';hoverPause:boolean};
+const defaultTicker:TickerSettings={enabled:true,days:120,speed:'normal',order:'expiry',hoverPause:true};
+const TickerContext=createContext<{settings:TickerSettings;save:(value:TickerSettings)=>boolean}>({settings:defaultTicker,save:()=>false});
+function readTicker(key:string):TickerSettings{
+ try{
+  const v=JSON.parse(localStorage.getItem(key)??'null');if(!v||typeof v!=='object')return defaultTicker;
+  return {enabled:typeof v.enabled==='boolean'?v.enabled:true,days:[30,60,90,120].includes(v.days)?v.days:120,speed:['slow','normal','fast'].includes(v.speed)?v.speed:'normal',order:['expiry','stock','name'].includes(v.order)?v.order:'expiry',hoverPause:typeof v.hoverPause==='boolean'?v.hoverPause:true};
+ }catch{return defaultTicker;}
+}
+export function SalesPriorityProvider({items,ready,children,userId}:{items:SalesPriority[];ready:boolean;children:ReactNode;userId:string}){
  const index=useMemo(()=>new Map(items.map(p=>[p.product.id,p])),[items]);
- return <PriorityReadyContext.Provider value={ready}><PriorityContext.Provider value={index}>{children}</PriorityContext.Provider></PriorityReadyContext.Provider>;
+ const key='farmi.expiry-ticker.v1:'+userId;
+ const [settings,setSettings]=useState<TickerSettings>(()=>readTicker(key));
+ const save=(value:TickerSettings)=>{try{localStorage.setItem(key,JSON.stringify(value));}catch{return false;}setSettings(value);return true;};
+ return <TickerContext.Provider value={{settings,save}}><PriorityReadyContext.Provider value={ready}><PriorityContext.Provider value={index}>{children}</PriorityContext.Provider></PriorityReadyContext.Provider></TickerContext.Provider>;
 }
 const label=(p:SalesPriority)=>p.rank<=2?'Vence en '+p.daysRemaining+' d':p.rank===3?'Prioridad comercial':p.rank===4?'Rotación / stock':'Promoción';
 export function SalesPriorityMark({productId}:{productId:number}){
@@ -15,19 +27,29 @@ export function SalesPriorityMark({productId}:{productId:number}){
 }
 export function SalesExpiryTicker({onSearch}:{onSearch:(value:string)=>void}){
  const index=useContext(PriorityContext),ready=useContext(PriorityReadyContext);
- const items=useMemo(()=>selectUpcomingExpiryProducts(index.values(),Infinity),[index]);
+ const {settings,save}=useContext(TickerContext);
+ const [draft,setDraft]=useState(settings),[storageError,setStorageError]=useState(false),[configOpen,setConfigOpen]=useState(false);
+ const dialog=useRef<HTMLDialogElement>(null),titleId=useId();
+ const items=useMemo(()=>{
+  const list=selectUpcomingExpiryProducts(index.values(),Infinity).filter(p=>p.daysRemaining<=settings.days);
+  if(settings.order==='stock')list.sort((a,b)=>b.available-a.available||a.daysRemaining-b.daysRemaining||a.product.id-b.product.id);
+  if(settings.order==='name')list.sort((a,b)=>a.product.name.localeCompare(b.product.name,'es')||a.daysRemaining-b.daysRemaining||a.product.id-b.product.id);
+  return settings.enabled?list:[];
+ },[index,settings.days,settings.order,settings.enabled]);
  const identity=items.map(item=>item.product.id).join(',');
- const [paused,setPaused]=useState(false);
+ const pixelsPerSecond=settings.speed==='slow'?35:settings.speed==='fast'?100:65;
+ const openSettings=()=>{setDraft({...settings});setStorageError(false);setConfigOpen(true);dialog.current?.showModal();};
+ const closeSettings=()=>dialog.current?.close();
  const viewport=useRef<HTMLDivElement>(null),track=useRef<HTMLDivElement>(null),group=useRef<HTMLDivElement>(null);
  const count=items.length;
  useLayoutEffect(()=>{
   const v=viewport.current,t=track.current,g=group.current;if(!v||!t||!g||count<2)return;
-  const measure=()=>{t.style.setProperty('--expiry-viewport-width',v.clientWidth+'px');const width=g.getBoundingClientRect().width;t.style.setProperty('--expiry-duration',Math.max(1,width/65)+'s');};
+  const measure=()=>{t.style.setProperty('--expiry-viewport-width',v.clientWidth+'px');const width=g.getBoundingClientRect().width;t.style.setProperty('--expiry-duration',Math.max(1,width/pixelsPerSecond)+'s');};
   measure();
   const observer=typeof ResizeObserver==='undefined'?null:new ResizeObserver(measure);
   observer?.observe(v);observer?.observe(g);
   return()=>observer?.disconnect();
- },[identity,count]);
+ },[identity,count,pixelsPerSecond]);
  function moveTo(button:HTMLButtonElement){
   const v=viewport.current,t=track.current,g=group.current;if(!v||!t||!g)return;
   const animation=t.getAnimations()[0],duration=animation?.effect?.getTiming().duration;
@@ -43,18 +65,27 @@ export function SalesExpiryTicker({onSearch}:{onSearch:(value:string)=>void}){
   const position=animation&&typeof duration==='number'&&duration>0&&typeof animation.currentTime==='number'?((animation.currentTime%duration)/duration)*width:v.scrollLeft;
   const target=buttons.find(b=>b.offsetLeft>position+2)??buttons[0];if(target)moveTo(target);
  }
- if(!count){
-  const message=!ready?'Verificando vencimientos…':'Sin vencimientos verificables en los próximos 120 días';
-  return <div className="sales-expiry-ticker is-empty" role="region" aria-label="Próximos vencimientos"><span className="sales-expiry-ticker-label"><Clock size={13} aria-hidden="true"/><span>Vence pronto</span></span><span className="sales-expiry-ticker-empty" title={message}>{message}</span></div>;
- }
+ const message=!settings.enabled?'Banda desactivada':!ready?'Verificando vencimientos…':'Sin vencimientos verificables en los próximos '+settings.days+' días';
  const renderItems=(duplicate=false)=>items.map(item=>{
   const name=item.product.name,days=item.daysRemaining;
   return <button key={item.product.id} type="button" className="sales-expiry-ticker-product" tabIndex={duplicate?-1:undefined} title={name+' · Vence en '+days+' días. Localizar producto'} aria-label={'Localizar '+name+'; vence en '+days+' días'} onMouseDown={duplicate?e=>e.preventDefault():undefined} onFocus={duplicate?undefined:e=>{if(e.currentTarget.matches(':focus-visible'))moveTo(e.currentTarget);}} onClick={()=>onSearch(item.product.code||name)}><span className="sales-expiry-ticker-name">{name}</span><span className="sales-expiry-ticker-days">{days} {days===1?'día':'días'}</span></button>;
  });
- return <div className="sales-expiry-ticker" role="region" aria-label="Próximos vencimientos" data-paused={paused} data-moving={count>1}>
+ return <div className={'sales-expiry-ticker'+(!count?' is-empty':'')} role="region" aria-label="Próximos vencimientos" data-paused={configOpen} data-hover-pause={settings.hoverPause} data-moving={count>1}>
   <span className="sales-expiry-ticker-label"><Clock size={13} aria-hidden="true"/><span>Vence pronto</span></span>
-  <div className="sales-expiry-ticker-viewport" ref={viewport}><div className="sales-expiry-ticker-track" ref={track} key={identity}><div className="sales-expiry-ticker-group" ref={group}>{renderItems()}</div>{count>1&&<div className="sales-expiry-ticker-group sales-expiry-ticker-copy" aria-hidden="true">{renderItems(true)}</div>}</div></div>
-  {count>1&&<div className="sales-expiry-ticker-actions"><button type="button" className="sales-expiry-ticker-action" aria-label={paused?'Reanudar rotación':'Pausar rotación'} onClick={()=>setPaused(v=>!v)}>{paused?<Play size={13}/>:<Pause size={13}/>}</button><button type="button" className="sales-expiry-ticker-action" aria-label="Siguiente vencimiento" onClick={next}><ChevronRight size={15}/></button></div>}
+  {count>0?<div className="sales-expiry-ticker-viewport" ref={viewport}><div className="sales-expiry-ticker-track" ref={track} key={identity}><div className="sales-expiry-ticker-group" ref={group}>{renderItems()}</div>{count>1&&<div className="sales-expiry-ticker-group sales-expiry-ticker-copy" aria-hidden="true">{renderItems(true)}</div>}</div></div>:<span className="sales-expiry-ticker-empty" title={message}>{message}</span>}
+  <div className="sales-expiry-ticker-actions"><button type="button" className="sales-expiry-ticker-action" aria-label="Configurar banda de vencimientos" title="Configurar banda" aria-haspopup="dialog" onClick={openSettings}><Settings2 size={15} aria-hidden="true"/></button>{count>1&&<button type="button" className="sales-expiry-ticker-action" aria-label="Siguiente vencimiento" onClick={next}><ChevronRight size={15}/></button>}</div>
+  <dialog ref={dialog} className="sales-expiry-dialog sales-expiry-config-dialog" aria-labelledby={titleId} onClose={()=>setConfigOpen(false)} onClick={e=>{if(e.target===e.currentTarget)closeSettings();}}>
+   <header className="sales-expiry-header"><div><Settings2 size={19} aria-hidden="true"/><h3 id={titleId}>Configuración de banda</h3></div><button type="button" className="icon-button" aria-label="Cerrar configuración de banda" onClick={closeSettings}><X size={18}/></button></header>
+   <form className="sales-expiry-config-form" onSubmit={e=>{e.preventDefault();if(save(draft))closeSettings();else setStorageError(true);}}>
+    <label className="sales-expiry-config-check"><input type="checkbox" checked={draft.enabled} onChange={e=>setDraft(v=>({...v,enabled:e.target.checked}))}/> Mostrar productos en la banda</label>
+    <label>Anticipación de vencimiento<select aria-label="Anticipación de vencimiento" value={draft.days} onChange={e=>setDraft(v=>({...v,days:Number(e.target.value) as TickerSettings['days']}))}>{[30,60,90,120].map(days=><option key={days} value={days}>{days} días</option>)}</select></label>
+    <label>Velocidad de desplazamiento<select aria-label="Velocidad de desplazamiento" value={draft.speed} onChange={e=>setDraft(v=>({...v,speed:e.target.value as TickerSettings['speed']}))}><option value="slow">Lenta</option><option value="normal">Normal</option><option value="fast">Rápida</option></select></label>
+    <label>Orden de productos<select aria-label="Orden de productos" value={draft.order} onChange={e=>setDraft(v=>({...v,order:e.target.value as TickerSettings['order']}))}><option value="expiry">Vencimiento más próximo</option><option value="stock">Mayor existencia</option><option value="name">Orden alfabético</option></select></label>
+    <label className="sales-expiry-config-check"><input type="checkbox" checked={draft.hoverPause} onChange={e=>setDraft(v=>({...v,hoverPause:e.target.checked}))}/> Pausar al colocar el cursor sobre la banda</label>
+    {storageError&&<p role="alert" className="form-error">No se pudo guardar la preferencia en este navegador.</p>}
+    <div className="sales-expiry-config-footer"><button type="button" className="secondary" onClick={()=>setDraft({...defaultTicker})}>Restablecer</button><button type="button" className="secondary" onClick={closeSettings}>Cancelar</button><button type="submit" className="primary">Guardar cambios</button></div>
+   </form>
+  </dialog>
  </div>;
 }
 export function SalesExpiryReminder({onSearch}:{onSearch:(value:string)=>void}){

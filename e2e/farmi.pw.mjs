@@ -901,7 +901,7 @@ for(const mode of [{name:'desktop',width:1440,height:900,dark:false},{name:'mobi
  });
 }
 
-test('urgent expiry ticker scrolls continuously, pauses and only searches products',async({page})=>{
+test('urgent expiry ticker scrolls continuously, allows configuration and only searches products',async({page})=>{
  const date=days=>{const d=new Date();d.setDate(d.getDate()+days);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
  const fixture={...empty,products:[{...product,id:3,code:'URG-12',name:'Segundo urgente',expiry:date(12)},{...product,id:2,code:'URG-03',name:'Primero urgente',expiry:date(3)},{...product,id:4,code:'LATER',name:'Vencimiento lejano',expiry:date(45)},{...product,id:5,code:'EXPIRED',name:'Vencido',expiry:date(-1)}]};
  const backend=await setup(page,{fixture});backend.release();
@@ -916,10 +916,16 @@ test('urgent expiry ticker scrolls continuously, pauses and only searches produc
  const time=()=>track.evaluate(el=>Number(el.getAnimations()[0]?.currentTime??0));
  const initial=await time();await expect.poll(time).toBeGreaterThan(initial+100);
  await ticker.hover();await expect(track).toHaveCSS('animation-play-state','paused');
- await ticker.getByRole('button',{name:'Pausar rotación'}).click();await page.mouse.move(1,1);await page.locator('body').click({position:{x:1,y:1}});
- await expect(track).toHaveCSS('animation-play-state','paused');
- const paused=await time();await page.waitForTimeout(200);expect(await time()).toBeCloseTo(paused,0);
- await ticker.getByRole('button',{name:'Siguiente vencimiento'}).click();expect(await time()).not.toBe(paused);
+ await expect(ticker.getByRole('button',{name:'Pausar rotación'})).toHaveCount(0);
+ await ticker.getByRole('button',{name:'Configurar banda de vencimientos'}).click();
+ const config=page.getByRole('dialog',{name:'Configuración de banda'});
+ await expect(config).toBeVisible();
+ await config.getByRole('combobox',{name:'Anticipación de vencimiento'}).selectOption('30');
+ await config.getByRole('combobox',{name:'Velocidad de desplazamiento'}).selectOption('slow');
+ await config.getByRole('button',{name:'Guardar cambios'}).click();
+ await expect(config).not.toBeVisible();await expect(firstGroup.getByRole('button')).toHaveCount(2);
+ await expect(ticker).not.toContainText('Vencimiento lejano');
+ await ticker.getByRole('button',{name:'Siguiente vencimiento'}).click();
  await firstGroup.getByRole('button',{name:/Localizar Primero urgente/}).focus();
  await firstGroup.getByRole('button',{name:/Localizar Primero urgente/}).press('Enter');
  await expect(page.getByRole('textbox',{name:'Buscar o escanear código de producto'})).toHaveValue('URG-03');
@@ -944,6 +950,25 @@ test('expiry ticker includes early warnings up to 120 days and retains full remi
   await expect(reminder.getByText('Producto a 45 días',{exact:true})).toBeVisible();
   await reminder.getByRole('button',{name:'Cerrar recordatorio'}).click();
  }
+ const ticker=page.getByRole('region',{name:'Próximos vencimientos'});
+ await ticker.getByRole('button',{name:'Configurar banda de vencimientos'}).click();
+ const config=page.getByRole('dialog',{name:'Configuración de banda'});
+ await config.getByRole('combobox',{name:'Anticipación de vencimiento'}).selectOption('30');
+ await config.getByRole('button',{name:'Guardar cambios'}).click();
+ await expect(ticker).toContainText('próximos 30 días');
+ for(const [parent,child,title] of visualRoutes.slice(1,5)){
+  await visualNavigate(page,parent,child,title,false);
+  await expect(ticker).toContainText('próximos 30 días');
+  await expect(ticker.getByRole('button',{name:'Configurar banda de vencimientos'})).toBeVisible();
+ }
+ await page.reload();await openPos(page);
+ await expect(ticker).toContainText('próximos 30 días');
+ await ticker.getByRole('button',{name:'Configurar banda de vencimientos'}).click();
+ await config.getByRole('checkbox',{name:'Mostrar productos en la banda'}).uncheck();
+ await config.getByRole('button',{name:'Guardar cambios'}).click();await expect(ticker).toContainText('Banda desactivada');
+ await ticker.getByRole('button',{name:'Configurar banda de vencimientos'}).click();
+ await config.getByRole('button',{name:'Restablecer'}).click();
+ await config.getByRole('button',{name:'Guardar cambios'}).click();await expect(ticker.getByRole('button',{name:/Localizar Producto a 45 días/})).toBeVisible();
  expect(backend.commits()).toBe(0);
 });
 
