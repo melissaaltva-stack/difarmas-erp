@@ -1,3 +1,6 @@
+## 9 diciembre — alineación de cliente y forma de pago
+- Se unifica la fila de cliente en Facturación estándar, Pedidos y Cotizaciones. Buscador, icono de registro y selector de pago de 34px, sin márgenes verticales heredados, alineación de etiquetas y controles. En móvil se conserva cliente e icono juntos y pago debajo a ancho completo. El buscador de otros módulos no recibe los estilos específicos ni la etiqueta opcional. Se añade verificación de geometría en escritorio y móvil oscuro. Sin cambios de lógica, datos ni impresión; pendiente CI y preview. Producción intacta.
+
 ## 9 diciembre — limpieza de texto en Dashboard
 - Se elimina exclusivamente el texto «Inventario compartido · No son totales consolidados de la empresa.» del encabezado. Se conserva «Resumen de esta cuenta», sus métricas y alcance real; sin cambios de datos, permisos ni cálculos. Regresión de ausencia del texto añadida. Pendiente comprobar CI y preview. Producción intacta.
 

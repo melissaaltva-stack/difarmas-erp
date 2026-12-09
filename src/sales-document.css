@@ -18,9 +18,15 @@
  #root .app .sales-document-page .invoice-field {min-width:0;max-width:none;gap:4px!important;text-align:left}
  #root .app .sales-document-page .invoice-layout .invoice-field :is(input,select):not([type=checkbox]):not([type=radio]) {height:32px!important;min-height:32px!important;max-width:none!important;width:100%!important;box-sizing:border-box!important;text-align:left}
  #root .app .sales-document-page .invoice-field .field-label {margin:0!important;text-align:left!important;font-size:12px!important}
- #root .app .sales-document-page .invoice-layout>.card:first-child .invoice-customer-field .customer-search-row {gap:8px!important;grid-template-columns:minmax(0,1fr) auto 190px!important}
- #root .app .sales-document-page .invoice-layout .invoice-customer-field .customer-search-control input {min-width:0;max-width:none!important;width:100%!important}
- #root .app .sales-document-page .invoice-layout>.card:first-child .invoice-payment-inline select {height:32px!important;min-height:32px!important;max-width:none!important;width:100%!important}
+ /* Customer and payment share the same label baseline and 34px control row. */
+ #root .app .sales-document-page .invoice-layout>.card:first-child .invoice-customer-field .customer-search-row {--customer-control-height:34px;gap:8px!important;grid-template-columns:minmax(0,1fr) 34px 190px!important;align-items:end!important}
+ #root .app .sales-document-page .invoice-layout>.card:first-child .invoice-customer-field .customer-search-row>:is(.customer-search-picker,.invoice-payment-inline){display:flex!important;flex-direction:column!important;gap:5px!important;align-self:end!important;margin:0!important;padding:0!important;min-width:0!important;width:100%!important}
+ #root .app .sales-document-page .invoice-layout>.card:first-child .invoice-customer-field .customer-search-row .field-label{display:block;line-height:16px!important;margin:0!important;padding:0!important}
+ #root .app .sales-document-page .invoice-layout>.card:first-child .invoice-customer-field .customer-search-control{display:flex!important;align-items:center!important;box-sizing:border-box!important;width:100%!important;min-width:0!important;max-width:none!important;height:var(--customer-control-height)!important;min-height:var(--customer-control-height)!important;max-height:var(--customer-control-height)!important;margin:0!important;padding:0 10px!important}
+ #root .app .sales-document-page .invoice-layout>.card:first-child .invoice-customer-field .customer-search-control>svg{flex-shrink:0}
+ #root .app .sales-document-page .invoice-layout>.card:first-child .invoice-customer-field .customer-search-control>input{flex:1;min-width:0!important;max-width:none!important;width:100%!important;height:100%!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important}
+ #root .app .sales-document-page .invoice-layout>.card:first-child .invoice-customer-field .register-customer-icon{align-self:end!important;justify-self:end!important;margin:0!important;width:34px!important;min-width:34px!important;max-width:34px!important;height:34px!important;min-height:34px!important;max-height:34px!important}
+ #root .app .sales-document-page .invoice-layout>.card:first-child .invoice-customer-field .invoice-payment-inline select{box-sizing:border-box!important;height:var(--customer-control-height)!important;min-height:var(--customer-control-height)!important;max-height:var(--customer-control-height)!important;max-width:none!important;width:100%!important;margin:0!important}
  #root .app .sales-document-page .invoice-layout .invoice-products-card .section-heading,#root .app .sales-document-page .invoice-cart>.section-heading {margin:0 0 8px!important;text-align:left!important;justify-content:space-between!important}
  #root .app .sales-document-page .invoice-products-card .invoice-search {height:36px;min-height:36px;margin:0!important;max-width:none!important;width:100%!important}
  #root .app .sales-document-page .invoice-search input {max-width:none!important;width:100%!important;min-width:0;text-align:left}
@@ -55,7 +61,11 @@
  #root .app .sales-document-page :is(.invoice-top-fields-row,.invoice-bottom-fields-row) {grid-template-columns:repeat(2,minmax(0,1fr))!important}
  }
  @media(max-width:650px){
- #root .app .sales-document-page :is(.invoice-top-fields-row,.invoice-bottom-fields-row),#root .app .sales-document-page .invoice-layout>.card:first-child .invoice-customer-field .customer-search-row {grid-template-columns:minmax(0,1fr)!important}
+ #root .app .sales-document-page :is(.invoice-top-fields-row,.invoice-bottom-fields-row) {grid-template-columns:minmax(0,1fr)!important}
+ #root .app .sales-document-page .invoice-layout>.card:first-child .invoice-customer-field .customer-search-row{grid-template-columns:minmax(0,1fr) 34px!important}
+ #root .app .sales-document-page .invoice-layout>.card:first-child .invoice-customer-field .customer-search-row>.customer-search-picker{grid-column:1!important;grid-row:1}
+ #root .app .sales-document-page .invoice-layout>.card:first-child .invoice-customer-field .customer-search-row>.register-customer-icon{grid-column:2!important;grid-row:1}
+ #root .app .sales-document-page .invoice-layout>.card:first-child .invoice-customer-field .customer-search-row>.invoice-payment-inline{grid-column:1/-1!important;grid-row:2}
  #root .app .sales-document-page .invoice-layout>.card,#root .app .sales-document-page .invoice-cart,#root .app .sales-document-page .invoice-notes-card {padding:10px!important}
  #root .app .sales-document-page .sales-document-shortcuts .orders-pending-shortcut {flex:1 1 140px;min-width:0}
  #root .app .sales-document-page .invoice-cart .invoice-actions button {flex:1 1 135px;min-height:40px!important;height:auto!important;white-space:normal}

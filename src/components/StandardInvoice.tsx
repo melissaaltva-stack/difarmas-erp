@@ -143,9 +143,8 @@ export function StandardInvoice({products,customers,sales,settings,payment,setPa
     <div className="invoice-field invoice-field-max-date"><label className="field-label" htmlFor="standard-invoice-max-date">Fecha máxima</label><input id="standard-invoice-max-date" type="date" min={invoiceDate} value={maxDate} onChange={e=>setMaxDate(e.target.value)} /></div>
    </div>
    <div className="invoice-field invoice-customer-field">
-    <label className="field-label" htmlFor="standard-invoice-customer">Cliente</label>
     <CustomerSearchInput
-     id="standard-invoice-customer"
+     id="standard-invoice-customer" label="Cliente"
      customers={customers}
      query={customerSearch}
      open={customerPickerOpen}

@@ -882,6 +882,21 @@ for(const mode of [{name:'desktop',width:1440,height:900,dark:false},{name:'mobi
     await expect(include).toBeChecked();
    }
    await textarea.fill('');
+   const customerRow=editor.locator('.invoice-customer-field .customer-search-row:visible').first();
+   await expect(customerRow).toBeVisible();
+   const customerGeometry=await customerRow.evaluate(el=>{
+    const rect=s=>el.querySelector(s).getBoundingClientRect().toJSON();
+    return {search:rect('.customer-search-control'),add:rect('.register-customer-icon'),payment:rect('.invoice-payment-inline select'),customerLabel:rect('.customer-search-picker .field-label'),paymentLabel:rect('.invoice-payment-inline .field-label')};
+   });
+   for(const field of ['search','add','payment'])expect(customerGeometry[field].height,title+' '+field+' height').toBeCloseTo(34,0);
+   expect(Math.abs(customerGeometry.search.top-customerGeometry.add.top),title+' search/add top').toBeLessThanOrEqual(1);
+   if(mode.width>650){
+    expect(Math.abs(customerGeometry.search.top-customerGeometry.payment.top),title+' search/payment top').toBeLessThanOrEqual(1);
+    expect(Math.abs(customerGeometry.customerLabel.top-customerGeometry.paymentLabel.top),title+' labels').toBeLessThanOrEqual(1);
+   }else{
+    expect(customerGeometry.payment.top).toBeGreaterThan(customerGeometry.search.bottom);
+    expect(Math.abs(customerGeometry.payment.left-customerGeometry.search.left)).toBeLessThanOrEqual(1);
+   }
    for(const selector of ['.sales-document-shortcuts','.invoice-cart .invoice-actions']){
     const group=editor.locator(selector+':visible').first();
     await expect(group).toHaveCSS('justify-content','flex-start');

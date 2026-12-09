@@ -13,13 +13,14 @@ type Props = {
  disabled?: boolean;
  id: string;
  placeholder?: string;
+ label?: string;
  includeConsumerFinal?: boolean;
  children?: ReactNode;
 };
 
 const normalize=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es').replace(/[^a-z0-9]/g,'');
 
-export function CustomerSearchInput({customers,query,onQueryChange,open,onOpenChange,onSelect,onRegisterNew,id,placeholder='Buscar por nombre, código o RTN',includeConsumerFinal=false,disabled=false,children}:Props){
+export function CustomerSearchInput({customers,query,onQueryChange,open,onOpenChange,onSelect,onRegisterNew,id,placeholder='Buscar por nombre, código o RTN',includeConsumerFinal=false,disabled=false,label,children}:Props){
  const matches=useMemo(()=>{
   const needle=normalize(query);
   return customers.filter(customer=>customer.active!==false)
@@ -29,6 +30,7 @@ export function CustomerSearchInput({customers,query,onQueryChange,open,onOpenCh
  const showConsumerFinal=includeConsumerFinal&&(!normalize(query)||normalize('Consumidor Final').includes(normalize(query))||normalize(query).includes(normalize('Consumidor Final')));
  return <div className="invoice-customer-select-row customer-search-row">
   <div className="customer-search-picker">
+   {label&&<label className="field-label" htmlFor={id}>{label}</label>}
    <div className="invoice-search customer-search-control">
     <Search size={17}/>
     <input id={id} type="text" autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={id+'-results'} value={query} placeholder={placeholder} disabled={disabled}

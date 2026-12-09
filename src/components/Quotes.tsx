@@ -295,8 +295,7 @@ return <div className="content standard-invoice quotes-page sales-document-page"
      </div>
     </div>
     <div className="invoice-field invoice-customer-field">
-     <label className="field-label" htmlFor="quote-customer-search">Cliente</label>
-     <CustomerSearchInput id="quote-customer-search" customers={customers} query={customerSearch} open={customerPickerOpen} onOpenChange={setCustomerPickerOpen}
+     <CustomerSearchInput id="quote-customer-search" label="Cliente" customers={customers} query={customerSearch} open={customerPickerOpen} onOpenChange={setCustomerPickerOpen}
       onQueryChange={value=>{setCustomerSearch(value);setClient('');}}
       onSelect={selectedCustomer=>{setClient(String(selectedCustomer?.id??''));setCustomerSearch(selectedCustomer?.name??'');const nextList=selectedCustomer?.priceList??'Precio de venta 1';setPriceList(nextList);setLines(current=>current.map(line=>{const product=products.find(item=>item.id===line.id);return product?{...line,price:priceForQuote(product,nextList)}:line;}));}}
       onRegisterNew={()=>setNewCustomerOpen(true)} placeholder="Buscar cliente por nombre, código o RTN">

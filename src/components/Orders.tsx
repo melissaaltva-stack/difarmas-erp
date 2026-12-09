@@ -73,8 +73,8 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
      <div className="invoice-field invoice-field-date"><label className="field-label">Fecha</label><input type="date" value={invoiceDate} readOnly/></div>
      <div className="invoice-field invoice-field-max-date"><label className="field-label">Fecha máxima</label><input type="date" min={invoiceDate} value={maxDate} onChange={e=>setMaxDate(e.target.value)}/></div>
     </div>
-    <div className="invoice-field invoice-customer-field"><label className="field-label" htmlFor="order-customer">Cliente</label>
-     <CustomerSearchInput id="order-customer" customers={customers} query={customerSearch} open={customerPickerOpen} onOpenChange={setCustomerPickerOpen}
+    <div className="invoice-field invoice-customer-field">
+     <CustomerSearchInput id="order-customer" label="Cliente" customers={customers} query={customerSearch} open={customerPickerOpen} onOpenChange={setCustomerPickerOpen}
       onQueryChange={value=>{setCustomerSearch(value);setCustomer('');setCustomerRtn('');}}
       onSelect={selectedCustomer=>{setCustomer(selectedCustomer?.name??'');setCustomerSearch(selectedCustomer?.name??'Consumidor Final');setCustomerRtn(selectedCustomer?.rtn??'');}}
       onRegisterNew={()=>setNewCustomer(true)} includeConsumerFinal placeholder="Buscar cliente por nombre, código o RTN">
