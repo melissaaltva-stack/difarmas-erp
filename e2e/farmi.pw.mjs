@@ -3494,3 +3494,36 @@ test('Dashboard goal cards align with KPI columns and remove redundant heading',
  expect(phone.goals[1].top).toBeGreaterThan(phone.goals[0].top);
  expect(backend.commits()).toBe(0);
 });
+
+test('POS registers missing products in a compact modal',async({page})=>{
+ const fixture={...empty,products:[{...product}],missingProductRequests:[]};
+ const backend=await setup(page,{fixture,persistFixture:true});backend.release();
+ await openPos(page);
+ const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
+ await search.fill('Producto solicitado de auditoría');
+ const trigger=page.getByRole('button',{name:'Registrar producto solicitado',exact:true});
+ await trigger.click();
+ const modal=page.getByRole('dialog',{name:'Registrar producto solicitado',exact:true});
+ await expect(modal).toBeVisible();
+ expect(await modal.evaluate(el=>el.matches(':modal'))).toBe(true);
+ await expect(modal.getByLabel('Nombre del producto *')).toHaveValue('Producto solicitado de auditoría');
+ await page.keyboard.press('Escape');
+ await expect(modal).toHaveCount(0);
+ await expect(trigger).toBeFocused();
+ await expect.poll(()=>fixture.missingProductRequests.length).toBe(0);
+ await page.getByRole('button',{name:'Registrar producto no disponible',exact:true}).click();
+ await expect(modal).toBeVisible();
+ await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
+ await expect(modal).toHaveCount(0);
+ await page.setViewportSize({width:390,height:844});
+ await trigger.click();
+ await expect(modal).toBeVisible();
+ const bounds=await modal.boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(390);
+ await modal.getByLabel('Cantidad solicitada').fill('2');
+ await modal.getByRole('button',{name:'Guardar solicitud',exact:true}).click();
+ await expect(modal).toHaveCount(0);
+ await expect(page.getByRole('status').filter({hasText:'Solicitud añadida correctamente.'})).toBeVisible();
+ await expect.poll(()=>fixture.missingProductRequests.length).toBe(1);
+ expect(fixture.missingProductRequests[0]).toMatchObject({name:'Producto solicitado de auditoría',quantity:2,status:'Pendiente'});
+ expect(fixture.products[0].stock).toBe(5);
+});

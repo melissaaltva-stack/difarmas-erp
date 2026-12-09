@@ -259,3 +259,5 @@ Muestras inicio base: 1063, 933, 931, 923 ms. Optimizada: 1086, 236, 261, 194 ms
 
 ## Cómo continuar
 En un chat nuevo: «Continúa Farmi desde el archivo FARMI_CONTINUIDAD.md de la rama feat/orders-page-multidrafts en GitHub. Comprueba los resultados más recientes, ejecuta el siguiente pendiente y actualiza el registro. Producción intacta».
+
+- 2026-12-09: POS — Registro de producto solicitado y producto no disponible abren el mismo diálogo modal nativo compacto, conservando campos, guardado y aviso. Cierre por X, Cancelar o Escape; se agregó prueba de escritorio/móvil y guardado sin modificar inventario. Validación CI y preview pendientes.

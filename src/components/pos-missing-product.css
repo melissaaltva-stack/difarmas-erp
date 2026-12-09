@@ -1,5 +1,7 @@
-/* Compact product-request card, using the shared Farmi design tokens. */
-#root .app .pos-missing-form{margin:0 0 12px;padding:12px!important;display:grid;gap:12px;min-width:0}
+/* Compact product-request dialog, using the shared Farmi design tokens. */
+#root .app .modal.pos-missing-dialog{width:min(520px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:88dvh;min-width:0;min-height:0;box-sizing:border-box;margin:auto;padding:16px;overflow:auto;border:1px solid var(--farmi-ui-border,#dce7df);color:inherit}
+.pos-missing-dialog::backdrop{background:rgb(15 32 29 / 58%)}
+#root .app .pos-missing-form{margin:0;padding:0!important;display:grid;gap:12px;min-width:0}
 .pos-missing-heading{display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--farmi-ui-line,#dbe3e1)}
 .pos-missing-heading>div{flex:1;min-width:0}
 .pos-missing-heading h3{margin:0;font-size:13px;font-weight:700;color:var(--farmi-ui-ink,inherit)}
