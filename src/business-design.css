@@ -733,3 +733,13 @@
    width:18px!important;height:18px!important;padding:0!important;box-sizing:border-box;background:transparent!important;color:var(--farmi-summary-icon)!important;pointer-events:none
  }
 }
+
+/* Unified Customers workspace: keep the existing directory and commercial
+   analysis panels, with a single entry in the sidebar and compact view tabs. */
+@media screen{
+ #root .app .farmi-page .customer-workspace-nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px!important;margin:0 0 8px;min-width:0}
+ #root .app .farmi-page .customer-workspace-nav>button{display:inline-flex;align-items:center;justify-content:center;gap:6px;margin:0;min-height:var(--farmi-page-control-height,36px);white-space:normal}
+ #root .app .farmi-page .customer-workspace-nav>button>svg{flex-shrink:0}
+ #root .app .customer-detail-footer{flex-wrap:wrap;gap:8px}
+ @media(max-width:560px){#root .app .farmi-page .customer-workspace-nav>button{flex:1 1 140px}}
+}

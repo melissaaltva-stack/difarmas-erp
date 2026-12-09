@@ -1,3 +1,6 @@
+## Clientes — unificación de registros y CRM comercial
+- Se mantiene una sola entrada de registros en el menú Clientes y se añade navegación interna Registros de clientes / CRM comercial, con título superior Clientes. Se conservan las pantallas especializadas, datos compartidos, filtros, exportaciones y permisos existentes (CRM solo administrador activo, sin demo). Se añade acceso directo a Seguimiento comercial desde la ficha de cliente activo, por ID, sin duplicar registros. Cuentas por cobrar queda en su ubicación actual. Se actualiza la navegación de auditoría visual y añade regresión de acceso por ficha. Pendiente comprobar CI y preview; producción intacta.
+
 ## Iconos semánticos en tarjetas de indicadores
 - Se sustituyó el icono estadístico repetido en metas del Dashboard por Target, CalendarDays, Scale y Calculator. Se añadió SummaryIndicatorIcon con selección por etiqueta, aplicado en indicadores de Finanzas, Contabilidad, CRM, Notificaciones, Gestión y análisis, Comisiones, consolidado e históricos. Inventario usa iconos específicos de existencia, vencimiento y margen. Se conserva el estilo compacto, iconos propios ya existentes y datos. Se mantiene una opción genérica solo cuando no hay clasificación específica. Regresión de cuatro formas distintas en metas; pendiente CI y preview. Producción intacta.
 

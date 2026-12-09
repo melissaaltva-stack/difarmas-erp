@@ -351,9 +351,10 @@ async function visualNavigate(page, parent, child, expected, mobile){
  if(child){
   if(await parentButton.getAttribute('aria-expanded')!=='true')await parentButton.click();
   const submenuId=await parentButton.getAttribute('aria-controls');
-  await page.locator('#'+submenuId).getByRole('button',{name:child,exact:true}).click();
+  await page.locator('#'+submenuId).getByRole('button',{name:child==='CRM comercial'?'Registros de clientes':child,exact:true}).click();
+  if(child==='CRM comercial')await page.getByRole('navigation',{name:'Secciones de Clientes'}).getByRole('button',{name:'CRM comercial',exact:true}).click();
  }else await parentButton.click();
- await expect(page.locator('.topbar h1')).toHaveText(expected);
+ await expect(page.locator('.topbar h1')).toHaveText(expected==='CRM comercial'?'Clientes':expected);
  await expect(page.getByText('Cargando módulo…',{exact:true})).toHaveCount(0);
  await expect(page.locator('.main .content').first()).toBeVisible();
  await expect(page.getByText('Espacio de trabajo sincronizado con Supabase.',{exact:true})).toHaveCount(0);
@@ -3197,5 +3198,27 @@ test('Dashboard goals have distinct semantic indicator icons',async({page})=>{
   await expect(icon).toHaveAttribute('aria-hidden','true');
  }
  expect(new Set(shapes).size).toBe(4);
+ expect(backend.commits()).toBe(0);
+});
+
+test('Customers and CRM share one entry and open the same client commercial profile',async({page})=>{
+ const backend=await setup(page,{fixture:visualFixture});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Clientes','Registros de clientes','Clientes',false);
+ await expect(page.locator('.sidebar').getByRole('button',{name:'CRM comercial',exact:true})).toHaveCount(0);
+ const nav=page.getByRole('navigation',{name:'Secciones de Clientes'});
+ await expect(nav.getByRole('button',{name:'Registros de clientes',exact:true})).toHaveAttribute('aria-pressed','true');
+ const customer=visualFixture.customers[0];
+ await page.getByRole('button',{name:'Ver información de '+customer.name+'. Doble clic para editar.',exact:true}).click();
+ const profile=page.getByRole('dialog',{name:'Información de '+customer.name});
+ await profile.getByRole('button',{name:'Seguimiento comercial',exact:true}).click();
+ await expect(page.locator('.topbar h1')).toHaveText('Clientes');
+ await expect(nav.getByRole('button',{name:'CRM comercial',exact:true})).toHaveAttribute('aria-pressed','true');
+ const detail=page.locator('.crm-detail-modal');await expect(detail).toBeVisible();
+ await expect(detail.getByRole('heading',{name:customer.name,exact:true})).toBeVisible();
+ await detail.getByRole('button',{name:'Cerrar',exact:true}).click();
+ await nav.getByRole('button',{name:'Registros de clientes',exact:true}).click();
+ await expect(page.locator('.customers-page')).toBeVisible();
+ await expect(page.locator('.commercial-crm')).toHaveCount(0);
  expect(backend.commits()).toBe(0);
 });
