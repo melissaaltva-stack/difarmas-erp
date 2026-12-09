@@ -2876,6 +2876,16 @@ for(const dark of [false,true]){
   await page.getByRole('button',{name:'Historial de órdenes',exact:true}).click();
   await expect(page.locator('.procurement-list-table tbody tr')).toHaveCount(2);
   expect(await styleOf(page.getByRole('button',{name:'Nueva solicitud',exact:true}))).toEqual(primaryStyle);
+  const indicators=page.locator('.procurement-shortcuts>.metric');
+  await expect(indicators).toHaveCount(4);
+  for(const indicator of await indicators.all()){
+   await expect(indicator).toHaveCSS('min-height','64px');
+   await expect(indicator.locator('svg')).toHaveCSS('width','18px');
+  }
+  await indicators.filter({hasText:'Por cotizar'}).click();
+  await expect(page.locator('.procurement-list-table tbody tr')).toHaveCount(1);
+  await indicators.filter({hasText:'Por cotizar'}).click();
+  await expect(page.locator('.procurement-list-table tbody tr')).toHaveCount(2);
   const verifyLayout=async(slug,emit=false)=>{
    const panel=page.locator('#procurement-panel');
    await expect(panel).toBeVisible();
@@ -2892,6 +2902,8 @@ for(const dark of [false,true]){
   await verifyLayout('procurement-'+theme+'-desktop-list',!dark);
   await page.getByRole('button',{name:'Ver '+ref,exact:true}).click();
   await expect(page.getByRole('heading',{name:'Recepción de mercancía',exact:true})).toBeVisible();
+  await expect(page.locator('.procurement-header-actions')).toHaveCSS('justify-content','flex-start');
+  await expect(page.locator('.procurement-section').first()).toHaveCSS('padding-top','12px');
   await verifyLayout('procurement-'+theme+'-desktop-editor',dark);
   await page.getByRole('button',{name:'Historial de órdenes',exact:true}).click();
   await page.setViewportSize({width:390,height:844});
