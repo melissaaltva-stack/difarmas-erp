@@ -1,3 +1,4 @@
+import {SummaryIndicatorIcon} from './SummaryIndicatorIcon';
 import { businessDateKey, salesEvents, summarizeSales, inventoryValuation, taxAdjustmentWarnings } from '../services/reportingService';
 import { AlertTriangle, CalendarDays, DollarSign, LayoutDashboard, Target, Package, ShoppingCart, TrendingUp, Wallet } from 'lucide-react';
 import type { Product, SaleRecord, Expense, InventoryLot, SaleAdjustmentRecord } from '../domain/types';
@@ -125,10 +126,10 @@ export function Dashboard({ products, sales, saleAdjustments, expenses, monthlyG
         <div><h3>Metas y punto de equilibrio</h3><p>Estimaciones basadas en {workDays} días de operación y el margen bruto del mes actual.</p></div>
       </div>
       <div className="grid metrics">
-        <article className="card metric"><span>Meta mensual</span><strong>{money(goal)}</strong><small>Restante: {money(goalRemaining)}</small></article>
-        <article className="card metric"><span>Meta diaria</span><strong>{money(dailyGoal)}</strong><small>Meta distribuida en {workDays} días</small></article>
-        <article className="card metric"><span>Punto de equilibrio</span><strong>{breakEvenSales===null?'No disponible':money(breakEvenSales)}</strong><small>Ventas mensuales estimadas</small></article>
-        <article className="card metric"><span>Equilibrio diario</span><strong>{breakEvenDaily===null?'No disponible':money(breakEvenDaily)}</strong><small>Estimado para cubrir gastos fijos</small></article>
+        <article className="card metric"><SummaryIndicatorIcon label="Meta mensual"/><span>Meta mensual</span><strong>{money(goal)}</strong><small>Restante: {money(goalRemaining)}</small></article>
+        <article className="card metric"><SummaryIndicatorIcon label="Meta diaria"/><span>Meta diaria</span><strong>{money(dailyGoal)}</strong><small>Meta distribuida en {workDays} días</small></article>
+        <article className="card metric"><SummaryIndicatorIcon label="Punto de equilibrio"/><span>Punto de equilibrio</span><strong>{breakEvenSales===null?'No disponible':money(breakEvenSales)}</strong><small>Ventas mensuales estimadas</small></article>
+        <article className="card metric"><SummaryIndicatorIcon label="Equilibrio diario"/><span>Equilibrio diario</span><strong>{breakEvenDaily===null?'No disponible':money(breakEvenDaily)}</strong><small>Estimado para cubrir gastos fijos</small></article>
       </div>
     </section>
 

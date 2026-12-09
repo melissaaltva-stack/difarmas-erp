@@ -3184,3 +3184,18 @@ test('Summary indicators share Customers card styling across primary modules',as
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
  expect(backend.commits()).toBe(0);
 });
+
+test('Dashboard goals have distinct semantic indicator icons',async({page})=>{
+ const backend=await setup(page,{fixture:visualFixture});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const labels=['Meta mensual','Meta diaria','Punto de equilibrio','Equilibrio diario'];
+ const shapes=[];
+ for(const label of labels){
+  const card=page.locator('.dashboard-goals .metric').filter({has:page.getByText(label,{exact:true})});
+  const icon=card.locator('svg.summary-indicator-icon');await expect(icon).toBeVisible();
+  shapes.push(await icon.evaluate(el=>el.innerHTML));
+  await expect(icon).toHaveAttribute('aria-hidden','true');
+ }
+ expect(new Set(shapes).size).toBe(4);
+ expect(backend.commits()).toBe(0);
+});

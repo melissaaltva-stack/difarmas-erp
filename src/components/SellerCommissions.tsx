@@ -1,3 +1,4 @@
+import {SummaryIndicatorIcon} from './SummaryIndicatorIcon';
 import {useMemo,useState} from 'react';
 import {Award,Download} from 'lucide-react';
 import type {SaleRecord,SaleAdjustmentRecord} from '../domain/types';
@@ -25,7 +26,7 @@ export function SellerCommissions({sales,adjustments,today}:{sales:SaleRecord[];
    <label>Meta individual (L)<input type="number" min="0" step="0.01" value={goal} placeholder="Sin meta" onChange={e=>setGoal(e.target.value)}/></label>
   </div>
   {!valid&&<p role="alert">Selecciona un mes válido, una tasa de 0 a 100 y una meta no negativa.</p>}
-  {model&&<><div className="grid metrics farmi-shared-metrics"><div className="card metric"><span>Vendedores con movimientos</span><strong>{model.rows.length}</strong></div><div className="card metric"><span>Comisión estimada total</span><strong>{rate.trim()?money(model.total):'—'}</strong></div><div className="card metric"><span>Ventas netas sin vendedor</span><strong>{money(model.unassigned)}</strong></div></div>
+  {model&&<><div className="grid metrics farmi-shared-metrics"><div className="card metric"><SummaryIndicatorIcon label="Vendedores con movimientos"/><span>Vendedores con movimientos</span><strong>{model.rows.length}</strong></div><div className="card metric"><SummaryIndicatorIcon label="Comisión estimada total"/><span>Comisión estimada total</span><strong>{rate.trim()?money(model.total):'—'}</strong></div><div className="card metric"><SummaryIndicatorIcon label="Ventas netas sin vendedor"/><span>Ventas netas sin vendedor</span><strong>{money(model.unassigned)}</strong></div></div>
   {model.unmatched>0&&<p role="status">{model.unmatched} ajustes sin factura de origen; no se atribuyen a vendedores.</p>}
   <div className="farmi-filter-toolbar"><input aria-label="Buscar vendedor" placeholder="Buscar vendedor" value={search} onChange={e=>setSearch(e.target.value)}/><button type="button" className="secondary" disabled={!rate.trim()||!rows.length} onClick={download}><Download size={15}/>Exportar CSV</button></div>
   <div className="table-wrap"><table><thead><tr>{['Vendedor','Facturas','Ventas sin ISV','Ajustes','Base neta','Comisión estimada','Avance de meta'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{pagination.rows.map(r=><tr key={r.seller}><td>{r.seller}</td><td>{r.invoices}</td><td>{money(r.netSales)}</td><td>{money(r.adjustments)}</td><td>{money(r.base)}</td><td>{rate.trim()?money(r.commission):'—'}</td><td>{r.goalProgress===null?'—':(r.goalProgress*100).toFixed(1)+'%'}</td></tr>)}{!rows.length&&<tr><td colSpan={7}>Sin movimientos atribuidos a vendedores.</td></tr>}</tbody></table></div><ListPagination {...pagination}/></>}

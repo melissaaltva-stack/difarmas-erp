@@ -706,7 +706,7 @@
  }
  /* The data-only metrics use a neutral statistics icon when no existing
     domain icon is provided. It is decorative and introduces no DOM/text. */
- #root .app .farmi-page :is(.grid.metrics>.metric,.metrics-grid>.metric,.accounting-metrics>article,.accounting-source-grid>div,.cash-closing-metrics>.cash-closing-metric,.crm-metrics>.crm-metric):not(:has(>.metric-top>svg,>.farmi-metric-label>svg))::before{
+ #root .app .farmi-page :is(.grid.metrics>.metric,.metrics-grid>.metric,.accounting-metrics>article,.accounting-source-grid>div,.cash-closing-metrics>.cash-closing-metric,.crm-metrics>.crm-metric):not(:has(>.metric-top>svg,>.farmi-metric-label>svg,>.summary-indicator-icon))::before{
    content:"";position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);width:18px;height:18px;
    background:var(--farmi-summary-icon);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 3v18h18M8 16v-3m5 3V8m5 8v-6'/%3E%3C/svg%3E") center/contain no-repeat;pointer-events:none
  }
@@ -722,5 +722,14 @@
  #root .app .farmi-page .dashboard-kpis>.metric{border-top-width:1px!important}
  @media(max-width:560px){
    #root .app .farmi-page :is(.inventory-alerts,.grid.metrics,.metrics-grid,.hr-metrics,.accounting-metrics,.accounting-source-grid,.cash-closing-metrics,.crm-metrics){grid-template-columns:minmax(0,1fr)!important}
+ }
+}
+
+/* Semantic icons use the existing compact card icon position. */
+@media screen{
+ #root .app .summary-indicator-icon{display:none}
+ #root .app .farmi-page :is(.grid.metrics>.metric,.metrics-grid>.metric,.accounting-metrics>article,.accounting-source-grid>div,.cash-closing-metrics>.cash-closing-metric,.crm-metrics>.crm-metric)>.summary-indicator-icon{
+   display:block;position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);
+   width:18px!important;height:18px!important;padding:0!important;box-sizing:border-box;background:transparent!important;color:var(--farmi-summary-icon)!important;pointer-events:none
  }
 }

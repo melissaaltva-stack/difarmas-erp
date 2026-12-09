@@ -1,3 +1,6 @@
+## Iconos semánticos en tarjetas de indicadores
+- Se sustituyó el icono estadístico repetido en metas del Dashboard por Target, CalendarDays, Scale y Calculator. Se añadió SummaryIndicatorIcon con selección por etiqueta, aplicado en indicadores de Finanzas, Contabilidad, CRM, Notificaciones, Gestión y análisis, Comisiones, consolidado e históricos. Inventario usa iconos específicos de existencia, vencimiento y margen. Se conserva el estilo compacto, iconos propios ya existentes y datos. Se mantiene una opción genérica solo cuando no hay clasificación específica. Regresión de cuatro formas distintas en metas; pendiente CI y preview. Producción intacta.
+
 ## Diseño compartido — tarjetas de indicadores compactas
 - Referencia visual: tarjetas de Clientes (64 px mínimo, icono 18 px a la izquierda, cifra 14 px destacada y detalle 11 px). Se añade contrato CSS común para grupos de métricas, alertas, RRHH, contabilidad, cierre de caja y CRM, sin transformar formularios, documentos de impresión ni gráficas. Iconos existentes conservados; métricas sin icono tienen uno estadístico decorativo. Se preservan estados de riesgo y selección, colores del tema y contenido; en móvil se permite una columna para evitar recortes. Regresión de navegador con diez módulos, pendiente comprobar CI y preview. Producción intacta.
 

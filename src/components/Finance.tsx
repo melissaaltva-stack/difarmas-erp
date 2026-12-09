@@ -1,3 +1,4 @@
+import {SummaryIndicatorIcon} from './SummaryIndicatorIcon';
 import {spanishTextProps} from '../services/spanishAccents';
 import { buildRefundPayment, refundBalance, refundPaid } from '../services/refundPaymentService';
 import { businessDateKey } from '../services/reportingService';
@@ -129,10 +130,10 @@ export function Finance({section='resumen',hideSectionHeading=false,sales,saleAd
   {section === 'cierre' && (<div className="cash-closing-page">
     <div className="cash-closing-intro"><div className="cash-closing-date"><span>Fecha de cierre</span><strong>{new Date().toLocaleDateString('es-HN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'})}</strong></div><div className="cash-closing-actions no-print"><button type="button" className="secondary cash-print-button" disabled={!todayClosure} onClick={()=>{if(todayClosure)window.print()}}><Printer size={16}/> Imprimir cierre</button></div></div>
     <div className="cash-closing-metrics">
-      <article className="cash-closing-metric"><span>Saldo inicial</span><strong>{money(opening)}</strong><small>Fondo al iniciar el día</small></article>
-      <article className="cash-closing-metric positive"><span>Entradas del día</span><strong>{money(daySales+dayCollections+dayMovementIn)}</strong><small>Ventas, cobros y entradas manuales</small></article>
-      <article className="cash-closing-metric negative"><span>Salidas del día</span><strong>{money(dayExpenses+dayCashPurchases+daySupplierPayments+dayMovementOut)}</strong><small>Gastos, compras, pagos y salidas</small></article>
-      <article className="cash-closing-metric expected"><span>Efectivo esperado</span><strong>{money(expected)}</strong><small>Saldo calculado en caja</small></article>
+      <article className="cash-closing-metric"><SummaryIndicatorIcon label="Saldo inicial"/><span>Saldo inicial</span><strong>{money(opening)}</strong><small>Fondo al iniciar el día</small></article>
+      <article className="cash-closing-metric positive"><SummaryIndicatorIcon label="Entradas del día"/><span>Entradas del día</span><strong>{money(daySales+dayCollections+dayMovementIn)}</strong><small>Ventas, cobros y entradas manuales</small></article>
+      <article className="cash-closing-metric negative"><SummaryIndicatorIcon label="Salidas del día"/><span>Salidas del día</span><strong>{money(dayExpenses+dayCashPurchases+daySupplierPayments+dayMovementOut)}</strong><small>Gastos, compras, pagos y salidas</small></article>
+      <article className="cash-closing-metric expected"><SummaryIndicatorIcon label="Efectivo esperado"/><span>Efectivo esperado</span><strong>{money(expected)}</strong><small>Saldo calculado en caja</small></article>
     </div>
     <div className="cash-closing-layout">
       <section className="card cash-closing-breakdown">
