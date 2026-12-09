@@ -1,3 +1,6 @@
+## Dashboard — organización de contenedores
+- Se retira el encabezado visible Metas y punto de equilibrio y su texto redundante. Se conserva la región accesible, las cuatro tarjetas, sus fórmulas y las hipótesis de cálculo (26 días y margen del mes) en sus descripciones. Se elimina el contenedor exterior de esa fila para alinear sus cuatro columnas con los indicadores principales. Espacio uniforme entre secciones, títulos/descripciones de ventas y alertas alineados a la izquierda; importes a la derecha. Se añadió regresión de geometría y móvil. Pendiente comprobar CI y preview; producción intacta.
+
 ## CRM comercial — retirar filtros duplicados
 - Se eliminaron las cinco tarjetas/botones de segmentación sobre el buscador. El desplegable Segmento conserva las seis opciones existentes y la lógica de filtrado; siguen disponibles búsqueda, vendedor, Limpiar, exportaciones, paginación y seguimiento. Se ajustó la prueba visual de tarjetas y se añadió regresión de filtro/restablecimiento. Pendiente comprobar CI y preview. Producción intacta.
 

@@ -3243,3 +3243,26 @@ test('CRM uses only the segment dropdown for segmentation',async({page})=>{
  await expect(crm.getByRole('button',{name:'Seguimiento de '+name,exact:true})).toBeVisible();
  expect(backend.commits()).toBe(0);
 });
+
+test('Dashboard goal cards align with KPI columns and remove redundant heading',async({page})=>{
+ const backend=await setup(page,{fixture:visualFixture});backend.release();
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const dashboard=page.locator('.dashboard-content');
+ await expect(dashboard.getByRole('heading',{name:'Metas y punto de equilibrio',exact:true})).toHaveCount(0);
+ await expect(dashboard.locator('.dashboard-goals .metric')).toHaveCount(4);
+ const geometry=()=>dashboard.evaluate(el=>{
+  const rects=s=>[...el.querySelectorAll(s)].map(n=>n.getBoundingClientRect().toJSON());
+  return {kpis:rects('.dashboard-kpis>.metric'),goals:rects('.dashboard-goals .metric'),gap:parseFloat(getComputedStyle(el).rowGap),width:el.getBoundingClientRect().width,scrollWidth:el.scrollWidth};
+ });
+ const desktop=await geometry();
+ expect(desktop.gap).toBe(10);
+ for(let i=0;i<4;i++){expect(Math.abs(desktop.kpis[i].left-desktop.goals[i].left)).toBeLessThan(2);expect(Math.abs(desktop.kpis[i].width-desktop.goals[i].width)).toBeLessThan(2);}
+ expect(desktop.goals[0].top-desktop.kpis[0].bottom).toBeGreaterThanOrEqual(8);
+ await expect(dashboard.locator('.dashboard-progress h3')).toHaveCSS('text-align','left');
+ await expect(dashboard.locator('.alert strong').first()).toHaveCSS('text-align','left');
+ await page.setViewportSize({width:390,height:844});
+ const phone=await geometry();expect(phone.scrollWidth).toBeLessThanOrEqual(phone.width+2);
+ expect(phone.goals[1].top).toBeGreaterThan(phone.goals[0].top);
+ expect(backend.commits()).toBe(0);
+});

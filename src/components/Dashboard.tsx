@@ -121,15 +121,12 @@ export function Dashboard({ products, sales, saleAdjustments, expenses, monthlyG
       </article>
     </section>
 
-    <section className="card goal-card dashboard-goals">
-      <div className="goal-head">
-        <div><h3>Metas y punto de equilibrio</h3><p>Estimaciones basadas en {workDays} días de operación y el margen bruto del mes actual.</p></div>
-      </div>
+    <section className="dashboard-goals" aria-label="Metas y punto de equilibrio">
       <div className="grid metrics">
         <article className="card metric"><SummaryIndicatorIcon label="Meta mensual"/><span>Meta mensual</span><strong>{money(goal)}</strong><small>Restante: {money(goalRemaining)}</small></article>
         <article className="card metric"><SummaryIndicatorIcon label="Meta diaria"/><span>Meta diaria</span><strong>{money(dailyGoal)}</strong><small>Meta distribuida en {workDays} días</small></article>
-        <article className="card metric"><SummaryIndicatorIcon label="Punto de equilibrio"/><span>Punto de equilibrio</span><strong>{breakEvenSales===null?'No disponible':money(breakEvenSales)}</strong><small>Ventas mensuales estimadas</small></article>
-        <article className="card metric"><SummaryIndicatorIcon label="Equilibrio diario"/><span>Equilibrio diario</span><strong>{breakEvenDaily===null?'No disponible':money(breakEvenDaily)}</strong><small>Estimado para cubrir gastos fijos</small></article>
+        <article className="card metric"><SummaryIndicatorIcon label="Punto de equilibrio"/><span>Punto de equilibrio</span><strong>{breakEvenSales===null?'No disponible':money(breakEvenSales)}</strong><small>Estimado según margen bruto del mes</small></article>
+        <article className="card metric"><SummaryIndicatorIcon label="Equilibrio diario"/><span>Equilibrio diario</span><strong>{breakEvenDaily===null?'No disponible':money(breakEvenDaily)}</strong><small>Equilibrio mensual en {workDays} días</small></article>
       </div>
     </section>
 

@@ -741,3 +741,34 @@
  #root .app .customer-detail-footer{flex-wrap:wrap;gap:8px}
  @media(max-width:560px){#root .app .farmi-page .customer-workspace-nav>button{flex:1 1 140px}}
 }
+
+/* Dashboard: align both indicator rows to the same four columns, without
+   nesting a redundant card around the goals. Keep a single spacing scale. */
+@media screen{
+ #root .app .farmi-page .dashboard-content{display:grid!important;grid-template-columns:minmax(0,1fr);gap:10px!important;align-content:start;min-width:0}
+ #root .app .farmi-page .dashboard-content>section,#root .app .farmi-page .dashboard-content>p{margin:0!important;min-width:0}
+ #root .app .farmi-page .dashboard-content .dashboard-kpis,#root .app .farmi-page .dashboard-content .dashboard-goals>.metrics{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px!important;margin:0!important;padding:0!important;align-items:stretch}
+ #root .app .farmi-page .dashboard-content .dashboard-goals{display:block;padding:0!important;border:0;background:transparent;box-shadow:none}
+ #root .app .farmi-page .dashboard-content :is(.dashboard-kpis,.dashboard-goals>.metrics)>.metric{min-height:76px!important;margin:0!important}
+ #root .app .farmi-page .dashboard-content .dashboard-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:10px!important;align-items:stretch;margin:0!important}
+ #root .app .farmi-page .dashboard-content .dashboard-grid>.card,#root .app .farmi-page .dashboard-content .dashboard-progress{padding:12px!important;min-width:0;margin:0!important}
+ #root .app .farmi-page .dashboard-content :is(.card-title,.goal-head){display:flex;align-items:flex-start;justify-content:space-between;gap:8px;text-align:left!important;margin:0}
+ #root .app .farmi-page .dashboard-content :is(.card-title,.goal-head)>div{min-width:0;flex:1;text-align:left!important}
+ #root .app .farmi-page .dashboard-content :is(.card-title,.goal-head) :is(h3,p){text-align:left!important;margin:0;line-height:1.4}
+ #root .app .farmi-page .dashboard-content :is(.card-title,.goal-head) p{margin-top:4px}
+ #root .app .farmi-page .dashboard-content .dashboard-progress .goal-head>strong{flex:0 0 auto;align-self:center;text-align:right!important;font-variant-numeric:tabular-nums}
+ #root .app .farmi-page .dashboard-content .mini-sale>div,#root .app .farmi-page .dashboard-content .alert>div:last-child{display:flex;flex-direction:column;align-items:flex-start;text-align:left!important;min-width:0;gap:3px}
+ #root .app .farmi-page .dashboard-content :is(.mini-sale,.alert)>div :is(strong,small,p){text-align:left!important;margin:0;line-height:1.4}
+ #root .app .farmi-page .dashboard-content .finance-summary>div>span{text-align:left!important}
+ #root .app .farmi-page .dashboard-content .dashboard-progress-label{text-align:right!important}
+ @media(max-width:1100px){
+  #root .app .farmi-page .dashboard-content .dashboard-kpis,#root .app .farmi-page .dashboard-content .dashboard-goals>.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ }
+ @media(max-width:900px){#root .app .farmi-page .dashboard-content .dashboard-grid{grid-template-columns:minmax(0,1fr)}}
+ @media(max-width:560px){
+  #root .app .farmi-page .dashboard-content{gap:8px!important}
+  #root .app .farmi-page .dashboard-content .dashboard-kpis,#root .app .farmi-page .dashboard-content .dashboard-goals>.metrics{grid-template-columns:minmax(0,1fr)}
+  #root .app .farmi-page .dashboard-content .dashboard-progress .goal-head{flex-direction:column}
+  #root .app .farmi-page .dashboard-content .dashboard-progress .goal-head>strong{align-self:flex-start;text-align:left!important;white-space:normal}
+ }
+}
