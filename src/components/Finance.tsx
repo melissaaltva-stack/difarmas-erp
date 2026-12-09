@@ -208,10 +208,10 @@ function ReceivedPurchases({purchases}:{purchases:PurchaseRecord[]}) {
     </div>
     <section className="card purchase-list-filters" aria-label="Filtros de compras recibidas">
       <div className="purchase-list-filter-search"><Search size={16}/><input aria-label="Buscar compras recibidas" placeholder="Buscar proveedor, factura o nota..." value={query} onChange={e=>{setQuery(e.target.value);page.setPage(1);}}/></div>
-      <label>Proveedor<select value={supplier} onChange={e=>{setSupplier(e.target.value);page.setPage(1);}}><option value="">Todos los proveedores</option>{suppliers.map(s=><option key={s}>{s}</option>)}</select></label>
-      <label>Forma de pago<select value={payment} onChange={e=>{setPayment(e.target.value);page.setPage(1);}}><option value="">Todas</option><option>Efectivo</option><option>Transferencia</option><option>Crédito</option></select></label>
-      <label>Desde<input type="date" value={from} max={to||undefined} onChange={e=>{setFrom(e.target.value);page.setPage(1);}}/></label>
-      <label>Hasta<input type="date" value={to} min={from||undefined} onChange={e=>{setTo(e.target.value);page.setPage(1);}}/></label>
+      <label>Proveedor<select aria-label="Proveedor" value={supplier} onChange={e=>{setSupplier(e.target.value);page.setPage(1);}}><option value="">Todos los proveedores</option>{suppliers.map(s=><option key={s}>{s}</option>)}</select></label>
+      <label>Forma de pago<select aria-label="Forma de pago" value={payment} onChange={e=>{setPayment(e.target.value);page.setPage(1);}}><option value="">Todas</option><option>Efectivo</option><option>Transferencia</option><option>Crédito</option></select></label>
+      <label>Desde<input aria-label="Desde" type="date" value={from} max={to||undefined} onChange={e=>{setFrom(e.target.value);page.setPage(1);}}/></label>
+      <label>Hasta<input aria-label="Hasta" type="date" value={to} min={from||undefined} onChange={e=>{setTo(e.target.value);page.setPage(1);}}/></label>
       <button type="button" className="secondary purchase-list-clear" onClick={clear}>Limpiar filtros</button>
     </section>
     <section className="card table-wrap finance-table">
