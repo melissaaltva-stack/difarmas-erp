@@ -3165,7 +3165,6 @@ test('Summary indicators share Customers card styling across primary modules',as
   ['Recursos Humanos',null,'Recursos Humanos','.hr-metrics>.hr-metric'],
   ['Inteligencia 360',null,'Inteligencia 360','.intelligence360-summary-metrics>.metric'],
   ['Notificaciones',null,'Notificaciones','.farmi-shared-metrics>.metric'],
-  ['Clientes','CRM comercial','CRM comercial','.crm-metrics>.crm-metric'],
  ];
  for(const [parent,child,title,selector] of cases){
   await visualNavigate(page,parent,child,title,false);
@@ -3179,8 +3178,9 @@ test('Summary indicators share Customers card styling across primary modules',as
   expect(metrics.height).toBeGreaterThanOrEqual(64);
   expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.width+2);
  }
+ await visualNavigate(page,'Clientes','Registros de clientes','Clientes',false);
  await page.setViewportSize({width:390,height:844});
- const card=page.locator('.farmi-page .crm-metrics>.crm-metric').first();
+ const card=page.locator('.farmi-page .directory-metrics>.alert-card').first();
  await expect(card).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
  expect(backend.commits()).toBe(0);
@@ -3220,5 +3220,26 @@ test('Customers and CRM share one entry and open the same client commercial prof
  await nav.getByRole('button',{name:'Registros de clientes',exact:true}).click();
  await expect(page.locator('.customers-page')).toBeVisible();
  await expect(page.locator('.commercial-crm')).toHaveCount(0);
+ expect(backend.commits()).toBe(0);
+});
+
+test('CRM uses only the segment dropdown for segmentation',async({page})=>{
+ const backend=await setup(page,{fixture:visualFixture});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Clientes','CRM comercial','CRM comercial',false);
+ const crm=page.locator('.commercial-crm');
+ await expect(crm.locator('.crm-metrics,.crm-metric')).toHaveCount(0);
+ const segment=crm.getByLabel('Segmento',{exact:true});
+ await expect(segment.locator('option')).toHaveCount(6);
+ const options=await segment.locator('option').evaluateAll(nodes=>nodes.map(el=>el.value));
+ expect(options).toEqual(['all','wholesale','inactive','opportunity','due','new']);
+ const name=visualFixture.customers[0].name;
+ await expect(crm.getByText(name,{exact:true})).toBeVisible();
+ await segment.selectOption('wholesale');
+ await expect(crm.getByText(name,{exact:true})).toHaveCount(0);
+ await crm.getByRole('button',{name:'Limpiar',exact:true}).click();
+ await expect(segment).toHaveValue('all');
+ await expect(crm.getByText(name,{exact:true})).toBeVisible();
+ await expect(crm.getByRole('button',{name:'Seguimiento de '+name,exact:true})).toBeVisible();
  expect(backend.commits()).toBe(0);
 });

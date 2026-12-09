@@ -1,3 +1,6 @@
+## CRM comercial — retirar filtros duplicados
+- Se eliminaron las cinco tarjetas/botones de segmentación sobre el buscador. El desplegable Segmento conserva las seis opciones existentes y la lógica de filtrado; siguen disponibles búsqueda, vendedor, Limpiar, exportaciones, paginación y seguimiento. Se ajustó la prueba visual de tarjetas y se añadió regresión de filtro/restablecimiento. Pendiente comprobar CI y preview. Producción intacta.
+
 ## Clientes — unificación de registros y CRM comercial
 - Se mantiene una sola entrada de registros en el menú Clientes y se añade navegación interna Registros de clientes / CRM comercial, con título superior Clientes. Se conservan las pantallas especializadas, datos compartidos, filtros, exportaciones y permisos existentes (CRM solo administrador activo, sin demo). Se añade acceso directo a Seguimiento comercial desde la ficha de cliente activo, por ID, sin duplicar registros. Cuentas por cobrar queda en su ubicación actual. Se actualiza la navegación de auditoría visual y añade regresión de acceso por ficha. Pendiente comprobar CI y preview; producción intacta.
 

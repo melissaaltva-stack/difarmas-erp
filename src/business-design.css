@@ -660,8 +660,8 @@
  :root{--farmi-summary-height:64px;--farmi-summary-figure:#986515;--farmi-summary-icon:var(--farmi-ui-secondary-ink);--farmi-summary-gap:8px;--farmi-summary-padding:10px 12px}
  :root[data-theme="dark"]{--farmi-summary-figure:#e6bc79}
  #root .app[data-theme="dark"]{--farmi-summary-figure:#e6bc79}
- #root .app .farmi-page :is(.inventory-alerts,.grid.metrics,.metrics-grid,.hr-metrics,.accounting-metrics,.accounting-source-grid,.cash-closing-metrics,.crm-metrics){gap:var(--farmi-summary-gap)!important;align-items:stretch}
- #root .app .farmi-page :is(.inventory-alerts>.alert-card,.grid.metrics>.metric,.metrics-grid>.metric,.hr-metrics>.hr-metric,.accounting-metrics>article,.accounting-source-grid>div,.cash-closing-metrics>.cash-closing-metric,.crm-metrics>.crm-metric){
+ #root .app .farmi-page :is(.inventory-alerts,.grid.metrics,.metrics-grid,.hr-metrics,.accounting-metrics,.accounting-source-grid,.cash-closing-metrics){gap:var(--farmi-summary-gap)!important;align-items:stretch}
+ #root .app .farmi-page :is(.inventory-alerts>.alert-card,.grid.metrics>.metric,.metrics-grid>.metric,.hr-metrics>.hr-metric,.accounting-metrics>article,.accounting-source-grid>div,.cash-closing-metrics>.cash-closing-metric){
    box-sizing:border-box;min-width:0;min-height:var(--farmi-summary-height)!important;
    height:auto;max-height:none;position:relative;
    padding:var(--farmi-summary-padding)!important;
@@ -684,16 +684,16 @@
  }
  #root .app .farmi-page .hr-metric>div>strong{order:-1}
  /* Flat KPI cards with their existing label, value and optional description. */
- #root .app .farmi-page :is(.grid.metrics>.metric,.metrics-grid>.metric,.accounting-metrics>article,.accounting-source-grid>div,.cash-closing-metrics>.cash-closing-metric,.crm-metrics>.crm-metric){
+ #root .app .farmi-page :is(.grid.metrics>.metric,.metrics-grid>.metric,.accounting-metrics>article,.accounting-source-grid>div,.cash-closing-metrics>.cash-closing-metric){
    display:flex!important;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px;
    padding-inline-start:40px!important;
  }
- #root .app .farmi-page :is(.grid.metrics>.metric,.metrics-grid>.metric,.accounting-metrics>article,.accounting-source-grid>div,.cash-closing-metrics>.cash-closing-metric,.crm-metrics>.crm-metric)>strong{
+ #root .app .farmi-page :is(.grid.metrics>.metric,.metrics-grid>.metric,.accounting-metrics>article,.accounting-source-grid>div,.cash-closing-metrics>.cash-closing-metric)>strong{
    display:block;order:-1;margin:0!important;min-height:0!important;min-width:0;max-width:100%;
    font-size:14px!important;font-weight:700;line-height:1.35;letter-spacing:normal;
    color:var(--farmi-summary-figure)!important;text-align:left!important;overflow-wrap:anywhere;font-variant-numeric:tabular-nums
  }
- #root .app .farmi-page :is(.grid.metrics>.metric,.metrics-grid>.metric,.accounting-metrics>article,.accounting-source-grid>div,.cash-closing-metrics>.cash-closing-metric,.crm-metrics>.crm-metric)>:is(span,small,.metric-top){
+ #root .app .farmi-page :is(.grid.metrics>.metric,.metrics-grid>.metric,.accounting-metrics>article,.accounting-source-grid>div,.cash-closing-metrics>.cash-closing-metric)>:is(span,small,.metric-top){
    margin:0!important;min-height:0!important;max-width:100%;font-size:11px!important;line-height:1.35;
    color:var(--farmi-ui-caption);text-align:left!important;overflow-wrap:anywhere
  }
@@ -706,7 +706,7 @@
  }
  /* The data-only metrics use a neutral statistics icon when no existing
     domain icon is provided. It is decorative and introduces no DOM/text. */
- #root .app .farmi-page :is(.grid.metrics>.metric,.metrics-grid>.metric,.accounting-metrics>article,.accounting-source-grid>div,.cash-closing-metrics>.cash-closing-metric,.crm-metrics>.crm-metric):not(:has(>.metric-top>svg,>.farmi-metric-label>svg,>.summary-indicator-icon))::before{
+ #root .app .farmi-page :is(.grid.metrics>.metric,.metrics-grid>.metric,.accounting-metrics>article,.accounting-source-grid>div,.cash-closing-metrics>.cash-closing-metric):not(:has(>.metric-top>svg,>.farmi-metric-label>svg,>.summary-indicator-icon))::before{
    content:"";position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);width:18px;height:18px;
    background:var(--farmi-summary-icon);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 3v18h18M8 16v-3m5 3V8m5 8v-6'/%3E%3C/svg%3E") center/contain no-repeat;pointer-events:none
  }
@@ -717,18 +717,16 @@
  #root .app .farmi-page .inventory-alerts>.alert-card.danger>svg{color:var(--farmi-ui-danger-ink)!important}
  #root .app .farmi-page :is(.cash-closing-metric.positive,.cash-closing-metric.expected)>strong,
  #root .app .farmi-page .accounting-metrics>article>strong.positive{color:var(--farmi-ui-secondary-ink)!important}
- #root .app .farmi-page .crm-metrics>.crm-metric.is-selected{border-color:var(--farmi-ui-primary,#16856b)!important;background:var(--farmi-pro-soft)!important;box-shadow:inset 0 0 0 1px var(--farmi-ui-primary,#16856b)}
- #root .app .farmi-page .crm-metrics>.crm-metric:focus-visible{outline:2px solid var(--farmi-ui-primary,#16856b);outline-offset:2px}
  #root .app .farmi-page .dashboard-kpis>.metric{border-top-width:1px!important}
  @media(max-width:560px){
-   #root .app .farmi-page :is(.inventory-alerts,.grid.metrics,.metrics-grid,.hr-metrics,.accounting-metrics,.accounting-source-grid,.cash-closing-metrics,.crm-metrics){grid-template-columns:minmax(0,1fr)!important}
+   #root .app .farmi-page :is(.inventory-alerts,.grid.metrics,.metrics-grid,.hr-metrics,.accounting-metrics,.accounting-source-grid,.cash-closing-metrics){grid-template-columns:minmax(0,1fr)!important}
  }
 }
 
 /* Semantic icons use the existing compact card icon position. */
 @media screen{
  #root .app .summary-indicator-icon{display:none}
- #root .app .farmi-page :is(.grid.metrics>.metric,.metrics-grid>.metric,.accounting-metrics>article,.accounting-source-grid>div,.cash-closing-metrics>.cash-closing-metric,.crm-metrics>.crm-metric)>.summary-indicator-icon{
+ #root .app .farmi-page :is(.grid.metrics>.metric,.metrics-grid>.metric,.accounting-metrics>article,.accounting-source-grid>div,.cash-closing-metrics>.cash-closing-metric)>.summary-indicator-icon{
    display:block;position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);
    width:18px!important;height:18px!important;padding:0!important;box-sizing:border-box;background:transparent!important;color:var(--farmi-summary-icon)!important;pointer-events:none
  }
