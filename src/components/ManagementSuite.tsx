@@ -1,4 +1,5 @@
 import {SummaryIndicatorIcon} from './SummaryIndicatorIcon';
+import {ListPagination,useListPagination} from './ListPagination';
 import { businessDateKey, receivableBalance, salesEvents, summarizeSales, productProfitability } from '../services/reportingService';
 import * as React from 'react';
 import { useMemo, useState } from 'react';
@@ -25,6 +26,7 @@ function ProductProfitability({sales,saleAdjustments}:{sales:SaleRecord[];saleAd
     });
     return [...map.values()].filter(r=>r.name.toLowerCase().includes(search.toLowerCase())).sort((a,b)=>b.profit-a.profit);
   },[sales,saleAdjustments,group,search]);
+  const page=useListPagination(rows,group+'\u0000'+search);
   const revenue=rows.reduce((a,r)=>a+r.revenue,0);
   const profit=rows.reduce((a,r)=>a+r.profit,0);
   const best=rows[0];
@@ -33,7 +35,8 @@ function ProductProfitability({sales,saleAdjustments}:{sales:SaleRecord[];saleAd
     <div className="profit-toolbar"><div className="search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar producto, categoría o laboratorio..." /></div><select value={group} onChange={e=>setGroup(e.target.value as typeof group)}><option>Producto</option><option>Categoría</option><option>Laboratorio</option></select></div>
     <div className="grid metrics profit-metrics"><article className="card metric"><SummaryIndicatorIcon label="Ventas con detalle"/><span>Ventas con detalle</span><strong>{money(revenue)}</strong></article><article className="card metric"><SummaryIndicatorIcon label="Utilidad"/><span>Utilidad</span><strong>{money(profit)}</strong></article><article className="card metric"><SummaryIndicatorIcon label="Margen"/><span>Margen</span><strong>{revenue?((profit/revenue)*100).toFixed(1):'0.0'}%</strong></article><article className="card metric"><SummaryIndicatorIcon label="Mayor utilidad"/><span>Mayor utilidad</span><strong>{best?best.name:'—'}</strong></article></div>
     {rows.length===0?<div className="cart-empty">Las nuevas ventas quedarán disponibles aquí con producto, costo, precio, unidades y utilidad. Las ventas históricas sin detalle no pueden desglosarse por producto.</div>:
-    <div className="table-wrap"><table><thead><tr><th>{group}</th><th>Unidades</th><th>Ventas</th><th>Costo</th><th>Utilidad</th><th>Margen</th></tr></thead><tbody>{rows.map(r=><tr key={r.key}><td><strong>{r.name}</strong>{group!=='Producto'&&<small>{r.category} · {r.laboratory}</small>}</td><td>{r.units}</td><td>{money(r.revenue)}</td><td>{money(r.cost)}</td><td>{money(r.profit)}</td><td>{r.revenue?((r.profit/r.revenue)*100).toFixed(1):'0.0'}%</td></tr>)}</tbody></table></div>}
+    <div className="table-wrap"><table><thead><tr><th>{group}</th><th>Unidades</th><th>Ventas</th><th>Costo</th><th>Utilidad</th><th>Margen</th></tr></thead><tbody>{page.rows.map(r=><tr key={r.key}><td><strong>{r.name}</strong>{group!=='Producto'&&<small>{r.category} · {r.laboratory}</small>}</td><td>{r.units}</td><td>{money(r.revenue)}</td><td>{money(r.cost)}</td><td>{money(r.profit)}</td><td>{r.revenue?((r.profit/r.revenue)*100).toFixed(1):'0.0'}%</td></tr>)}</tbody></table></div>}
+    <ListPagination {...page}/>
   </section>;
 }
 
@@ -509,11 +512,19 @@ function CustomerInsights({customers,sales}:{customers:Customer[];sales:SaleReco
 
 function CustomerCRM({customers,setCustomers,sales}:{customers:Customer[];setCustomers:React.Dispatch<React.SetStateAction<Customer[]>>;sales:SaleRecord[]}) {
  const [name,setName]=useState(''),[phone,setPhone]=useState(''),[limit,setLimit]=useState('0');
- const rows=customers.map(c=>{const ss=sales.filter(s=>s.customer===c.name);return {...c,total:ss.reduce((a,s)=>a+s.total,0),orders:ss.length,last:ss.map(s=>s.date).sort().pop()||''}}).sort((a,b)=>b.total-a.total);
+ const [search,setSearch]=useState('');
+ const rows=useMemo(()=>{
+   const totals=new Map<string,{total:number;orders:number;last:string}>();
+   for(const sale of sales){const key=sale.customer??'';const row=totals.get(key)??{total:0,orders:0,last:''};row.total+=sale.total;row.orders++;if(sale.date>row.last)row.last=sale.date;totals.set(key,row);}
+   return customers.map(c=>({...c,...(totals.get(c.name)??{total:0,orders:0,last:''})})).sort((a,b)=>b.total-a.total);
+ },[customers,sales]);
+ const filtered=useMemo(()=>rows.filter(c=>(c.name+' '+(c.phone||'')).toLocaleLowerCase('es-HN').includes(search.trim().toLocaleLowerCase('es-HN'))),[rows,search]);
+ const page=useListPagination(filtered,search);
  const add=()=>{if(!name.trim())return;setCustomers(v=>[...v,{id:uniqueLocalId(v),name:name.trim(),phone,creditLimit:Number(limit)||0,active:true,notes:''}]);setName('');setPhone('');setLimit('0')};
  return <section className="card"><div className="card-title"><div><h3>Clientes / CRM</h3><p>Historial comercial y control básico de crédito.</p></div><Users size={20}/></div>
  <div className="form-grid"><input placeholder="Nombre" value={name} onChange={e=>setName(e.target.value)}/><input placeholder="Teléfono" value={phone} onChange={e=>setPhone(e.target.value)}/><input type="number" placeholder="Límite de crédito" value={limit} onChange={e=>setLimit(e.target.value)}/><button className="primary" onClick={add}><Plus size={16}/>Agregar</button></div>
- <div className="table-wrap"><table><thead><tr><th>Cliente</th><th>Teléfono</th><th>Compras</th><th>Pedidos</th><th>Última compra</th><th>Límite</th></tr></thead><tbody>{rows.map(c=><tr key={c.id}><td><strong>{c.name}</strong></td><td>{c.phone||'—'}</td><td>{money(c.total)}</td><td>{c.orders}</td><td>{c.last||'Sin compras'}</td><td>{money(c.creditLimit)}</td></tr>)}</tbody></table></div></section>;
+ <div className="profit-toolbar"><div className="search"><Search size={17}/><input aria-label="Buscar clientes" placeholder="Buscar cliente o teléfono..." value={search} onChange={e=>setSearch(e.target.value)}/></div></div>
+ <div className="table-wrap"><table><thead><tr><th>Cliente</th><th>Teléfono</th><th>Compras</th><th>Pedidos</th><th>Última compra</th><th>Límite</th></tr></thead><tbody>{page.rows.map(c=><tr key={c.id}><td><strong>{c.name}</strong></td><td>{c.phone||'—'}</td><td>{money(c.total)}</td><td>{c.orders}</td><td>{c.last||'Sin compras'}</td><td>{money(c.creditLimit)}</td></tr>)}{!filtered.length&&<tr><td colSpan={6}>No hay clientes que coincidan con la búsqueda.</td></tr>}</tbody></table></div><ListPagination {...page}/></section>;
 }
 
 function SmartAlerts({products,sales,receivables,payables,monthlyGoal}:{products:Product[];sales:SaleRecord[];receivables:Receivable[];payables:Payable[];monthlyGoal:number}) {
@@ -549,14 +560,30 @@ function ManagementReports({sales,saleAdjustments,expenses}:{sales:SaleRecord[];
 }
 
 
+const managementSections=[
+ {id:'reportes',label:'Reportes gerenciales',Icon:BarChart3},
+ {id:'rentabilidad',label:'Rentabilidad',Icon:TrendingUp},
+ {id:'compras',label:'Compras inteligentes',Icon:ShoppingCart},
+ {id:'riesgos',label:'Riesgos financieros',Icon:ShieldCheck},
+ {id:'equilibrio',label:'Punto de equilibrio',Icon:Scale},
+ {id:'clientes',label:'Clientes / CRM',Icon:Users},
+] as const;
+type ManagementSection=typeof managementSections[number]['id'];
+
 export function ManagementSuite({sales,saleAdjustments,expenses,receivables,payables,products,customers,setCustomers}:{sales:SaleRecord[];saleAdjustments:SaleAdjustmentRecord[];expenses:Expense[];receivables:Receivable[];payables:Payable[];products:Product[];customers:Customer[];setCustomers:React.Dispatch<React.SetStateAction<Customer[]>>}) {
-  return <div className="content">
-    <div className="page-head"><div><span className="pill">MÓDULO GERENCIAL</span><h2>Gestión y análisis</h2><p>Indicadores de esta cuenta; inventario compartido. No representan el total empresarial.</p></div></div>
-    <ProductProfitability sales={sales} saleAdjustments={saleAdjustments}/>
-    <SmartPurchasing products={products} sales={sales}/>
-    <FinancialRiskControl sales={sales} expenses={expenses} receivables={receivables} payables={payables} products={products}/>
-    <DynamicBreakEven sales={sales} expenses={expenses}/>
-    <ManagementReports sales={sales} saleAdjustments={saleAdjustments} expenses={expenses}/>
-    <CustomerCRM customers={customers} setCustomers={setCustomers} sales={sales}/>
+  const [section,setSection]=useState<ManagementSection>('reportes');
+  return <div className="content farmi-management-page">
+    <nav className="inventory-tabs-bar management-section-nav" aria-label="Secciones de Gestión y análisis">
+      {managementSections.map(({id,label,Icon})=><button key={id} type="button" className={'inventory-tab'+(section===id?' active':'')} aria-pressed={section===id} aria-controls="management-section-content" onClick={()=>setSection(id)}><Icon size={16} aria-hidden="true"/><span>{label}</span></button>)}
+    </nav>
+    <p className="management-scope">Indicadores de esta cuenta; inventario compartido. No representan el total empresarial.</p>
+    <div id="management-section-content" className="management-section-content">
+      {section==='reportes'&&<ManagementReports sales={sales} saleAdjustments={saleAdjustments} expenses={expenses}/>}
+      {section==='rentabilidad'&&<ProductProfitability sales={sales} saleAdjustments={saleAdjustments}/>}
+      {section==='compras'&&<SmartPurchasing products={products} sales={sales}/>}
+      {section==='riesgos'&&<FinancialRiskControl sales={sales} expenses={expenses} receivables={receivables} payables={payables} products={products}/>}
+      {section==='equilibrio'&&<DynamicBreakEven sales={sales} expenses={expenses}/>}
+      {section==='clientes'&&<CustomerCRM customers={customers} setCustomers={setCustomers} sales={sales}/>}
+    </div>
   </div>;
 }

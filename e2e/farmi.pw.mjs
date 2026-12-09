@@ -3585,3 +3585,23 @@ test('Finance payables uses the shared receivables layout and supplier payment m
  const dimensions=await module.locator('.receivables-search-control').evaluate(el=>({height:el.getBoundingClientRect().height,token:parseFloat(getComputedStyle(el).getPropertyValue('--farmi-control-height'))||36}));expect(dimensions.height).toBeGreaterThanOrEqual(dimensions.token-1);
  expect(backend.commits()).toBe(0);
 });
+
+test('Management analysis renders only the selected tool',async({page})=>{
+ const backend=await setup(page,{fixture:empty});backend.release();await openPos(page);
+ await visualNavigate(page,'Finanzas','Gestión y análisis','Gestión y análisis',false);
+ const module=page.locator('.farmi-management-page'),nav=module.getByRole('navigation',{name:'Secciones de Gestión y análisis'});
+ await expect(nav.getByRole('button')).toHaveCount(6);
+ const content=module.locator('#management-section-content');
+ await expect(content.locator(':scope > section')).toHaveCount(1);
+ await expect(content.getByRole('heading',{name:'Reportes gerenciales',exact:true})).toBeVisible();
+ for(const [label,heading] of [['Rentabilidad','Rentabilidad por producto'],['Compras inteligentes','Compras inteligentes'],['Riesgos financieros','Control de riesgos financieros'],['Punto de equilibrio','Punto de equilibrio dinámico'],['Clientes / CRM','Clientes / CRM'],['Reportes gerenciales','Reportes gerenciales']]){
+  const button=nav.getByRole('button',{name:label,exact:true});
+  await button.click();await expect(button).toHaveAttribute('aria-pressed','true');
+  await expect(content.locator(':scope > section')).toHaveCount(1);
+  await expect(content.getByRole('heading',{name:heading,exact:true})).toBeVisible();
+ }
+ await expect(page.getByText('Alcance: finanzas de esta cuenta, no consolidado empresarial.',{exact:true})).toHaveCount(0);
+ await page.setViewportSize({width:390,height:844});await expect(nav).toBeVisible();
+ const overflow=await module.evaluate(el=>el.scrollWidth-el.clientWidth);expect(overflow).toBeLessThanOrEqual(1);
+ expect(backend.commits()).toBe(0);
+});

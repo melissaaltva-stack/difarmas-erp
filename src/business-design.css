@@ -789,3 +789,20 @@
 }
 
 @media screen{#root .app .farmi-payables-page .payables-status-filter{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}#root .app .farmi-payables-page .payables-status-filter select{min-height:var(--farmi-control-height,36px)!important;border-radius:var(--farmi-control-radius,7px)!important;border:1px solid var(--farmi-ui-line);background:var(--farmi-ui-field);color:var(--farmi-ui-ink);padding:6px 10px}}
+
+/* Gestión y análisis: una herramienta activa a la vez. */
+@media screen{
+ #root .app .farmi-management-page{display:grid;gap:8px;min-width:0;width:100%}
+ #root .app .management-section-nav{display:flex;flex-wrap:wrap;gap:6px;margin:0!important;min-width:0}
+ #root .app .management-section-nav>button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--farmi-control-height,36px);padding:6px 12px;border-radius:var(--farmi-control-radius,7px)!important;white-space:normal}
+ #root .app .management-section-nav>button>svg{flex-shrink:0}
+ #root .app .management-scope{font-size:11px;color:var(--farmi-ui-caption);margin:0}
+ #root .app .management-section-content{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+ #root .app .management-section-content>.card{margin:0!important;min-width:0}
+ #root .app .management-section-content .table-wrap{max-width:100%;overflow-x:auto}
+ #root .app .management-section-content .finance-grid{grid-template-columns:minmax(0,1fr)!important}
+ #root .app .management-section-content .profit-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+ #root .app .management-section-content .profit-toolbar>.search{flex:1 1 220px;min-width:0}
+ #root .app .management-section-content .profit-toolbar>select{min-height:var(--farmi-control-height,36px);border:1px solid var(--farmi-ui-line);border-radius:var(--farmi-control-radius,7px)!important;background:var(--farmi-ui-field);color:var(--farmi-ui-ink);padding:6px 10px}
+ @media(max-width:600px){#root .app .management-section-nav>button{flex:1 1 140px}}
+}
