@@ -882,6 +882,12 @@ for(const mode of [{name:'desktop',width:1440,height:900,dark:false},{name:'mobi
     await expect(include).toBeChecked();
    }
    await textarea.fill('');
+   for(const selector of ['.sales-document-shortcuts','.invoice-cart .invoice-actions']){
+    const group=editor.locator(selector+':visible').first();
+    await expect(group).toHaveCSS('justify-content','flex-start');
+    const offset=await group.evaluate(el=>{const first=el.querySelector('button');const css=getComputedStyle(el);return Math.abs(first.getBoundingClientRect().left-el.getBoundingClientRect().left-parseFloat(css.borderLeftWidth)-parseFloat(css.paddingLeft));});
+    expect(offset,title+' '+selector+' left alignment').toBeLessThanOrEqual(2);
+   }
    const measured=await editor.evaluate(root=>{
     const pick=s=>[...root.querySelectorAll(s)].find(e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0);
     const dims=s=>{const e=pick(s);if(!e)throw Error('Missing '+s);const r=e.getBoundingClientRect();return [Math.round(r.left),Math.round(r.width),Math.round(r.height)];};

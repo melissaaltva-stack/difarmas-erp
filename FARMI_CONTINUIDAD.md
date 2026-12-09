@@ -1,3 +1,6 @@
+## 9 diciembre — alineación izquierda en documentos de venta
+- Facturación estándar, Pedidos y Cotizaciones: accesos superiores y botones de acción del documento alineados a la izquierda mediante sales-document.css compartido. Se conserva el orden, tamaños, ajuste móvil, totales a la derecha, impresión y lógica comercial. Se añade verificación de posición del primer botón en ambos grupos para escritorio y móvil oscuro. Pendiente comprobar CI y preview. Producción intacta.
+
 ## 9 diciembre — reanudación de banda al cerrar configuración
 - Causa identificada: la regla CSS :focus-within sobre toda la banda mantenía la animación pausada porque el diálogo nativo devuelve el foco al botón de configuración al cerrarse. Además, el hover del contenedor completo incluía los controles. Se limita la pausa por foco a los productos con foco visible y el hover a la zona móvil de productos. La pausa mientras la configuración está abierta, navegación por teclado, avance manual y preferencia de movimiento reducido se conservan. No se fuerza la pérdida de foco ni se cambian datos.
 - Se amplía la regresión existente: guardar, cancelar, cerrar con X y Escape, con foco devuelto al botón y comprobación del avance real de la animación sin clic externo; también hover habilitado/deshabilitado. Pendiente comprobar CI de esta revisión.

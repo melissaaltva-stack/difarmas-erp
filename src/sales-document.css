@@ -1,7 +1,7 @@
 /* Shared screen layout for invoices, quotations and orders. No print changes. */
 @media screen {
  #root .app .sales-document-page {min-width:0;display:block;--document-gap:8px}
- #root .app .sales-document-page .sales-document-shortcuts {display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;margin:0 0 8px!important;padding:0;flex-wrap:wrap}
+ #root .app .sales-document-page .sales-document-shortcuts {display:flex;align-items:center;justify-content:flex-start;gap:8px;min-width:0;margin:0 0 8px!important;padding:0;flex-wrap:wrap}
  #root .app .sales-document-page .sales-document-shortcuts .orders-pending-shortcut {min-height:44px;flex:0 1 auto;margin:0}
  #root .app .sales-document-page .sales-document-workspace {border:0!important;box-shadow:none!important;background:transparent!important;padding:0!important;overflow:visible!important;margin:0!important;border-radius:0!important;min-width:0}
  #root .app .sales-document-page .sales-document-workspace>.orders-tab-content {padding:0!important;margin:0;min-width:0}
@@ -43,7 +43,7 @@
  #root .app .sales-document-page .invoice-cart .invoice-summary-row {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0!important;text-align:left}
  #root .app .sales-document-page .invoice-cart .invoice-total {display:flex;align-items:center;justify-content:space-between;gap:12px;width:min(100%,320px)!important;min-width:0;margin:0 0 0 auto!important;padding:10px 12px!important;border:1px solid var(--farmi-ui-line);border-top:0;border-radius:0 0 8px 8px;background:var(--farmi-pro-head)!important;box-sizing:border-box}
  #root .app .sales-document-page .invoice-cart .invoice-total strong {font-size:18px!important;font-variant-numeric:tabular-nums;white-space:nowrap}
- #root .app .sales-document-page .invoice-cart .invoice-actions {display:flex;align-items:center;justify-content:flex-end;gap:8px!important;flex-wrap:wrap;margin:10px 0 0!important}
+ #root .app .sales-document-page .invoice-cart .invoice-actions {display:flex;align-items:center;justify-content:flex-start;gap:8px!important;flex-wrap:wrap;margin:10px 0 0!important}
  #root .app .sales-document-page .invoice-cart .invoice-actions button {height:36px!important;min-height:36px!important;padding:6px 10px!important;gap:6px!important;font-size:12px!important}
  #root .app .sales-document-page .invoice-notes-card {margin:0!important}
  #root .app .sales-document-page .invoice-notes-card textarea {width:100%!important;min-height:56px;max-width:none!important;resize:vertical}
