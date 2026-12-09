@@ -3563,3 +3563,25 @@ test('Finance receivables opens complete customer ledger and aligned shared cont
  const dimensions=await module.locator('.receivables-search-control').evaluate(el=>({height:el.getBoundingClientRect().height,token:parseFloat(getComputedStyle(el).getPropertyValue('--farmi-control-height'))||36}));expect(dimensions.height).toBeGreaterThanOrEqual(dimensions.token-1);
  expect(backend.commits()).toBe(0);
 });
+
+test('Finance payables uses the shared receivables layout and supplier payment modal',async({page})=>{
+ const fixture={...empty,payables:[{id:101,purchaseId:201,invoiceNumber:'F-201',supplier:'Proveedor de auditoría',total:225.4,paid:0,date:'2026-12-01',dueDate:'2026-12-05'}]};
+ const backend=await setup(page,{fixture});backend.release();await openPos(page);
+ await visualNavigate(page,'Finanzas','Cuentas por pagar','Cuentas por pagar',false);
+ const module=page.locator('.farmi-payables-page');await expect(module).toBeVisible();
+ await expect(module.getByText('Saldo pendiente',{exact:true})).toBeVisible();
+ await expect(module.getByRole('button',{name:'PDF',exact:true})).toBeEnabled();await expect(module.getByRole('button',{name:'Excel',exact:true})).toBeEnabled();
+ await module.getByLabel('Proveedor',{exact:true}).fill('proveedor de auditoria');
+ await module.getByRole('button',{name:/Proveedor de auditoría/}).click();
+ await expect(module.getByRole('heading',{name:'Facturas del proveedor'})).toBeVisible();
+ await expect(module.getByRole('button',{name:'Estado de cuenta'})).toBeVisible();
+ await module.getByRole('button',{name:'Nuevo pago'}).click();
+ const dialog=page.getByRole('dialog',{name:'Nuevo pago'});await expect(dialog).toBeVisible();
+ const register=dialog.getByRole('button',{name:'Registrar pago',exact:true});await expect(register).toBeDisabled();
+ await dialog.getByLabel('Monto del pago').fill('226');await expect(register).toBeDisabled();
+ await dialog.getByLabel('Monto del pago').fill('25');await expect(register).toBeEnabled();
+ await dialog.getByRole('button',{name:'Cancelar',exact:true}).click();await expect(dialog).toHaveCount(0);
+ await module.getByRole('button',{name:/Historial de pagos/}).click();await expect(module.locator('#payables-payment-history')).toBeVisible();
+ const dimensions=await module.locator('.receivables-search-control').evaluate(el=>({height:el.getBoundingClientRect().height,token:parseFloat(getComputedStyle(el).getPropertyValue('--farmi-control-height'))||36}));expect(dimensions.height).toBeGreaterThanOrEqual(dimensions.token-1);
+ expect(backend.commits()).toBe(0);
+});

@@ -1,3 +1,6 @@
+## 9 diciembre — Cuentas por pagar con diseño de Cuentas por cobrar
+- Finanzas > Cuentas por pagar abre el módulo completo existente, con los mismos contenedores, indicadores, buscador, exportación PDF/Excel, ficha por proveedor, facturas, pagos, estado de cuenta imprimible y modal Nuevo pago. Se conserva el guardado financiero, se bloquean pagos duplicados durante el guardado y se valida el saldo; no se modifican registros reales. Se comparte CSS con Cuentas por cobrar y se agrega prueba de navegación, filtros, modal y cancelación sin movimientos. CI y preview pendientes; producción intacta.
+
 ## 9 diciembre — Cuentas por cobrar unificadas
 - El acceso Finanzas > Cuentas por cobrar utiliza el módulo completo existente, también accesible desde notificaciones. Se conservan permisos y guardado financiero; se restituyen buscador, facturas, abonos, notas, recibos, estados de cuenta e historial, con exportación PDF/Excel de todas las cuentas. Se unifica el diseño con tarjetas compartidas y controles de altura estándar, sin modificación de datos ni de cuentas por pagar. Se añade prueba de navegación y apertura de abono sin registrar movimientos. CI y preview pendientes; producción intacta.
 

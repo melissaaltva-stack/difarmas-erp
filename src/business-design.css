@@ -771,19 +771,21 @@
  }
 }
 
-/* Cuentas por cobrar: misma distribución y controles que el resto de Farmi. */
+/* Cuentas por cobrar y pagar: misma distribución y controles que el resto de Farmi. */
 @media screen{
- #root .app .farmi-receivables-page{width:100%;min-width:0;display:grid;gap:8px}
- #root .app .farmi-receivables-page>.card,#root .app .farmi-receivables-page>.grid.metrics{margin:0!important;min-width:0}
- #root .app .farmi-receivables-page .receivables-page-toolbar{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;min-width:0}
- #root .app .farmi-receivables-page .receivables-search-field{flex:1 1 250px;max-width:none;min-width:0}
- #root .app .farmi-receivables-page .receivables-search-control{height:var(--farmi-control-height,36px)!important;min-height:var(--farmi-control-height,36px)!important;border-radius:var(--farmi-control-radius,7px)!important;border-color:var(--farmi-ui-line);background:var(--farmi-ui-field);color:var(--farmi-ui-ink)}
- #root .app .farmi-receivables-page .receivables-search-control input{min-height:0!important;height:100%!important;color:var(--farmi-ui-ink)}
- #root .app .farmi-receivables-page .receivables-page-toolbar>button,#root .app .farmi-receivables-page .receivables-page-toolbar .list-export-actions button{min-height:var(--farmi-control-height,36px)}
- #root .app .farmi-receivables-page .receivables-page-toolbar .list-export-actions{margin:0!important;flex:0 0 auto}
- #root .app .farmi-receivables-page .receivables-ledger-summary>div{background:var(--farmi-ui-paper);border-color:var(--farmi-ui-line);border-radius:var(--farmi-control-radius,7px)}
- #root .app .farmi-receivables-page .receivables-ledger-summary strong,#root .app .farmi-receivables-page .receivables-ledger-head h3{color:var(--farmi-ui-ink)}
- #root .app .farmi-receivables-page .table-wrap{max-width:100%;overflow-x:auto}
+ #root .app :is(.farmi-receivables-page,.farmi-payables-page){width:100%;min-width:0;display:grid;gap:8px}
+ #root .app :is(.farmi-receivables-page,.farmi-payables-page)>.card,#root .app :is(.farmi-receivables-page,.farmi-payables-page)>.grid.metrics{margin:0!important;min-width:0}
+ #root .app :is(.farmi-receivables-page,.farmi-payables-page) .receivables-page-toolbar{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;min-width:0}
+ #root .app :is(.farmi-receivables-page,.farmi-payables-page) .receivables-search-field{flex:1 1 250px;max-width:none;min-width:0}
+ #root .app :is(.farmi-receivables-page,.farmi-payables-page) .receivables-search-control{height:var(--farmi-control-height,36px)!important;min-height:var(--farmi-control-height,36px)!important;border-radius:var(--farmi-control-radius,7px)!important;border-color:var(--farmi-ui-line);background:var(--farmi-ui-field);color:var(--farmi-ui-ink)}
+ #root .app :is(.farmi-receivables-page,.farmi-payables-page) .receivables-search-control input{min-height:0!important;height:100%!important;color:var(--farmi-ui-ink)}
+ #root .app :is(.farmi-receivables-page,.farmi-payables-page) .receivables-page-toolbar>button,#root .app :is(.farmi-receivables-page,.farmi-payables-page) .receivables-page-toolbar .list-export-actions button{min-height:var(--farmi-control-height,36px)}
+ #root .app :is(.farmi-receivables-page,.farmi-payables-page) .receivables-page-toolbar .list-export-actions{margin:0!important;flex:0 0 auto}
+ #root .app :is(.farmi-receivables-page,.farmi-payables-page) .receivables-ledger-summary>div{background:var(--farmi-ui-paper);border-color:var(--farmi-ui-line);border-radius:var(--farmi-control-radius,7px)}
+ #root .app :is(.farmi-receivables-page,.farmi-payables-page) .receivables-ledger-summary strong,#root .app :is(.farmi-receivables-page,.farmi-payables-page) .receivables-ledger-head h3{color:var(--farmi-ui-ink)}
+ #root .app :is(.farmi-receivables-page,.farmi-payables-page) .table-wrap{max-width:100%;overflow-x:auto}
  #root .app .receivables-payment-modal .receivables-payment-fields :is(input,select){min-height:var(--farmi-control-height,36px)!important;height:var(--farmi-control-height,36px)!important;border-color:var(--farmi-ui-line);border-radius:var(--farmi-control-radius,7px)!important;background:var(--farmi-ui-field);color:var(--farmi-ui-ink)}
- @media(max-width:600px){#root .app .farmi-receivables-page .receivables-search-field{flex-basis:100%}#root .app .farmi-receivables-page .receivables-page-toolbar .list-export-actions{margin-left:auto!important}}
+ @media(max-width:600px){#root .app :is(.farmi-receivables-page,.farmi-payables-page) .receivables-search-field{flex-basis:100%}#root .app :is(.farmi-receivables-page,.farmi-payables-page) .receivables-page-toolbar .list-export-actions{margin-left:auto!important}}
 }
+
+@media screen{#root .app .farmi-payables-page .payables-status-filter{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}#root .app .farmi-payables-page .payables-status-filter select{min-height:var(--farmi-control-height,36px)!important;border-radius:var(--farmi-control-radius,7px)!important;border:1px solid var(--farmi-ui-line);background:var(--farmi-ui-field);color:var(--farmi-ui-ink);padding:6px 10px}}
