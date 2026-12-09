@@ -1,3 +1,6 @@
+## 9 diciembre — corrección de compilación Gestión y análisis
+- Vercel y CI detectaron TS2322 en App.tsx: el tipo de la sección financiera incluía `gestion`, valor no aceptado por Finance. Se restituye la exclusión explícita en la propiedad `section`; Gestión y análisis conserva su ruta independiente y no monta el resumen financiero. No se modifican funciones ni cálculos. Validación del nuevo preview pendiente.
+
 ## 9 diciembre — Gestión y análisis separada por herramientas
 - Se elimina la duplicación del resumen financiero dentro de Gestión y análisis (permanece en su sección propia). Se organizan las seis herramientas existentes en pestañas internas, con Reportes gerenciales como inicio y montaje exclusivo del contenido activo. Se pagina Rentabilidad y CRM (25 registros), se añade búsqueda CRM y se evita recorrer todas las ventas por cada cliente. Se mantienen los cálculos, las funciones de clientes y el alcance de datos; al cambiar de pestaña se reinician filtros y simulaciones locales no guardados. Se añade prueba de navegación y diseño móvil. CI y preview pendientes; producción intacta.
 
