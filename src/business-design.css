@@ -806,3 +806,5 @@
  #root .app .management-section-content .profit-toolbar>select{min-height:var(--farmi-control-height,36px);border:1px solid var(--farmi-ui-line);border-radius:var(--farmi-control-radius,7px)!important;background:var(--farmi-ui-field);color:var(--farmi-ui-ink);padding:6px 10px}
  @media(max-width:600px){#root .app .management-section-nav>button{flex:1 1 140px}}
 }
+
+@media screen{#root .app .finance-summary-shortcuts{margin:0!important;padding:0;min-width:0}#root .app .modal.finance-refund-dialog{width:min(900px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:88dvh;margin:auto;overflow:auto;box-sizing:border-box}#root .app .finance-refund-dialog::backdrop{background:rgb(15 32 29 / 58%)}#root .app .finance-refund-content{display:grid;gap:8px;min-width:0}#root .app .finance-refund-content .list-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#root .app .finance-refund-content .form-grid{flex:1 1 100%;min-width:0}#root .app .finance-refund-content .form-grid :is(input,select){min-height:var(--farmi-control-height,36px);border-radius:var(--farmi-control-radius,7px)!important}}

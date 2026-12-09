@@ -3628,3 +3628,5 @@ test('Nueva compra imports multiple pending POS requests as quotation lines',asy
  await modal.getByRole('button',{name:'Cerrar productos solicitados'}).click();
  expect(backend.commits()).toBe(0);
 });
+
+test('Finance summary opens refunds only from its shortcut',async({page})=>{const backend=await setup(page,{fixture:empty});backend.release();await openPos(page);await visualNavigate(page,'Finanzas','Resumen financiero','Resumen financiero',false);const trigger=page.getByRole('button',{name:/Reembolsos a clientes/});await expect(trigger).toBeVisible();await expect(page.getByText('No hay obligaciones registradas.',{exact:true})).toHaveCount(0);await trigger.click();const dialog=page.getByRole('dialog',{name:'Reembolsos a clientes'});await expect(dialog).toBeVisible();await expect(dialog.getByText('No hay obligaciones registradas.',{exact:true})).toBeVisible();await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);expect(backend.commits()).toBe(0);});

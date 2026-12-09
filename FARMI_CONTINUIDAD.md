@@ -1,3 +1,6 @@
+## 9 diciembre — accesos rápidos del resumen financiero
+- Reembolsos a clientes y Reporte financiero histórico sustituidos por botones compactos debajo de indicadores, usando el diseño compartido de Nueva compra. Reembolsos abre diálogo nativo conservando validaciones, referencia, confirmación y guardado; se impide cerrar durante guardado. Reporte histórico mantiene la navegación original a Reportes y su restricción de acceso. Sin cambios en datos ni permisos. Prueba de apertura/cierre añadida; CI y preview pendientes.
+
 ## 9 diciembre — limpieza de Recursos Humanos
 - Se retiran el título duplicado Recursos Humanos dentro del módulo y el distintivo Información interna. Se mantienen el encabezado principal, la etiqueta Gestión del personal y todas las funciones. Se añade verificación de ausencia de los elementos retirados; CI y preview pendientes. Producción intacta.
 
