@@ -2876,7 +2876,12 @@ for(const dark of [false,true]){
   await expect(page.getByRole('textbox',{name:'Buscar producto para cotizar'})).toBeVisible();
   await expect(page.getByRole('button',{name:'Guardar',exact:true})).toBeDisabled();
   expect(backend.commits()).toBe(0);
-  const tools=page.locator('.procurement-footer-tools');
+  const tools=page.locator('.procurement-top-tools.standard-invoice-shortcuts');
+  await expect(tools.locator('.orders-pending-shortcut')).toHaveCount(2);
+  await expect(page.locator('.procurement-footer-tools')).toHaveCount(0);
+  const position=await tools.evaluate(el=>({bottom:el.getBoundingClientRect().bottom,formTop:el.nextElementSibling.getBoundingClientRect().top,left:el.getBoundingClientRect().left,first:el.querySelector('button').getBoundingClientRect().left}));
+  expect(position.bottom).toBeLessThanOrEqual(position.formTop+1);
+  expect(Math.abs(position.left-position.first)).toBeLessThanOrEqual(1);
   await expect(tools.getByRole('button',{name:'Historial de órdenes',exact:true})).toBeVisible();
   await expect(tools.getByRole('button',{name:'Ofertas de proveedores',exact:true})).toBeVisible();
   await expect(page.locator('.procurement-supplier-row')).toHaveCount(0);

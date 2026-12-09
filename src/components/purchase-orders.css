@@ -187,13 +187,12 @@
  }
 }
 
-/* Secondary consultations use the same compact buttons and modal shell as Nueva compra. */
+/* Top shortcuts inherit Nueva compra's shared buttons and modal shell. */
 @media screen{
- #root .app .procurement-footer-tools{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:8px;margin:0}
- #root .app .procurement-footer-tools>button{margin:0;white-space:normal}
+ #root .app .procurement-top-tools.standard-invoice-shortcuts{margin:0;padding:0;min-width:0}
  #root .app .modal.procurement-panel-dialog{width:min(1100px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:88dvh;overflow:auto;margin:auto;box-sizing:border-box;color:var(--farmi-ui-ink)}
  #root .app .procurement-panel-dialog::backdrop{background:rgb(15 32 29 / 58%)}
  #root .app .procurement-panel-dialog>.modal-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
  #root .app .procurement-panel-body{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--farmi-page-gap,12px);min-width:0}
- @media(max-width:760px){#root .app .procurement-footer-tools>button{flex:1 1 145px}#root .app .modal.procurement-panel-dialog{padding:10px!important}}
+ @media(max-width:760px){#root .app .modal.procurement-panel-dialog{padding:10px!important}}
 }

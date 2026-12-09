@@ -1,3 +1,6 @@
+## 9 diciembre — accesos superiores de Órdenes de compra
+- Se trasladan Historial de órdenes y Ofertas de proveedores encima del formulario principal. Se reutilizan exactamente las clases de acceso rápido de Nueva compra (`page-intro standard-invoice-shortcuts`, `orders-pending-shortcut`, icono y texto compartidos), alineación izquierda y ajuste móvil. Se elimina la fila inferior; no se modifican diálogos, borradores ni lógica comercial. Se actualiza la regresión de posición y estilos. Pendiente comprobar CI y preview; producción intacta.
+
 ## 9 diciembre — simplificación de Órdenes de compra
 - Formulario principal sin panel de ofertas permanente. Accesos inferiores Historial de órdenes y Ofertas de proveedores con los botones de Nueva compra. Ambos abren diálogos; consultar o cerrar no descarta el borrador, seleccionar otro registro o iniciar nueva solicitud conserva confirmación de descarte. Se reutilizan filtros, paginación, comparación y recepción existentes. Al convertir oferta correctamente se cierra el diálogo. Se amplían pruebas de conservación del borrador y flujo de compras. Pendiente CI y preview; producción intacta.
 
