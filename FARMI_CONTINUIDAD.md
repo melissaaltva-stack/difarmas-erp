@@ -1,3 +1,6 @@
+## 9 diciembre — diseño de Compras recibidas en Finanzas
+- Se sustituye el listado simple por indicadores compactos de compras filtradas (cantidad, total, efectivo y crédito), buscador por proveedor/factura/nota sin distinguir acentos, filtros de proveedor, pago y fechas de recepción de Honduras, tabla con factura y total alineado a la derecha, paginación de 25 y exportaciones del conjunto filtrado mediante los componentes compartidos. Se ordena por recepción reciente; no se crean movimientos, se modifican compras ni se cambian permisos. Se añade regresión de filtros, paginación, exportaciones disponibles, móvil y ausencia de escrituras. CI y preview pendientes; producción intacta.
+
 ## 9 diciembre 2026 — comprobación de continuidad (16:35 Honduras)
 - Revisión de aplicación comprobada: bca99979eecff0b50485b0b3ca4e7a3cb8b5c38e; Vercel READY del mismo SHA: https://difarmas-6roh218fm-melissaaltva-2389.vercel.app (dpl_BsudsANjKBnVVbLQeJ5mMgHWcsf7, preview). La variable pública VITE_SUPABASE_URL específica de esta rama tiene como destino Farmi-testing (euqvcpoicbyzdhemzlwu), no producción. No se cambiaron variables ni se realizaron escrituras de prueba.
 - Compilación y 501 pruebas unitarias de 48 archivos aprobadas; auditoría npm reporta 0 vulnerabilidades. Estado de las cinco ejecuciones del SHA consultado:

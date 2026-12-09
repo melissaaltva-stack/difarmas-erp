@@ -3630,3 +3630,21 @@ test('Nueva compra imports multiple pending POS requests as quotation lines',asy
 });
 
 test('Finance summary opens refunds only from its shortcut',async({page})=>{const backend=await setup(page,{fixture:empty});backend.release();await openPos(page);await visualNavigate(page,'Finanzas','Resumen financiero','Resumen financiero',false);const trigger=page.getByRole('button',{name:/Reembolsos a clientes/});await expect(trigger).toBeVisible();await expect(page.getByText('No hay obligaciones registradas.',{exact:true})).toHaveCount(0);await trigger.click();const dialog=page.getByRole('dialog',{name:'Reembolsos a clientes'});await expect(dialog).toBeVisible();await expect(dialog.getByText('No hay obligaciones registradas.',{exact:true})).toBeVisible();await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);expect(backend.commits()).toBe(0);});
+
+test('Finance received purchases uses shared filters, summaries, exports and pagination',async({page})=>{
+ const purchases=Array.from({length:27},(_,i)=>({id:100+i,supplier:i===26?'Droguería de auditoría':'Proveedor general',total:100+i,paymentMethod:i===26?'Crédito':'Efectivo',date:new Date(Date.UTC(2026,11,i+1,12)).toISOString(),invoiceNumber:'F-'+i}));
+ const fixture={...empty,purchases};const backend=await setup(page,{fixture});backend.release();await openPos(page);
+ await visualNavigate(page,'Finanzas','Compras recibidas','Compras recibidas',false);
+ const module=page.locator('.farmi-received-purchases-page');await expect(module).toBeVisible();
+ await expect(module.locator('.metric')).toHaveCount(4);await expect(module.locator('tbody tr')).toHaveCount(25);
+ await expect(module.locator('tbody tr').first()).toContainText('F-26');
+ await module.getByRole('button',{name:'Siguiente',exact:true}).click();await expect(module.locator('tbody tr')).toHaveCount(2);
+ await module.getByLabel('Buscar compras recibidas').fill('drogueria de auditoria');await expect(module.locator('tbody tr')).toHaveCount(1);await expect(module.locator('tbody')).toContainText('F-26');
+ await expect(module.getByRole('button',{name:'Excel',exact:true})).toBeEnabled();await expect(module.getByRole('button',{name:'PDF',exact:true})).toBeEnabled();
+ await module.getByLabel('Forma de pago',{exact:true}).selectOption('Efectivo');await expect(module.getByText('No hay compras que coincidan con los filtros.')).toBeVisible();
+ await module.getByRole('button',{name:'Limpiar filtros'}).click();await expect(module.locator('tbody tr')).toHaveCount(25);
+ await module.getByLabel('Desde',{exact:true}).fill('2026-12-27');await expect(module.locator('tbody tr')).toHaveCount(1);
+ await page.setViewportSize({width:390,height:844});await expect(module).toBeVisible();
+ expect(await module.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+ expect(backend.commits()).toBe(0);
+});
