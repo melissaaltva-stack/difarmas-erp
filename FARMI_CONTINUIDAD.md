@@ -1,3 +1,6 @@
+## 9 diciembre — limpieza de Recursos Humanos
+- Se retiran el título duplicado Recursos Humanos dentro del módulo y el distintivo Información interna. Se mantienen el encabezado principal, la etiqueta Gestión del personal y todas las funciones. Se añade verificación de ausencia de los elementos retirados; CI y preview pendientes. Producción intacta.
+
 ## 9 diciembre — carga de productos solicitados en orden de compra
 - Se añade selección individual/múltiple de solicitudes pendientes desde Nueva compra > Productos solicitados. El botón Agregar a la orden cambia el tipo de documento a Orden de compra, conserva el carrito existente y carga nombre, presentación, cantidad y observaciones como líneas sin vínculo de catálogo y costo por cotizar. Se evita repetir el mismo registro dentro del documento; no se cambia el estado de la solicitud, inventario ni saldos. Se conserva Buscar. Se agregan pruebas unitarias y de navegador. CI y preview pendientes; producción intacta.
 

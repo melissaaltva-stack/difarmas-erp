@@ -277,6 +277,8 @@ for(const deny of [false,true]){
   try{
    await page.goto('/');
    await expect(page.getByRole('heading',{name:'Recursos Humanos',exact:true})).toBeVisible();
+   await expect(page.locator('.hr-page-head').getByRole('heading',{name:'Recursos Humanos',exact:true})).toHaveCount(0);
+   await expect(page.getByText('Información interna',{exact:true})).toHaveCount(0);
    await expect(page.getByRole('button',{name:'Ventas / POS',exact:true})).toHaveCount(0);
    await expect(page.getByRole('button',{name:'Inventario',exact:true})).toHaveCount(0);
    await page.getByRole('button',{name:'Nuevo colaborador',exact:true}).click();
