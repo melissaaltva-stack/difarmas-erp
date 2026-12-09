@@ -3083,3 +3083,33 @@ test('seller creation displays validation and keeps successful Auth result when 
  await expect(create.getByRole('status')).toContainText('Vendedor creado correctamente');
  await expect(page.getByText('Usuario de acceso: '+seller.username,{exact:true})).toBeVisible();expect(creates).toBe(1);
 });
+
+test('Farmi Mobile header and filters align at desktop and mobile widths',async({page})=>{
+ const backend=await setup(page);backend.release();
+ await page.setViewportSize({width:1280,height:800});
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Farmi Móvil',null,'Farmi Móvil',false);
+ const mobile=page.locator('.farmi-mobile-page');
+ await expect(mobile.getByLabel('Buscar cliente',{exact:true})).toBeVisible();
+ await expect(mobile.getByLabel('Seleccionar cliente',{exact:true})).toBeVisible();
+ await expect(mobile.getByLabel('Lista de precios',{exact:true})).toBeVisible();
+ const geometry=()=>mobile.evaluate(el=>{const box=s=>el.querySelector(s).getBoundingClientRect().toJSON();return {header:box('.mobile-page-heading h2'),orders:box('.mobile-page-heading button'),customer:box('.mobile-customer .search'),client:box('#mobile-customer-select'),price:box('#mobile-price-list'),search:box('.mobile-search .search'),category:box('#mobile-category')};});
+ // DOMRect properties need explicit serialization.
+ const desktop=await geometry();
+ expect(Math.abs(desktop.customer.top-desktop.client.top)).toBeLessThan(2);
+ expect(Math.abs(desktop.client.top-desktop.price.top)).toBeLessThan(2);
+ expect(Math.abs(desktop.search.top-desktop.category.top)).toBeLessThan(2);
+ expect(Math.abs(desktop.search.height-desktop.category.height)).toBeLessThan(2);
+ expect(desktop.orders.left).toBeGreaterThan(desktop.header.left);
+ await page.setViewportSize({width:390,height:844});
+ const phone=await geometry();
+ expect(phone.client.top).toBeGreaterThanOrEqual(phone.customer.bottom);
+ expect(phone.price.top).toBeGreaterThanOrEqual(phone.client.bottom);
+ expect(phone.category.top).toBeGreaterThanOrEqual(phone.search.bottom);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
+ await mobile.getByRole('button',{name:'Pedido (0)',exact:true}).click();
+ await expect(mobile.getByRole('heading',{name:'Detalle del pedido'})).toBeVisible();
+ await mobile.getByRole('button',{name:'Catálogo',exact:true}).click();
+ await expect(mobile.getByLabel('Buscar producto',{exact:true})).toBeVisible();
+ expect(backend.commits()).toBe(0);
+});

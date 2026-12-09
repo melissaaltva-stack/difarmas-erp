@@ -582,3 +582,26 @@
 
 /* Apply dashboard goals only on explicit form submission. */
 @media screen{#root .app .goal-settings-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;margin-top:12px}}
+
+/* Farmi Mobile: compact, aligned order context and catalog filters. */
+@media screen{
+ #root .app .farmi-page .farmi-mobile-page{gap:8px;max-width:none;min-width:0}
+ #root .app .farmi-page .farmi-mobile-page>.mobile-page-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;min-height:0}
+ #root .app .farmi-mobile-page .mobile-page-heading>div{min-width:0}
+ #root .app .farmi-mobile-page .mobile-page-heading h2,#root .app .farmi-mobile-page .mobile-page-heading p{margin:0}
+ #root .app .farmi-mobile-page .mobile-page-heading>button{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex-shrink:0;min-height:var(--farmi-page-control-height,36px)}
+ #root .app .farmi-page .farmi-mobile-page :is(.mobile-customer,.mobile-search){display:grid;align-items:start;gap:8px;padding:10px;min-width:0;margin:0}
+ #root .app .farmi-page .farmi-mobile-page .mobile-customer{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #root .app .farmi-page .farmi-mobile-page .mobile-search{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+ #root .app .farmi-mobile-page .mobile-field{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:0;margin:0}
+ #root .app .farmi-mobile-page .mobile-field>label{display:flex;align-items:center;justify-content:flex-start;gap:5px;text-align:start;min-height:18px;margin:0;font-size:12px}
+ #root .app .farmi-page .farmi-mobile-page :is(.mobile-search-control,.mobile-field>select){width:100%;min-width:0;max-width:none;height:var(--farmi-page-control-height,36px)!important;min-height:var(--farmi-page-control-height,36px)!important;box-sizing:border-box;margin:0}
+ #root .app .farmi-page .farmi-mobile-page .mobile-search-control{display:flex;align-items:center;gap:7px;padding:0 10px}
+ #root .app .farmi-page .farmi-mobile-page .mobile-search-control>svg{flex-shrink:0}
+ #root .app .farmi-page .farmi-mobile-page .mobile-search-control>input{flex:1;min-width:0;width:100%;min-height:0!important;height:100%!important;padding:0!important;margin:0;border:0!important;background:transparent!important;box-shadow:none!important}
+ #root .app .farmi-mobile-page .mobile-customer-info{grid-column:1/-1;overflow-wrap:anywhere}
+ #root .app .farmi-mobile-page .mobile-view-tabs{gap:6px}
+ #root .app .farmi-mobile-page .mobile-view-tabs>button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:var(--farmi-page-control-height,36px);margin:0}
+ @media(max-width:900px){#root .app .farmi-page .farmi-mobile-page .mobile-customer{grid-template-columns:repeat(2,minmax(0,1fr))}#root .app .farmi-mobile-page .mobile-customer>.mobile-field:first-child{grid-column:1/-1}}
+ @media(max-width:560px){#root .app .farmi-page .farmi-mobile-page :is(.mobile-customer,.mobile-search){grid-template-columns:minmax(0,1fr);padding:8px;gap:8px}#root .app .farmi-mobile-page .mobile-page-heading>button{min-height:44px}}
+}
