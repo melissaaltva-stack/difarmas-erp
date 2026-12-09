@@ -1,3 +1,6 @@
+## 9 diciembre — carga de productos solicitados en orden de compra
+- Se añade selección individual/múltiple de solicitudes pendientes desde Nueva compra > Productos solicitados. El botón Agregar a la orden cambia el tipo de documento a Orden de compra, conserva el carrito existente y carga nombre, presentación, cantidad y observaciones como líneas sin vínculo de catálogo y costo por cotizar. Se evita repetir el mismo registro dentro del documento; no se cambia el estado de la solicitud, inventario ni saldos. Se conserva Buscar. Se agregan pruebas unitarias y de navegador. CI y preview pendientes; producción intacta.
+
 ## 9 diciembre — corrección de compilación Gestión y análisis
 - Vercel y CI detectaron TS2322 en App.tsx: el tipo de la sección financiera incluía `gestion`, valor no aceptado por Finance. Se restituye la exclusión explícita en la propiedad `section`; Gestión y análisis conserva su ruta independiente y no monta el resumen financiero. No se modifican funciones ni cálculos. Validación del nuevo preview pendiente.
 

@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import type {Product,ProcurementOffer,PurchaseLogisticsRecord} from '../domain/types';
-import {newProcurement,procurementLine,convertProcurement,offerComplete,offerTotal,validateProcurementChange,remainingProcurementItems,canReceiveProcurement,procurementItems,purchaseOrderFromCart,purchaseQuotationFromCart} from './procurement';
+import {newProcurement,procurementLine,convertProcurement,offerComplete,offerTotal,validateProcurementChange,remainingProcurementItems,canReceiveProcurement,procurementItems,purchaseOrderFromCart,purchaseQuotationFromCart ,procurementLinesFromRequests} from './procurement';
 import {pendingPurchaseQuantities} from './purchasePlanner';
 
 const product:Product={id:1,code:'P001',name:'Producto existente',category:'Medicamentos',laboratory:'Prueba',presentation:'Caja',cost:10,retail:20,wholesale:15,stock:5,minStock:1,lot:'',expiry:'',supplier:'',imageUrl:'data:image/png;base64,AAAA'};
@@ -119,4 +119,14 @@ describe('quotation with unregistered products in Nueva compra',()=>{
   expect(request.procurement?.lines).toHaveLength(1);expect(request.procurement?.offers).toEqual([]);
   expect(()=>purchaseQuotationFromCart([],[],[{...manual,quantity:0}],undefined,'','','Efectivo','Contado - Efectivo')).toThrow();
  });
+});
+
+it('imports only pending POS requests once, keeping the requested details and no catalog link',()=>{
+ const request={id:123,name:'Producto solicitado',presentation:'Caja x 20',quantity:3,notes:'Marca indicada',requestedAt:'2026-12-09',status:'Pendiente' as const};
+ const lines=procurementLinesFromRequests([request,request,{...request,id:124,status:'Comprado'},{...request,id:125,quantity:0}],[]);
+ expect(lines).toHaveLength(1);
+ expect(lines[0]).toMatchObject({id:'requested-123',name:request.name,presentation:request.presentation,quantity:3,notes:request.notes,estimatedCost:null});
+ expect(lines[0].productId).toBeUndefined();
+ expect(procurementLinesFromRequests([request],lines)).toEqual(lines);
+ expect(request.status).toBe('Pendiente');
 });

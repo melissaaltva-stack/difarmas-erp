@@ -147,3 +147,15 @@ export function purchaseQuotationFromCart(cart:PurchaseItem[],products:Product[]
  const issue=validateProcurementChange(undefined,next,products);if(issue)throw Error(issue);
  return next;
 }
+
+/** Import pending POS requests as quotation lines; do not create or mark inventory. */
+export function procurementLinesFromRequests(requests:readonly import('../domain/types').MissingProductRequest[],existing:readonly ProcurementLine[]):ProcurementLine[]{
+ const next=[...existing],ids=new Set(existing.map(l=>l.id));
+ for(const request of requests){
+  const id='requested-'+request.id;
+  if(ids.has(id)||request.status!=='Pendiente'||!Number.isSafeInteger(request.id)||!request.name.trim()||!Number.isSafeInteger(request.quantity)||request.quantity<=0||request.quantity>1000000)continue;
+  next.push({...procurementLine(),id,name:request.name.trim(),presentation:request.presentation.trim(),quantity:request.quantity,notes:request.notes.trim(),estimatedCost:null});
+  ids.add(id);
+ }
+ return next;
+}

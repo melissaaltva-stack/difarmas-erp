@@ -3605,3 +3605,24 @@ test('Management analysis renders only the selected tool',async({page})=>{
  const overflow=await module.evaluate(el=>el.scrollWidth-el.clientWidth);expect(overflow).toBeLessThanOrEqual(1);
  expect(backend.commits()).toBe(0);
 });
+
+test('Nueva compra imports multiple pending POS requests as quotation lines',async({page})=>{
+ const request={id:201,name:'Producto solicitado A',presentation:'Caja x 20',quantity:3,notes:'Marca indicada',requestedAt:'2026-12-09T12:00:00Z',status:'Pendiente'};
+ const fixture={...empty,products:[{...product}],missingProductRequests:[request,{...request,id:202,name:'Producto solicitado B',quantity:2},{...request,id:203,name:'Producto ya comprado',status:'Comprado'}]};
+ const backend=await setup(page,{fixture});backend.release();await openPos(page);
+ await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
+ await page.getByRole('button',{name:'Productos solicitados',exact:true}).click();
+ const modal=page.getByRole('dialog',{name:'Productos solicitados',exact:true});
+ await expect(modal.getByRole('checkbox',{name:'Seleccionar Producto ya comprado',exact:true})).toBeDisabled();
+ await modal.getByRole('checkbox',{name:'Seleccionar pendientes de esta página'}).check();
+ await modal.getByRole('button',{name:'Agregar a la orden (2)',exact:true}).click();
+ await expect(modal).toHaveCount(0);
+ await expect(page.getByRole('combobox',{name:'Tipo de documento'})).toHaveValue('orden');
+ await expect(page.locator('#purchase-detail')).toContainText('Producto solicitado A');
+ await expect(page.locator('#purchase-detail')).toContainText('Producto solicitado B');
+ await expect(page.getByRole('button',{name:'Guardar solicitud de cotización',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Productos solicitados',exact:true}).click();
+ await expect(modal.getByRole('checkbox',{name:'Seleccionar Producto solicitado A',exact:true})).toBeDisabled();
+ await modal.getByRole('button',{name:'Cerrar productos solicitados'}).click();
+ expect(backend.commits()).toBe(0);
+});
