@@ -1,3 +1,6 @@
+## Farmi Móvil — detalle de pedido y motivo de bloqueo
+- Captura: no hay cliente seleccionado y el botón está deshabilitado. Se mantuvieron los requisitos de cliente activo, productos válidos y workspace sincronizado; ahora se muestra el motivo exacto junto al botón y se permite reintentar una carga fallida. Se conserva la selección del cliente entre resultados del buscador. Detalle con nombres/presentaciones alineados a la izquierda, importes y acciones organizados en columnas y totales compactos; adaptación móvil. Regresión de navegador con cliente simulado, bloqueo sin cliente, habilitación y transferencia de borrador, sin escritura comercial. Pendiente comprobar CI y preview; producción intacta.
+
 ## Farmi Móvil — cabecera y filtros compactos
 - Se ordenaron el encabezado y el botón Pedidos en una línea, el buscador de cliente, selección y precios en tres columnas para escritorio y apilados para móvil, y los filtros de catálogo con icono integrado, etiquetas a la izquierda y altura compartida. Se conservan los estados, filtrado, precios, paginación y transferencia de pedidos. Se añadió regresión de geometría escritorio/móvil y navegación de pestañas sin escrituras. Pendiente comprobar CI y preview; producción intacta.
 

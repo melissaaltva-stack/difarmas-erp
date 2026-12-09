@@ -3113,3 +3113,29 @@ test('Farmi Mobile header and filters align at desktop and mobile widths',async(
  await expect(mobile.getByLabel('Buscar producto',{exact:true})).toBeVisible();
  expect(backend.commits()).toBe(0);
 });
+
+test('Farmi Mobile explains blocked preparation, aligns cart and enables valid customer order',async({page})=>{
+ const customer={id:90,name:'Cliente móvil de prueba',phone:'',creditLimit:0,active:true,notes:'',priceList:'Precio de venta mayoreo'};
+ const backend=await setup(page,{fixture:{...empty,customers:[customer]}});backend.release();
+ await page.setViewportSize({width:1280,height:800});
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Farmi Móvil',null,'Farmi Móvil',false);
+ const mobile=page.locator('.farmi-mobile-page');
+ await mobile.locator('.mobile-product').first().getByRole('button',{name:/Agregar/}).first().click();
+ await mobile.getByRole('button',{name:'Pedido (1)',exact:true}).click();
+ const prepare=mobile.getByRole('button',{name:'Preparar pedido',exact:true});
+ await expect(prepare).toBeDisabled();
+ await expect(mobile.locator('#mobile-prepare-reason')).toHaveText('Selecciona un cliente activo para preparar el pedido.');
+ const line=mobile.locator('.mobile-cart-line').first();
+ await expect(line.locator('.mobile-cart-product strong')).toHaveCSS('text-align','left');
+ await expect(line.locator('.mobile-cart-product small')).toHaveCSS('text-align','left');
+ await expect(line.locator('.mobile-line-total')).toHaveCSS('text-align','right');
+ await page.setViewportSize({width:390,height:844});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
+ await mobile.getByLabel('Seleccionar cliente',{exact:true}).selectOption(String(customer.id));
+ await expect(prepare).toBeEnabled();
+ await expect(mobile.locator('#mobile-prepare-reason')).toHaveCount(0);
+ await prepare.click();
+ await expect(page.locator('.topbar')).toContainText('Pedidos');
+ expect(backend.commits()).toBe(0);
+});

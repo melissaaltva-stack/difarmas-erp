@@ -605,3 +605,30 @@
  @media(max-width:900px){#root .app .farmi-page .farmi-mobile-page .mobile-customer{grid-template-columns:repeat(2,minmax(0,1fr))}#root .app .farmi-mobile-page .mobile-customer>.mobile-field:first-child{grid-column:1/-1}}
  @media(max-width:560px){#root .app .farmi-page .farmi-mobile-page :is(.mobile-customer,.mobile-search){grid-template-columns:minmax(0,1fr);padding:8px;gap:8px}#root .app .farmi-mobile-page .mobile-page-heading>button{min-height:44px}}
 }
+
+/* Mobile cart: consistent left-aligned descriptions and right-aligned amounts. */
+@media screen{
+ #root .app .farmi-page .farmi-mobile-page .mobile-cart{min-width:0;padding:10px}
+ #root .app .farmi-page .farmi-mobile-page .mobile-cart-heading{display:flex;justify-content:flex-start;align-items:center;margin:0;padding:0 0 8px;min-height:0}
+ #root .app .farmi-page .farmi-mobile-page .mobile-cart-heading h3{margin:0;text-align:left!important}
+ #root .app .farmi-page .farmi-mobile-page .mobile-cart-line{display:grid;grid-template-columns:minmax(0,1fr) minmax(88px,auto) auto;align-items:center;gap:12px;padding:8px 0;min-width:0}
+ #root .app .farmi-page .farmi-mobile-page .mobile-cart-product{display:grid;gap:3px;min-width:0;justify-items:start;text-align:left!important;overflow-wrap:anywhere}
+ #root .app .farmi-page .farmi-mobile-page .mobile-cart-product>*{text-align:left!important;margin:0}
+ #root .app .farmi-page .farmi-mobile-page .mobile-line-total{justify-self:end;text-align:right!important;white-space:nowrap;font-variant-numeric:tabular-nums}
+ #root .app .farmi-page .farmi-mobile-page .mobile-cart-line .mobile-stepper{justify-self:end}
+ #root .app .farmi-page .farmi-mobile-page .mobile-totals{width:min(100%,320px);margin-left:auto;border-top:1px solid var(--farmi-ui-line);padding-top:8px;gap:5px;text-align:left}
+ #root .app .farmi-page .farmi-mobile-page .mobile-totals>span:last-child{padding-top:5px;border-top:1px solid var(--farmi-ui-line);font-weight:600}
+ #root .app .farmi-page .farmi-mobile-page .mobile-order-footer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:10px}
+ #root .app .farmi-page .farmi-mobile-page .mobile-footer-summary{display:grid;justify-items:start;gap:3px;min-width:0;text-align:left!important}
+ #root .app .farmi-page .farmi-mobile-page .mobile-footer-summary>*{text-align:left!important;margin:0}
+ #root .app .farmi-page .farmi-mobile-page .mobile-prepare-actions{display:flex;justify-content:flex-end;align-items:center;gap:6px;flex-wrap:wrap}
+ #root .app .farmi-page .farmi-mobile-page .mobile-prepare-reason{grid-column:1/-1;margin:0;text-align:right!important;font-size:12px;color:var(--farmi-ui-caption)}
+ @media(max-width:560px){
+  #root .app .farmi-page .farmi-mobile-page .mobile-cart-line{grid-template-columns:minmax(0,1fr) auto;gap:5px 8px}
+  #root .app .farmi-page .farmi-mobile-page .mobile-cart-product{grid-column:1/-1}
+  #root .app .farmi-page .farmi-mobile-page .mobile-line-total{justify-self:start;text-align:left!important}
+  #root .app .farmi-page .farmi-mobile-page .mobile-order-footer{grid-template-columns:minmax(0,1fr)}
+  #root .app .farmi-page .farmi-mobile-page .mobile-prepare-actions>button{flex:1}
+  #root .app .farmi-page .farmi-mobile-page .mobile-prepare-reason{text-align:left!important}
+ }
+}
