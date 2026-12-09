@@ -129,3 +129,21 @@ export function purchaseOrderFromCart(cart:PurchaseItem[],products:Product[],sup
  const issue=validateProcurementChange(undefined,order,products);if(issue)throw Error(issue);
  return order;
 }
+
+/** Unknown products remain quotation lines, not catalog products or receipts. */
+export function purchaseQuotationFromCart(cart:PurchaseItem[],products:Product[],manual:ProcurementLine[],supplier:Supplier|undefined,expectedDate:string,notes:string,paymentMethod:PurchaseLogisticsRecord['paymentMethod'],paymentTerms:string):PurchaseLogisticsRecord{
+ if(!manual.length||manual.some(l=>l.productId!==undefined))throw Error('Agrega productos no registrados válidos.');
+ if(expectedDate&&!isValidDateOnly(expectedDate))throw Error('Revisa la fecha prevista de entrega.');
+ if(supplier&&(!supplier.active||!supplier.name.trim()||!Number.isSafeInteger(supplier.id)))throw Error('Selecciona un proveedor activo.');
+ const request=cart.length?procurementFromCart(cart,products):newProcurement();
+ const lines=request.procurement!.lines.map(line=>{
+  const rows=cart.filter(i=>i.id===line.productId);
+  if(rows.some(i=>!Number.isFinite(i.unitCost)||i.unitCost<0||!Number.isSafeInteger(i.qty)||i.qty<=0))throw Error('Revisa los costos y cantidades.');
+  return {...line,estimatedCost:rows.reduce((sum,i)=>sum+i.qty*i.unitCost,0)/line.quantity};
+ });
+ const allLines=[...lines,...manual.map(l=>({...l,name:l.name.trim(),unit:l.unit.trim()}))];
+ const offers:ProcurementOffer[]=supplier?[{id:crypto.randomUUID(),supplierId:supplier.id,supplier:supplier.name,date:request.createdAt.slice(0,10),notes:'Pendiente de cotización',lines:allLines.map(l=>({lineId:l.id,quoted:false,unitCost:null,availableQty:0}))}]:[];
+ const next={...request,expectedDate,notes:notes.trim(),paymentMethod,paymentTerms,procurement:{...request.procurement!,lines:allLines,offers}};
+ const issue=validateProcurementChange(undefined,next,products);if(issue)throw Error(issue);
+ return next;
+}

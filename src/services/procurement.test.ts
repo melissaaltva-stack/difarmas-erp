@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import type {Product,ProcurementOffer,PurchaseLogisticsRecord} from '../domain/types';
-import {newProcurement,procurementLine,convertProcurement,offerComplete,offerTotal,validateProcurementChange,remainingProcurementItems,canReceiveProcurement,procurementItems,purchaseOrderFromCart} from './procurement';
+import {newProcurement,procurementLine,convertProcurement,offerComplete,offerTotal,validateProcurementChange,remainingProcurementItems,canReceiveProcurement,procurementItems,purchaseOrderFromCart,purchaseQuotationFromCart} from './procurement';
 import {pendingPurchaseQuantities} from './purchasePlanner';
 
 const product:Product={id:1,code:'P001',name:'Producto existente',category:'Medicamentos',laboratory:'Prueba',presentation:'Caja',cost:10,retail:20,wholesale:15,stock:5,minStock:1,lot:'',expiry:'',supplier:'',imageUrl:'data:image/png;base64,AAAA'};
@@ -101,5 +101,22 @@ describe('purchase orders created in Nueva compra',()=>{
   expect(()=>build([a,{...b,purchaseTaxRate:15}])).toThrow(/Unifica/);
   expect(()=>build([])).toThrow();
   expect(()=>purchaseOrderFromCart([a],[p],{...supplier,active:false},'','','Efectivo','Contado - Efectivo')).toThrow(/proveedor/);
+ });
+});
+
+describe('quotation with unregistered products in Nueva compra',()=>{
+ const supplier={id:3,name:'Proveedor A',contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true};
+ const manual={...procurementLine(),name:'Medicamento sin registrar',quantity:2,estimatedCost:null};
+ it('keeps catalog and manual lines together without creating stock, invoices or debt',()=>{
+  const request=purchaseQuotationFromCart([{...product,qty:3,unitCost:12}],[product],[manual],supplier,'2026-12-15','Cotizar','Efectivo','Contado - Efectivo');
+  expect(request.procurement?.kind).toBe('solicitud');expect(request.items).toEqual([]);expect(request.supplier).toBe('');expect(request.total).toBe(0);
+  expect(request.procurement?.lines[1]).toMatchObject({name:manual.name,quantity:2,estimatedCost:null});expect(request.procurement?.lines[1].productId).toBeUndefined();
+  expect(request.procurement?.offers[0].lines.every(l=>!l.quoted&&l.unitCost===null)).toBe(true);
+  expect(validateProcurementChange(undefined,request,[product])).toBe('');expect(pendingPurchaseQuantities([request]).size).toBe(0);expect(canReceiveProcurement(request,[product])).toBe(false);expect(product.stock).toBe(5);
+ });
+ it('supports a request with only manual products and no selected supplier',()=>{
+  const request=purchaseQuotationFromCart([],[],[manual],undefined,'','','Efectivo','Contado - Efectivo');
+  expect(request.procurement?.lines).toHaveLength(1);expect(request.procurement?.offers).toEqual([]);
+  expect(()=>purchaseQuotationFromCart([],[],[{...manual,quantity:0}],undefined,'','','Efectivo','Contado - Efectivo')).toThrow();
  });
 });

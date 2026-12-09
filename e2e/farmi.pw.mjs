@@ -2771,6 +2771,36 @@ test.describe('performance comparison isolated browser',()=>{
  });
 });
 
+test('Nueva compra quotes an unregistered product without creating an inventory record',async({page})=>{
+ const supplier={id:11,name:'Proveedor A',contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true};
+ const fixture={...empty,products:[{...product}],suppliers:[supplier],purchaseLogistics:[]};
+ const backend=await setup(page,{fixture,persistFixture:true});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
+ await expect(page.getByRole('button',{name:'Agregar producto no registrado',exact:true})).toHaveCount(0);
+ await page.getByRole('combobox',{name:'Tipo de documento'}).selectOption('orden');
+ await page.getByPlaceholder('Buscar producto para agregar...').fill('Medicamento sin registrar');
+ await page.getByRole('button',{name:'Agregar producto no registrado',exact:true}).click();
+ const manual=page.getByRole('dialog',{name:'Producto no registrado'});
+ await expect(manual.getByLabel('Nombre del producto *')).toHaveValue('Medicamento sin registrar');
+ await manual.getByLabel('Cantidad *').fill('2');
+ await manual.getByRole('button',{name:'Agregar a la solicitud'}).click();
+ await expect(page.locator('#purchase-detail')).toContainText('No registrado');
+ await expect(page.locator('#purchase-reception')).toContainText('Pendiente');
+ await page.getByRole('button',{name:'Guardar solicitud de cotización',exact:true}).click();
+ await expect(page.getByRole('status').filter({hasText:/Solicitud de cotización.*guardada/})).toBeVisible();
+ expect(fixture.purchaseLogistics).toHaveLength(1);
+ expect(fixture.purchaseLogistics[0].procurement.kind).toBe('solicitud');
+ expect(fixture.purchaseLogistics[0].procurement.lines[0]).toMatchObject({name:'Medicamento sin registrar',quantity:2,estimatedCost:null});
+ expect(fixture.purchaseLogistics[0].procurement.lines[0].productId).toBeUndefined();
+ expect(fixture.products).toHaveLength(1);expect(fixture.products[0].stock).toBe(5);expect(fixture.purchases).toHaveLength(0);expect(fixture.payables??[]).toHaveLength(0);
+ await page.getByRole('button',{name:'Historial de órdenes',exact:true}).click();
+ const history=page.getByRole('dialog',{name:'Historial de órdenes de compra',exact:true});
+ await history.getByRole('button',{name:'Ver '+fixture.purchaseLogistics[0].procurement.requestNumber,exact:true}).click();
+ await expect(history.getByRole('button',{name:'Ofertas de proveedores',exact:true})).toBeVisible();
+ await expect(history.getByRole('button',{name:'Imprimir / PDF',exact:true})).toBeEnabled();
+});
+
 test('Nueva compra saves an order without stock or debt and receives it once from history',async({page})=>{
  const supplier={id:11,name:'Proveedor A',contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true};
  const fixture={...empty,products:[{...product}],suppliers:[supplier],purchaseLogistics:[]};
