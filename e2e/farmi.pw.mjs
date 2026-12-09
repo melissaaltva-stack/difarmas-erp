@@ -3090,10 +3090,10 @@ test('Farmi Mobile header and filters align at desktop and mobile widths',async(
  await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  await visualNavigate(page,'Farmi Móvil',null,'Farmi Móvil',false);
  const mobile=page.locator('.farmi-mobile-page');
- await expect(mobile.getByLabel('Buscar cliente',{exact:true})).toBeVisible();
- await expect(mobile.getByLabel('Seleccionar cliente',{exact:true})).toBeVisible();
+ await expect(mobile.getByRole('combobox',{name:'Cliente',exact:true})).toBeVisible();
+ await expect(mobile.getByLabel('RTN del cliente',{exact:true})).toBeVisible();
  await expect(mobile.getByLabel('Lista de precios',{exact:true})).toBeVisible();
- const geometry=()=>mobile.evaluate(el=>{const box=s=>el.querySelector(s).getBoundingClientRect().toJSON();return {header:box('.mobile-page-heading h2'),orders:box('.mobile-page-heading button'),customer:box('.mobile-customer .search'),client:box('#mobile-customer-select'),price:box('#mobile-price-list'),search:box('.mobile-search .search'),category:box('#mobile-category')};});
+ const geometry=()=>mobile.evaluate(el=>{const box=s=>el.querySelector(s).getBoundingClientRect().toJSON();return {header:box('.mobile-page-heading h2'),orders:box('.mobile-page-heading button'),customer:box('.mobile-customer .customer-search-control'),client:box('#mobile-customer-rtn'),price:box('#mobile-price-list'),search:box('.mobile-search .search'),category:box('#mobile-category')};});
  // DOMRect properties need explicit serialization.
  const desktop=await geometry();
  expect(Math.abs(desktop.customer.top-desktop.client.top)).toBeLessThan(2);
@@ -3115,7 +3115,7 @@ test('Farmi Mobile header and filters align at desktop and mobile widths',async(
 });
 
 test('Farmi Mobile explains blocked preparation, aligns cart and enables valid customer order',async({page})=>{
- const customer={id:90,name:'Cliente móvil de prueba',phone:'',creditLimit:0,active:true,notes:'',priceList:'Precio de venta mayoreo'};
+ const customer={id:90,name:'Cliente móvil de prueba',rtn:'08011990000000',phone:'',creditLimit:0,active:true,notes:'',priceList:'Precio de venta mayoreo'};
  const backend=await setup(page,{fixture:{...empty,customers:[customer]}});backend.release();
  await page.setViewportSize({width:1280,height:800});
  await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
@@ -3132,7 +3132,17 @@ test('Farmi Mobile explains blocked preparation, aligns cart and enables valid c
  await expect(line.locator('.mobile-line-total')).toHaveCSS('text-align','right');
  await page.setViewportSize({width:390,height:844});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
- await mobile.getByLabel('Seleccionar cliente',{exact:true}).selectOption(String(customer.id));
+ const lookup=mobile.getByRole('combobox',{name:'Cliente',exact:true});
+ await lookup.fill('08011990000000');
+ await mobile.getByRole('option',{name:/Cliente móvil de prueba/}).click();
+ await expect(lookup).toHaveValue(customer.name);
+ await expect(mobile.getByLabel('RTN del cliente',{exact:true})).toHaveValue(customer.rtn);
+ await expect(prepare).toBeEnabled();
+ await lookup.fill('sin coincidencia');
+ await expect(mobile.getByLabel('RTN del cliente',{exact:true})).toHaveValue('');
+ await expect(prepare).toBeDisabled();
+ await lookup.fill('Cliente móvil');
+ await mobile.getByRole('option',{name:/Cliente móvil de prueba/}).click();
  await expect(prepare).toBeEnabled();
  await expect(mobile.locator('#mobile-prepare-reason')).toHaveCount(0);
  await prepare.click();

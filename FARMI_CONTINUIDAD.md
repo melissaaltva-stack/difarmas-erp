@@ -1,3 +1,6 @@
+## Farmi Móvil — cliente y RTN
+- Se reemplazaron los dos controles de búsqueda/selección por CustomerSearchInput (mismo buscador de Facturación y Pedidos) con sugerencias por nombre, código o RTN, sin alta de clientes desde móvil. El campo RTN es de solo lectura y refleja el registro seleccionado. Si se edita el nombre se limpia la selección y el RTN para impedir transferir un pedido a un cliente incorrecto. Se conserva la lista de precios asignada, el borrador y las guardas. Se actualizan regresiones de geometría, búsqueda por RTN, invalidación y transferencia. Pendiente comprobar CI y preview; producción intacta.
+
 ## Farmi Móvil — detalle de pedido y motivo de bloqueo
 - Captura: no hay cliente seleccionado y el botón está deshabilitado. Se mantuvieron los requisitos de cliente activo, productos válidos y workspace sincronizado; ahora se muestra el motivo exacto junto al botón y se permite reintentar una carga fallida. Se conserva la selección del cliente entre resultados del buscador. Detalle con nombres/presentaciones alineados a la izquierda, importes y acciones organizados en columnas y totales compactos; adaptación móvil. Regresión de navegador con cliente simulado, bloqueo sin cliente, habilitación y transferencia de borrador, sin escritura comercial. Pendiente comprobar CI y preview; producción intacta.
 

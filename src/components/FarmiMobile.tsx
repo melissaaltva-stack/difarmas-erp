@@ -1,4 +1,5 @@
 import {ProductPhoto} from './ProductPhoto';
+import {CustomerSearchInput} from './CustomerSearchInput';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Smartphone,Search,Plus,Minus,ShoppingCart,Trash2,ArrowRight,UsersRound} from 'lucide-react';
 import type {Product,Customer} from '../domain/types';
@@ -17,7 +18,7 @@ const transferKey=(id:string)=>'farmi-mobile-transfer:'+id;
 function loadPending(id:string){try{return localStorage.getItem(transferKey(id))??'';}catch{return '';}}
 function loadDraft(id:string):Draft{try{const d=JSON.parse(localStorage.getItem(storageKey(id))||'null');if(!d||!Array.isArray(d.lines))return initial;return {customerId:typeof d.customerId==='string'?d.customerId:'',priceList:d.priceList==='Precio de venta 1'?'Precio de venta 1':'Precio de venta mayoreo',lines:d.lines.filter((l:MobileLine)=>Number.isFinite(l.productId)&&typeof l.unitId==='string'&&Number.isSafeInteger(l.qty)&&l.qty>0)};}catch{return initial;}}
 export function FarmiMobile({userId,products,customers,workspace,remoteReady,onOpenOrders}:{userId:string;products:Product[];customers:Customer[];workspace:ReturnType<typeof useOrderWorkspace>;remoteReady:boolean;onOpenOrders:()=>void}){
- const [draft,setDraft]=useState<Draft>(()=>loadDraft(userId)),[query,setQuery]=useState(''),[customerQuery,setCustomerQuery]=useState(''),[category,setCategory]=useState(''),[tab,setTab]=useState<'catalog'|'cart'>('catalog'),[notice,setNotice]=useState(''),[error,setError]=useState(''),[pendingId,setPendingId]=useState(()=>loadPending(userId));
+ const [draft,setDraft]=useState<Draft>(()=>loadDraft(userId)),[query,setQuery]=useState(''),[customerQuery,setCustomerQuery]=useState(''),[customerPickerOpen,setCustomerPickerOpen]=useState(false),[category,setCategory]=useState(''),[tab,setTab]=useState<'catalog'|'cart'>('catalog'),[notice,setNotice]=useState(''),[error,setError]=useState(''),[pendingId,setPendingId]=useState(()=>loadPending(userId));
  const locked=useRef(false);
  useEffect(()=>{try{localStorage.setItem(storageKey(userId),JSON.stringify(draft));}catch{setError('No se pudo conservar el borrador en este navegador.');}},[userId,draft]);
  const catalog=useMemo(()=>products.filter(p=>!p.archivedAt&&p.itemType!=='Servicio'),[products]);
@@ -26,8 +27,7 @@ export function FarmiMobile({userId,products,customers,workspace,remoteReady,onO
  const catalogGrid=useRef<HTMLDivElement>(null);
  const changePage=(page:number)=>{pagination.setPage(page);catalogGrid.current?.scrollIntoView({block:'start'});};
  const customer=customers.find(c=>c.active&&String(c.id)===draft.customerId);
- const matchingCustomers=customers.filter(c=>c.active&&norm([c.name,c.code,c.rtn,c.phone].join(' ')).includes(norm(customerQuery))).slice(0,100);
- if(customer&&!matchingCustomers.some(c=>c.id===customer.id))matchingCustomers.unshift(customer);
+ const activeCustomers=useMemo(()=>customers.filter(c=>c.active),[customers]);
  const plan=useMemo(()=>mobileOrderItems(products,draft.lines,draft.priceList),[products,draft.lines,draft.priceList]);
  const totals=orderAmounts(plan.items);
  const units=draft.lines.reduce((n,l)=>n+l.qty,0);
@@ -49,7 +49,7 @@ export function FarmiMobile({userId,products,customers,workspace,remoteReady,onO
   if(delta>0&&mobileOrderItems(products,lines,draft.priceList).errors.length){setError('Revisa el precio y la existencia disponible antes de agregar más unidades.');return;}
   setDraft(d=>({...d,lines}));
  }
- function chooseCustomer(id:string){const c=customers.find(c=>c.active&&String(c.id)===id);setDraft(d=>({...d,customerId:id,priceList:c?.priceList==='Precio de venta 1'?'Precio de venta 1':c?.priceList==='Precio de venta mayoreo'?'Precio de venta mayoreo':d.priceList}));}
+ function chooseCustomer(c:Customer|null){if(waiting)return;setCustomerQuery(c?.name??'');setCustomerPickerOpen(false);setDraft(d=>({...d,customerId:c?String(c.id):'',priceList:c?.priceList==='Precio de venta 1'?'Precio de venta 1':c?.priceList==='Precio de venta mayoreo'?'Precio de venta mayoreo':d.priceList}));}
  function transfer(){
   if(locked.current||!ready||!customer||!plan.items.length||plan.errors.length)return;
   locked.current=true;setError('');
@@ -62,10 +62,10 @@ export function FarmiMobile({userId,products,customers,workspace,remoteReady,onO
  <div className="page-intro mobile-page-heading"><div><h2><Smartphone size={20} aria-hidden="true"/> Farmi Móvil</h2><p>Catálogo y preparación de pedidos</p></div><button type="button" className="secondary" onClick={onOpenOrders}><ShoppingCart size={16}/> Pedidos</button></div>
  <WorkspaceStatus {...workspace}/>
  <section className="card mobile-customer" aria-label="Cliente y precios">
-  <div className="mobile-field"><label htmlFor="mobile-customer-query"><UsersRound size={15} aria-hidden="true"/> Buscar cliente</label><div className="search mobile-search-control"><Search size={16} aria-hidden="true"/><input id="mobile-customer-query" value={customerQuery} placeholder="Buscar cliente, código o RTN" disabled={waiting} onChange={e=>setCustomerQuery(e.target.value)}/></div></div>
-  <div className="mobile-field"><label htmlFor="mobile-customer-select">Cliente</label><select id="mobile-customer-select" aria-label="Seleccionar cliente" value={draft.customerId} disabled={waiting} onChange={e=>chooseCustomer(e.target.value)}><option value="">Seleccionar cliente activo</option>{matchingCustomers.map(c=><option key={c.id} value={c.id}>{c.name} · {c.code??''}</option>)}</select></div>
+  <div className="mobile-field mobile-customer-picker"><label htmlFor="mobile-customer-query"><UsersRound size={15} aria-hidden="true"/> Cliente</label><CustomerSearchInput id="mobile-customer-query" customers={activeCustomers} query={customer?.name??customerQuery} open={customerPickerOpen&&!waiting} disabled={waiting} onOpenChange={setCustomerPickerOpen} onQueryChange={value=>{setCustomerQuery(value);setDraft(d=>({...d,customerId:''}));}} onSelect={chooseCustomer} placeholder="Buscar cliente por nombre, código o RTN"/></div>
+  <div className="mobile-field"><label htmlFor="mobile-customer-rtn">RTN del cliente</label><input id="mobile-customer-rtn" value={customer?.rtn??''} placeholder="RTN del cliente" readOnly/></div>
   <div className="mobile-field"><label htmlFor="mobile-price-list">Lista de precios</label><select id="mobile-price-list" value={draft.priceList} disabled={waiting} onChange={e=>setDraft(d=>({...d,priceList:e.target.value as MobilePriceList}))}><option>Precio de venta mayoreo</option><option>Precio de venta 1</option></select></div>
-  {customer&&<small className="mobile-customer-info">{customer.phone||'Sin teléfono'} · {customer.address||'Sin dirección'}</small>}
+  {customer&&(customer.phone||customer.address)&&<small className="mobile-customer-info">{[customer.phone,customer.address].filter(Boolean).join(' · ')}</small>}
  </section>
  <div className="mobile-view-tabs" role="group" aria-label="Vista de Farmi Móvil"><button type="button" className={tab==='catalog'?'primary':'secondary'} aria-pressed={tab==='catalog'} onClick={()=>setTab('catalog')}><Search size={16}/> Catálogo</button><button type="button" className={tab==='cart'?'primary':'secondary'} aria-pressed={tab==='cart'} onClick={()=>setTab('cart')}><ShoppingCart size={16}/> Pedido ({units})</button></div>
  {error&&<p className="form-error" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
