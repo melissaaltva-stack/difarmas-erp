@@ -2879,7 +2879,7 @@ for(const dark of [false,true]){
   const tools=page.locator('.procurement-top-tools.standard-invoice-shortcuts');
   await expect(tools.locator('.orders-pending-shortcut')).toHaveCount(2);
   await expect(page.locator('.procurement-footer-tools')).toHaveCount(0);
-  const position=await tools.evaluate(el=>({bottom:el.getBoundingClientRect().bottom,formTop:el.nextElementSibling.getBoundingClientRect().top,left:el.getBoundingClientRect().left,first:el.querySelector('button').getBoundingClientRect().left}));
+  const position=await tools.evaluate(el=>({bottom:el.getBoundingClientRect().bottom,formTop:el.parentElement.querySelector('.procurement-purchase-grid').getBoundingClientRect().top,left:el.getBoundingClientRect().left,first:el.querySelector('button').getBoundingClientRect().left}));
   expect(position.bottom).toBeLessThanOrEqual(position.formTop+1);
   expect(Math.abs(position.left-position.first)).toBeLessThanOrEqual(1);
   await expect(tools.getByRole('button',{name:'Historial de órdenes',exact:true})).toBeVisible();
@@ -2922,7 +2922,9 @@ for(const dark of [false,true]){
   await page.getByRole('button',{name:'Ver '+ref,exact:true}).click();
   await expect(page.getByRole('heading',{name:'Recepción de mercancía',exact:true})).toBeVisible();
   await expect(page.locator('.procurement-header-actions')).toHaveCSS('justify-content','flex-start');
-  await expect(page.locator('.procurement-section').first()).toHaveCSS('padding-top','12px');
+  await expect(page.locator('.procurement-data-card')).toBeVisible();
+  await expect(page.locator('#procurement-detail')).toBeVisible();
+  await expect(page.locator('.procurement-summary')).toBeVisible();
   await verifyLayout('procurement-'+theme+'-desktop-editor',dark);
   await page.getByRole('button',{name:'Historial de órdenes',exact:true}).click();
   await page.setViewportSize({width:390,height:844});
@@ -2937,16 +2939,23 @@ for(const dark of [false,true]){
   const offerPanel=page.getByRole('dialog',{name:'Ofertas de proveedores',exact:true});await expect(offerPanel).toBeVisible();
   const measures=await page.locator('#procurement-panel').evaluate(panel=>{
    const rect=selector=>{const el=panel.querySelector(selector);const r=el.getBoundingClientRect();return {height:r.height,top:r.top,bottom:r.bottom,textAlign:getComputedStyle(el).textAlign};};
-   return {supplier:rect('.procurement-supplier-row select'),add:rect('.procurement-supplier-row button'),search:rect('.procurement-search-toolbar .search'),manual:rect('.procurement-search-toolbar button'),date:rect('.procurement-document-fields input'),notes:rect('.procurement-document-fields textarea'),label:rect('.procurement-supplier-row label'),empty:rect('.procurement-products-table .procurement-inline-empty')};
+   return {supplier:rect('.procurement-supplier-row select'),add:rect('.procurement-supplier-row button')};
   });
   expect(measures.supplier.height).toBeGreaterThanOrEqual(34);
   expect(Math.abs(measures.supplier.height-measures.add.height)).toBeLessThanOrEqual(1);
   expect(Math.abs(measures.supplier.bottom-measures.add.bottom)).toBeLessThanOrEqual(1);
-  expect(Math.abs(measures.search.height-measures.manual.height)).toBeLessThanOrEqual(1);
-  expect(Math.abs(measures.date.top-measures.notes.top)).toBeLessThanOrEqual(1);
-  expect(measures.notes.height).toBeLessThanOrEqual(40);
-  expect(measures.empty.height).toBeLessThanOrEqual(48);
   await offerPanel.getByRole('button',{name:'Cerrar',exact:true}).click();
+  const geometry=await page.locator('#procurement-panel').evaluate(panel=>{
+   const rect=s=>panel.querySelector(s).getBoundingClientRect().toJSON();
+   return {data:rect('.procurement-data-card'),search:rect('.procurement-data-card .search'),detail:rect('#procurement-detail'),empty:rect('#procurement-detail .purchase-detail-empty'),summary:rect('.procurement-summary'),add:rect('#procurement-detail .purchase-add-product')};
+  });
+  expect(geometry.search.top).toBeGreaterThan(geometry.data.top);
+  expect(geometry.search.bottom).toBeLessThanOrEqual(geometry.data.bottom);
+  expect(geometry.data.bottom).toBeLessThanOrEqual(geometry.detail.top);
+  expect(geometry.detail.bottom).toBeLessThanOrEqual(geometry.summary.top);
+  expect(Math.abs(geometry.data.left-geometry.detail.left)).toBeLessThanOrEqual(1);
+  expect(Math.abs(geometry.detail.left-geometry.summary.left)).toBeLessThanOrEqual(1);
+  expect(geometry.empty.height).toBeGreaterThanOrEqual(72);
   await verifyLayout('procurement-'+theme+'-desktop-new-compact',!dark);
   await page.setViewportSize({width:390,height:844});
   await page.getByRole('textbox',{name:'Buscar producto para cotizar'}).fill('Producto no registrado de auditoría');

@@ -1,3 +1,6 @@
+## 9 diciembre — Órdenes de compra con la estructura real de Nueva compra
+- Se reutilizan las clases y selectores existentes de Nueva compra para datos y buscador dentro de una tarjeta, detalle con botón de agregar, estado vacío y pie de conteo, y resumen vertical inferior. Accesos de historial/ofertas permanecen arriba; observaciones al final. Los campos conservan datos reales de solicitud/orden; proveedor solo se confirma mediante oferta, el resumen distingue estimación de oferta confirmada y no simula impuestos ni facturas. Se preservan validaciones, conversión, impresión y recepción, sin cambios de servicios o base de datos. Se adapta la regresión visual. Pendiente CI y preview. Producción intacta.
+
 ## 9 diciembre — accesos superiores de Órdenes de compra
 - Se trasladan Historial de órdenes y Ofertas de proveedores encima del formulario principal. Se reutilizan exactamente las clases de acceso rápido de Nueva compra (`page-intro standard-invoice-shortcuts`, `orders-pending-shortcut`, icono y texto compartidos), alineación izquierda y ajuste móvil. Se elimina la fila inferior; no se modifican diálogos, borradores ni lógica comercial. Se actualiza la regresión de posición y estilos. Pendiente comprobar CI y preview; producción intacta.
 

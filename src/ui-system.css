@@ -1010,13 +1010,13 @@
   #root .app .product-edit-modal .form-grid > label > :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea) {
     margin-block:var(--farmi-compact-label) 0;
   }
-  #root .app #purchases-panel .purchase-head {
+  #root .app :is(#purchases-panel,#procurement-panel) .purchase-head {
     gap:var(--farmi-compact-field) !important;
     padding:var(--farmi-compact-card) !important;
     margin-bottom:var(--farmi-compact-field);
   }
-  #root .app #purchases-panel .purchase-head > label {gap:var(--farmi-compact-label)}
-  #root .app #purchases-panel .purchase-head > label > :is(input,select) {margin-block:0}
+  #root .app :is(#purchases-panel,#procurement-panel) .purchase-head > label {gap:var(--farmi-compact-label)}
+  #root .app :is(#purchases-panel,#procurement-panel) .purchase-head > label > :is(input,select) {margin-block:0}
   #root .app :is(.purchase-invoice-summary,.purchase-invoice-total-panel) {
     gap:var(--farmi-compact-field);
     padding:var(--farmi-compact-card);

@@ -196,3 +196,23 @@
  #root .app .procurement-panel-body{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--farmi-page-gap,12px);min-width:0}
  @media(max-width:760px){#root .app .modal.procurement-panel-dialog{padding:10px!important}}
 }
+
+/* Reuse Nueva compra surfaces; only procurement-specific geometry below. */
+@media screen{
+ #root .app .procurement-editor{gap:8px}
+ #root .app .procurement-purchase-grid{gap:12px}
+ #root .app .procurement-purchase-grid>section{display:grid;gap:8px}
+ #root .app .procurement-purchase-grid .purchase-head{margin:0!important}
+ #root .app .procurement-purchase-title{font-size:12px!important;font-weight:700;line-height:1.2;margin:0;color:var(--farmi-ui-ink)}
+ #root .app .procurement-data-card .procurement-search-toolbar .search{width:100%;flex:1 1 100%;min-height:48px!important;height:48px!important}
+ #root .app .procurement-data-card .procurement-search-toolbar .search input{padding:0!important}
+ #root .app .procurement-purchase-detail .procurement-inner-table{margin:0;border:0;border-radius:var(--farmi-control-radius)}
+ #root .app .procurement-purchase-detail .procurement-products-table table{min-width:620px}
+ #root .app .procurement-summary{width:100%;min-width:0;position:static!important;text-align:center}
+ #root .app .procurement-summary .summary-line,#root .app .procurement-summary .grand{text-align:left}
+ #root .app .procurement-summary .procurement-header-actions{justify-content:flex-start;gap:8px;margin-top:12px}
+ #root .app .procurement-summary .procurement-header-actions button{width:auto;min-width:0;margin:0}
+ #root .app .procurement-receipt-section{display:grid;gap:8px;text-align:left;border-top:1px solid var(--farmi-ui-line);padding-top:12px;margin-top:12px}
+ #root .app .procurement-notes{display:block;width:100%;margin:0}
+ #root .app .procurement-notes textarea{width:100%;resize:vertical;min-height:56px}
+}
