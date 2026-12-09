@@ -1,5 +1,5 @@
 import {isValidDateOnly} from '../utils/dates';
-import type { Product, PurchaseItem, PurchaseLogisticsRecord, ProcurementLine, ProcurementOffer, ProcurementDetails } from '../domain/types';
+import type { Product, PurchaseItem, PurchaseLogisticsRecord, ProcurementLine, ProcurementOffer, ProcurementDetails, Supplier } from '../domain/types';
 
 const text=(value:string)=>value.trim();
 export const procurementNumber=(prefix:'SC'|'OC')=>prefix+'-'+new Date().toISOString().slice(0,10).replace(/-/g,'')+'-'+crypto.randomUUID().replace(/-/g,'').slice(0,12).toUpperCase();
@@ -16,7 +16,7 @@ export function validateProcurementDetails(details:ProcurementDetails):string{
  if(new Set(details.lines.map(l=>l.id)).size!==details.lines.length)return 'Hay líneas duplicadas.';
  const linked=details.lines.filter(l=>l.productId!==undefined);
  if(new Set(linked.map(l=>l.productId)).size!==linked.length)return 'No repitas un producto del catálogo en la misma solicitud.';
- if(details.lines.some(l=>!text(l.name)||!Number.isSafeInteger(l.quantity)||l.quantity<1||l.quantity>1000000||!text(l.unit)||(l.estimatedCost!==null&&(!Number.isFinite(l.estimatedCost)||l.estimatedCost<0))))return 'Revisa nombres, cantidades, unidades y costos.';
+ if(details.lines.some(l=>!text(l.name)||!Number.isSafeInteger(l.quantity)||l.quantity<1||l.quantity>1000000||!text(l.unit)||(l.purchaseTaxRate!==undefined&&![0,15,18].includes(l.purchaseTaxRate))||(l.estimatedCost!==null&&(!Number.isFinite(l.estimatedCost)||l.estimatedCost<0))))return 'Revisa nombres, cantidades, unidades y costos.';
  if(new Set(details.offers.map(o=>o.id)).size!==details.offers.length||new Set(details.offers.map(o=>o.supplierId)).size!==details.offers.length)return 'Solo una oferta por proveedor.';
  for(const offer of details.offers){
   if(!text(offer.supplier)||!Number.isSafeInteger(offer.supplierId)||new Set(offer.lines.map(l=>l.lineId)).size!==offer.lines.length||offer.lines.some(l=>!details.lines.some(row=>row.id===l.lineId)||(l.unitCost!==null&&(!Number.isFinite(l.unitCost)||l.unitCost<0))||!Number.isSafeInteger(l.availableQty)||l.availableQty<0||l.availableQty>1000000||typeof l.quoted!=='boolean'))return 'Revisa los datos de las cotizaciones.';
@@ -41,7 +41,7 @@ export function procurementItems(details:ProcurementDetails,products:Product[]):
   if((product.baseUnitName||'Unidad')!==line.unit)throw Error('La unidad del producto cambió. Revisa la vinculación.');
   // Minimal commercial snapshot, never copy embedded photos, promotions or history.
   const quoted=offer.lines.find(l=>l.lineId===line.id)!;
-  return [{id:product.id,name:product.name,code:product.code,category:product.category,laboratory:product.laboratory,presentation:product.presentation,cost:product.cost,retail:product.retail,wholesale:product.wholesale,stock:product.stock,minStock:product.minStock,lot:'',expiry:'',supplier:offer.supplier,purchaseLineId:line.id,qty:line.quantity,unitCost:quoted.unitCost!,purchaseUnit:line.unit,baseUnitsPerPurchase:1,purchaseTaxRate:product.taxEnabled?Number(product.taxRate??15):0}];
+  return [{id:product.id,name:product.name,code:product.code,category:product.category,laboratory:product.laboratory,presentation:product.presentation,cost:product.cost,retail:product.retail,wholesale:product.wholesale,stock:product.stock,minStock:product.minStock,lot:'',expiry:'',supplier:offer.supplier,purchaseLineId:line.id,qty:line.quantity,unitCost:quoted.unitCost!,purchaseUnit:line.unit,baseUnitsPerPurchase:1,purchaseTaxRate:line.purchaseTaxRate??(product.taxEnabled?Number(product.taxRate??15):0)}];
  });
 }
 export function convertProcurement(record:PurchaseLogisticsRecord,offerId:string,products:Product[]):PurchaseLogisticsRecord{
@@ -76,7 +76,7 @@ export function validateProcurementChange(previous:PurchaseLogisticsRecord|undef
   if(previous?.procurement?.kind==='orden'&&(previous.procurement.orderNumber!==next.procurement.orderNumber||previous.procurement.selectedOfferId!==next.procurement.selectedOfferId))return 'No se puede cambiar la oferta seleccionada.';
   const offer=next.procurement.offers.find(o=>o.id===next.procurement!.selectedOfferId);
   if(!offer||!offerComplete(next.procurement,offer)||offer.supplier!==next.supplier)return 'Oferta seleccionada inválida.';
-  try{const expected=procurementItems(next.procurement,products);if(expected.length!==next.items.length||expected.some((item,i)=>{const actual=next.items[i];return actual.id!==item.id||actual.purchaseLineId!==item.purchaseLineId||actual.qty!==item.qty||actual.unitCost!==item.unitCost||actual.baseUnitsPerPurchase!==1;}))return 'Las líneas de la orden no coinciden con la oferta.';}catch(e){return e instanceof Error?e.message:'Productos inválidos.';}
+  try{const expected=procurementItems(next.procurement,products);if(expected.length!==next.items.length||expected.some((item,i)=>{const actual=next.items[i];return actual.id!==item.id||actual.purchaseLineId!==item.purchaseLineId||actual.qty!==item.qty||actual.unitCost!==item.unitCost||actual.baseUnitsPerPurchase!==1||(next.procurement!.lines.find(l=>l.id===item.purchaseLineId)?.purchaseTaxRate!==undefined&&actual.purchaseTaxRate!==item.purchaseTaxRate);}))return 'Las líneas de la orden no coinciden con la oferta.';}catch(e){return e instanceof Error?e.message:'Productos inválidos.';}
   if(!Number.isFinite(next.total)||next.total<0)return 'Total inválido.';
   if(next.invoiceDate&&!isValidDateOnly(next.invoiceDate)||next.dueDate&&!isValidDateOnly(next.dueDate))return 'Revisa las fechas de la factura.';
   if(previous?.procurement?.kind==='orden'&&(JSON.stringify(previous.procurement.offers)!==JSON.stringify(next.procurement.offers)||JSON.stringify(previous.procurement.lines.map(({productId,...line})=>line))!==JSON.stringify(next.procurement.lines.map(({productId,...line})=>line))))return 'No se pueden cambiar los productos, cantidades ni ofertas de una orden confirmada.';
@@ -99,4 +99,33 @@ export function procurementFromCart(cart:PurchaseItem[],products:Product[]):Purc
  const next={...request,procurement:{...request.procurement!,lines:[...lines.values()]}};
  const issue=validateProcurementDetails(next.procurement);if(issue)throw Error(issue);
  return next;
+}
+
+/** Confirm an internal purchase order from the existing purchase cart. No receipt,
+ * payable, invoice or inventory mutation is performed by this constructor. */
+export function purchaseOrderFromCart(cart:PurchaseItem[],products:Product[],supplier:Supplier,expectedDate:string,notes:string,paymentMethod:PurchaseLogisticsRecord['paymentMethod'],paymentTerms:string):PurchaseLogisticsRecord{
+ if(!supplier.active||!supplier.name.trim()||!Number.isSafeInteger(supplier.id))throw Error('Selecciona un proveedor activo del catálogo.');
+ if(expectedDate&&!isValidDateOnly(expectedDate))throw Error('Revisa la fecha prevista de entrega.');
+ const request=newProcurement(),lines=new Map<number,ProcurementLine>();
+ let total=0;
+ for(const item of cart){
+  const product=products.find(p=>p.id===item.id&&!p.archivedAt&&p.itemType!=='Servicio');
+  const units=item.baseUnitsPerPurchase??1,quantity=item.qty*units;
+  const rate=item.purchaseTaxRate??(item.taxEnabled?Number(item.taxRate??15):0);
+  if(!product||!Number.isSafeInteger(item.qty)||item.qty<=0||!Number.isSafeInteger(units)||units<=0||!Number.isSafeInteger(quantity)||quantity>1000000||!Number.isFinite(item.unitCost)||item.unitCost<0||![0,15,18].includes(rate))throw Error('Revisa productos, cantidades, costos e ISV.');
+  const validUnit=units===1||Boolean(product.unitInventoryEnabled&&product.unitPresentations?.some(p=>p.name===item.purchaseUnit&&p.unitsPerPresentation===units));
+  if(!validUnit)throw Error('La presentación del producto cambió. Revisa el carrito.');
+  const unitCost=item.unitCost/units,prior=lines.get(item.id);
+  if(prior){
+   if(Math.abs(prior.estimatedCost!-unitCost)>1e-8||prior.purchaseTaxRate!==rate)throw Error('Unifica el costo por unidad y el ISV de las líneas repetidas del mismo producto.');
+   prior.quantity+=quantity;
+  }else lines.set(item.id,{...procurementLine(product),quantity,estimatedCost:unitCost,purchaseTaxRate:rate});
+  total+=item.qty*item.unitCost*(1+rate/100);
+ }
+ const requested=[...lines.values()];
+ const offer:ProcurementOffer={id:crypto.randomUUID(),supplierId:supplier.id,supplier:supplier.name,date:request.createdAt.slice(0,10),notes:'Precios y cantidades indicados en la orden de compra',lines:requested.map(l=>({lineId:l.id,quoted:true,availableQty:l.quantity,unitCost:l.estimatedCost}))};
+ const prepared={...request,expectedDate,notes:notes.trim(),paymentMethod,paymentTerms,procurement:{...request.procurement!,lines:requested,offers:[offer]}};
+ const order={...convertProcurement(prepared,offer.id,products),total:Number(total.toFixed(2))};
+ const issue=validateProcurementChange(undefined,order,products);if(issue)throw Error(issue);
+ return order;
 }

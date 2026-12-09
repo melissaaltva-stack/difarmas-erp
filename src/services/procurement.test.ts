@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import type {Product,ProcurementOffer,PurchaseLogisticsRecord} from '../domain/types';
-import {newProcurement,procurementLine,convertProcurement,offerComplete,offerTotal,validateProcurementChange,remainingProcurementItems,canReceiveProcurement,procurementItems} from './procurement';
+import {newProcurement,procurementLine,convertProcurement,offerComplete,offerTotal,validateProcurementChange,remainingProcurementItems,canReceiveProcurement,procurementItems,purchaseOrderFromCart} from './procurement';
 import {pendingPurchaseQuantities} from './purchasePlanner';
 
 const product:Product={id:1,code:'P001',name:'Producto existente',category:'Medicamentos',laboratory:'Prueba',presentation:'Caja',cost:10,retail:20,wholesale:15,stock:5,minStock:1,lot:'',expiry:'',supplier:'',imageUrl:'data:image/png;base64,AAAA'};
@@ -74,5 +74,32 @@ describe('purchase request to order workflow',()=>{
   expect(validateProcurementChange(undefined,{...request,procurement:{...request.procurement,lines:request.procurement.lines.map(l=>({...l,productId:1}))}},[product])).not.toBe('');
   expect(validateProcurementChange(undefined,{...request,procurement:{...request.procurement,lines:request.procurement.lines.map(l=>({...l,quantity:0}))}},[product])).not.toBe('');
   expect(()=>convertProcurement(request,'vendor-1',[{...product,itemType:'Servicio'}])).toThrow();
+ });
+});
+
+describe('purchase orders created in Nueva compra',()=>{
+ const supplier={id:2,name:'Proveedor directo',contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Crédito',notes:'',active:true};
+ it('creates a confirmed internal order with selected supplier, tax and no invoice or receipt',()=>{
+  const item={...product,qty:3,unitCost:12,purchaseTaxRate:15};
+  const order=purchaseOrderFromCart([item],[product],supplier,'2026-12-15','Entrega','Crédito','Crédito a 30 días');
+  expect(order.procurement?.orderNumber).toMatch(/^OC-/);
+  expect(order).toMatchObject({supplier:supplier.name,status:'Confirmada',total:41.4,invoiceNumber:'',invoiceDate:'',dueDate:'',expectedDate:'2026-12-15'});
+  expect(order.items[0]).toMatchObject({qty:3,unitCost:12,purchaseTaxRate:15,baseUnitsPerPurchase:1});
+  expect(order.items[0].imageUrl).toBeUndefined();expect(product.stock).toBe(5);
+  expect(validateProcurementChange(undefined,order,[product])).toBe('');
+  expect(pendingPurchaseQuantities([order]).get(product.id)).toBe(3);
+  expect(canReceiveProcurement(order,[product])).toBe(false);
+  expect(canReceiveProcurement({...order,invoiceNumber:'F1',invoiceDate:'2026-12-15',dueDate:'2027-01-15'},[product])).toBe(true);
+ });
+ it('merges equal base prices, preserves presentation totals and rejects inconsistent lines',()=>{
+  const p={...product,unitInventoryEnabled:true,baseUnitName:'Unidad',unitPresentations:[{id:'p',name:'Caja',unitsPerPresentation:10,retailPrice:200,wholesalePrice:150}]};
+  const a={...p,qty:2,unitCost:120,purchaseUnit:'Caja',baseUnitsPerPurchase:10,purchaseTaxRate:0};
+  const b={...p,qty:1,unitCost:12,purchaseUnit:'Unidad',baseUnitsPerPurchase:1,purchaseTaxRate:0};
+  const build=(items:typeof a[])=>purchaseOrderFromCart(items,[p],supplier,'','','Efectivo','Contado - Efectivo');
+  expect(build([a,b]).items[0]).toMatchObject({qty:21,unitCost:12});
+  expect(build([a,b]).total).toBe(252);
+  expect(()=>build([a,{...b,purchaseTaxRate:15}])).toThrow(/Unifica/);
+  expect(()=>build([])).toThrow();
+  expect(()=>purchaseOrderFromCart([a],[p],{...supplier,active:false},'','','Efectivo','Contado - Efectivo')).toThrow(/proveedor/);
  });
 });

@@ -2771,6 +2771,44 @@ test.describe('performance comparison isolated browser',()=>{
  });
 });
 
+test('Nueva compra saves an order without stock or debt and receives it once from history',async({page})=>{
+ const supplier={id:11,name:'Proveedor A',contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true};
+ const fixture={...empty,products:[{...product}],suppliers:[supplier],purchaseLogistics:[]};
+ const backend=await setup(page,{fixture,persistFixture:true});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
+ const type=page.getByRole('combobox',{name:'Tipo de documento'});
+ await expect(type).toHaveValue('directa');
+ await type.selectOption('orden');
+ await expect(page.getByRole('button',{name:'Recibir mercancía',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Guardar orden de compra',exact:true})).toBeDisabled();
+ await page.getByRole('combobox',{name:'Buscar proveedor'}).fill('Proveedor A');
+ await page.getByRole('option',{name:'Proveedor A'}).click();
+ await page.getByPlaceholder('Buscar producto para agregar...').fill(product.name);
+ await page.getByRole('button',{name:'Agregar '+product.name+' a la compra'}).click();
+ await page.getByLabel('Fecha prevista de entrega',{exact:true}).fill('2026-12-15');
+ await page.getByRole('button',{name:'Guardar orden de compra',exact:true}).click();
+ await expect(page.getByRole('status').filter({hasText:/Orden de compra.*guardada/})).toBeVisible();
+ expect(fixture.purchaseLogistics).toHaveLength(1);
+ expect(fixture.purchaseLogistics[0]).toMatchObject({status:'Confirmada',supplier:'Proveedor A',total:10,invoiceNumber:''});
+ expect(fixture.products[0].stock).toBe(5);expect(fixture.purchases).toHaveLength(0);expect(fixture.payables??[]).toHaveLength(0);
+ await expect(type).toHaveValue('directa');
+ await page.getByRole('button',{name:'Historial de órdenes',exact:true}).click();
+ const history=page.getByRole('dialog',{name:'Historial de órdenes de compra',exact:true});
+ await history.getByRole('button',{name:'Ver '+fixture.purchaseLogistics[0].procurement.orderNumber,exact:true}).click();
+ await expect(history.getByRole('button',{name:'Recibir mercancía',exact:true})).toBeDisabled();
+ await history.getByLabel('N.º de factura del proveedor',{exact:true}).fill('AUDIT-OC-INTEGRADA');
+ await history.getByLabel('Fecha de factura',{exact:true}).fill('2026-12-15');
+ await history.getByRole('button',{name:'Guardar',exact:true}).click();
+ await expect(history.getByRole('status').filter({hasText:'Registro guardado.'})).toBeVisible();
+ await history.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
+ await history.getByRole('button',{name:'Confirmar recepción',exact:true}).click();
+ await expect(history.getByRole('status').filter({hasText:'Recepción confirmada por el servidor.'})).toBeVisible();
+ expect(fixture.purchaseLogistics[0].status).toBe('Recibida');expect(fixture.products[0].stock).toBe(6);expect(fixture.purchases).toHaveLength(1);
+ await history.getByRole('button',{name:'Ver '+fixture.purchaseLogistics[0].procurement.orderNumber,exact:true}).click();
+ await expect(history.getByRole('button',{name:'Recibir mercancía',exact:true})).toBeDisabled();
+});
+
 test.skip('purchase requests quote an unknown product, compare suppliers and receive a confirmed order without duplicate stock (módulo retirado de la interfaz)',async({page})=>{
  const supplier=(id,name)=>({id,name,contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true});
  const fixture={...empty,products:[{...product}],suppliers:[supplier(11,'Proveedor A'),supplier(12,'Proveedor B')]};
