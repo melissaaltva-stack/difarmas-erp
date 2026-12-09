@@ -1,3 +1,6 @@
+## Diseño compartido — tarjetas de indicadores compactas
+- Referencia visual: tarjetas de Clientes (64 px mínimo, icono 18 px a la izquierda, cifra 14 px destacada y detalle 11 px). Se añade contrato CSS común para grupos de métricas, alertas, RRHH, contabilidad, cierre de caja y CRM, sin transformar formularios, documentos de impresión ni gráficas. Iconos existentes conservados; métricas sin icono tienen uno estadístico decorativo. Se preservan estados de riesgo y selección, colores del tema y contenido; en móvil se permite una columna para evitar recortes. Regresión de navegador con diez módulos, pendiente comprobar CI y preview. Producción intacta.
+
 ## Farmi Móvil — cliente y RTN
 - Se reemplazaron los dos controles de búsqueda/selección por CustomerSearchInput (mismo buscador de Facturación y Pedidos) con sugerencias por nombre, código o RTN, sin alta de clientes desde móvil. El campo RTN es de solo lectura y refleja el registro seleccionado. Si se edita el nombre se limpia la selección y el RTN para impedir transferir un pedido a un cliente incorrecto. Se conserva la lista de precios asignada, el borrador y las guardas. Se actualizan regresiones de geometría, búsqueda por RTN, invalidación y transferencia. Pendiente comprobar CI y preview; producción intacta.
 

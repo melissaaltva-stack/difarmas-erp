@@ -3149,3 +3149,38 @@ test('Farmi Mobile explains blocked preparation, aligns cart and enables valid c
  await expect(page.locator('.topbar')).toContainText('Pedidos');
  expect(backend.commits()).toBe(0);
 });
+
+test('Summary indicators share Customers card styling across primary modules',async({page})=>{
+ const backend=await setup(page,{fixture:visualFixture});backend.release();
+ await page.setViewportSize({width:1280,height:800});
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const cases=[
+  ['Clientes','Registros de clientes','Clientes','.directory-metrics>.alert-card'],
+  ['Compras','Registros de proveedores','Proveedores','.directory-metrics>.alert-card'],
+  ['Dashboard',null,'Panel de control','.dashboard-kpis>.metric'],
+  ['Finanzas','Resumen financiero','Resumen financiero','.grid.metrics>.metric'],
+  ['Facturación','Redes sociales','Redes sociales / Ventas','.social-metrics>.metric'],
+  ['Contabilidad',null,'Contabilidad','.accounting-metrics>article'],
+  ['Recursos Humanos',null,'Recursos Humanos','.hr-metrics>.hr-metric'],
+  ['Inteligencia 360',null,'Inteligencia 360','.intelligence360-summary-metrics>.metric'],
+  ['Notificaciones',null,'Notificaciones','.farmi-shared-metrics>.metric'],
+  ['Clientes','CRM comercial','CRM comercial','.crm-metrics>.crm-metric'],
+ ];
+ for(const [parent,child,title,selector] of cases){
+  await visualNavigate(page,parent,child,title,false);
+  const card=page.locator('.farmi-page '+selector).first();
+  await expect(card).toBeVisible();
+  await expect(card).toHaveCSS('min-height','64px');
+  await expect(card).toHaveCSS('padding-top','10px');
+  await expect(card.locator('strong').first()).toHaveCSS('font-size','14px');
+  await expect(card.locator('strong').first()).toHaveCSS('text-align','left');
+  const metrics=await card.evaluate(el=>({width:el.getBoundingClientRect().width,scrollWidth:el.scrollWidth,height:el.getBoundingClientRect().height}));
+  expect(metrics.height).toBeGreaterThanOrEqual(64);
+  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.width+2);
+ }
+ await page.setViewportSize({width:390,height:844});
+ const card=page.locator('.farmi-page .crm-metrics>.crm-metric').first();
+ await expect(card).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
+ expect(backend.commits()).toBe(0);
+});
