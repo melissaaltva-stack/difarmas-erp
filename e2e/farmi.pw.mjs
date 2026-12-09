@@ -3170,6 +3170,7 @@ test('notification preview icons remain uniform despite long descriptions and un
  await page.setViewportSize({width:1280,height:800});
  await preview.getByRole('button',{name:/Ver todas/}).click();
  await expect(page.locator('.farmi-notification-center')).toBeVisible();
+ await expect(page.locator('.farmi-notification-center').getByText("Alertas activas según los datos y permisos de esta sesión. El estado de lectura se guarda en este navegador por usuario. Marcar como leída no resuelve la causa de la alerta.",{exact:true})).toHaveCount(0);
  expect(backend.commits()).toBe(0);
 });
 
