@@ -2799,6 +2799,8 @@ test('purchase requests quote an unknown product, compare suppliers and receive 
  expect(backend.patches[0].purchaseLogistics[0].items).toEqual([]);
  expect(backend.patches[0].purchaseLogistics[0].procurement.lines[1].productId).toBeUndefined();
  expect(backend.patches[0].products).toBeUndefined();expect(backend.patches[0].purchases).toBeUndefined();expect(backend.patches[0].payables).toBeUndefined();
+ await page.getByRole('button',{name:'Ofertas de proveedores',exact:true}).click();
+ await expect(page.getByRole('dialog',{name:'Ofertas de proveedores',exact:true})).toBeVisible();
  for(const [id,name,cost] of [[11,'Proveedor A',12],[12,'Proveedor B',9]]){
   await page.getByLabel('Proveedor para cotizar').selectOption(String(id));
   await page.getByRole('button',{name:'Agregar proveedor'}).click();
@@ -2809,6 +2811,7 @@ test('purchase requests quote an unknown product, compare suppliers and receive 
   }
  }
  await page.locator('.procurement-offer').filter({hasText:'Proveedor B'}).getByRole('button',{name:'Crear orden con este proveedor'}).click();
+ await expect(page.getByRole('dialog',{name:'Ofertas de proveedores',exact:true})).toHaveCount(0);
  await expect(page.getByRole('status').filter({hasText:'Orden de compra creada.'})).toBeVisible();
  expect(backend.commits()).toBe(2);
  expect(backend.patches[1].purchaseLogistics[0].supplier).toBe('Proveedor B');
@@ -2873,7 +2876,17 @@ for(const dark of [false,true]){
   await expect(page.getByRole('textbox',{name:'Buscar producto para cotizar'})).toBeVisible();
   await expect(page.getByRole('button',{name:'Guardar',exact:true})).toBeDisabled();
   expect(backend.commits()).toBe(0);
-  await page.getByRole('button',{name:'Historial de órdenes',exact:true}).click();
+  const tools=page.locator('.procurement-footer-tools');
+  await expect(tools.getByRole('button',{name:'Historial de órdenes',exact:true})).toBeVisible();
+  await expect(tools.getByRole('button',{name:'Ofertas de proveedores',exact:true})).toBeVisible();
+  await expect(page.locator('.procurement-supplier-row')).toHaveCount(0);
+  await page.getByLabel('Observaciones',{exact:true}).fill('Borrador conservado');
+  await tools.getByRole('button',{name:'Historial de órdenes',exact:true}).click();
+  await expect(page.getByRole('dialog',{name:'Historial de órdenes',exact:true})).toBeVisible();
+  await page.getByRole('dialog',{name:'Historial de órdenes',exact:true}).getByRole('button',{name:'Cerrar',exact:true}).click();
+  await expect(page.getByLabel('Observaciones',{exact:true})).toHaveValue('Borrador conservado');
+  await page.getByLabel('Observaciones',{exact:true}).fill('');
+  await tools.getByRole('button',{name:'Historial de órdenes',exact:true}).click();
   await expect(page.locator('.procurement-list-table tbody tr')).toHaveCount(2);
   expect(await styleOf(page.getByRole('button',{name:'Nueva solicitud',exact:true}))).toEqual(primaryStyle);
   const indicators=page.locator('.procurement-shortcuts>.metric');
@@ -2890,9 +2903,10 @@ for(const dark of [false,true]){
    const panel=page.locator('#procurement-panel');
    await expect(panel).toBeVisible();
    const metrics=await panel.evaluate(el=>{
-    const r=el.getBoundingClientRect();
-    const outside=[...el.querySelectorAll('.procurement-toolbar,.procurement-shortcuts,.procurement-editor-header,.procurement-section,.table-wrap,.procurement-offer')].filter(n=>{const b=n.getBoundingClientRect();return b.width>0&&(b.left<r.left-2||b.right>r.right+2);}).map(n=>n.className);
-    const badActions=[...el.querySelectorAll('.procurement-toolbar,.procurement-actions,.procurement-search-toolbar')].flatMap(g=>{const r=g.getBoundingClientRect();return [...g.querySelectorAll('button')].filter(b=>{const s=b.getBoundingClientRect();return s.width>0&&(s.left<r.left-2||s.right>r.right+2);}).map(b=>b.textContent.trim());});
+    const root=el.querySelector('dialog[open] .procurement-panel-body')||el;
+    const r=root.getBoundingClientRect();
+    const outside=[...root.querySelectorAll('.procurement-toolbar,.procurement-shortcuts,.procurement-editor-header,.procurement-section,.table-wrap,.procurement-offer')].filter(n=>{const b=n.getBoundingClientRect();return b.width>0&&(b.left<r.left-2||b.right>r.right+2);}).map(n=>n.className);
+    const badActions=[...root.querySelectorAll('.procurement-toolbar,.procurement-actions,.procurement-search-toolbar')].flatMap(g=>{const r=g.getBoundingClientRect();return [...g.querySelectorAll('button')].filter(b=>{const s=b.getBoundingClientRect();return s.width>0&&(s.left<r.left-2||s.right>r.right+2);}).map(b=>b.textContent.trim());});
     return {outside,badActions,width:document.documentElement.scrollWidth,viewport:innerWidth};
    });
    expect(metrics.outside,slug).toEqual([]);expect(metrics.badActions,slug).toEqual([]);expect(metrics.width).toBeLessThanOrEqual(metrics.viewport+4);
@@ -2914,6 +2928,8 @@ for(const dark of [false,true]){
   await page.getByRole('button',{name:'Nueva solicitud',exact:true}).click();
   // Check precisely the uneven controls seen in the user's desktop screenshot.
   await page.setViewportSize({width:1440,height:900});
+  await page.getByRole('button',{name:'Ofertas de proveedores',exact:true}).click();
+  const offerPanel=page.getByRole('dialog',{name:'Ofertas de proveedores',exact:true});await expect(offerPanel).toBeVisible();
   const measures=await page.locator('#procurement-panel').evaluate(panel=>{
    const rect=selector=>{const el=panel.querySelector(selector);const r=el.getBoundingClientRect();return {height:r.height,top:r.top,bottom:r.bottom,textAlign:getComputedStyle(el).textAlign};};
    return {supplier:rect('.procurement-supplier-row select'),add:rect('.procurement-supplier-row button'),search:rect('.procurement-search-toolbar .search'),manual:rect('.procurement-search-toolbar button'),date:rect('.procurement-document-fields input'),notes:rect('.procurement-document-fields textarea'),label:rect('.procurement-supplier-row label'),empty:rect('.procurement-products-table .procurement-inline-empty')};
@@ -2925,6 +2941,7 @@ for(const dark of [false,true]){
   expect(Math.abs(measures.date.top-measures.notes.top)).toBeLessThanOrEqual(1);
   expect(measures.notes.height).toBeLessThanOrEqual(40);
   expect(measures.empty.height).toBeLessThanOrEqual(48);
+  await offerPanel.getByRole('button',{name:'Cerrar',exact:true}).click();
   await verifyLayout('procurement-'+theme+'-desktop-new-compact',!dark);
   await page.setViewportSize({width:390,height:844});
   await page.getByRole('textbox',{name:'Buscar producto para cotizar'}).fill('Producto no registrado de auditoría');

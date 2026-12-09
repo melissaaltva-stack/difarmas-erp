@@ -1,3 +1,6 @@
+## 9 diciembre — simplificación de Órdenes de compra
+- Formulario principal sin panel de ofertas permanente. Accesos inferiores Historial de órdenes y Ofertas de proveedores con los botones de Nueva compra. Ambos abren diálogos; consultar o cerrar no descarta el borrador, seleccionar otro registro o iniciar nueva solicitud conserva confirmación de descarte. Se reutilizan filtros, paginación, comparación y recepción existentes. Al convertir oferta correctamente se cierra el diálogo. Se amplían pruebas de conservación del borrador y flujo de compras. Pendiente CI y preview; producción intacta.
+
 ## 9 diciembre — diseño integrado de Órdenes de compra
 - Se sustituye la presentación propia de estados por los indicadores compactos compartidos (tarjetas de 64px mínimo, iconos semánticos, cifras y etiquetas estándar), conservando el filtro interactivo. Se usa el patrón de filtros, tarjetas y títulos de Farmi; acciones del editor y ofertas a la izquierda, separación y alturas de controles con variables comunes, tablas contenidas y ofertas con la misma superficie de tarjetas. Se conserva el editor en la página principal, historial, cotización, ofertas, impresión, WhatsApp y recepción. Pruebas visuales ampliadas para indicadores, filtro y alineación en temas claro/oscuro; pendiente ejecución y revisión del preview. Producción intacta.
 
