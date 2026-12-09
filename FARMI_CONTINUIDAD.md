@@ -1,3 +1,6 @@
+## 9 diciembre — un solo desplazamiento vertical en Inventario
+- Se elimina la altura fija y el scroll vertical interno de la tabla de productos. La página es el único desplazamiento vertical del contenido; se conserva el horizontal cuando la tabla supera el ancho disponible y la paginación de 25 productos. Al cambiar página se lleva el documento al inicio de la tabla; la altura se adapta a las filas, incluso en la última página. Se reemplaza la regresión del viewport fijo por comprobaciones de ausencia de desbordamiento vertical interno, navegación y scroll horizontal móvil. Sin cambios de inventario, datos ni permisos. Pendiente CI y preview; producción intacta.
+
 ## 9 diciembre — alineación de cliente y forma de pago
 - Se unifica la fila de cliente en Facturación estándar, Pedidos y Cotizaciones. Buscador, icono de registro y selector de pago de 34px, sin márgenes verticales heredados, alineación de etiquetas y controles. En móvil se conserva cliente e icono juntos y pago debajo a ancho completo. El buscador de otros módulos no recibe los estilos específicos ni la etiqueta opcional. Se añade verificación de geometría en escritorio y móvil oscuro. Sin cambios de lógica, datos ni impresión; pendiente CI y preview. Producción intacta.
 
