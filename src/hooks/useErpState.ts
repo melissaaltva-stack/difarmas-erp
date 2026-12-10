@@ -1,3 +1,4 @@
+import {productLocationLabel,normalizeProductLocations} from '../services/productLocations';
 import {buildCatalogSearchIndex,searchCatalog} from '../services/catalogSearch';
 import {preparePhysicalCount,type PhysicalCountLine} from '../services/physicalInventory';
 import {validateStoredMixedPayment,defaultPosPaymentMethods,toCents} from '../services/mixedPaymentService';
@@ -526,7 +527,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   // Inventory is the only consumer of this index. Do not normalize the entire
   // catalog on login, or after a stock change while another module is active.
   const inventorySearchActive=active==='inventario'&&search.length>0;
-  const catalogSearchIndex=useMemo(()=>inventorySearchActive?buildCatalogSearchIndex(products,p=>[p.code,p.name,p.category,p.laboratory]):null,[products,inventorySearchActive]);
+  const catalogSearchIndex=useMemo(()=>inventorySearchActive?buildCatalogSearchIndex(products,p=>[p.code,p.name,p.category,p.laboratory,p.presentation,productLocationLabel(p)]):null,[products,inventorySearchActive]);
   const filtered=useMemo(()=>active!=='inventario'?[]:catalogSearchIndex?searchCatalog(catalogSearchIndex,search):products.filter(p=>!p.archivedAt),[active,catalogSearchIndex,search,products]);
 
   const recordMissingProduct=(request:Omit<MissingProductRequest,'id'|'requestedAt'|'status'>):boolean=>{
@@ -1072,6 +1073,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     if(!canWriteSnapshotNow())throw new Error('El sistema no está sincronizado. Revisa la conexión antes de guardar.');
     if(!product.name.trim()||[product.cost,product.retail,product.wholesale,product.stock,product.minStock].some(v=>!Number.isFinite(v)||v<0))return null;
     if(!validUnitInventoryProduct(product))return null;
+    if(product.physicalLocations!==undefined)product={...product,physicalLocations:product.itemType==='Servicio'?[]:normalizeProductLocations(product.physicalLocations)};
     let saved:Product;
     let nextProducts:Product[];
     let nextMovements=inventoryMovements;

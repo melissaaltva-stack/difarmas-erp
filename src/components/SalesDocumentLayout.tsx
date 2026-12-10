@@ -1,3 +1,4 @@
+import {productLocationLabel} from '../services/productLocations';
 import {spanishTextProps} from '../services/spanishAccents';
 import {useId,useState,type ReactNode} from 'react';
 import {Search,Plus,ChevronDown,Trash2} from 'lucide-react';
@@ -13,7 +14,7 @@ export function DocumentProductSearch({value,onChange,children}:{value:string;on
  </section>;
 }
 export function DocumentProductResult({product,price,onAdd,disabled=false,children,extra}:{product:Product;price:string;onAdd:()=>void;disabled?:boolean;children?:ReactNode;extra?:ReactNode}){
- return <div className="invoice-product">{children}<button type="button" className="invoice-product-add" disabled={disabled} onClick={onAdd}><span className="invoice-product-copy"><strong>{product.name}</strong><SalesPriorityMark productId={product.id}/>{product.laboratory?.trim()&&<small>Laboratorio: {product.laboratory.trim()}</small>}{product.expiry&&<small>Vencimiento: {product.expiry}</small>}<small>{product.code} · {product.presentation||product.category} · Existencia: {product.stock}</small>{extra}</span><span className="invoice-product-price">{price}</span><Plus size={16}/></button></div>;
+ return <div className="invoice-product">{children}<button type="button" className="invoice-product-add" disabled={disabled} onClick={onAdd}><span className="invoice-product-copy"><strong>{product.name}</strong><SalesPriorityMark productId={product.id}/>{product.laboratory?.trim()&&<small>Laboratorio: {product.laboratory.trim()}</small>}{product.expiry&&<small>Vencimiento: {product.expiry}</small>}<small>{product.code} · {product.presentation||product.category} · Existencia: {product.stock}</small>{productLocationLabel(product)&&<small className="product-location-label">Ubicación: {productLocationLabel(product)}</small>}{extra}</span><span className="invoice-product-price">{price}</span><Plus size={16}/></button></div>;
 }
 export function DocumentLinesHeading({title,count}:{title:string;count:number}){
  return <div className="section-heading"><div><h3>{title}</h3><p>{count} producto(s)</p></div></div>;
