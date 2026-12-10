@@ -3827,3 +3827,28 @@ test('upper and lower inventory pagination share state and stay outside table sc
  await page.setViewportSize({width:390,height:844});await expect(top).toBeVisible();await expect(bottom).toBeVisible();
  expect(backend.commits()).toBe(0);
 });
+
+test('product editor keeps footer outside scroll body and supplier search preserves selected value',async({page})=>{
+ const supplierA={id:71,name:'Droguería Fonseca',code:'PRO-71',contact:'',phone:'9999-0000',email:'',rtn:'08011999000123',address:'',paymentTerms:'Contado',notes:'',active:true};
+ const supplierB={...supplierA,id:72,name:'Distribuidora Central',code:'PRO-72',rtn:'08011999000124'};
+ const inactive={...supplierA,id:73,name:'Proveedor inactivo',active:false};
+ const backend=await setup(page,{fixture:{...empty,products:[{...product,supplier:supplierA.name}],suppliers:[supplierA,supplierB,inactive]}});backend.release();await openPos(page);
+ await page.setViewportSize({width:1440,height:900});await visualNavigate(page,'Inventario',null,'Inventario',false);
+ await page.getByRole('button',{name:'Editar '+product.name,exact:true}).click();
+ const modal=page.locator('.product-edit-modal'),body=modal.locator('.product-edit-scroll-body'),footer=modal.locator('.product-edit-footer'),input=modal.getByRole('combobox',{name:'Proveedor',exact:true});
+ await expect(input).toHaveValue(supplierA.name);
+ await input.fill('distribuidora');const list=modal.getByRole('listbox',{name:'Proveedores registrados'});
+ await expect(list.getByRole('option',{name:/Distribuidora Central/})).toBeVisible();
+ await expect(list.getByRole('option',{name:/Proveedor inactivo/})).toHaveCount(0);
+ await list.getByRole('option',{name:/Distribuidora Central/}).click();await expect(input).toHaveValue(supplierB.name);
+ await input.fill('no coincide');await expect(list.getByText(/No se encontraron proveedores/)).toBeVisible();await page.keyboard.press('Escape');await expect(input).toHaveValue(supplierB.name);
+ for(const width of [1440,390]){
+  await page.setViewportSize({width,height:800});
+  await body.evaluate(el=>{el.scrollTop=0;});
+  const read=()=>modal.evaluate(el=>{const b=el.querySelector('.product-edit-scroll-body'),f=el.querySelector('.product-edit-footer');return {bodyBottom:b.getBoundingClientRect().bottom,footerTop:f.getBoundingClientRect().top,footerBottom:f.getBoundingClientRect().bottom,modalBottom:el.getBoundingClientRect().bottom,scrollHeight:b.scrollHeight,clientHeight:b.clientHeight,outerScroll:el.scrollTop};});
+  const before=await read();expect(before.bodyBottom).toBeLessThanOrEqual(before.footerTop+1);expect(before.footerBottom).toBeLessThanOrEqual(before.modalBottom+1);
+  await body.evaluate(el=>{el.scrollTop=el.scrollHeight;});const after=await read();expect(after.outerScroll).toBe(0);expect(after.footerTop).toBeCloseTo(before.footerTop,0);
+  await expect(footer.getByRole('button',{name:'Guardar producto',exact:true})).toBeVisible();
+ }
+ await footer.getByRole('button',{name:'Cancelar',exact:true}).click();expect(backend.commits()).toBe(0);
+});
