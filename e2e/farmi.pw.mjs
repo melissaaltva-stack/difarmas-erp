@@ -3648,3 +3648,37 @@ test('Finance received purchases uses shared filters, summaries, exports and pag
  expect(await module.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
  expect(backend.commits()).toBe(0);
 });
+
+test('physical product locations persist and appear in inventory and POS without stock movements',async({page})=>{
+ const fixture={...empty,products:[{...product},{...product,id:2,code:'AUDIT-002',name:'Segundo producto'}],settings:printSettings};
+ const backend=await setup(page,{fixture});backend.release();await openPos(page);
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ await page.getByRole('button',{name:'Editar '+product.name,exact:true}).click();
+ const modal=page.locator('.product-edit-modal');
+ await modal.getByRole('button',{name:'Agregar ubicación',exact:true}).click();
+ await modal.getByLabel('Contenedor 1',{exact:true}).fill('Estante 03');
+ await modal.getByLabel('Nivel 1',{exact:true}).fill('02');
+ await modal.getByLabel('Compartimento 1',{exact:true}).fill('B');
+ await modal.getByRole('button',{name:'Guardar producto',exact:true}).click();
+ await expect(modal).toHaveCount(0);await synced(page);
+ await expect.poll(backend.commits).toBe(1);
+ expect(backend.patches[0].products.find(p=>p.id===1)).toMatchObject({stock:5,physicalLocations:[{container:'Estante 03',level:'02',compartment:'B'}]});
+ expect(backend.patches[0].inventoryMovements).toEqual([]);
+ await page.getByRole('tab',{name:/Ubicaciones/}).click();
+ const section=page.getByRole('region',{name:'Ubicaciones físicas de inventario'});
+ await expect(section.getByText('Estante 03 · Nivel 02 · Compartimento B',{exact:true})).toBeVisible();
+ await section.getByLabel('Seleccionar productos de esta página').check();
+ await section.getByLabel('Contenedor para asignar').fill('Vitrina 02');
+ await section.getByRole('button',{name:'Asignar ubicación (2)',exact:true}).click();
+ await expect(section.getByRole('status')).toContainText('Ubicación asignada');
+ await expect.poll(backend.commits).toBe(2);
+ expect(backend.patches[1].products.map(p=>p.stock)).toEqual([5,5]);
+ expect(backend.patches[1].inventoryMovements).toEqual([]);
+ expect(backend.patches[1].products.every(p=>p.physicalLocations.some(l=>l.container==='Vitrina 02'))).toBe(true);
+ await section.getByLabel('Filtrar por ubicación').selectOption('container:Vitrina 02');
+ await expect(section.locator('tbody tr')).toHaveCount(2);
+ await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);
+ const input=page.locator('.search-pos input').first();
+ await input.fill('AUDIT-001');
+ await expect(page.locator('.pos-result-copy').getByText(/Ubicación: Estante 03/)).toBeVisible();
+});

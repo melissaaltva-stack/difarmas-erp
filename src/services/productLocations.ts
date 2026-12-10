@@ -26,3 +26,19 @@ export function physicalContainerOptions(products:readonly Product[],registered:
  return [...entries.values()].sort((a,b)=>a.localeCompare(b,'es-HN',{numeric:true}));
 }
 export const matchesPhysicalContainer=(p:Product,container:string)=>!container||normalizeProductLocations(p.physicalLocations).some(l=>locationKey(l.container)===locationKey(container));
+
+export function appendPhysicalLocation(products:readonly Product[],ids:readonly number[],value:ProductLocation):Product[]|null{
+ const requested=new Set(ids),[location]=normalizeProductLocations([value]);
+ if(!location||!requested.size||requested.size>500)return null;
+ const eligible=products.filter(p=>requested.has(p.id)&&!p.archivedAt&&p.itemType!=='Servicio');
+ if(eligible.length!==requested.size)return null;
+ const changes=new Map<number,Product>();
+ for(const p of eligible){
+  const before=normalizeProductLocations(p.physicalLocations);
+  const same=before.some(l=>[l.container,l.level,l.compartment].map(locationKey).join('\u0000')===[location.container,location.level,location.compartment].map(locationKey).join('\u0000'));
+  if(same)continue;
+  if(before.length>=20)return null;
+  changes.set(p.id,{...p,physicalLocations:[...before,location]});
+ }
+ return products.map(p=>changes.get(p.id)??p);
+}

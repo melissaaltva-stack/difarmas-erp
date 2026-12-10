@@ -1,3 +1,6 @@
+## Ubicaciones físicas — asignación múltiple y validación
+- Se añade selección por página y asignación masiva aditiva de contenedor/nivel/compartimento (hasta 500 productos seleccionados y 20 ubicaciones por producto), con validación integral y confirmación de snapshot antes de publicar cambios. Solo administrador desde la interfaz, no se modifica stock, lotes ni movimientos. Registro de contenedores mediante guardado confirmado de configuración. Se agregan pruebas unitarias y de navegador con backend simulado; pendientes CI y revisión de preview. Producción intacta.
+
 ## Ubicaciones físicas de productos — primera integración
 - Campos opcionales por producto (contenedor, nivel, compartimento, múltiples asignaciones), normalización y deduplicación, sugerencias de contenedores, registro administrativo desde Inventario > Ubicaciones, filtro y exportación de productos por ubicación, consulta en ficha, POS, facturación, pedidos y cotizaciones. Se reutilizan guardado de producto y configuración existentes; no se asigna cantidad por ubicación ni se crea movimiento. No se aplica migración ni se modifica producción. Pendiente comprobar persistencia real, CI, preview y asignación masiva atómica (no incluida en esta revisión). Pruebas unitarias añadidas.
 
