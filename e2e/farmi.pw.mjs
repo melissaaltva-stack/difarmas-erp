@@ -598,13 +598,17 @@ async function checkInventoryRowGeometry(page){
    const expiryCell=row.querySelector('.inventory-expiry-cell'),actionsCell=row.querySelector('.inventory-actions-cell'),locationCell=row.querySelector('.inventory-location-cell');
    const expiry=bounds(expiryCell),actions=bounds(actionsCell),location=bounds(locationCell);
    const buttons=Array.from(actionsCell.querySelectorAll('button')).map(bounds);
-   return {expiry,actions,location,buttons,expiryBadge:bounds(expiryCell.querySelector('.stock')),position:getComputedStyle(actionsCell).position};
+   return {expiry,actions,location,buttons,expiryBadge:bounds(expiryCell.querySelector('.stock')),position:getComputedStyle(actionsCell).position,locationAlign:getComputedStyle(locationCell).textAlign,expiryAlign:getComputedStyle(expiryCell).textAlign};
   });
   return {rows,pageWidth:document.documentElement.scrollWidth,viewport:innerWidth,tableWidth:el.getBoundingClientRect().width,scrollWidth:el.parentElement.scrollWidth,scrollClientWidth:el.parentElement.clientWidth};
  });
  for(const row of report.rows){
   expect(row.position).toBe('static');
-  expect(row.location.right).toBeLessThanOrEqual(row.expiry.left+1);
+  expect(Math.abs(row.location.right-row.expiry.left)).toBeLessThanOrEqual(1);
+  expect(row.location.width).toBeCloseTo(112,0);
+  expect(row.expiry.width).toBeCloseTo(104,0);
+  expect(row.locationAlign).toBe('left');expect(row.expiryAlign).toBe('left');
+  expect(row.expiryBadge.left-row.expiry.left).toBeLessThanOrEqual(8);
   expect(row.actions.left).toBeGreaterThanOrEqual(row.expiry.right-1);
   expect(row.expiryBadge.right).toBeLessThanOrEqual(row.expiry.right+1);
   expect(row.expiryBadge.left).toBeGreaterThanOrEqual(row.expiry.left-1);
@@ -3662,7 +3666,7 @@ test('physical product locations persist and appear in inventory and POS without
  await modal.getByLabel('Nivel 1',{exact:true}).fill('02');
  await modal.getByLabel('Compartimento 1',{exact:true}).fill('B');
  await modal.getByRole('button',{name:'Guardar producto',exact:true}).click();
- await expect(modal).toHaveCount(0);await synced(page);
+ await expect(modal).toHaveCount(0);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  await expect.poll(backend.commits).toBe(1);
  expect(backend.patches[0].products.find(p=>p.id===1)).toMatchObject({stock:5,physicalLocations:[{container:'Estante 03',level:'02',compartment:'B'}]});
  expect(backend.patches[0].inventoryMovements).toEqual([]);

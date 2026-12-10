@@ -838,8 +838,8 @@
   #root .app .inventory-products-table col.inventory-col-product {width:auto}
   #root .app .inventory-products-table col.inventory-col-price {width:88px}
   #root .app .inventory-products-table col.inventory-col-stock {width:72px}
-  #root .app .inventory-products-table col.inventory-col-location {width:132px}
-  #root .app .inventory-products-table col.inventory-col-expiry {width:112px}
+  #root .app .inventory-products-table col.inventory-col-location {width:112px}
+  #root .app .inventory-products-table col.inventory-col-expiry {width:104px}
   #root .app .inventory-products-table col.inventory-col-actions {width:132px}
   #root .app .inventory-products-table :is(th,td):nth-child(n) {
     box-sizing:border-box;
@@ -858,7 +858,7 @@
   #root .app .inventory-products-table :is(th,td):nth-child(3),
   #root .app .inventory-products-table :is(th,td):nth-child(4),
   #root .app .inventory-products-table :is(th,td):nth-child(5) {text-align:right;font-variant-numeric:tabular-nums}
-  #root .app .inventory-products-table :is(th,td).inventory-expiry-cell {text-align:center}
+  #root .app .inventory-products-table :is(th,td).inventory-expiry-cell {text-align:left}
   #root .app .inventory-products-table .inventory-expiry-cell .stock {
     display:inline-block;
     box-sizing:border-box;
@@ -1837,4 +1837,9 @@
  #root .app .inventory-products-table :is(th,td).inventory-actions-cell{padding-inline:6px!important;}
  #root .app .inventory-products-table .inventory-location-list{gap:4px;}
  #root .app .inventory-products-table .inventory-location-entry{gap:4px;}
+}
+
+@media screen {
+ #root .app table.inventory-products-table :is(th,td).inventory-location-cell,
+ #root .app table.inventory-products-table :is(th,td).inventory-expiry-cell {text-align:left!important;}
 }
