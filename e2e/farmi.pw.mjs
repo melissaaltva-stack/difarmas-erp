@@ -3705,3 +3705,18 @@ test('POS prints a draft order beside save without changing stock or consuming a
  await expect(frame.locator('.receipt')).toContainText('Borrador');
  await expect(save).toBeEnabled();expect(backend.commits()).toBe(0);
 });
+
+test('product location and ingredient panels share identical controls and responsive layout',async({page})=>{
+ const backend=await setup(page,{fixture:empty});backend.release();await openPos(page);
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ await page.getByRole('button',{name:'Editar '+product.name,exact:true}).click();
+ const modal=page.locator('.product-edit-modal'),panels=modal.locator('.product-data-section');
+ await expect(panels).toHaveCount(2);
+ await panels.first().getByRole('button',{name:'Agregar ubicación',exact:true}).click();
+ await panels.last().getByRole('button',{name:'Agregar principio activo',exact:true}).click();
+ await expect(panels.first().getByLabel('Contenedor 1',{exact:true})).toBeVisible();
+ const metrics=()=>panels.evaluateAll(elements=>elements.map(el=>{const b=el.querySelector('.active-ingredient-add-btn'),r=el.querySelector('.active-ingredient-row'),title=el.querySelector('.active-ingredients-title>div');return {buttonHeight:b.getBoundingClientRect().height,buttonWidth:b.getBoundingClientRect().width,columns:getComputedStyle(r).gridTemplateColumns,stacked:getComputedStyle(title.querySelector('small')).display,overflow:el.scrollWidth-el.clientWidth};}));
+ const desktop=await metrics();expect(desktop[0].buttonHeight).toBe(desktop[1].buttonHeight);expect(desktop[0].buttonWidth).toBe(desktop[1].buttonWidth);expect(desktop[0].columns).toBe(desktop[1].columns);expect(desktop.every(m=>m.stacked==='block')).toBe(true);
+ await page.setViewportSize({width:390,height:844});const mobile=await metrics();expect(mobile.every(m=>m.overflow<=1)).toBe(true);
+ expect(backend.commits()).toBe(0);
+});

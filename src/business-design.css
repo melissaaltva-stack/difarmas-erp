@@ -813,3 +813,33 @@
 #root .app .pos-order-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0;width:100%;}
 #root .app .pos-order-actions>.checkout-btn{width:100%;min-width:0;margin:0;min-height:38px;display:flex;align-items:center;justify-content:center;gap:5px;white-space:normal;line-height:1.2;padding-inline:5px;}
 #root .app .pos-order-actions>.checkout-btn svg{flex-shrink:0;}
+
+/* Unified product data sections: location and active ingredients. */
+#root .app .product-edit-modal .product-data-section {
+ display:grid;gap:8px;min-width:0;width:100%;padding:0 10px 10px!important;
+ background:var(--farmi-ui-paper, var(--surface,#fff))!important;
+ border:1px solid var(--farmi-ui-line,#dce7e1)!important;border-radius:var(--farmi-card-radius,10px)!important;
+}
+#root .app .product-edit-modal .product-data-section .active-ingredients-heading{
+ margin:0 -10px;padding:10px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;
+ background:var(--farmi-pro-soft,var(--primary-soft,#e7f2ee))!important;
+ border-radius:var(--farmi-card-radius,10px) var(--farmi-card-radius,10px) 0 0;
+ border-bottom:1px solid var(--farmi-ui-line,#dce7e1)!important;
+}
+#root .app .product-edit-modal .product-data-section .active-ingredients-title{display:flex;align-items:center;gap:9px;min-width:0;flex:1 1 210px;}
+#root .app .product-edit-modal .product-data-section .active-ingredients-title>div{min-width:0;}
+#root .app .product-edit-modal .product-data-section .active-ingredients-title strong{display:block;color:var(--farmi-ui-text,var(--text,#20364e))!important;font-size:13px!important;font-weight:650;}
+#root .app .product-edit-modal .product-data-section .active-ingredients-title small{display:block;margin-top:3px;color:var(--farmi-ui-caption,var(--muted,#64748b))!important;font-size:12px!important;line-height:1.35;white-space:normal;}
+#root .app .product-edit-modal .product-data-section .active-ingredients-icon{width:34px;height:34px;flex:0 0 34px;border-radius:9px;color:var(--primary,#16735f)!important;background:var(--farmi-pro-soft,#e7f2ee)!important;}
+#root .app .product-edit-modal .product-data-section .active-ingredients-actions{margin:0;flex:0 0 auto;max-width:100%;}
+#root .app .product-edit-modal .product-data-section .active-ingredient-add-btn{min-height:var(--farmi-control-height,36px);width:220px;max-width:100%;border-radius:var(--farmi-control-radius,8px);justify-content:flex-start;box-shadow:none;background:var(--primary,#16735f)!important;color:#fff!important;border-color:transparent!important;}
+#root .app .product-edit-modal .product-data-section .active-ingredient-row{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr) 36px;gap:10px;padding:9px;border-radius:8px;border-color:var(--farmi-ui-line,#dce7e1)!important;background:var(--farmi-ui-paper,var(--surface,#fff))!important;}
+#root .app .product-edit-modal .product-data-section .active-ingredient-row :is(input,select){height:var(--farmi-control-height,36px)!important;min-height:var(--farmi-control-height,36px)!important;}
+#root .app .product-edit-modal .product-data-section .active-ingredient-row>button{width:36px;height:var(--farmi-control-height,36px);min-height:var(--farmi-control-height,36px);}
+#root .app .product-edit-modal .product-data-section .product-data-empty{display:flex;gap:8px;align-items:center;padding:9px 10px;border-radius:8px;background:var(--farmi-pro-soft,var(--primary-soft,#e7f2ee));color:var(--farmi-ui-caption,var(--muted,#64748b));font-size:12px;}
+@media(max-width:600px){
+ #root .app .product-edit-modal .product-data-section .active-ingredient-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 36px;gap:8px;}
+ #root .app .product-edit-modal .product-data-section .active-ingredient-row label:first-child{grid-column:1/-1;}
+ #root .app .product-edit-modal .product-data-section .active-ingredients-actions{margin-left:auto;}
+}
+@media(max-width:360px){#root .app .product-edit-modal .product-data-section .active-ingredient-add-btn{width:auto;}}

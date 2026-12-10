@@ -1,3 +1,6 @@
+## 10 diciembre — diseño uniforme en ficha de producto
+- Se aplica la propuesta visual aprobada exclusivamente a Ubicación física y Principios activos: encabezado suave, icono a la izquierda, título y descripción apilados, botones verdes de igual tamaño, mismos campos, bordes y estados vacíos. Reutiliza clases existentes y tokens de tema, con adaptación móvil. No cambia tamaño del modal, asistente farmacológico ni lógica de guardado. CI y preview pendientes.
+
 ## POS — Imprimir pedido junto a Guardar pedido
 - Se agrega botón contiguo en la zona de cobro, con el diálogo de formatos compartido de Pedidos (formato habitual o ticket). Imprime el carrito actual como Borrador, con descuentos, cliente, RTN y total mostrado en POS; no guarda, no consume correlativo, no vacía carrito ni reserva existencias. Se conserva Guardar pedido y Cobrar. Se añade regresión de alineación, impresión, cancelación y ausencia de escrituras. CI y preview pendientes; producción intacta.
 
