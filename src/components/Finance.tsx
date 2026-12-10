@@ -1,3 +1,4 @@
+import {FarmiFilterBar,FarmiFilterField} from './FarmiFilters';
 import {FarmiTable} from './FarmiTable';
 import {SummaryIndicatorIcon} from './SummaryIndicatorIcon';
 import {spanishTextProps} from '../services/spanishAccents';
@@ -207,14 +208,15 @@ function ReceivedPurchases({purchases}:{purchases:PurchaseRecord[]}) {
       <article className="card metric"><div className="metric-top"><span>Compras en efectivo</span><Wallet size={18}/></div><strong>{money(cash)}</strong></article>
       <article className="card metric"><div className="metric-top"><span>Compras a crédito</span><Clock3 size={18}/></div><strong>{money(credit)}</strong></article>
     </div>
-    <section className="card purchase-list-filters" aria-label="Filtros de compras recibidas">
-      <div className="purchase-list-filter-search"><Search size={16}/><input aria-label="Buscar compras recibidas" placeholder="Buscar proveedor, factura o nota..." value={query} onChange={e=>{setQuery(e.target.value);page.setPage(1);}}/></div>
-      <label>Proveedor<select aria-label="Proveedor" value={supplier} onChange={e=>{setSupplier(e.target.value);page.setPage(1);}}><option value="">Todos los proveedores</option>{suppliers.map(s=><option key={s}>{s}</option>)}</select></label>
-      <label>Forma de pago<select aria-label="Forma de pago" value={payment} onChange={e=>{setPayment(e.target.value);page.setPage(1);}}><option value="">Todas</option><option>Efectivo</option><option>Transferencia</option><option>Crédito</option></select></label>
-      <label>Desde<input aria-label="Desde" type="date" value={from} max={to||undefined} onChange={e=>{setFrom(e.target.value);page.setPage(1);}}/></label>
-      <label>Hasta<input aria-label="Hasta" type="date" value={to} min={from||undefined} onChange={e=>{setTo(e.target.value);page.setPage(1);}}/></label>
+    <FarmiFilterBar label="Filtros de compras recibidas">
+      
+      <FarmiFilterField label="Proveedor" icon="supplier"><select aria-label="Proveedor" value={supplier} onChange={e=>{setSupplier(e.target.value);page.setPage(1);}}><option value="">Todos los proveedores</option>{suppliers.map(s=><option key={s}>{s}</option>)}</select></FarmiFilterField>
+      <FarmiFilterField label="Forma de pago" icon="payment"><select aria-label="Forma de pago" value={payment} onChange={e=>{setPayment(e.target.value);page.setPage(1);}}><option value="">Todas</option><option>Efectivo</option><option>Transferencia</option><option>Crédito</option></select></FarmiFilterField>
+      <FarmiFilterField label="Desde" icon="date"><input aria-label="Desde" type="date" value={from} max={to||undefined} onChange={e=>{setFrom(e.target.value);page.setPage(1);}}/></FarmiFilterField>
+      <FarmiFilterField label="Hasta" icon="date"><input aria-label="Hasta" type="date" value={to} min={from||undefined} onChange={e=>{setTo(e.target.value);page.setPage(1);}}/></FarmiFilterField>
       <button type="button" className="secondary purchase-list-clear" onClick={clear}>Limpiar filtros</button>
-    </section>
+    </FarmiFilterBar>
+      <div className="card farmi-filter-search-row"><div className="purchase-list-filter-search"><Search size={16}/><input aria-label="Buscar compras recibidas" placeholder="Buscar proveedor, factura o nota..." value={query} onChange={e=>{setQuery(e.target.value);page.setPage(1);}}/></div></div>
     <section className="card table-wrap finance-table">
       <div className="card-title"><div><h3>Historial de compras</h3><p>{filtered.length} {filtered.length===1?'compra encontrada':'compras encontradas'}</p></div><ListExportActions title="Compras recibidas" rows={filtered} columns={[{title:'Fecha de recepción',value:p=>formatDate(p.date)},{title:'Proveedor',value:p=>p.supplier},{title:'N.º de factura',value:p=>p.invoiceNumber||'—'},{title:'Forma de pago',value:p=>p.paymentMethod},{title:'Total',value:p=>p.total}]}/></div>
       {filtered.length===0?<div className="cart-empty">{purchases.length?'No hay compras que coincidan con los filtros.':'Todavía no hay compras recibidas.'}</div>:<div className="purchase-record-table-wrap"><FarmiTable className="purchase-record-table"><thead><tr><th>Fecha de recepción</th><th>Proveedor</th><th>N.º de factura</th><th>Forma de pago</th><th style={{textAlign:'right'}}>Total</th></tr></thead><tbody>{page.rows.map(p=><tr key={p.id}><td>{formatDate(p.date)}</td><td>{p.supplier||'—'}</td><td>{p.invoiceNumber||'—'}</td><td>{p.paymentMethod}</td><td style={{textAlign:'right'}}><strong>{money(p.total)}</strong></td></tr>)}</tbody></FarmiTable></div>}

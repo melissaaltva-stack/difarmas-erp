@@ -1,3 +1,4 @@
+import {FarmiFilterBar,FarmiFilterField} from './FarmiFilters';
 import {FarmiTable} from './FarmiTable';
 import {spanishTextProps} from '../services/spanishAccents';
 import { type SaveFinance, validMoney } from '../services/financeService';
@@ -141,15 +142,16 @@ export function Customers({customers,setCustomers,receivables,setReceivables,tra
   };
   const toggleActive=(customer:Customer)=>setCustomers(current=>current.map(c=>c.id===customer.id?{...c,active:!c.active}:c));
   return <div className="content customers-page directory-page">
-    <div className="inventory-toolbar card customer-search-toolbar directory-search-toolbar"><div className="customer-search-actions-row"><div className="search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar por código, nombre, RTN, teléfono o correo..."/></div><span className="count">{activeSection==='clientes'?filtered.length+' de '+customers.length+' clientes':receivables.filter(item=>item.total>item.paid).length+' cuentas pendientes'}</span><button className="primary" onClick={startNew}><Plus size={17}/> Nuevo cliente</button></div></div>
-    {activeSection==='clientes'?<>
-    <div className="card farmi-filter-bar directory-filter-bar">
-      <label>Estado<select aria-label="Filtrar clientes por estado" value={statusFilter} onChange={e=>setStatusFilter(e.target.value as typeof statusFilter)}><option>Todos</option><option>Activo</option><option>Inactivo</option></select></label>
-      <label>Tipo de cliente<select aria-label="Filtrar por tipo de cliente" value={typeFilter} onChange={e=>setTypeFilter(e.target.value as typeof typeFilter)}><option>Todos</option><option>Persona natural</option><option>Persona jurídica</option></select></label>
-      <label>Términos de pago<select aria-label="Filtrar por términos de pago" value={termsFilter} onChange={e=>setTermsFilter(e.target.value as typeof termsFilter)}><option>Todos</option><option>Contado</option><option>Crédito</option></select></label>
+    {activeSection==='clientes'&&<>    <FarmiFilterBar label="Filtros de clientes">
+      <FarmiFilterField label="Estado" icon="status"><select aria-label="Filtrar clientes por estado" value={statusFilter} onChange={e=>setStatusFilter(e.target.value as typeof statusFilter)}><option>Todos</option><option>Activo</option><option>Inactivo</option></select></FarmiFilterField>
+      <FarmiFilterField label="Tipo de cliente" icon="user"><select aria-label="Filtrar por tipo de cliente" value={typeFilter} onChange={e=>setTypeFilter(e.target.value as typeof typeFilter)}><option>Todos</option><option>Persona natural</option><option>Persona jurídica</option></select></FarmiFilterField>
+      <FarmiFilterField label="Términos de pago" icon="payment"><select aria-label="Filtrar por términos de pago" value={termsFilter} onChange={e=>setTermsFilter(e.target.value as typeof termsFilter)}><option>Todos</option><option>Contado</option><option>Crédito</option></select></FarmiFilterField>
       <button type="button" className="secondary" onClick={()=>{setStatusFilter('Todos');setTypeFilter('Todos');setTermsFilter('Todos');setQuery('');}}>Limpiar filtros</button>
       <span className="count">{filtered.length} {filtered.length===1?'resultado':'resultados'}</span>
-    </div>
+    </FarmiFilterBar></>}
+    <div className="inventory-toolbar card customer-search-toolbar directory-search-toolbar"><div className="customer-search-actions-row"><div className="search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar por código, nombre, RTN, teléfono o correo..."/></div><span className="count">{activeSection==='clientes'?filtered.length+' de '+customers.length+' clientes':receivables.filter(item=>item.total>item.paid).length+' cuentas pendientes'}</span><button className="primary" onClick={startNew}><Plus size={17}/> Nuevo cliente</button></div></div>
+    {activeSection==='clientes'?<>
+
     <div className="inventory-alerts directory-metrics">
       <div className="card alert-card"><UsersRound size={18}/><div><strong>{customers.length} registrados</strong><small>Todos los clientes guardados en el ERP.</small></div></div>
       <div className="card alert-card"><CheckCircle2 size={18}/><div><strong>{customers.filter(c=>c.active).length} activos</strong><small>Disponibles para futuras operaciones.</small></div></div>

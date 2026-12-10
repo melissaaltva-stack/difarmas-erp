@@ -1,3 +1,4 @@
+import {FarmiFilterBar,FarmiFilterField} from './FarmiFilters';
 import {FarmiTable} from './FarmiTable';
 import {productLocationLabel} from '../services/productLocations';
 import {buildCatalogSearchIndex,searchCatalog} from '../services/catalogSearch';
@@ -124,12 +125,13 @@ export function StandardInvoice({products,customers,sales,settings,payment,setPa
  {showHistory&&<div className="invoice-history-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setShowHistory(false);}}>
  <section className="card invoice-history invoice-history-modal" role="dialog" aria-modal="true" aria-labelledby="invoice-history-title">
   <div className="invoice-history-heading"><div><h3 id="invoice-history-title">Historial de facturas</h3><span>{invoiceHistory.length} registros</span></div><button type="button" className="icon-button" aria-label="Cerrar historial de facturas" onClick={()=>setShowHistory(false)}><X size={18}/></button></div>
-  <div className="invoice-history-filters">
-   <label>Desde<input type="date" value={historyFrom} max={historyTo||undefined} onChange={e=>{setHistoryFrom(e.target.value);setHistoryPage(1);}}/></label>
-   <label>Hasta<input type="date" value={historyTo} min={historyFrom||undefined} onChange={e=>{setHistoryTo(e.target.value);setHistoryPage(1);}}/></label>
-   <div className="invoice-search"><Search size={17}/><input value={historySearch} onChange={e=>{setHistorySearch(e.target.value);setHistoryPage(1);}} placeholder="Buscar por número o cliente"/></div>
+  <FarmiFilterBar label="Filtros del historial de facturas">
+   <FarmiFilterField label="Desde" icon="date"><input type="date" value={historyFrom} max={historyTo||undefined} onChange={e=>{setHistoryFrom(e.target.value);setHistoryPage(1);}}/></FarmiFilterField>
+   <FarmiFilterField label="Hasta" icon="date"><input type="date" value={historyTo} min={historyFrom||undefined} onChange={e=>{setHistoryTo(e.target.value);setHistoryPage(1);}}/></FarmiFilterField>
+   
    <div className="invoice-history-filter-actions"><button className="secondary" type="button" onClick={()=>{setHistoryFrom(today().slice(0,7)+'-01');setHistoryTo(today());setHistorySearch('');setHistoryPage(1);}}>Este mes</button><button className="secondary" type="button" onClick={()=>{setHistoryFrom('');setHistoryTo('');setHistorySearch('');setHistoryPage(1);}}>Todo el historial</button></div>
-  </div>
+  </FarmiFilterBar>
+  <div className="farmi-filter-search-row"><div className="invoice-search"><Search size={17}/><input value={historySearch} onChange={e=>{setHistorySearch(e.target.value);setHistoryPage(1);}} placeholder="Buscar por número o cliente"/></div></div>
   {invoiceHistory.length===0?<p className="muted">No hay facturas para los filtros seleccionados.</p>:<>
    <div className="table-wrap"><FarmiTable><thead><tr><th>Factura</th><th>Fecha</th><th>Cliente</th><th>Pago</th><th>Total</th><th>Acciones</th></tr></thead><tbody>{visibleInvoiceHistory.map(s=><tr key={s.id}><td>{s.invoiceNumber}</td><td>{new Date(s.date).toLocaleDateString('es-HN')}</td><td>{s.customer||'Consumidor Final'}</td><td>{salePaymentLabel(s)}</td><td>{money(s.total)}</td><td><div className="invoice-history-actions"><button className="icon-button" type="button" title="Reimprimir" aria-label="Reimprimir" onClick={()=>printInvoice(s)}><Printer size={16}/></button><button className="icon-button" type="button" title="Ver detalle" aria-label="Ver detalle" onClick={()=>{setReprintPaper(null);setSelectedInvoice(s);}}><FileText size={16}/></button></div></td></tr>)}</tbody></FarmiTable></div>
    <div className="invoice-history-pagination"><span>Mostrando {(historyPage-1)*historyPageSize+1}–{Math.min(historyPage*historyPageSize,invoiceHistory.length)} de {invoiceHistory.length}</span><div><button className="secondary" type="button" disabled={historyPage<=1} onClick={()=>setHistoryPage(page=>Math.max(1,page-1))}>Anterior</button><span>Página {historyPage} de {historyPageCount}</span><button className="secondary" type="button" disabled={historyPage>=historyPageCount} onClick={()=>setHistoryPage(page=>Math.min(historyPageCount,page+1))}>Siguiente</button></div></div>
