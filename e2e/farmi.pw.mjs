@@ -3765,3 +3765,23 @@ test('inventory has a dedicated location column with multiple assignments and em
  await expect(table.locator('tbody tr')).toHaveCount(1);
  expect(backend.commits()).toBe(0);
 });
+
+test('core operational lists use the same FarmiTable typography and header across modules',async({page})=>{
+ const supplier={id:71,name:'Proveedor de diseño',contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true};
+ const fixture={...visualFixture,suppliers:[supplier],purchases:[{id:1,supplier:supplier.name,total:100,paymentMethod:'Efectivo',date:'2026-12-01T12:00:00Z',invoiceNumber:'F-1'}]};
+ const backend=await setup(page,{fixture});backend.release();await openPos(page);
+ const snapshots=[];
+ for(const [parent,child,title,selector] of [
+  ['Inventario',null,'Inventario','.inventory-products-table'],
+  ['Clientes','Registros de clientes','Clientes','.customer-table-wrap table'],
+  ['Compras','Registros de proveedores','Proveedores','.customer-table-wrap table'],
+  ['Finanzas','Compras recibidas','Compras recibidas','.farmi-received-purchases-page table'],
+ ]){
+  await visualNavigate(page,parent,child,title,false);
+  const table=page.locator(selector).first();
+  await expect(table).toBeVisible();await expect(table).toHaveAttribute('data-farmi-list','true');
+  snapshots.push(await table.evaluate(el=>{const h=getComputedStyle(el.querySelector('thead th')),d=getComputedStyle(el.querySelector('tbody td'));return {headerBackground:h.backgroundColor,headerColor:h.color,headerSize:h.fontSize,headerWeight:h.fontWeight,headerPadding:h.padding,bodySize:d.fontSize,bodyLineHeight:d.lineHeight,bodyPadding:d.padding};}));
+ }
+ expect(snapshots.every(s=>s.headerBackground===snapshots[0].headerBackground&&s.headerColor===snapshots[0].headerColor&&s.headerSize==='12px'&&s.headerWeight==='700'&&s.bodySize==='13px'&&s.bodyLineHeight===snapshots[0].bodyLineHeight&&s.bodyPadding===snapshots[0].bodyPadding)).toBe(true);
+ expect(backend.commits()).toBe(0);
+});

@@ -7,6 +7,7 @@ import './ui-system.css';
 import './business-design.css';
 import './sales-priority.css';
 import './sales-document.css';
+import './farmi-list.css';
 import {installGlobalSpellcheck} from './services/spanishAccents';
 
 import {installDialogDragging} from './services/dialogDragging';

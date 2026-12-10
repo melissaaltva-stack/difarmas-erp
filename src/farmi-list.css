@@ -1,0 +1,77 @@
+/* Default operational listing contract. Screen only; widths, sorting, row
+   actions, data and printing remain owned by each module. Use FarmiTable. */
+@media screen {
+ :root{
+  --farmi-list-heading-font:12px;
+  --farmi-list-cell-font:13px;
+  --farmi-list-meta-font:12px;
+  --farmi-list-cell-padding:7px 6px;
+  --farmi-list-row-even:var(--farmi-pro-soft);
+  --farmi-list-row-odd:var(--farmi-ui-paper);
+  --farmi-list-row-hover:var(--farmi-pro-head);
+  --farmi-list-action-size:34px;
+ }
+ #root .app table.farmi-table.farmi-table--list[data-farmi-list="true"]{
+  width:100%;border-spacing:0;font-variant-numeric:tabular-nums;
+ }
+ #root .app table.farmi-table.farmi-table--list[data-farmi-list="true"] > thead > tr > th{
+  box-sizing:border-box;
+  background:var(--farmi-pro-head)!important;
+  color:var(--farmi-ui-caption)!important;
+  font-size:var(--farmi-list-heading-font)!important;
+  font-weight:700!important;
+  line-height:1.35!important;
+  text-transform:uppercase;
+  letter-spacing:.015em!important;
+  padding:var(--farmi-list-cell-padding)!important;
+  vertical-align:middle;
+  border-bottom:1px solid var(--farmi-ui-line)!important;
+ }
+ #root .app table.farmi-table.farmi-table--list[data-farmi-list="true"] > tbody > tr > td{
+  box-sizing:border-box;
+  font-size:var(--farmi-list-cell-font)!important;
+  line-height:1.4!important;
+  padding:var(--farmi-list-cell-padding)!important;
+  border-bottom:1px solid var(--farmi-ui-line)!important;
+  vertical-align:middle!important;
+ }
+ #root .app table.farmi-table.farmi-table--list[data-farmi-list="true"] > tbody > tr > td small{
+  font-size:var(--farmi-list-meta-font)!important;
+ }
+ #root .app table.farmi-table.farmi-table--list[data-farmi-list="true"] > tbody > tr:nth-child(odd):not([aria-selected="true"]):not(.selected):not(.active){
+  background-color:var(--farmi-list-row-odd);
+ }
+ #root .app table.farmi-table.farmi-table--list[data-farmi-list="true"] > tbody > tr:nth-child(even):not([aria-selected="true"]):not(.selected):not(.active){
+  background-color:var(--farmi-list-row-even);
+ }
+ #root .app table.farmi-table.farmi-table--list[data-farmi-list="true"] > tbody > tr:hover:not([aria-selected="true"]):not(.selected):not(.active) > td{
+  background-color:var(--farmi-list-row-hover);
+ }
+ #root .app table.farmi-table.farmi-table--list[data-farmi-list="true"] > tbody > tr > td :is(.icon-btn,.icon-button):has(> svg:only-child):not(:has(span)){
+  width:var(--farmi-list-action-size);min-width:var(--farmi-list-action-size);
+  height:var(--farmi-list-action-size);min-height:var(--farmi-list-action-size);
+  display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;
+  padding:0;border-radius:var(--farmi-control-radius);
+ }
+ #root .app table.farmi-table.farmi-table--list[data-farmi-list="true"] > tbody > tr > td :is(.icon-btn,.icon-button)>svg{
+  width:16px;height:16px;flex-shrink:0;
+ }
+ #root .app table.farmi-table.farmi-table--list[data-farmi-list="true"] > :is(thead,tbody) > tr > :is(th,td) input[type="checkbox"]{
+  accent-color:var(--farmi-ui-primary,#16856b);
+ }
+ #root .app :is(.farmi-list-pagination,.inventory-movement-pagination){
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  flex-wrap:wrap;padding:8px 6px;border-top:1px solid var(--farmi-ui-line);
+  font-size:var(--farmi-list-meta-font);
+ }
+ #root .app :is(.farmi-list-pagination,.inventory-movement-pagination)>div{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+ }
+ #root .app :is(.farmi-list-pagination,.inventory-movement-pagination)>div>button{
+  min-height:var(--farmi-control-height);margin:0;
+ }
+ @media(max-width:560px){
+  #root .app :is(.farmi-list-pagination,.inventory-movement-pagination){justify-content:center;text-align:center;}
+  #root .app :is(.farmi-list-pagination,.inventory-movement-pagination)>div{justify-content:center;}
+ }
+}

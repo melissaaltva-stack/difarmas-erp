@@ -1,3 +1,6 @@
+## 10 diciembre — tabla predeterminada de Farmi
+- Se crea FarmiTable (tabla HTML semántica con clases centrales) y farmi-list.css con tokens de cabecera, tipografía, espaciado compacto, filas alternas, hover, iconos y paginación; compatible con tema claro/oscuro. Se aplica a 70 tablas operativas en 25 componentes (inventario, clientes, proveedores, compras, pedidos, cotizaciones, facturación, POS, finanzas, contabilidad, RRHH, gestión, auditoría, tienda y otros). Los formularios de documentos, recibos, catálogo imprimible y plantillas de impresión conservan su propio diseño. Se conservan columnas, filtros, selección, orden, permisos y acciones existentes. Los nuevos listados deben usar FarmiTable y los componentes compartidos ListPagination/ListExportActions cuando correspondan. Regresión visual multi-módulo añadida; CI y preview pendientes. Producción intacta.
+
 ## 10 diciembre — compactar columnas de inventario
 - Ancho mínimo de tabla de 1188 a 1020 px. Selección 32, precios 88 cada uno, stock 72, ubicación 132, vencimiento 112, acciones 132; producto conserva ancho flexible. Se reduce padding a 7×6 px, sin reducir botones 34×34 ni tipografía general. Desplazamiento horizontal local en pantallas estrechas. Se refuerza regresión de geometría para exigir tabla sin recorte en viewport 1440. CI y preview pendientes. Producción intacta.
 
