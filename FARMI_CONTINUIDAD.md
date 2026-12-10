@@ -1,3 +1,6 @@
+## 10 diciembre — Ubicaciones exclusivamente para contenedores
+- Se elimina de Ubicaciones el listado de productos, los indicadores de productos y las herramientas de asignación/filtro de productos. Queda el listado paginado de contenedores (registrados y utilizados), búsqueda y registro en ventana. Se conserva asignación masiva mediante botón en listado de productos del inventario y selección existente, con ventana compacta; filtros y exportación de productos permanecen en Inventario. No se eliminan ubicaciones ni se alteran existencias. CI y preview pendientes.
+
 ## 10 diciembre — rediseño de Ubicaciones físicas
 - Diseño aprobado aplicado: encabezado compacto y registro de contenedores en ventana, cuatro indicadores calculados a partir de productos activos y contenedores registrados/en uso, herramientas separadas de asignación y filtros, buscador por producto/código/laboratorio/ubicación, tabla y exportación PDF/Excel del resultado filtrado. Se conserva asignación masiva confirmada y permisos. Se evita duplicar acciones e importar datos sin un flujo validado; no se añade botón de importación ilustrativo. No se modifica stock ni producción. Pruebas y preview pendientes.
 

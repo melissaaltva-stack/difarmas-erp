@@ -883,3 +883,6 @@
 #root .app .physical-container-dialog form label{display:grid;gap:6px;}
 @media(max-width:1000px){#root .app .physical-location-metrics{grid-template-columns:repeat(2,minmax(0,1fr));}#root .app .physical-location-assignment{grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media(max-width:540px){#root .app .physical-location-assignment{grid-template-columns:1fr;}#root .app .physical-location-filter{grid-template-columns:1fr;}#root .app .physical-location-metric{gap:6px;padding:8px;}#root .app .physical-location-metric .physical-location-icon{width:28px;height:28px;flex-basis:28px;}#root .app .physical-location-search{max-width:none;flex-basis:100%;}}
+
+#root .app .physical-location-results .physical-container-table{min-width:0;width:100%;}
+#root .app .physical-container-table .physical-location-icon{width:30px;height:30px;flex-basis:30px;border-radius:8px;}
