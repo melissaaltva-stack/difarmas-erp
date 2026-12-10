@@ -1,3 +1,6 @@
+import {useId} from 'react';
+import {resolveDocumentCustomer} from '../services/customerDocumentCode';
+import {CustomerCodeField} from './CustomerCodeField';
 import {FarmiTable} from './FarmiTable';
 import {OrderPrintDialog} from './OrderPrintDialog';
 import {productLocationLabel} from '../services/productLocations';
@@ -16,12 +19,14 @@ import { dateKey, localDateKey } from '../utils/dates';
 
 const money=(value:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL',maximumFractionDigits:2}).format(value);
 const orderDate=(value:string)=>{const date=new Date(value);return Number.isNaN(date.getTime())?'—':date.toLocaleString('es-HN');};
-function OrderEditor({settings,products,customers,initialItems,initialCustomer='',initialRtn='',initialDate,initialPrintDetails,initialPriceList,orderNumber='',saveLabel='Guardar pedido',onSave,onCancel,onPrinted,onDraftChange,onCreateCustomer}:{settings:ErpSettings;products:Product[];customers:Customer[];initialItems:CartItem[];initialCustomer?:string;initialRtn?:string;initialDate?:string;initialPrintDetails?:OrderPrintDetails;initialPriceList?:OrderDraft['priceList'];orderNumber?:string;saveLabel?:string;onSave:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails)=>boolean|Promise<boolean>;onCancel?:()=>void;onPrinted?:()=>void;onDraftChange?:(items:CartItem[],customer:string,rtn:string,priceList:NonNullable<OrderDraft['priceList']>)=>void;onCreateCustomer:(customer:Customer)=>void}){
+function OrderEditor({settings,products,customers,initialItems,initialCustomer='',initialRtn='',initialCode,initialDate,initialPrintDetails,initialPriceList,orderNumber='',saveLabel='Guardar pedido',onSave,onCancel,onPrinted,onDraftChange,onCreateCustomer}:{settings:ErpSettings;products:Product[];customers:Customer[];initialItems:CartItem[];initialCustomer?:string;initialRtn?:string;initialCode?:string;initialDate?:string;initialPrintDetails?:OrderPrintDetails;initialPriceList?:OrderDraft['priceList'];orderNumber?:string;saveLabel?:string;onSave:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails)=>boolean|Promise<boolean>;onCancel?:()=>void;onPrinted?:()=>void;onDraftChange?:(items:CartItem[],customer:string,rtn:string,priceList:NonNullable<OrderDraft['priceList']>,customerCode:string)=>void;onCreateCustomer:(customer:Customer)=>void}){
+ const customerCodeId=useId();
  const [items,setItems]=useState<CartItem[]>(()=>initialItems.map(item=>({...item})));
  const [customer,setCustomer]=useState(initialCustomer);
  const [customerSearch,setCustomerSearch]=useState(initialCustomer);
  const [customerPickerOpen,setCustomerPickerOpen]=useState(false);
  const [customerRtn,setCustomerRtn]=useState(initialRtn);
+ const [customerCode,setCustomerCode]=useState(()=>initialCode??resolveDocumentCustomer(customers,initialCustomer,initialRtn)?.code??'');
  const [savingOrder,setSavingOrder]=useState(false);const savingOrderRef=useRef(false);
  const [query,setQuery]=useState('');
  const [notice,setNotice]=useState('');
@@ -34,12 +39,12 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
  const [includeNotes,setIncludeNotes]=useState(initialPrintDetails?.includeNotes??true);
  const [invoiceDate]=useState(()=>initialPrintDetails?.date??(initialDate?dateKey(initialDate):localDateKey()));
  const [maxDate,setMaxDate]=useState(initialPrintDetails?.due??invoiceDate);
- useEffect(()=>{onDraftChange?.(items,customer,customerRtn,priceList);},[items,customer,customerRtn,priceList]);
+ useEffect(()=>{onDraftChange?.(items,customer,customerRtn,priceList,customerCode);},[items,customer,customerRtn,priceList,customerCode]);
  const results=useMemo(()=>products.filter(product=>!product.archivedAt&&product.stock>0&&[product.code,product.name,product.laboratory,product.category,product.presentation,productLocationLabel(product),...(product.activeIngredients??[])].join(' ').toLocaleLowerCase('es').includes(query.trim().toLocaleLowerCase('es'))).slice(0,8),[products,query]);
  const {subtotal,taxTotal,total}=orderAmounts(items);
  const addProduct=(product:Product)=>{setItems(current=>{const found=current.find(item=>item.id===product.id&&item.saleUnit===undefined);if(found)return current.map(item=>item===found?{...item,qty:item.qty+1}:item);return [...current,{...product,qty:1,price:priceList==='Precio de venta mayoreo'?product.wholesale:product.retail}];});setQuery('');};
  const updateLine=(index:number,patch:Partial<CartItem>)=>setItems(current=>current.map((item,i)=>i===index?{...item,...patch}:item));
- const selectedCustomer=customers.find(c=>customerRtn.trim()?c.rtn===customerRtn.trim():c.name===customer);
+ const selectedCustomer=resolveDocumentCustomer(customers,customer,customerRtn,customerCode);
  const originalCustomer=customer.trim()===initialCustomer.trim()&&customerRtn.trim()===initialRtn.trim();
  const contact=originalCustomer&&initialPrintDetails?initialPrintDetails:{
   customerPhone:selectedCustomer?.phone,
@@ -68,8 +73,8 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
     </div>
     <div className="invoice-field invoice-customer-field">
      <CustomerSearchInput id="order-customer" label="Cliente" customers={customers} query={customerSearch} open={customerPickerOpen} onOpenChange={setCustomerPickerOpen}
-      onQueryChange={value=>{setCustomerSearch(value);setCustomer('');setCustomerRtn('');}}
-      onSelect={selectedCustomer=>{setCustomer(selectedCustomer?.name??'');setCustomerSearch(selectedCustomer?.name??'Consumidor Final');setCustomerRtn(selectedCustomer?.rtn??'');}}
+      onQueryChange={value=>{setCustomerCode('');setCustomerSearch(value);setCustomer('');setCustomerRtn('');}}
+      onSelect={selectedCustomer=>{setCustomerCode(selectedCustomer?.code??'');setCustomer(selectedCustomer?.name??'');setCustomerSearch(selectedCustomer?.name??'Consumidor Final');setCustomerRtn(selectedCustomer?.rtn??'');}}
       onRegisterNew={()=>setNewCustomer(true)} includeConsumerFinal placeholder="Buscar cliente por nombre, código o RTN">
       <div className="invoice-payment-inline"><label className="field-label">Forma de pago</label><select value={payment} onChange={e=>setPayment(e.target.value)}><option>Efectivo</option><option>Transferencia</option><option>Crédito</option></select></div>
      </CustomerSearchInput>
@@ -78,9 +83,9 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
      <div className="invoice-field invoice-field-price"><label className="field-label">Precio de venta</label><select value={priceList} onChange={e=>setPriceList(e.target.value as NonNullable<OrderDraft['priceList']>)}><option>Precio de venta 1</option><option>Precio de venta mayoreo</option></select></div>
      <div className="invoice-field invoice-field-address"><label className="field-label">Dirección</label><input value={printDetails.customerAddress??''} readOnly placeholder="Dirección del cliente"/></div>
      <div className="invoice-field invoice-field-phone"><label className="field-label">Teléfono</label><input value={printDetails.customerPhone??''} readOnly placeholder="Teléfono del cliente"/></div>
-     <div className="invoice-field invoice-field-rtn"><label className="field-label">RTN</label><input value={customerRtn} onChange={e=>setCustomerRtn(e.target.value)} placeholder="RTN del cliente"/></div>
+     <CustomerCodeField id={customerCodeId} value={customerCode}/><div className="invoice-field invoice-field-rtn"><label className="field-label">RTN</label><input value={customerRtn} onChange={e=>{setCustomerRtn(e.target.value);setCustomerCode(resolveDocumentCustomer(customers,customer,e.target.value,customerCode)?.code??'');}} placeholder="RTN del cliente"/></div>
     </div></div>
-    {newCustomer&&<RegisterCustomerModal customers={customers} onClose={()=>setNewCustomer(false)} onSave={customerRecord=>{onCreateCustomer(customerRecord);setCustomer(customerRecord.name);setCustomerSearch(customerRecord.name);setCustomerPickerOpen(false);setCustomerRtn(customerRecord.rtn??'');setNewCustomer(false);}}/>}
+    {newCustomer&&<RegisterCustomerModal customers={customers} onClose={()=>setNewCustomer(false)} onSave={customerRecord=>{onCreateCustomer(customerRecord);setCustomerCode(customerRecord.code??'');setCustomer(customerRecord.name);setCustomerSearch(customerRecord.name);setCustomerPickerOpen(false);setCustomerRtn(customerRecord.rtn??'');setNewCustomer(false);}}/>}
    </section>
    <DocumentProductSearch value={query} onChange={setQuery}>
     {results.map(product=><DocumentProductResult key={product.id} product={product} price={money(priceList==='Precio de venta mayoreo'?product.wholesale:product.retail)} disabled={product.stock<=0} onAdd={()=>addProduct(product)}/>)}
@@ -174,7 +179,7 @@ function OrdersEditor({settings,orders,onDelete,onInvoice,userId,products,custom
     <button type="button" className="orders-tab-add" onClick={addDraft} disabled={!remoteReady}><Plus size={15}/> Nuevo</button>
    </div>
    <div className="orders-tab-content">
-    {newDrafts.map(draft=><div key={'new:'+draft.id} className="orders-tab-panel" hidden={activeTab!=='new:'+draft.id}><OrderEditor settings={settings} products={products} customers={customers} initialItems={draft.items} initialCustomer={draft.customer} initialRtn={draft.customerRtn} initialPriceList={draft.priceList} onDraftChange={(items,customer,customerRtn,priceList)=>setNewDrafts(current=>current.map(item=>item.id===draft.id?{...item,items,customer,customerRtn,priceList}:item))} onCreateCustomer={onCreateCustomer} onPrinted={addDraft} onCancel={()=>{if(window.confirm('¿Cancelar y descartar este borrador de pedido?'))closeTab('new:'+draft.id);}} onSave={async(items,customer,rtn,total,details)=>{
+    {newDrafts.map(draft=><div key={'new:'+draft.id} className="orders-tab-panel" hidden={activeTab!=='new:'+draft.id}><OrderEditor settings={settings} products={products} customers={customers} initialItems={draft.items} initialCustomer={draft.customer} initialRtn={draft.customerRtn} initialCode={draft.customerCode} initialPriceList={draft.priceList} onDraftChange={(items,customer,customerRtn,priceList,customerCode)=>setNewDrafts(current=>current.map(item=>item.id===draft.id?{...item,items,customer,customerRtn,priceList,customerCode}:item))} onCreateCustomer={onCreateCustomer} onPrinted={addDraft} onCancel={()=>{if(window.confirm('¿Cancelar y descartar este borrador de pedido?'))closeTab('new:'+draft.id);}} onSave={async(items,customer,rtn,total,details)=>{
       const saved=draft.id.startsWith('web-')?await onSaveWebOrder(items,customer,rtn,total,details,draft.id.slice(4)):onSaveOrder(items,customer,rtn,total,details);
       if(!saved)return false;
       const next=newDrafts.find(item=>item.id!==draft.id)??createDraft();

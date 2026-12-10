@@ -1,3 +1,5 @@
+import {resolveDocumentCustomer} from '../services/customerDocumentCode';
+import {CustomerCodeField} from './CustomerCodeField';
 import {FarmiTable} from './FarmiTable';
 import {productLocationLabel} from '../services/productLocations';
 import {quoteDefaults} from '../services/documentDesign';
@@ -95,7 +97,7 @@ const printQuote=(quote:QuoteRecord|null=selected)=>{
 };
 const paymentMethods=settings.paymentMethods?.filter(m=>m.active)??[{id:'cash',name:'Efectivo',kind:'cash' as const,active:true,requiresReference:false},{id:'transfer',name:'Transferencia',kind:'other' as const,active:true,requiresReference:true},{id:'credit',name:'Crédito',kind:'credit' as const,active:true,requiresReference:false}];const priceForQuote=(p:Product,list=priceList)=>Math.max(0,Number(list==='Precio de venta mayoreo'?p.wholesale:p.retail)||0);const activeCustomers=customers.filter(c=>c.active);const chosenClient=activeCustomers.find(c=>String(c.id)===client);const quoteMoney=quoteFinancials(lines,Number(discount)||0,products,settings.billingInfo?.isvRate??15);const {subtotal,lineDiscountTotal,quoteDiscount,taxTotal:quoteTaxTotal,total:quoteTotal}=quoteMoney;const normalizedTerm=term.trim().toLocaleLowerCase('es');const results=products.filter(p=>!p.archivedAt&&[p.name,p.code,p.category,p.laboratory,p.presentation,productLocationLabel(p),...(p.activeIngredients??[])].filter(Boolean).join(' ').toLocaleLowerCase('es').includes(normalizedTerm)).slice(0,8);
 const add=(p:Product)=>{setLines(old=>old.some(l=>l.id===p.id)?old.map(l=>l.id===p.id?{...l,qty:l.qty+1}:l):[...old,{id:p.id,name:p.name,code:p.code,qty:1,price:priceForQuote(p,priceList),discountPercent:0}]);setTerm("");};
-const startEdit=(q:QuoteRecord)=>{storeActiveDraft();const matchedCustomer=customers.find(c=>c.name===q.client);const data:QuoteDraftData={...createQuoteDraftData(),editingId:q.id,client:String(matchedCustomer?.id??''),customerSearch:matchedCustomer?.name??q.client,valid:q.valid,discount:String(q.discount),notes:q.notes??'',includeNotes:true,seller:q.seller??'General',payment:q.payment??'Efectivo',priceList:q.priceList??matchedCustomer?.priceList??'Precio de venta 1',lines:q.lines.map(line=>({...line}))};const id='quote-edit-'+q.id+'-'+Date.now();setDraftTabs(current=>[...current,{id,title:q.number,data}]);setActiveDraftTabId(id);applyDraftData(data);setSelected(null);setShowList(false);setCreating(true)}; const save=async()=>{
+const startEdit=(q:QuoteRecord)=>{storeActiveDraft();const matchedCustomer=resolveDocumentCustomer(customers,q.client);const data:QuoteDraftData={...createQuoteDraftData(),editingId:q.id,client:String(matchedCustomer?.id??''),customerSearch:matchedCustomer?.name??q.client,valid:q.valid,discount:String(q.discount),notes:q.notes??'',includeNotes:true,seller:q.seller??'General',payment:q.payment??'Efectivo',priceList:q.priceList??matchedCustomer?.priceList??'Precio de venta 1',lines:q.lines.map(line=>({...line}))};const id='quote-edit-'+q.id+'-'+Date.now();setDraftTabs(current=>[...current,{id,title:q.number,data}]);setActiveDraftTabId(id);applyDraftData(data);setSelected(null);setShowList(false);setCreating(true)}; const save=async()=>{
 if(saving)return;
 if(!lines.length){setSaveError('Agrega al menos un producto antes de guardar.');return;}
 const previous=editingId===null?undefined:quotes.find(x=>x.id===editingId);
@@ -320,6 +322,7 @@ return <div className="content standard-invoice quotes-page sales-document-page"
       <label className="field-label" htmlFor="quote-phone">Teléfono</label>
       <input id="quote-phone" value={chosenClient?.phone??''} readOnly placeholder="Teléfono del cliente"/>
      </div>
+     <CustomerCodeField id="quote-customer-code" value={chosenClient?.code??''}/>
      <div className="invoice-field invoice-field-rtn">
       <label className="field-label" htmlFor="quote-rtn">RTN</label>
       <input id="quote-rtn" value={chosenClient?.rtn??''} readOnly placeholder="RTN del cliente"/>

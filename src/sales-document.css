@@ -55,7 +55,7 @@
  #root .app .sales-document-page .invoice-notes-card textarea {width:100%!important;min-height:56px;max-width:none!important;resize:vertical}
  @media(min-width:1201px){
  #root .app .sales-document-page .invoice-top-fields-row {grid-template-columns:185px 160px 135px 135px!important}
- #root .app .sales-document-page .invoice-bottom-fields-row {grid-template-columns:150px minmax(0,360px) 170px 248px!important}
+ #root .app .sales-document-page .invoice-bottom-fields-row {grid-template-columns:minmax(125px,150px) minmax(0,1.5fr) minmax(100px,150px) minmax(110px,150px) minmax(125px,185px)!important}
  }
  @media(min-width:651px) and (max-width:1200px){
  #root .app .sales-document-page :is(.invoice-top-fields-row,.invoice-bottom-fields-row) {grid-template-columns:repeat(2,minmax(0,1fr))!important}
@@ -100,4 +100,9 @@
  #root .app .sales-document-page .sales-document-notes .document-notes-switch input[type="checkbox"]:focus-visible {outline:2px solid #0f766e;outline-offset:3px}
  #root .app .sales-document-page .sales-document-notes .document-notes-count {text-align:right}
  #root .app[data-theme="dark"] .sales-document-page .sales-document-notes .document-notes-switch input[type="checkbox"]:not(:checked){background:#52635b!important}
+}
+
+@media screen{
+ #root .app .sales-document-page .invoice-field-customer-code input[readonly],#root .app .checkout-customer-code input[readonly]{background:var(--farmi-ui-field)!important;color:var(--farmi-ui-ink)!important;cursor:default;}
+ #root .app .sales-document-page .invoice-field-customer-code{min-width:0;}
 }
