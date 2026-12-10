@@ -829,7 +829,7 @@
   }
   #root .app .inventory-products-scroll > .inventory-products-table {
     width:100% !important;
-    min-width:1008px !important;
+    min-width:1188px !important;
     table-layout:fixed !important;
     border-collapse:separate;
     border-spacing:0;
@@ -838,6 +838,7 @@
   #root .app .inventory-products-table col.inventory-col-product {width:auto}
   #root .app .inventory-products-table col.inventory-col-price {width:106px}
   #root .app .inventory-products-table col.inventory-col-stock {width:108px}
+  #root .app .inventory-products-table col.inventory-col-location {width:180px}
   #root .app .inventory-products-table col.inventory-col-expiry {width:144px}
   #root .app .inventory-products-table col.inventory-col-actions {width:144px}
   #root .app .inventory-products-table :is(th,td):nth-child(n) {
@@ -1821,3 +1822,13 @@
 }
 
 @media screen{#root .app .store-publication .store-status,#root .app .store-publication .store-filters{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:12px 0}#root .app .store-publication small{display:block}#root .app .store-publication .store-filters input{flex:1;min-width:160px}#root .app .store-publication table{min-width:760px}}
+
+@media screen {
+ #root .app .inventory-products-table .inventory-location-list{display:grid;gap:6px;min-width:0;}
+ #root .app .inventory-products-table .inventory-location-entry{display:flex;align-items:flex-start;gap:5px;min-width:0;line-height:1.35;white-space:normal;overflow-wrap:anywhere;}
+ #root .app .inventory-products-table .inventory-location-entry svg{flex:0 0 13px;margin-top:2px;color:var(--primary,#16735f);}
+ #root .app .inventory-products-table .inventory-location-entry>span{min-width:0;}
+ #root .app .inventory-products-table .inventory-location-entry strong{display:block;font-size:12px!important;font-weight:650;}
+ #root .app .inventory-products-table .inventory-location-entry small{display:block;margin-top:2px;font-size:11px!important;color:var(--farmi-ui-caption);}
+ #root .app .inventory-products-table .inventory-location-empty{color:var(--farmi-ui-caption);font-size:12px;}
+}

@@ -595,15 +595,16 @@ async function checkInventoryRowGeometry(page){
  const report=await table.evaluate(el=>{
   const bounds=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width}};
   const rows=Array.from(el.tBodies[0].rows).map(row=>{
-   const cells=Array.from(row.cells);
-   const expiry=bounds(cells[6]),actions=bounds(cells[7]);
-   const buttons=Array.from(cells[7].querySelectorAll('button')).map(bounds);
-   return {expiry,actions,buttons,expiryBadge:bounds(cells[6].querySelector('.stock')),position:getComputedStyle(cells[7]).position};
+   const expiryCell=row.querySelector('.inventory-expiry-cell'),actionsCell=row.querySelector('.inventory-actions-cell'),locationCell=row.querySelector('.inventory-location-cell');
+   const expiry=bounds(expiryCell),actions=bounds(actionsCell),location=bounds(locationCell);
+   const buttons=Array.from(actionsCell.querySelectorAll('button')).map(bounds);
+   return {expiry,actions,location,buttons,expiryBadge:bounds(expiryCell.querySelector('.stock')),position:getComputedStyle(actionsCell).position};
   });
   return {rows,pageWidth:document.documentElement.scrollWidth,viewport:innerWidth};
  });
  for(const row of report.rows){
   expect(row.position).toBe('static');
+  expect(row.location.right).toBeLessThanOrEqual(row.expiry.left+1);
   expect(row.actions.left).toBeGreaterThanOrEqual(row.expiry.right-1);
   expect(row.expiryBadge.right).toBeLessThanOrEqual(row.expiry.right+1);
   expect(row.expiryBadge.left).toBeGreaterThanOrEqual(row.expiry.left-1);
@@ -3746,5 +3747,20 @@ test('physical locations lists only containers and registers them separately',as
  await expect(section.locator('tbody tr')).toHaveCount(1);
  await page.setViewportSize({width:390,height:844});await expect(section).toBeVisible();
  expect(await section.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+ expect(backend.commits()).toBe(0);
+});
+
+test('inventory has a dedicated location column with multiple assignments and empty state',async({page})=>{
+ const fixture={...empty,products:[{...product,physicalLocations:[{container:'Estante 03',level:'2',compartment:'B'},{container:'Vitrina 02',level:'',compartment:''}]},{...product,id:2,code:'AUDIT-002',name:'Producto sin ubicación'}]};
+ const backend=await setup(page,{fixture});backend.release();await openPos(page);
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ const table=page.locator('.inventory-products-table');
+ await expect(table.getByRole('columnheader',{name:'Ubicación',exact:true})).toHaveCount(1);
+ const first=table.locator('tbody tr').first().locator('.inventory-location-cell');
+ await expect(first).toContainText('Estante 03');await expect(first).toContainText('Nivel 2 · Compartimento B');await expect(first).toContainText('Vitrina 02');
+ await expect(table.locator('tbody tr').nth(1).locator('.inventory-location-cell')).toHaveText('Sin asignar');
+ await expect(table.locator('tbody tr').first().locator('.product-cell')).not.toContainText('Estante 03');
+ await page.getByLabel('Contenedor de inventario').selectOption('Vitrina 02');
+ await expect(table.locator('tbody tr')).toHaveCount(1);
  expect(backend.commits()).toBe(0);
 });

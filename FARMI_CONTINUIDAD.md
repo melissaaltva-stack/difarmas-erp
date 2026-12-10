@@ -1,3 +1,6 @@
+## 10 diciembre — columna Ubicación en inventario
+- Nueva columna independiente entre Stock y Vencimiento, con contenedor, nivel, compartimento y múltiples ubicaciones, o Sin asignar. Se elimina el duplicado debajo del producto. Se conserva filtro, exportación y datos. Ancho de tabla y desplazamiento horizontal ajustados, sin alterar los anchos de Vencimiento y Acciones; regresión geométrica actualizada a selectores semánticos y nueva prueba de ubicaciones. CI y preview pendientes; producción intacta.
+
 ## 10 diciembre — Ubicaciones exclusivamente para contenedores
 - Se elimina de Ubicaciones el listado de productos, los indicadores de productos y las herramientas de asignación/filtro de productos. Queda el listado paginado de contenedores (registrados y utilizados), búsqueda y registro en ventana. Se conserva asignación masiva mediante botón en listado de productos del inventario y selección existente, con ventana compacta; filtros y exportación de productos permanecen en Inventario. No se eliminan ubicaciones ni se alteran existencias. CI y preview pendientes.
 
