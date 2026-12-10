@@ -3856,3 +3856,31 @@ test('product editor keeps footer outside scroll body and supplier uses identica
  }
  await footer.getByRole('button',{name:'Cancelar',exact:true}).click();expect(backend.commits()).toBe(0);
 });
+
+test('product report catalog paginates both ends and downloads all filtered products',async({page})=>{
+ const products=Array.from({length:53},(_,i)=>({...product,id:i+1,code:'CAT-'+String(i+1).padStart(3,'0'),name:'Catálogo '+String(i+1).padStart(3,'0'),laboratory:i<30?'Laboratorio A':'Laboratorio B',imageUrl:''}));
+ const backend=await setup(page,{fixture:{...empty,products}});backend.release();await openPos(page);
+ await visualNavigate(page,'Reportes e impresión',null,'Reportes e impresión',false);
+ await page.getByLabel('Tipo de reporte').selectOption('catalogo');
+ const report=page.locator('.report-print'),top=report.getByRole('navigation',{name:'Paginación superior',exact:true}),bottom=report.getByRole('navigation',{name:'Paginación inferior',exact:true});
+ await expect(top).toContainText('Página 1 de 3');await expect(bottom).toContainText('Mostrando 1–24 de 53');
+ await expect(report.locator('.catalog-product')).toHaveCount(24);
+ await top.getByRole('button',{name:'Siguiente',exact:true}).click();
+ await expect(bottom).toContainText('Página 2 de 3');await expect(report.locator('.catalog-product').first()).toContainText('Catálogo 025');
+ await bottom.getByRole('button',{name:'Siguiente',exact:true}).click();
+ await expect(top).toContainText('Página 3 de 3');await expect(report.locator('.catalog-product')).toHaveCount(5);
+ await page.getByRole('button',{name:'Descargar catálogo',exact:true}).click();
+ const download=page.getByRole('dialog',{name:'Descargar catálogo',exact:true});await expect(download).toContainText('53 productos');
+ await download.getByRole('button',{name:'Cancelar',exact:true}).click();
+ await page.getByRole('button',{name:'Configurar catálogo',exact:true}).click();
+ const config=page.getByRole('dialog',{name:'Configurar catálogo de productos'});
+ await config.getByLabel('Ordenar por').selectOption('laboratory');await config.getByRole('button',{name:'Aplicar configuración'}).click();
+ await expect(top).toContainText('Página 1 de 3');await expect(report.locator('.catalog-product')).toHaveCount(24);
+ await expect(report.locator('.catalog-laboratory-heading')).toHaveText(['Laboratorio A']);
+ await top.getByRole('button',{name:'Siguiente',exact:true}).click();
+ await expect(report.locator('.catalog-laboratory-heading')).toHaveText(['Laboratorio A','Laboratorio B']);
+ await page.evaluate(()=>window.dispatchEvent(new Event('beforeprint')));await expect(report.locator('.catalog-product')).toHaveCount(53);
+ await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));await expect(report.locator('.catalog-product')).toHaveCount(24);
+ await page.getByLabel('Buscar producto',{exact:true}).fill('CAT-053');await expect(top).toContainText('Página 1 de 1');await expect(bottom).toContainText('Página 1 de 1');await expect(report.locator('.catalog-product')).toHaveCount(1);
+ expect(backend.commits()).toBe(0);
+});

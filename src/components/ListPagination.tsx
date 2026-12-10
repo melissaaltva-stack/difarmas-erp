@@ -1,12 +1,12 @@
 import {useEffect,useState,type ReactNode} from 'react';
 export const LIST_PAGE_SIZE=25;
-export function useListPagination<T>(rows:T[],filterKey=''){
+export function useListPagination<T>(rows:T[],filterKey='',pageSize=LIST_PAGE_SIZE){
  const [requested,setRequested]=useState(1);
- const pages=Math.max(1,Math.ceil(rows.length/LIST_PAGE_SIZE));
+ const pages=Math.max(1,Math.ceil(rows.length/pageSize));
  const page=Math.min(requested,pages);
  useEffect(()=>{setRequested(1);},[filterKey]);
  useEffect(()=>{if(requested>pages)setRequested(pages);},[requested,pages]);
- return {rows:rows.slice((page-1)*LIST_PAGE_SIZE,page*LIST_PAGE_SIZE),page,pages,total:rows.length,setPage:setRequested};
+ return {rows:rows.slice((page-1)*pageSize,page*pageSize),page,pages,total:rows.length,setPage:setRequested};
 }
 export function ListPagination({page,pages,total,setPage,position='bottom',pageSize=LIST_PAGE_SIZE,disabled=false,showEmpty=false,summary,className=''}:{page:number;pages:number;total:number;setPage:(n:number)=>void;position?:'top'|'bottom';pageSize?:number;disabled?:boolean;showEmpty?:boolean;summary?:ReactNode;className?:string}){
  if(!total&&!showEmpty)return null;
