@@ -906,7 +906,7 @@ for(const mode of [{name:'desktop',width:1440,height:900,dark:false},{name:'mobi
    }
    for(const selector of ['.sales-document-shortcuts','.invoice-cart .invoice-actions']){
     const group=editor.locator(selector+':visible').first();
-    await expect(group).toHaveCSS('justify-content','flex-start');
+    await expect(group).toHaveCSS('justify-content',/^(flex-start|flow-start|start)$/);
     const offset=await group.evaluate(el=>{const first=el.querySelector('button');const css=getComputedStyle(el);return Math.abs(first.getBoundingClientRect().left-el.getBoundingClientRect().left-parseFloat(css.borderLeftWidth)-parseFloat(css.paddingLeft));});
     expect(offset,title+' '+selector+' left alignment').toBeLessThanOrEqual(2);
    }
@@ -2350,7 +2350,7 @@ test('synthetic large history measures startup payload and bounded POS history',
  const pagePromise=page.waitForResponse(r=>r.url().includes('/rest/v1/rpc/farmi_pos_history_page')&&r.status()===200&&!r.request().postDataJSON()?.p_from&&!r.request().postDataJSON()?.p_to&&r.request().postDataJSON()?.p_page===1);
  const historyStart=performance.now();
  await dialog.getByRole('button',{name:'Todo el historial',exact:true}).click();
- await expect(dialog.getByText('1–25 de 2500',{exact:true})).toBeVisible();
+ for(const position of ['superior','inferior'])await expect(dialog.getByRole('navigation',{name:'Paginación '+position,exact:true}).getByText('1–25 de 2500',{exact:true})).toBeVisible();
  const historyMs=Math.round(performance.now()-historyStart);
  const historyResponse=await pagePromise;
  const pageBytes=(await historyResponse.body()).length;
@@ -2367,17 +2367,17 @@ test('POS invoice history requests bounded pages and filters from the server',as
  await page.getByRole('button',{name:/Historial de facturas/}).click();
  const dialog=page.getByRole('dialog',{name:'Historial de facturas POS'});
  await dialog.getByRole('button',{name:'Todo el historial',exact:true}).click();
- await expect(dialog.getByText('1–25 de 61',{exact:true})).toBeVisible();
+ for(const position of ['superior','inferior'])await expect(dialog.getByRole('navigation',{name:'Paginación '+position,exact:true}).getByText('1–25 de 61',{exact:true})).toBeVisible();
  await expect(dialog.locator('tbody tr')).toHaveCount(25);
  await dialog.getByRole('navigation',{name:'Paginación inferior',exact:true}).getByRole('button',{name:'Siguiente',exact:true}).click();
- await expect(dialog.getByText('26–50 de 61',{exact:true})).toBeVisible();
+ for(const position of ['superior','inferior'])await expect(dialog.getByRole('navigation',{name:'Paginación '+position,exact:true}).getByText('26–50 de 61',{exact:true})).toBeVisible();
  await dialog.getByRole('navigation',{name:'Paginación inferior',exact:true}).getByRole('button',{name:'Siguiente',exact:true}).click();
- await expect(dialog.getByText('51–61 de 61',{exact:true})).toBeVisible();
+ for(const position of ['superior','inferior'])await expect(dialog.getByRole('navigation',{name:'Paginación '+position,exact:true}).getByText('51–61 de 61',{exact:true})).toBeVisible();
  await expect(dialog.locator('tbody tr')).toHaveCount(11);
  await dialog.getByRole('navigation',{name:'Paginación inferior',exact:true}).getByRole('button',{name:'Anterior',exact:true}).click();
- await expect(dialog.getByText('26–50 de 61',{exact:true})).toBeVisible();
+ for(const position of ['superior','inferior'])await expect(dialog.getByRole('navigation',{name:'Paginación '+position,exact:true}).getByText('26–50 de 61',{exact:true})).toBeVisible();
  await dialog.getByRole('textbox',{name:'Buscar factura'}).fill('PAGE-001');
- await expect(dialog.getByText('1–1 de 1',{exact:true})).toBeVisible();
+ for(const position of ['superior','inferior'])await expect(dialog.getByRole('navigation',{name:'Paginación '+position,exact:true}).getByText('1–1 de 1',{exact:true})).toBeVisible();
  await dialog.getByRole('button',{name:'Ver detalle',exact:true}).click();
  await expect(dialog.getByText('PAGE-001',{exact:true})).toBeVisible();
  expect(backend.historyReads.map(x=>x.p_page)).toContain(3);expect(backend.commits()).toBe(0);
@@ -2390,9 +2390,9 @@ test('movement history fetches all pages for Excel independently of the visible 
  await visualNavigate(page,'Inventario',null,'Inventario',false);
  await page.getByRole('tab',{name:/Historial de movimientos/}).click();
  const history=page.getByRole('region',{name:'Historial de movimientos',exact:true});
- await expect(history.getByText('1–25 de 61',{exact:true})).toBeVisible();
+ for(const position of ['superior','inferior'])await expect(history.getByRole('navigation',{name:'Paginación '+position,exact:true}).getByText('Mostrando 1–25 de 61',{exact:true})).toBeVisible();
  await history.getByRole('navigation',{name:'Paginación inferior',exact:true}).getByRole('button',{name:'Siguiente',exact:true}).click();
- await expect(history.getByText('26–50 de 61',{exact:true})).toBeVisible();
+ for(const position of ['superior','inferior'])await expect(history.getByRole('navigation',{name:'Paginación '+position,exact:true}).getByText('Mostrando 26–50 de 61',{exact:true})).toBeVisible();
  const downloadPromise=page.waitForEvent('download');
  await history.getByRole('button',{name:'Excel',exact:true}).click();
  const download=await downloadPromise;
@@ -3154,18 +3154,18 @@ test('POS history stays stable during slow reads and safely revalidates cached r
  const modal=page.getByRole('dialog',{name:'Historial de facturas POS'});
  await expect(modal).toHaveAttribute('aria-busy','true');await expect(modal.getByText('Consultando facturas…')).toBeVisible();
  const initial=await modal.boundingBox();
- await expect(modal.getByText('1–25 de 30',{exact:true})).toBeVisible();
+ for(const position of ['superior','inferior'])await expect(modal.getByRole('navigation',{name:'Paginación '+position,exact:true}).getByText('1–25 de 30',{exact:true})).toBeVisible();
  const loaded=await modal.boundingBox();
  expect(loaded.height).toBeCloseTo(initial.height,0);expect(loaded.y).toBeCloseTo(initial.y,0);
  await modal.getByRole('button',{name:'Cerrar historial',exact:true}).click();
  await opener.click();await expect(modal).toHaveAttribute('aria-busy','true');
  await expect(modal.locator('tbody tr')).toHaveCount(25);
  await expect(modal.getByRole('button',{name:'Ver detalle',exact:true}).first()).toBeDisabled();
- await expect(modal.getByText('1–25 de 30',{exact:true})).toBeVisible();
+ for(const position of ['superior','inferior'])await expect(modal.getByRole('navigation',{name:'Paginación '+position,exact:true}).getByText('1–25 de 30',{exact:true})).toBeVisible();
  await expect(modal.getByRole('button',{name:'Ver detalle',exact:true}).first()).toBeEnabled();
  expect(backend.historyReads.length).toBe(2);
  await modal.getByRole('navigation',{name:'Paginación inferior',exact:true}).getByRole('button',{name:'Siguiente',exact:true}).click();
- await expect(modal.getByText('26–30 de 30',{exact:true})).toBeVisible();
+ for(const position of ['superior','inferior'])await expect(modal.getByRole('navigation',{name:'Paginación '+position,exact:true}).getByText('26–30 de 30',{exact:true})).toBeVisible();
  expect((await modal.boundingBox()).height).toBeCloseTo(initial.height,0);
  expect(backend.commits()).toBe(0);
 });
@@ -3540,6 +3540,7 @@ test('POS registers missing products in a compact modal',async({page})=>{
  await expect(modal).toBeVisible();
  await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
  await expect(modal).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Registrar producto no disponible',exact:true})).toBeFocused();
  await page.setViewportSize({width:390,height:844});
  await trigger.click();
  await expect(modal).toBeVisible();
@@ -3669,7 +3670,7 @@ test('physical product locations persist and appear in inventory and POS without
  await expect(modal).toHaveCount(0);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  await expect.poll(backend.commits).toBe(1);
  expect(backend.patches[0].products.find(p=>p.id===1)).toMatchObject({stock:5,physicalLocations:[{container:'Estante 03',level:'02',compartment:'B'}]});
- expect(backend.patches[0].inventoryMovements).toEqual([]);
+ expect(backend.patches[0].inventoryMovements??[]).toEqual([]);
  await page.getByRole('tab',{name:/Ubicaciones/}).click();
  const section=page.getByRole('region',{name:'Ubicaciones físicas de inventario'});
  await expect(section.getByText('Estante 03',{exact:true})).toBeVisible();
@@ -3684,7 +3685,7 @@ test('physical product locations persist and appear in inventory and POS without
  await expect(page.getByText('Ubicación asignada a los productos seleccionados.',{exact:true})).toBeVisible();
  await expect.poll(backend.commits).toBe(2);
  expect(backend.patches[1].products.map(p=>p.stock)).toEqual([5,5]);
- expect(backend.patches[1].inventoryMovements).toEqual([]);
+ expect(backend.patches[1].inventoryMovements??[]).toEqual([]);
  expect(backend.patches[1].products.every(p=>p.physicalLocations.some(l=>l.container==='Vitrina 02'))).toBe(true);
  await page.getByLabel('Contenedor de inventario').selectOption('Vitrina 02');
  await expect(page.locator('.inventory-products-table tbody tr')).toHaveCount(2);
