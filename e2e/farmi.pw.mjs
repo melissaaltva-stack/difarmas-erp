@@ -3675,6 +3675,7 @@ test('physical product locations persist and appear in inventory and POS without
  expect(backend.patches[1].products.map(p=>p.stock)).toEqual([5,5]);
  expect(backend.patches[1].inventoryMovements).toEqual([]);
  expect(backend.patches[1].products.every(p=>p.physicalLocations.some(l=>l.container==='Vitrina 02'))).toBe(true);
+ await section.getByRole('button',{name:'Consultar / Filtrar',exact:true}).click();
  await section.getByLabel('Filtrar por ubicación').selectOption('container:Vitrina 02');
  await expect(section.locator('tbody tr')).toHaveCount(2);
  await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);
@@ -3718,5 +3719,32 @@ test('product location and ingredient panels share identical controls and respon
  const metrics=()=>panels.evaluateAll(elements=>elements.map(el=>{const b=el.querySelector('.active-ingredient-add-btn'),r=el.querySelector('.active-ingredient-row'),title=el.querySelector('.active-ingredients-title>div');return {buttonHeight:b.getBoundingClientRect().height,buttonWidth:b.getBoundingClientRect().width,columns:getComputedStyle(r).gridTemplateColumns,stacked:getComputedStyle(title.querySelector('small')).display,overflow:el.scrollWidth-el.clientWidth};}));
  const desktop=await metrics();expect(desktop[0].buttonHeight).toBe(desktop[1].buttonHeight);expect(desktop[0].buttonWidth).toBe(desktop[1].buttonWidth);expect(desktop[0].columns).toBe(desktop[1].columns);expect(desktop.every(m=>m.stacked==='block')).toBe(true);
  await page.setViewportSize({width:390,height:844});const mobile=await metrics();expect(mobile.every(m=>m.overflow<=1)).toBe(true);
+ expect(backend.commits()).toBe(0);
+});
+
+test('physical locations workspace shows real counts and compact independent tools',async({page})=>{
+ const fixture={...empty,products:[{...product,physicalLocations:[{container:'Estante 03',level:'2',compartment:'B'}]},{...product,id:2,code:'AUDIT-002',name:'Segundo producto'}],settings:{...printSettings,physicalContainers:['Estante 03','Vitrina 01']}};
+ const backend=await setup(page,{fixture});backend.release();await openPos(page);
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ await page.getByRole('tab',{name:/Ubicaciones/}).click();
+ const section=page.getByRole('region',{name:'Ubicaciones físicas de inventario'});
+ const metrics=section.locator('.physical-location-metric');
+ await expect(metrics).toHaveCount(4);await expect(metrics.locator('strong')).toHaveText(['2','1','1','1']);
+ await section.getByRole('button',{name:'Registrar contenedor',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Registrar contenedor'});await expect(dialog).toBeVisible();
+ await dialog.getByLabel('Nombre del contenedor').fill('Estante 03');
+ await expect(dialog.getByRole('button',{name:'Registrar contenedor',exact:true})).toBeDisabled();
+ await dialog.getByRole('button',{name:'Cancelar',exact:true}).click();await expect(dialog).toHaveCount(0);
+ await section.getByLabel('Buscar producto por ubicación').fill('estante 03');
+ await expect(section.locator('tbody tr')).toHaveCount(1);
+ await section.getByRole('button',{name:'Consultar / Filtrar',exact:true}).click();
+ await section.getByRole('button',{name:'Limpiar filtros',exact:true}).click();
+ await section.getByLabel('Filtrar por ubicación').selectOption('unassigned');
+ await expect(section.locator('tbody')).toContainText('Segundo producto');
+ await section.getByRole('button',{name:'Asignar ubicación',exact:true}).click();
+ await expect(section.getByLabel('Contenedor para asignar')).toBeVisible();
+ await expect(section.getByText('Filtro: Sin ubicación asignada')).toBeVisible();
+ await page.setViewportSize({width:390,height:844});await expect(section).toBeVisible();
+ expect(await section.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
  expect(backend.commits()).toBe(0);
 });

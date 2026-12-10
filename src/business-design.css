@@ -843,3 +843,43 @@
  #root .app .product-edit-modal .product-data-section .active-ingredients-actions{margin-left:auto;}
 }
 @media(max-width:360px){#root .app .product-edit-modal .product-data-section .active-ingredient-add-btn{width:auto;}}
+
+/* Inventory physical locations: compact shared Farmi controls. */
+#root .app .physical-location-page{display:grid;gap:10px;min-width:0;}
+#root .app .physical-location-tools{display:grid;gap:12px;padding:12px;min-width:0;}
+#root .app .physical-location-heading,#root .app .physical-location-results-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;min-width:0;}
+#root .app .physical-location-title{display:flex;align-items:center;gap:10px;min-width:0;}
+#root .app .physical-location-title :is(h2,h3,p){margin:0;}
+#root .app .physical-location-title p{color:var(--farmi-ui-caption);margin-top:3px;}
+#root .app .physical-location-icon{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border-radius:10px;background:var(--farmi-pro-soft,var(--primary-soft,#e7f2ee));color:var(--primary,#16735f);}
+#root .app .physical-location-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;}
+#root .app .physical-location-metric{display:flex!important;flex-direction:row;align-items:center;gap:10px;padding:10px;min-width:0;}
+#root .app .physical-location-metric>div{display:grid;gap:4px;min-width:0;}
+#root .app .physical-location-metric small{color:var(--farmi-ui-caption);font-weight:600;white-space:normal;}
+#root .app .physical-location-metric strong{font-size:21px!important;line-height:1.2;}
+#root .app .physical-location-workspace{border:1px solid var(--farmi-ui-line);border-radius:var(--farmi-card-radius,10px);background:var(--farmi-pro-soft,var(--primary-soft,#e7f2ee));padding:8px;display:grid;gap:8px;min-width:0;}
+#root .app .physical-location-switch{display:flex;gap:6px;flex-wrap:wrap;}
+#root .app .physical-location-switch button{min-height:var(--farmi-control-height,36px);margin:0;}
+#root .app :is(.physical-location-assignment,.physical-location-filter){display:grid;align-items:end;gap:10px;padding:10px;border:1px solid var(--farmi-ui-line);border-radius:8px;background:var(--farmi-ui-paper,#fff);min-width:0;}
+#root .app .physical-location-assignment{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1fr) auto;}
+#root .app .physical-location-filter{grid-template-columns:minmax(0,1fr) auto;}
+#root .app :is(.physical-location-assignment,.physical-location-filter) label{display:grid;gap:5px;margin:0;min-width:0;font-weight:600;}
+#root .app :is(.physical-location-assignment,.physical-location-filter) :is(input,select,button){height:var(--farmi-control-height,36px);min-height:var(--farmi-control-height,36px);margin:0;min-width:0;box-sizing:border-box;}
+#root .app :is(.physical-location-assignment,.physical-location-filter) :is(input,select){width:100%;}
+#root .app .physical-location-results{padding:12px;min-width:0;display:grid;gap:8px;}
+#root .app .physical-location-results-heading{justify-content:flex-start;}
+#root .app .physical-location-count{display:flex;align-items:center;gap:6px;flex:1 1 155px;min-width:0;}
+#root .app .physical-location-search{flex:1 1 260px;max-width:420px;min-width:0;margin:0;}
+#root .app .physical-location-results .list-export-actions{margin:0 0 0 auto;}
+#root .app .physical-location-results .purchase-record-table-wrap{overflow-x:auto;min-width:0;}
+#root .app .physical-location-results .purchase-record-table{min-width:630px;}
+#root .app .physical-location-tag{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border:1px solid var(--farmi-ui-line);border-radius:8px;background:var(--farmi-pro-soft,var(--primary-soft,#e7f2ee));max-width:100%;overflow-wrap:anywhere;}
+#root .app .physical-location-tag svg{flex-shrink:0;}
+#root .app .physical-location-unassigned{color:var(--farmi-ui-caption);}
+#root .app .physical-location-notice{margin:0;padding:7px 10px;border-radius:8px;background:var(--farmi-pro-soft,var(--primary-soft,#e7f2ee));}
+#root .app .physical-location-filter-active{display:flex;align-items:center;gap:6px;}
+#root .app .physical-container-dialog{width:min(420px,calc(100vw - 32px));}
+#root .app .physical-container-dialog form{display:grid;gap:12px;}
+#root .app .physical-container-dialog form label{display:grid;gap:6px;}
+@media(max-width:1000px){#root .app .physical-location-metrics{grid-template-columns:repeat(2,minmax(0,1fr));}#root .app .physical-location-assignment{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:540px){#root .app .physical-location-assignment{grid-template-columns:1fr;}#root .app .physical-location-filter{grid-template-columns:1fr;}#root .app .physical-location-metric{gap:6px;padding:8px;}#root .app .physical-location-metric .physical-location-icon{width:28px;height:28px;flex-basis:28px;}#root .app .physical-location-search{max-width:none;flex-basis:100%;}}

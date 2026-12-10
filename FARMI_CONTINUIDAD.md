@@ -1,3 +1,6 @@
+## 10 diciembre — rediseño de Ubicaciones físicas
+- Diseño aprobado aplicado: encabezado compacto y registro de contenedores en ventana, cuatro indicadores calculados a partir de productos activos y contenedores registrados/en uso, herramientas separadas de asignación y filtros, buscador por producto/código/laboratorio/ubicación, tabla y exportación PDF/Excel del resultado filtrado. Se conserva asignación masiva confirmada y permisos. Se evita duplicar acciones e importar datos sin un flujo validado; no se añade botón de importación ilustrativo. No se modifica stock ni producción. Pruebas y preview pendientes.
+
 ## 10 diciembre — diseño uniforme en ficha de producto
 - Se aplica la propuesta visual aprobada exclusivamente a Ubicación física y Principios activos: encabezado suave, icono a la izquierda, título y descripción apilados, botones verdes de igual tamaño, mismos campos, bordes y estados vacíos. Reutiliza clases existentes y tokens de tema, con adaptación móvil. No cambia tamaño del modal, asistente farmacológico ni lógica de guardado. CI y preview pendientes.
 
