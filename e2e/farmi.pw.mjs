@@ -3828,7 +3828,7 @@ test('upper and lower inventory pagination share state and stay outside table sc
  expect(backend.commits()).toBe(0);
 });
 
-test('product editor keeps footer outside scroll body and supplier search preserves selected value',async({page})=>{
+test('product editor keeps footer outside scroll body and supplier uses identical catalog select',async({page})=>{
  const supplierA={id:71,name:'Droguería Fonseca',code:'PRO-71',contact:'',phone:'9999-0000',email:'',rtn:'08011999000123',address:'',paymentTerms:'Contado',notes:'',active:true};
  const supplierB={...supplierA,id:72,name:'Distribuidora Central',code:'PRO-72',rtn:'08011999000124'};
  const inactive={...supplierA,id:73,name:'Proveedor inactivo',active:false};
@@ -3837,11 +3837,15 @@ test('product editor keeps footer outside scroll body and supplier search preser
  await page.getByRole('button',{name:'Editar '+product.name,exact:true}).click();
  const modal=page.locator('.product-edit-modal'),body=modal.locator('.product-edit-scroll-body'),footer=modal.locator('.product-edit-footer'),input=modal.getByRole('combobox',{name:'Proveedor',exact:true});
  await expect(input).toHaveValue(supplierA.name);
- await input.fill('distribuidora');const list=modal.getByRole('listbox',{name:'Proveedores registrados'});
- await expect(list.getByRole('option',{name:/Distribuidora Central/})).toBeVisible();
- await expect(list.getByRole('option',{name:/Proveedor inactivo/})).toHaveCount(0);
- await list.getByRole('option',{name:/Distribuidora Central/}).click();await expect(input).toHaveValue(supplierB.name);
- await input.fill('no coincide');await expect(list.getByText(/No se encontraron proveedores/)).toBeVisible();await page.keyboard.press('Escape');await expect(input).toHaveValue(supplierB.name);
+ await expect(input.locator('option')).toHaveText(['Seleccionar proveedor',supplierB.name,supplierA.name]);
+ await expect(input.locator('option',{hasText:inactive.name})).toHaveCount(0);
+ const control=modal.locator('.product-supplier-control');
+ const geometry=await control.evaluateAll(nodes=>nodes.map(el=>{const select=el.querySelector('select'),b=el.querySelector('button');const cs=getComputedStyle(select),rect=select.getBoundingClientRect();return {fieldWidth:el.parentElement.getBoundingClientRect().width,height:rect.height,width:rect.width,border:cs.borderRadius,font:cs.fontSize,appearance:cs.appearance,buttonWidth:b.getBoundingClientRect().width,buttonHeight:b.getBoundingClientRect().height};}));
+ expect(geometry).toHaveLength(4);expect(geometry.every(g=>JSON.stringify(g)===JSON.stringify(geometry[0]))).toBe(true);
+ const location=modal.getByRole('region',{name:'Ubicación física del producto'});
+ const beforeLocation=await location.boundingBox();
+ await input.selectOption(supplierB.name);await expect(input).toHaveValue(supplierB.name);
+ expect((await location.boundingBox()).y).toBeCloseTo(beforeLocation.y,0);
  for(const width of [1440,390]){
   await page.setViewportSize({width,height:800});
   await body.evaluate(el=>{el.scrollTop=0;});

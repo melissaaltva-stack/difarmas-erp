@@ -897,25 +897,7 @@
  #root .app .product-edit-modal.modal > .product-edit-footer{position:static!important;inset:auto!important;flex:0 0 auto;z-index:auto!important;display:flex!important;align-items:center;justify-content:space-between!important;gap:8px!important;flex-wrap:wrap;margin:0!important;padding:8px 0 0!important;background:var(--farmi-ui-paper)!important;border-top:1px solid var(--farmi-ui-line);}
  #root .app .product-edit-footer .product-edit-save-error{flex:1 0 100%;margin:0;overflow-wrap:anywhere;max-height:64px;overflow:auto;}
  #root .app .product-edit-footer-actions{display:flex;gap:8px;margin-left:auto;justify-content:flex-end;align-items:center;}
- #root .app .product-edit-modal .product-supplier-picker{flex:0 1 300px;width:300px;max-width:100%;min-width:0;}
- #root .app .product-supplier-picker > label{display:block;margin:0 0 4px;font-weight:600;}
- #root .app .product-supplier-picker .product-supplier-control{display:flex;align-items:center;gap:5px;width:100%;min-width:0;}
- #root .app .product-supplier-combobox{display:flex;align-items:center;gap:5px;flex:1 1 0;min-width:0;height:34px;padding:0 7px;box-sizing:border-box;border:1px solid var(--farmi-ui-line);border-radius:var(--farmi-control-radius,8px);background:var(--farmi-ui-field);color:var(--farmi-ui-secondary-ink);}
- #root .app .product-supplier-combobox:focus-within{border-color:var(--primary,#16735f);outline:1px solid var(--primary,#16735f);}
- #root .app .product-supplier-combobox > svg{flex:0 0 15px;}
- #root .app .product-supplier-combobox > input{flex:1 1 0!important;width:0!important;min-width:0!important;height:32px!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;color:var(--farmi-ui-ink)!important;font-size:12px!important;}
- #root .app .product-supplier-combobox .product-supplier-toggle{display:grid;place-items:center;flex:0 0 22px;width:22px;height:28px;min-height:0!important;padding:0!important;margin:0!important;background:transparent!important;border:0!important;color:var(--farmi-ui-secondary-ink);}
- #root .app .product-supplier-picker .product-supplier-control>.primary{flex:0 0 32px;width:32px;height:34px;min-height:34px;}
- #root .app .product-supplier-options{margin-top:5px;max-height:180px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;border:1px solid var(--farmi-ui-line);border-radius:8px;background:var(--farmi-ui-paper);padding:3px;}
- #root .app .product-supplier-option{display:flex;align-items:center;justify-content:space-between;gap:7px;padding:7px 8px;min-height:32px;cursor:pointer;color:var(--farmi-ui-ink);border-radius:5px;overflow-wrap:anywhere;}
- #root .app .product-supplier-option>span{display:grid;gap:3px;min-width:0;}
- #root .app .product-supplier-option strong{font-size:12px;font-weight:600;}
- #root .app .product-supplier-option small{font-size:11px;color:var(--farmi-ui-caption);}
- #root .app .product-supplier-option:is(:hover,.keyboard-active,[aria-selected="true"]){background:var(--farmi-pro-soft);}
- #root .app .product-supplier-option>svg{flex:0 0 15px;color:var(--primary,#16735f);}
- #root .app .product-supplier-empty{padding:7px 8px;margin:0;font-size:12px;color:var(--farmi-ui-caption);}
  @media(max-width:560px){
-  #root .app .product-edit-modal .product-supplier-picker{flex:1 1 100%;width:100%;}
   #root .app .product-edit-modal.modal > .product-edit-footer{gap:6px!important;}
   #root .app .product-edit-footer-actions{flex:1 1 100%;margin:0;}
   #root .app .product-edit-footer-actions>button{flex:1 1 0;min-width:0;}
