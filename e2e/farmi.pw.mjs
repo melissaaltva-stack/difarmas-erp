@@ -600,7 +600,7 @@ async function checkInventoryRowGeometry(page){
    const buttons=Array.from(actionsCell.querySelectorAll('button')).map(bounds);
    return {expiry,actions,location,buttons,expiryBadge:bounds(expiryCell.querySelector('.stock')),position:getComputedStyle(actionsCell).position};
   });
-  return {rows,pageWidth:document.documentElement.scrollWidth,viewport:innerWidth};
+  return {rows,pageWidth:document.documentElement.scrollWidth,viewport:innerWidth,tableWidth:el.getBoundingClientRect().width,scrollWidth:el.parentElement.scrollWidth,scrollClientWidth:el.parentElement.clientWidth};
  });
  for(const row of report.rows){
   expect(row.position).toBe('static');
@@ -620,6 +620,7 @@ async function checkInventoryRowGeometry(page){
   }
  }
  expect(report.pageWidth).toBeLessThanOrEqual(report.viewport+4);
+ if(report.viewport>=1440){expect(report.scrollWidth).toBeLessThanOrEqual(report.scrollClientWidth+1);}
  return report;
 }
 test('inventory product actions never cover expiry and FEFO tables stay within their scroll regions',async({page},testInfo)=>{

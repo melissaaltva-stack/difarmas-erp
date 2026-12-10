@@ -1,3 +1,6 @@
+## 10 diciembre — compactar columnas de inventario
+- Ancho mínimo de tabla de 1188 a 1020 px. Selección 32, precios 88 cada uno, stock 72, ubicación 132, vencimiento 112, acciones 132; producto conserva ancho flexible. Se reduce padding a 7×6 px, sin reducir botones 34×34 ni tipografía general. Desplazamiento horizontal local en pantallas estrechas. Se refuerza regresión de geometría para exigir tabla sin recorte en viewport 1440. CI y preview pendientes. Producción intacta.
+
 ## 10 diciembre — columna Ubicación en inventario
 - Nueva columna independiente entre Stock y Vencimiento, con contenedor, nivel, compartimento y múltiples ubicaciones, o Sin asignar. Se elimina el duplicado debajo del producto. Se conserva filtro, exportación y datos. Ancho de tabla y desplazamiento horizontal ajustados, sin alterar los anchos de Vencimiento y Acciones; regresión geométrica actualizada a selectores semánticos y nueva prueba de ubicaciones. CI y preview pendientes; producción intacta.
 
