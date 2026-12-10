@@ -3682,3 +3682,26 @@ test('physical product locations persist and appear in inventory and POS without
  await input.fill('AUDIT-001');
  await expect(page.locator('.pos-result-copy').getByText(/Ubicación: Estante 03/)).toBeVisible();
 });
+
+test('POS prints a draft order beside save without changing stock or consuming a number',async({page})=>{
+ const backend=await setup(page,{fixture:empty});backend.release();await openPos(page);
+ const actions=page.locator('.pos-order-actions');
+ const save=actions.getByRole('button',{name:'Guardar pedido',exact:true});
+ const print=actions.getByRole('button',{name:'Imprimir pedido',exact:true});
+ await expect(print).toBeDisabled();
+ await page.locator('.search-pos input').first().fill(product.code);
+ await page.locator('.pos-result-add').first().click();
+ await expect(save).toBeEnabled();await expect(print).toBeEnabled();
+ const a=await save.boundingBox(),b=await print.boundingBox();
+ expect(Math.abs(a.y-b.y)).toBeLessThanOrEqual(1);expect(b.x).toBeGreaterThanOrEqual(a.x+a.width);
+ await print.click();const dialog=page.getByRole('dialog',{name:'Imprimir pedido',exact:true});
+ await expect(dialog).toBeVisible();
+ await dialog.getByRole('button',{name:'Cancelar',exact:true}).click();
+ await expect(dialog).toHaveCount(0);await expect(save).toBeEnabled();
+ await print.click();await dialog.getByRole('button',{name:'Imprimir',exact:true}).click();
+ await expect(dialog).toHaveCount(0);
+ const frame=page.locator('iframe[data-farmi-document-print]').last().contentFrame();
+ await expect(frame.locator('.receipt')).toContainText(product.name);
+ await expect(frame.locator('.receipt')).toContainText('Borrador');
+ await expect(save).toBeEnabled();expect(backend.commits()).toBe(0);
+});

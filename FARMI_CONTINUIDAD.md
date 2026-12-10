@@ -1,3 +1,6 @@
+## POS — Imprimir pedido junto a Guardar pedido
+- Se agrega botón contiguo en la zona de cobro, con el diálogo de formatos compartido de Pedidos (formato habitual o ticket). Imprime el carrito actual como Borrador, con descuentos, cliente, RTN y total mostrado en POS; no guarda, no consume correlativo, no vacía carrito ni reserva existencias. Se conserva Guardar pedido y Cobrar. Se añade regresión de alineación, impresión, cancelación y ausencia de escrituras. CI y preview pendientes; producción intacta.
+
 ## Ubicaciones físicas — asignación múltiple y validación
 - Se añade selección por página y asignación masiva aditiva de contenedor/nivel/compartimento (hasta 500 productos seleccionados y 20 ubicaciones por producto), con validación integral y confirmación de snapshot antes de publicar cambios. Solo administrador desde la interfaz, no se modifica stock, lotes ni movimientos. Registro de contenedores mediante guardado confirmado de configuración. Se agregan pruebas unitarias y de navegador con backend simulado; pendientes CI y revisión de preview. Producción intacta.
 

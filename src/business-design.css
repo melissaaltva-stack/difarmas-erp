@@ -808,3 +808,8 @@
 }
 
 @media screen{#root .app .finance-summary-shortcuts{margin:0!important;padding:0;min-width:0}#root .app .modal.finance-refund-dialog{width:min(900px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:88dvh;margin:auto;overflow:auto;box-sizing:border-box}#root .app .finance-refund-dialog::backdrop{background:rgb(15 32 29 / 58%)}#root .app .finance-refund-content{display:grid;gap:8px;min-width:0}#root .app .finance-refund-content .list-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#root .app .finance-refund-content .form-grid{flex:1 1 100%;min-width:0}#root .app .finance-refund-content .form-grid :is(input,select){min-height:var(--farmi-control-height,36px);border-radius:var(--farmi-control-radius,7px)!important}}
+
+/* POS: paired order actions, separate from checkout. */
+#root .app .pos-order-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0;width:100%;}
+#root .app .pos-order-actions>.checkout-btn{width:100%;min-width:0;margin:0;min-height:38px;display:flex;align-items:center;justify-content:center;gap:5px;white-space:normal;line-height:1.2;padding-inline:5px;}
+#root .app .pos-order-actions>.checkout-btn svg{flex-shrink:0;}

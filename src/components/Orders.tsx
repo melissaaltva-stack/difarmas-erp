@@ -1,5 +1,6 @@
+import {OrderPrintDialog} from './OrderPrintDialog';
 import {productLocationLabel} from '../services/productLocations';
-import { orderAmounts, orderData, printDocument, savedOrderPrintData, layoutFor, type LayoutData } from '../services/printLayout';
+import { orderAmounts, orderData, printDocument, savedOrderPrintData, type LayoutData } from '../services/printLayout';
 import {DocumentProductSearch,DocumentProductResult,DocumentLinesHeading,DocumentLineColumns,DocumentTotals,DocumentActions,DocumentProductLine,DocumentNotes} from './SalesDocumentLayout';
 import {draftKey,tabTitleKey,type OrderDraft,type useOrderWorkspace} from '../hooks/useSessionWorkspaces';
 import {WorkspaceStatus} from './WorkspaceStatus';
@@ -14,16 +15,6 @@ import { dateKey, localDateKey } from '../utils/dates';
 
 const money=(value:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL',maximumFractionDigits:2}).format(value);
 const orderDate=(value:string)=>{const date=new Date(value);return Number.isNaN(date.getTime())?'—':date.toLocaleString('es-HN');};
-function OrderPrintDialog({settings,data,onClose,onPrinted}:{settings:ErpSettings;data:LayoutData;onClose:()=>void;onPrinted?:()=>void}){
- const [format,setFormat]=useState<'order'|'order-ticket'>('order');
- const [printing,setPrinting]=useState(false);
- const [error,setError]=useState('');
- const lock=useRef(false);
- const paper=layoutFor(settings,'order').paper;
- const paperLabel=paper==='ticket'?'Ticket (80 mm)':paper==='carta'?'Tamaño carta':paper;
- const submit=async()=>{if(lock.current)return;lock.current=true;setPrinting(true);setError('');try{await printDocument(settings,format,data);onClose();onPrinted?.();}catch(cause){setError(cause instanceof Error?cause.message:'No se pudo imprimir el pedido.');}finally{lock.current=false;setPrinting(false);}};
- return <div className="modal-backdrop payment-modal-backdrop" role="presentation" style={{zIndex:1400}}><section className="modal payment-checkout-modal" role="dialog" aria-modal="true" aria-label="Imprimir pedido"><div className="modal-head"><h2>Imprimir pedido</h2><button type="button" className="icon-btn" aria-label="Cerrar impresión" disabled={printing} onClick={onClose}><X size={18}/></button></div><label className="checkout-label">Formato de impresión<select value={format} disabled={printing} onChange={e=>setFormat(e.target.value as 'order'|'order-ticket')}><option value="order">{paperLabel} · formato habitual</option><option value="order-ticket">Ticket de pedido (80 mm)</option></select></label>{error&&<p className="form-error" role="alert">{error}</p>}<div className="modal-actions"><button type="button" className="secondary" disabled={printing} onClick={onClose}>Cancelar</button><button type="button" className="primary" disabled={printing} onClick={()=>void submit()}><Printer size={15}/>{printing?'Enviando…':'Imprimir'}</button></div></section></div>;
-}
 function OrderEditor({settings,products,customers,initialItems,initialCustomer='',initialRtn='',initialDate,initialPrintDetails,initialPriceList,orderNumber='',saveLabel='Guardar pedido',onSave,onCancel,onPrinted,onDraftChange,onCreateCustomer}:{settings:ErpSettings;products:Product[];customers:Customer[];initialItems:CartItem[];initialCustomer?:string;initialRtn?:string;initialDate?:string;initialPrintDetails?:OrderPrintDetails;initialPriceList?:OrderDraft['priceList'];orderNumber?:string;saveLabel?:string;onSave:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails)=>boolean|Promise<boolean>;onCancel?:()=>void;onPrinted?:()=>void;onDraftChange?:(items:CartItem[],customer:string,rtn:string,priceList:NonNullable<OrderDraft['priceList']>)=>void;onCreateCustomer:(customer:Customer)=>void}){
  const [items,setItems]=useState<CartItem[]>(()=>initialItems.map(item=>({...item})));
  const [customer,setCustomer]=useState(initialCustomer);
