@@ -458,12 +458,12 @@ for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name
    await expectSharedPageLayout(page,title);
    if(['Inventario','Clientes','Proveedores'].includes(title))await expectSharedDirectoryStyle(page,title);
    if(title==='CRM comercial'||title==='Lista de compras'){
-    const filters=page.locator(title==='CRM comercial'?'.crm-filters':'.purchase-list-filters').first();
+    const filters=page.getByRole('group',{name:title==='CRM comercial'?'Filtros de CRM':'Filtros de compras',exact:true});
     const geometry=await filters.evaluate(el=>{
      const root=document.querySelector('.farmi-page');
      const probe=document.createElement('span');probe.style.height='var(--farmi-page-control-height)';root.append(probe);
      const expected=parseFloat(getComputedStyle(probe).height);probe.remove();
-     const wrapper=el.querySelector('.purchase-list-filter-search');
+     const wrapper=el.nextElementSibling.querySelector('.purchase-list-filter-search');
      const rect=wrapper.getBoundingClientRect(),input=wrapper.querySelector('input').getBoundingClientRect();
      const controls=[...el.querySelectorAll('select,button.secondary')].filter(n=>n.getClientRects().length).map(n=>({height:n.getBoundingClientRect().height,radius:getComputedStyle(n).borderTopLeftRadius}));
      return {expected,search:rect.height,inputInside:input.top>=rect.top-1&&input.bottom<=rect.bottom+1&&input.left>=rect.left-1&&input.right<=rect.right+1,controls};
@@ -473,7 +473,7 @@ for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name
     for(const control of geometry.controls)expect(control.height,title+' filter height').toBeCloseTo(geometry.expected,0);
     if(title==='CRM comercial'){
      await expect(page.locator('.commercial-crm .page-intro')).toHaveCount(0);
-     const search=filters.getByPlaceholder('Nombre, código, RTN o teléfono');
+     const search=page.getByPlaceholder('Nombre, código, RTN o teléfono');
      await search.fill('filtro sintético');await filters.getByRole('button',{name:'Limpiar',exact:true}).click();
      await expect(search).toHaveValue('');
     }
@@ -3787,5 +3787,25 @@ test('core operational lists use the same FarmiTable typography and header acros
   snapshots.push(await table.evaluate(el=>{const h=getComputedStyle(el.querySelector('thead th')),d=getComputedStyle(el.querySelector('tbody td'));return {headerBackground:h.backgroundColor,headerColor:h.color,headerSize:h.fontSize,headerWeight:h.fontWeight,headerPadding:h.padding,bodySize:d.fontSize,bodyLineHeight:d.lineHeight,bodyPadding:d.padding};}));
  }
  expect(snapshots.every(s=>s.headerBackground===snapshots[0].headerBackground&&s.headerColor===snapshots[0].headerColor&&s.headerSize==='12px'&&s.headerWeight==='700'&&s.bodySize==='13px'&&s.bodyLineHeight===snapshots[0].bodyLineHeight&&s.bodyPadding===snapshots[0].bodyPadding)).toBe(true);
+ expect(backend.commits()).toBe(0);
+});
+
+test('default inventory filters are compact above the search and preserve filtering',async({page})=>{
+ const fixture={...empty,products:[{...product,physicalLocations:[{container:'Estante 03',level:'2',compartment:'B'}]},{...product,id:2,code:'AUDIT-002',name:'Producto sin ubicación'}]};
+ const backend=await setup(page,{fixture});backend.release();await openPos(page);
+ await page.setViewportSize({width:1440,height:900});
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ const filters=page.getByRole('group',{name:'Filtros de inventario',exact:true});
+ const search=page.getByPlaceholder('Buscar por código, producto, categoría...');
+ await expect(filters).toBeVisible();await expect(search).toBeVisible();
+ const sizes=await filters.evaluate(el=>({bottom:el.getBoundingClientRect().bottom,width:el.clientWidth,scrollWidth:el.scrollWidth,heights:[...el.querySelectorAll('select')].map(e=>e.getBoundingClientRect().height),icons:el.querySelectorAll('.farmi-default-filter-label svg').length}));
+ expect(sizes.icons).toBe(2);expect(sizes.heights[0]).toBe(sizes.heights[1]);expect(sizes.scrollWidth).toBeLessThanOrEqual(sizes.width+1);
+ expect((await search.boundingBox()).y).toBeGreaterThan(sizes.bottom);
+ await filters.getByLabel('Contenedor de inventario').selectOption('Estante 03');
+ await expect(page.locator('.inventory-products-table tbody tr')).toHaveCount(1);
+ await filters.getByLabel('Sin ubicación').check();
+ await expect(page.locator('.inventory-products-table tbody')).toContainText('Producto sin ubicación');
+ await page.setViewportSize({width:390,height:844});await expect(filters).toBeVisible();
+ expect(await filters.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
  expect(backend.commits()).toBe(0);
 });
