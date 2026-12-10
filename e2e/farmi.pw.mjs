@@ -2258,7 +2258,7 @@ test('Farmi Mobile catalog paginates filtered products without changing the orde
   for(let n=first;n<=last;n++)await expect(cards.nth(n-first).getByText(productName(n),{exact:true})).toBeVisible();
   await expect(pager).toContainText(`Mostrando ${first}–${last} de 53`);
  };
- const pager=page.getByRole('navigation',{name:'Paginación',exact:true});
+ const pager=page.getByRole('navigation',{name:'Paginación inferior',exact:true});
  const next=pager.getByRole('button',{name:'Siguiente',exact:true}),prev=pager.getByRole('button',{name:'Anterior',exact:true});
  await expectPage(1,25);
  await expect(pager).toContainText('Página 1 de 3');
@@ -2369,12 +2369,12 @@ test('POS invoice history requests bounded pages and filters from the server',as
  await dialog.getByRole('button',{name:'Todo el historial',exact:true}).click();
  await expect(dialog.getByText('1–25 de 61',{exact:true})).toBeVisible();
  await expect(dialog.locator('tbody tr')).toHaveCount(25);
- await dialog.getByRole('button',{name:'Siguiente',exact:true}).click();
+ await dialog.getByRole('navigation',{name:'Paginación inferior',exact:true}).getByRole('button',{name:'Siguiente',exact:true}).click();
  await expect(dialog.getByText('26–50 de 61',{exact:true})).toBeVisible();
- await dialog.getByRole('button',{name:'Siguiente',exact:true}).click();
+ await dialog.getByRole('navigation',{name:'Paginación inferior',exact:true}).getByRole('button',{name:'Siguiente',exact:true}).click();
  await expect(dialog.getByText('51–61 de 61',{exact:true})).toBeVisible();
  await expect(dialog.locator('tbody tr')).toHaveCount(11);
- await dialog.getByRole('button',{name:'Anterior',exact:true}).click();
+ await dialog.getByRole('navigation',{name:'Paginación inferior',exact:true}).getByRole('button',{name:'Anterior',exact:true}).click();
  await expect(dialog.getByText('26–50 de 61',{exact:true})).toBeVisible();
  await dialog.getByRole('textbox',{name:'Buscar factura'}).fill('PAGE-001');
  await expect(dialog.getByText('1–1 de 1',{exact:true})).toBeVisible();
@@ -2391,7 +2391,7 @@ test('movement history fetches all pages for Excel independently of the visible 
  await page.getByRole('tab',{name:/Historial de movimientos/}).click();
  const history=page.getByRole('region',{name:'Historial de movimientos',exact:true});
  await expect(history.getByText('1–25 de 61',{exact:true})).toBeVisible();
- await history.getByRole('button',{name:'Siguiente',exact:true}).click();
+ await history.getByRole('navigation',{name:'Paginación inferior',exact:true}).getByRole('button',{name:'Siguiente',exact:true}).click();
  await expect(history.getByText('26–50 de 61',{exact:true})).toBeVisible();
  const downloadPromise=page.waitForEvent('download');
  await history.getByRole('button',{name:'Excel',exact:true}).click();
@@ -3164,7 +3164,7 @@ test('POS history stays stable during slow reads and safely revalidates cached r
  await expect(modal.getByText('1–25 de 30',{exact:true})).toBeVisible();
  await expect(modal.getByRole('button',{name:'Ver detalle',exact:true}).first()).toBeEnabled();
  expect(backend.historyReads.length).toBe(2);
- await modal.getByRole('button',{name:'Siguiente',exact:true}).click();
+ await modal.getByRole('navigation',{name:'Paginación inferior',exact:true}).getByRole('button',{name:'Siguiente',exact:true}).click();
  await expect(modal.getByText('26–30 de 30',{exact:true})).toBeVisible();
  expect((await modal.boundingBox()).height).toBeCloseTo(initial.height,0);
  expect(backend.commits()).toBe(0);
@@ -3205,7 +3205,7 @@ test('inventory pagination uses the document scroll and retains horizontal table
  await page.setViewportSize({width:1280,height:800});
  await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  await visualNavigate(page,'Inventario',null,'Inventario',false);
- const list=page.locator('.inventory-products-scroll'),pager=page.locator('.inventory-products-card > .inventory-movement-pagination');
+ const list=page.locator('.inventory-products-scroll'),pager=page.locator('.inventory-products-card > .inventory-movement-pagination[data-pagination-position="bottom"]');
  const next=pager.getByRole('button',{name:'Siguiente',exact:true}),prev=pager.getByRole('button',{name:'Anterior',exact:true});
  const rows=list.locator('tbody tr');
  const read=()=>list.evaluate(el=>({height:el.clientHeight,scrollHeight:el.scrollHeight,width:el.clientWidth,scrollWidth:el.scrollWidth,y:el.scrollTop,documentHeight:document.documentElement.scrollHeight,viewport:innerHeight,pageWidth:document.documentElement.scrollWidth,viewportWidth:innerWidth}));
@@ -3644,7 +3644,7 @@ test('Finance received purchases uses shared filters, summaries, exports and pag
  const module=page.locator('.farmi-received-purchases-page');await expect(module).toBeVisible();
  await expect(module.locator('.metric')).toHaveCount(4);await expect(module.locator('tbody tr')).toHaveCount(25);
  await expect(module.locator('tbody tr').first()).toContainText('F-26');
- await module.getByRole('button',{name:'Siguiente',exact:true}).click();await expect(module.locator('tbody tr')).toHaveCount(2);
+ await module.getByRole('navigation',{name:'Paginación inferior',exact:true}).getByRole('button',{name:'Siguiente',exact:true}).click();await expect(module.locator('tbody tr')).toHaveCount(2);
  await module.getByLabel('Buscar compras recibidas').fill('drogueria de auditoria');await expect(module.locator('tbody tr')).toHaveCount(1);await expect(module.locator('tbody')).toContainText('F-26');
  await expect(module.getByRole('button',{name:'Excel',exact:true})).toBeEnabled();await expect(module.getByRole('button',{name:'PDF',exact:true})).toBeEnabled();
  await module.getByLabel('Forma de pago',{exact:true}).selectOption('Efectivo');await expect(module.getByText('No hay compras que coincidan con los filtros.')).toBeVisible();
@@ -3807,5 +3807,23 @@ test('default inventory filters are compact above the search and preserve filter
  await expect(page.locator('.inventory-products-table tbody')).toContainText('Producto sin ubicación');
  await page.setViewportSize({width:390,height:844});await expect(filters).toBeVisible();
  expect(await filters.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+ expect(backend.commits()).toBe(0);
+});
+
+test('upper and lower inventory pagination share state and stay outside table scrolling',async({page})=>{
+ const products=Array.from({length:53},(_,i)=>({...product,id:i+1,code:'DUAL-'+String(i+1).padStart(3,'0'),name:'Producto '+(i+1)}));
+ const backend=await setup(page,{fixture:{...empty,products}});backend.release();await openPos(page);
+ await page.setViewportSize({width:1440,height:900});await visualNavigate(page,'Inventario',null,'Inventario',false);
+ const card=page.locator('.inventory-products-card'),table=card.locator('.inventory-products-scroll');
+ const top=card.getByRole('navigation',{name:'Paginación superior',exact:true}),bottom=card.getByRole('navigation',{name:'Paginación inferior',exact:true});
+ await expect(top).toContainText('Página 1 de 3');await expect(bottom).toContainText('Página 1 de 3');
+ const geometry=await card.evaluate(el=>{const a=el.querySelector('[data-pagination-position="top"]').getBoundingClientRect(),b=el.querySelector('.inventory-products-scroll').getBoundingClientRect(),c=el.querySelector('[data-pagination-position="bottom"]').getBoundingClientRect();return {before:a.bottom<=b.top+1,after:c.top>=b.bottom-1};});
+ expect(geometry.before&&geometry.after).toBe(true);
+ await top.getByRole('button',{name:'Siguiente',exact:true}).click();await expect(bottom).toContainText('Página 2 de 3');await expect(table.locator('tbody tr')).toHaveCount(25);
+ await bottom.getByRole('button',{name:'Siguiente',exact:true}).click();await expect(top).toContainText('Página 3 de 3');await expect(table.locator('tbody tr')).toHaveCount(3);
+ await expect(top.getByRole('button',{name:'Siguiente',exact:true})).toBeDisabled();await expect(bottom.getByRole('button',{name:'Siguiente',exact:true})).toBeDisabled();
+ await bottom.getByRole('button',{name:'Anterior',exact:true}).click();await expect(top).toContainText('Página 2 de 3');
+ await page.getByPlaceholder('Buscar por código, producto, categoría...').fill('DUAL-001');await expect(top).toContainText('Página 1 de 1');await expect(bottom).toContainText('Página 1 de 1');
+ await page.setViewportSize({width:390,height:844});await expect(top).toBeVisible();await expect(bottom).toBeVisible();
  expect(backend.commits()).toBe(0);
 });

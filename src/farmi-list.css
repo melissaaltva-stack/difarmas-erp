@@ -128,3 +128,21 @@
   #root .app .farmi-default-filters :is(button.primary,button.secondary){white-space:normal;}
  }
 }
+
+/* Synchronized pagination: above and below each paginated list, outside scroll regions. */
+@media screen{
+ #root .app .farmi-list-pagination[data-pagination-position]{
+  display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;flex-wrap:wrap!important;
+  min-width:0;max-width:100%;margin:0!important;padding:6px 8px!important;
+  color:var(--farmi-ui-caption);font-size:12px!important;background:var(--farmi-ui-paper);
+ }
+ #root .app .farmi-list-pagination[data-pagination-position="top"]{border-top:0!important;border-bottom:1px solid var(--farmi-ui-line)!important;}
+ #root .app .farmi-list-pagination[data-pagination-position="bottom"]{border-bottom:0!important;border-top:1px solid var(--farmi-ui-line)!important;}
+ #root .app .farmi-list-pagination[data-pagination-position]>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+ #root .app .farmi-list-pagination[data-pagination-position] button{min-height:34px!important;margin:0!important;white-space:nowrap;font-size:12px!important;}
+ @media(max-width:560px){
+  #root .app .farmi-list-pagination[data-pagination-position]{justify-content:center!important;text-align:center;}
+  #root .app .farmi-list-pagination[data-pagination-position]>div{justify-content:center;}
+ }
+}
+@media print{.farmi-list-pagination[data-pagination-position]{display:none!important;}}
