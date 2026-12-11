@@ -1,3 +1,4 @@
+import {calculateBreakEven} from '../services/breakEven';
 import {SalesContinuityOverview} from './SalesContinuityOverview';
 import {SummaryIndicatorIcon} from './SummaryIndicatorIcon';
 import { businessDateKey, salesEvents, summarizeSales, inventoryValuation, taxAdjustmentWarnings } from '../services/reportingService';
@@ -14,7 +15,7 @@ const calendarDays = (count: number, end = new Date()) => Array.from({ length: c
   return { key: localDateKey(day), label: day.toLocaleDateString('es-HN', { weekday: 'short' }).replace('.', '').slice(0, 2).toUpperCase() };
 });
 
-export function Dashboard({ historicalAccess=false, products, sales, saleAdjustments, expenses, monthlyGoal, fixedExpenses, lots, fefoProductIds }: { historicalAccess?:boolean; products: Product[]; sales: SaleRecord[]; saleAdjustments: SaleAdjustmentRecord[]; expenses: Expense[]; monthlyGoal: number; fixedExpenses: number; lots: InventoryLot[]; fefoProductIds: number[] }) {
+export function Dashboard({ historicalAccess=false, products, sales, saleAdjustments, expenses, monthlyGoal, fixedExpenses, estimatedMargin, lots, fefoProductIds }: { historicalAccess?:boolean; products: Product[]; sales: SaleRecord[]; saleAdjustments: SaleAdjustmentRecord[]; expenses: Expense[]; monthlyGoal: number; fixedExpenses: number; estimatedMargin?:number; lots: InventoryLot[]; fefoProductIds: number[] }) {
   const now = new Date();
   const monthKey = businessDateKey(now).slice(0,7);
   const events=salesEvents(sales,saleAdjustments);
@@ -36,9 +37,9 @@ export function Dashboard({ historicalAccess=false, products, sales, saleAdjustm
   const workDays = 26;
   const dailyGoal = goal / workDays;
   const progress = goal > 0 ? Math.min(100, Math.max(0, (salesTotal / goal) * 100)) : 0;
-  const margin = salesTotal > 0 ? grossProfit / salesTotal : 0;
-  const breakEvenSales = margin > 0 ? fixedExpenses / margin : null;
-  const breakEvenDaily = breakEvenSales===null?null:breakEvenSales/workDays;
+  const equilibrium=calculateBreakEven(fixedExpenses,salesTotal,grossProfit,estimatedMargin,workDays);
+  const breakEvenSales=equilibrium.monthly,breakEvenDaily=equilibrium.daily;
+  const equilibriumLabel=(equilibrium.source==='actual'?'Margen real ':'Margen estimado ')+(equilibrium.margin*100).toLocaleString('es-HN',{maximumFractionDigits:2})+'%';
   const goalRemaining = Math.max(0, goal - salesTotal);
 
   const days = calendarDays(7, new Date(todayKey+'T12:00:00'));
@@ -125,8 +126,8 @@ export function Dashboard({ historicalAccess=false, products, sales, saleAdjustm
       <div className="grid metrics">
         <article className="card metric"><SummaryIndicatorIcon label="Meta mensual"/><span>Meta mensual</span><strong>{money(goal)}</strong><small>Restante: {money(goalRemaining)}</small></article>
         <article className="card metric"><SummaryIndicatorIcon label="Meta diaria"/><span>Meta diaria</span><strong>{money(dailyGoal)}</strong><small>Meta distribuida en {workDays} días</small></article>
-        <article className="card metric"><SummaryIndicatorIcon label="Punto de equilibrio"/><span>Punto de equilibrio</span><strong>{breakEvenSales===null?'No disponible':money(breakEvenSales)}</strong><small>Estimado según margen bruto del mes</small></article>
-        <article className="card metric"><SummaryIndicatorIcon label="Equilibrio diario"/><span>Equilibrio diario</span><strong>{breakEvenDaily===null?'No disponible':money(breakEvenDaily)}</strong><small>Equilibrio mensual en {workDays} días</small></article>
+        <article className="card metric"><SummaryIndicatorIcon label="Punto de equilibrio"/><span>Punto de equilibrio</span><strong>{breakEvenSales===null?'No disponible':money(breakEvenSales)}</strong><small>{equilibriumLabel}{equilibrium.source==='estimated'&&equilibrium.actualMargin!==null&&equilibrium.actualMargin<=0?' · Margen real no positivo':''}</small></article>
+        <article className="card metric"><SummaryIndicatorIcon label="Equilibrio diario"/><span>Equilibrio diario</span><strong>{breakEvenDaily===null?'No disponible':money(breakEvenDaily)}</strong><small>{equilibrium.source==='estimated'?'Estimado':'Según margen real'} · {workDays} días</small></article>
       </div>
     </section>
 

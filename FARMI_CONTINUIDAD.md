@@ -1,3 +1,6 @@
+## 11 diciembre — punto de equilibrio sin ventas
+- Dashboard usa margen bruto estimado configurable (30% por defecto, no modifica meta ni gastos) cuando no existe margen real positivo; distingue el cálculo estimado del real. Mantiene 26 días de trabajo. Campo persistido en settings de cada cuenta con guardas de sincronización existentes. Cinco pruebas unitarias añadidas; compilación, despliegue y validación autenticada pendientes. Producción sin cambios.
+
 ## 11 diciembre — simplificar reporte de productos solicitados
 - Se retira la columna Nota del reporte de demanda, impresión, descarga y búsqueda por nombre; se conservan las notas originales en la base de datos. Siete columnas con títulos breves, anchos proporcionados, estilos de FarmiTable, filtros de columna, paginación y edición individual de estados. Sin cambios de datos. Validación visual autenticada pendiente.
 

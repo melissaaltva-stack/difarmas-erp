@@ -1,3 +1,4 @@
+import {validEstimatedMargin} from '../services/breakEven';
 import {productLocationLabel,normalizeProductLocations,appendPhysicalLocation} from '../services/productLocations';
 import {buildCatalogSearchIndex,searchCatalog} from '../services/catalogSearch';
 import {preparePhysicalCount,type PhysicalCountLine} from '../services/physicalInventory';
@@ -1209,9 +1210,11 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   const guardedSetSuppliers = guardSnapshotSetter(setSuppliers, canWriteSnapshotNow);
   const guardedSetProducts = guardSnapshotSetter(setProducts, canWriteSnapshotNow);
   const guardedSetMonthlyGoal = guardSnapshotSetter(setMonthlyGoal, canWriteSnapshotNow);
-  const saveDashboardGoals = (goal:number, expenses:number):boolean => {
+  const saveDashboardGoals = (goal:number, expenses:number, estimatedMargin?:number):boolean => {
     if(!canWriteSnapshotNow()||!Number.isFinite(goal)||goal<0||!Number.isFinite(expenses)||expenses<0)return false;
+    if(estimatedMargin!==undefined&&!validEstimatedMargin(estimatedMargin))return false;
     setMonthlyGoal(goal);setFixedExpenses(expenses);
+    if(estimatedMargin!==undefined)setSettings(current=>({...current,dashboardEstimatedMarginPercent:estimatedMargin}));
     return true;
   };
   const guardedSetAccountingAccounts = guardSnapshotSetter(setAccountingAccounts, ()=>!accountingDeferred&&canWriteSnapshotNow());
