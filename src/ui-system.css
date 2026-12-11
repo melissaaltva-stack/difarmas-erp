@@ -1872,3 +1872,128 @@
    color:#bac5cc !important;
  }
 }
+
+/* Registered accounts: fixed shared columns and a common control baseline. */
+@media screen {
+ #root .app .managed-accounts-card > .settings-section-head > div,
+ #root .app .managed-accounts-card > .settings-section-head :is(h3,p) {
+   text-align:left !important;
+ }
+ #root .app .managed-accounts-card .admin-managed-user {
+   display:grid;
+   gap:10px;
+   padding:12px 0;
+   margin:0;
+   border-top:1px solid var(--farmi-ui-line);
+   min-width:0;
+ }
+ #root .app .managed-accounts-card .access-user-head {
+   display:grid;
+   grid-template-columns:36px minmax(0,1fr) auto auto;
+   align-items:center;
+   gap:10px;
+ }
+ #root .app .managed-accounts-card .access-user-identity {
+   min-width:0;
+   text-align:left !important;
+ }
+ #root .app .managed-accounts-card .access-user-identity :is(strong,small) {
+   text-align:left !important;
+   overflow-wrap:anywhere;
+ }
+ #root .app .managed-accounts-card .access-avatar {
+   flex:none;
+ }
+ #root .app .managed-accounts-card .access-user-controls {
+   display:grid !important;
+   grid-template-columns:minmax(0,220px) minmax(0,140px) minmax(0,150px) minmax(0,220px);
+   align-items:end !important;
+   justify-content:start;
+   gap:10px;
+   margin:0 0 0 46px;
+   min-width:0;
+ }
+ #root .app .managed-accounts-card .access-user-controls > * {
+   min-width:0;
+   max-width:none;
+   width:100%;
+   margin:0 !important;
+   box-sizing:border-box;
+ }
+ #root .app .managed-accounts-card .access-user-controls > .managed-account-role {
+   display:flex;
+   flex-direction:column;
+   align-items:stretch;
+   gap:4px;
+   text-align:left !important;
+ }
+ #root .app .managed-accounts-card .managed-account-role > select {
+   min-width:0 !important;
+   width:100%;
+   height:36px !important;
+   min-height:36px !important;
+ }
+ #root .app .managed-accounts-card .access-user-controls > .access-active {
+   display:flex !important;
+   flex-direction:row !important;
+   align-items:center !important;
+   justify-content:flex-start !important;
+   height:36px;
+   gap:7px;
+   text-align:left !important;
+   white-space:normal;
+ }
+ #root .app .managed-accounts-card .access-active > input[type="checkbox"] {
+   flex:0 0 16px;
+   width:16px !important;
+   height:16px !important;
+   min-height:0 !important;
+   margin:0 !important;
+ }
+ #root .app .managed-accounts-card .access-user-controls > button {
+   display:inline-flex !important;
+   justify-content:center;
+   align-items:center;
+   gap:6px;
+   min-height:36px !important;
+   height:36px;
+   white-space:normal !important;
+   line-height:1.2;
+   text-align:center;
+ }
+ #root .app .managed-accounts-card .access-user-controls > button > svg {
+   flex:none;
+ }
+}
+@media screen and (max-width:1000px) {
+ #root .app .managed-accounts-card .access-user-controls {
+   grid-template-columns:repeat(2,minmax(0,1fr));
+   max-width:540px;
+ }
+}
+@media screen and (max-width:560px) {
+ #root .app .managed-accounts-card .access-user-head {
+   grid-template-columns:36px minmax(0,1fr);
+   gap:8px;
+ }
+ #root .app .managed-accounts-card .access-user-head > :is(.stock,.pill) {
+   justify-self:start;
+ }
+ #root .app .managed-accounts-card .access-user-controls {
+   margin-left:0;
+   max-width:none;
+   gap:8px;
+ }
+ #root .app .managed-accounts-card .access-user-controls > .managed-account-role {
+   grid-column:auto !important;
+ }
+ #root .app .managed-accounts-card .access-user-controls > button {
+   min-height:44px !important;
+   height:auto;
+ }
+ #root .app .managed-accounts-card .access-user-controls > .access-active,
+ #root .app .managed-accounts-card .managed-account-role > select {
+   min-height:44px !important;
+   height:44px !important;
+ }
+}

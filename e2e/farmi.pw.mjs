@@ -4024,3 +4024,38 @@ test('inventory deactivation retains the colored row in the main table and exclu
  expect(backend.patches[1].inventoryMovements??[]).toEqual([]);
  await expect(page.getByRole('button',{name:'Ver productos eliminados',exact:true})).toBeVisible();
 });
+
+test('registered account rows align role, access and action columns without mobile overflow',async({page})=>{
+ const backend=await setup(page);backend.release();
+ const base={email:'test@users.farmi.invalid',username:'test-user',name:'Cuenta de prueba',role:'Ventas',permissions:['ventas'],active:true,createdAt:'2026-12-01',lastSignInAt:null,emailConfirmed:true,isAdmin:false};
+ const users=[{...base,id:'11111111-2222-4333-8444-555555555555'},{...base,id:'22222222-2222-4333-8444-555555555555',name:'Administrador de prueba',role:'Administrador',isAdmin:true,username:undefined,email:'admin@example.invalid'}];
+ await page.route('**/api/admin-users',async route=>{
+  const body=route.request().postDataJSON();
+  if(body.action==='status')return route.fulfill({json:{isAdmin:true}});
+  if(body.action==='list')return route.fulfill({json:{users}});
+  return route.fulfill({status:400,json:{error:'Unexpected write'}});
+ });
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Configuración',exact:true}).click();
+ await page.getByRole('button',{name:'Usuarios y permisos',exact:true}).click();
+ const list=page.locator('.managed-accounts-card');await expect(list.locator('.admin-managed-user')).toHaveCount(2);
+ for(const width of [1440,1280,768,390,320]){
+  await page.setViewportSize({width,height:900});
+  const rows=await list.locator('.admin-managed-user').evaluateAll(nodes=>nodes.map(row=>{
+   const rect=node=>node.getBoundingClientRect().toJSON();
+   const controls=row.querySelector('.access-user-controls');
+   return {frame:rect(row),identity:getComputedStyle(row.querySelector('.access-user-identity')).textAlign,items:[...controls.children].map(node=>rect(node.matches('label.managed-account-role')?node.querySelector('select'):node))};
+  }));
+  for(const row of rows){
+   expect(row.identity).toBe('left');expect(row.items).toHaveLength(4);
+   for(const item of row.items){expect(item.left).toBeGreaterThanOrEqual(row.frame.left-1);expect(item.right).toBeLessThanOrEqual(row.frame.right+1);}
+   if(width>=1280)for(const item of row.items)expect(item.bottom).toBeCloseTo(row.items[0].bottom,0);
+  }
+  for(let index=0;index<4;index++){
+   expect(rows[0].items[index].left).toBeCloseTo(rows[1].items[index].left,0);
+   expect(rows[0].items[index].width).toBeCloseTo(rows[1].items[index].width,0);
+  }
+ }
+ expect(backend.commits()).toBe(0);
+});

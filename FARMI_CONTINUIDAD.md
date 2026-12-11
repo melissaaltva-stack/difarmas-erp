@@ -1,3 +1,6 @@
+## 11 diciembre — alinear filas de cuentas registradas
+- Ajuste visual exclusivo de Configuración → Usuarios y permisos: identidad a la izquierda, columnas comunes para Rol, Acceso activo, Editar permisos y contraseña; controles de igual altura alineados por su base, checkbox junto a su texto, separación vertical compacta. Diseño de dos columnas en pantallas estrechas, sin modificar permisos ni lógica Auth. Regresión geométrica con cuentas sintéticas de usuario/correo en 1440, 1280, 768, 390 y 320 px. CI/preview pendientes, producción intacta.
+
 ## 11 diciembre — productos desactivados en la tabla principal
 - A petición del usuario se elimina el listado separado de inactivos. La tabla principal conserva las filas de productos con archiveReason='inactive', con fondo gris suave y borde lateral (incluye modo oscuro); el mismo botón alterna Desactivar/Reactivar. Búsqueda exclusiva de Inventario incluye inactivos; búsquedas comerciales mantienen exclusión original. Se conserva stock, costos, lotes e historial. Eliminar un producto inactivo ahora cambia realmente su motivo de archivo y lo retira de la tabla. Se deshabilita fraccionamiento de inactivos. Sin migraciones. Se añaden pruebas unitarias y se actualiza la regresión de navegador. CI/preview pendientes, producción intacta.
 
