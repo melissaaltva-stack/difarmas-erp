@@ -1,3 +1,4 @@
+import {FloatingAlerts,useFloatingAlerts} from './components/FloatingAlerts';
 import {sessionDisplayName} from './services/sessionDisplayName';
 import {hasAdminAssistantScope} from './services/adminAssistantService';
 const CompanySummary=lazy(()=>import('./components/CompanySummary').then(m=>({default:m.CompanySummary})));
@@ -85,12 +86,13 @@ function ModuleLoading({ label = 'Cargando módulo…' }: { label?: string }) {
 function ActiveApp({ userId, userEmail, userMetadata={}, userAppMetadata, signOut }: { userId: string; userEmail:string; userMetadata?:Record<string,unknown>; userAppMetadata:Record<string, unknown>; signOut: () => Promise<void> }) {
   const demoMode = userAppMetadata.farmi_demo === true;
   const activeUserName=sessionDisplayName(userEmail,userMetadata,demoMode);
+  const floatingAlerts=useFloatingAlerts();
   const {
     active,setActive,quotes,setQuotes,saveQuote,products,search,setSearch,suppliers,setSuppliers,createSupplier,customers,setCustomers,inventoryMovements,cashMovements,monthlyGoal,saveDashboardGoals,fixedExpenses,
     showForm,setShowForm,editing,setEditing,cart,setCart,orders,saveOrder,saveWebOrder,updateOrder,deleteOrder,saleType,setSaleType,payment,setPayment,
     saleSearch,setSaleSearch,purchaseCart,setPurchaseCart,purchaseSearch,setPurchaseSearch,purchaseSupplier,setPurchaseSupplier,
     sales,purchases,purchaseCostHistory,purchaseLogistics,saveProcurement,receivePurchaseLogistics,expenses,setExpenses,accountingAccounts,accountingEntries,accountingDeferred,purchaseCostsDeferred,saveAccounting,saveFinance,saveDocumentSettings,assignPhysicalLocation,hrEmployees,setHrEmployees,hrAttendance,setHrAttendance,hrLeaveRequests,setHrLeaveRequests,receivables,setReceivables,payables,setPayables,cashClosures,setCashClosures,cashOpenings,setCashOpenings,setCashMovements,paymentTransactions,setPaymentTransactions,missingProductRequests,setMissingProductRequests,supplierReturns,setSupplierReturns,saleAdjustments,recordSupplierDispatch,resolveSupplierReturn,recordSaleAdjustment,recordMissingProduct,settings,setSettings,filtered,recordSale,updateStandardInvoice,saveProduct,importProducts,deleteProduct,restoreProduct,deactivateProduct,reactivateProduct,receivePurchase,syncStatus,syncError,remoteReady,retrySync,canRetrySync,recoveryChecking,inventoryLots,lotKardex,fefoProductIds,registerOpeningLot,activateFefo,adjustInventoryLot,fractionInventoryProduct,inventoryTransfers,createInventoryTransfer,receiveInventoryTransfer,applyPhysicalCount
-  } = useErpState(userId, demoMode, userAppMetadata.farmi_role==='Solo lectura', userAppMetadata.farmi_role==='RRHH');
+  } = useErpState(userId, demoMode, userAppMetadata.farmi_role==='Solo lectura', userAppMetadata.farmi_role==='RRHH', floatingAlerts.success);
 
   const nav = [
     // Daily operations first; keep the relative order of every remaining module.
@@ -276,6 +278,7 @@ function ActiveApp({ userId, userEmail, userMetadata={}, userAppMetadata, signOu
       </section>}
       <button type="button" className={'farmi-assistant-fab'+(floatingAssistantOpen?' is-open':'')} aria-label={floatingAssistantOpen?'Cerrar asistente FARMI':'Abrir asistente FARMI'} aria-expanded={floatingAssistantOpen} onClick={()=>setFloatingAssistantOpen(open=>!open)}><MessageCircle size={22}/><span>{floatingAssistantOpen?'Cerrar':'Asistente IA'}</span></button>
     </div>}
+    <FloatingAlerts model={floatingAlerts} rows={notifications.rows} unread={notifications.unread} syncError={syncStatus==='error'} onNavigate={openNotificationTarget}/>
   </div></SalesPriorityProvider>;
 }
 

@@ -1,3 +1,6 @@
+## 11 diciembre — alertas flotantes globales
+- Diseño aprobado: avisos de éxito, advertencia, error e información, esquina superior derecha, cierre manual, adaptación móvil/oscura e impresión excluida. Reutiliza alertas con permisos existentes; agrupa la carga inicial, deduplica por versión y limita a cuatro. Cerrar no marca leída ni resuelve la alerta. Éxito solo después de guardado remoto confirmado (operaciones de snapshot, producto, cotización y autosave); error de sincronización permanece hasta cierre o recuperación. Cinco pruebas unitarias añadidas; verificación de compilación y navegación pendiente. Sin escrituras de datos ni producción.
+
 ## 11 diciembre — encabezados de inventario en una línea
 - Tipografía de 10 px solo en encabezados del listado de productos, sin corte de palabras, con espacio reservado para filtros y anchos ajustados de costo/precios, stock, ubicación y vencimiento. Mantiene desplazamiento horizontal móvil, datos y acciones existentes. Validación visual pendiente; producción intacta.
 

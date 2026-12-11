@@ -1,0 +1,40 @@
+import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {CheckCircle2,AlertTriangle,XCircle,Info,X} from 'lucide-react';
+import type {FarmiAlert} from '../services/notificationService';
+import {alertKey,batchFloatingAlerts,enqueueFloatingAlerts,type AlertToast} from '../services/floatingAlerts';
+export function useFloatingAlerts(){
+ const [toasts,setToasts]=useState<AlertToast[]>([]);
+ const dismiss=useCallback((id:string)=>setToasts(old=>old.filter(t=>t.id!==id)),[]);
+ const push=useCallback((items:AlertToast[])=>{if(items.length)setToasts(old=>enqueueFloatingAlerts(old,items));},[]);
+ const success=useCallback((title:string,description:string)=>push([{id:JSON.stringify(['success',title,description]),kind:'success',title,description}]),[push]);
+ return {toasts,dismiss,push,success};
+}
+type Model=ReturnType<typeof useFloatingAlerts>;
+const icons={success:CheckCircle2,warning:AlertTriangle,error:XCircle,info:Info};
+function Toast({toast,onClose,onNavigate}:{toast:AlertToast;onClose:()=>void;onNavigate?:()=>void}){
+ const closeRef=useRef(onClose);closeRef.current=onClose;
+ const [paused,setPaused]=useState(false);
+ useEffect(()=>{if(toast.kind==='error'||paused)return;const timer=window.setTimeout(()=>closeRef.current(),toast.kind==='success'?4500:8500);return()=>window.clearTimeout(timer);},[toast.id,toast.kind,paused]);
+ const Icon=icons[toast.kind];
+ return <article className={'farmi-toast farmi-toast--'+toast.kind} onMouseEnter={()=>setPaused(true)} onMouseLeave={()=>setPaused(false)} onFocus={()=>setPaused(true)} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setPaused(false);}}>
+  <span className="farmi-toast-icon" aria-hidden="true"><Icon size={22}/></span>
+  <div className="farmi-toast-copy"><div role={toast.kind==='error'?'alert':'status'}><strong>{toast.title}</strong><p>{toast.description}</p></div>{onNavigate&&<button type="button" className="farmi-toast-open" onClick={onNavigate}>Ver detalle</button>}</div>
+  <button type="button" className="farmi-toast-close" aria-label={'Cerrar aviso: '+toast.title} onClick={onClose}><X size={16}/></button>
+ </article>;
+}
+export function FloatingAlerts({model,rows,unread,syncError,onNavigate}:{model:Model;rows:FarmiAlert[];unread:FarmiAlert[];syncError:boolean;onNavigate:(target:FarmiAlert['target'])=>void}){
+ const seen=useRef(new Set<string>());
+ const [syncDismissed,setSyncDismissed]=useState(false);
+ const host=useRef<HTMLElement>(null);
+ const {push,dismiss,toasts}=model;
+ useEffect(()=>{push(batchFloatingAlerts(unread,seen.current));},[unread,push]);
+ useEffect(()=>{if(!syncError)setSyncDismissed(false);},[syncError]);
+ useLayoutEffect(()=>{const header=document.querySelector<HTMLElement>('#root .app .topbar');if(!header)return;const update=()=>host.current?.style.setProperty('--farmi-toast-top',Math.max(8,header.getBoundingClientRect().bottom+10)+'px');update();const observer=new ResizeObserver(update);observer.observe(header);window.addEventListener('resize',update);window.addEventListener('scroll',update,true);return()=>{observer.disconnect();window.removeEventListener('resize',update);window.removeEventListener('scroll',update,true);};},[]);
+ const activeKeys=new Set(rows.map(alertKey));
+ const active=toasts.filter(t=>!t.sources||t.sources.some(k=>activeKeys.has(k)));
+ const showSync=syncError&&!syncDismissed;
+ const visible=active.slice(0,showSync?3:4);
+ const syncToast:AlertToast={id:'sync-error',kind:'error',title:'Error de sincronización',description:'No se confirmó la conexión con el sistema central. Revisa el aviso de sincronización antes de repetir una operación.'};
+ return <aside ref={host} className="farmi-floating-toasts no-print" aria-label="Alertas flotantes">{showSync&&<Toast toast={syncToast} onClose={()=>setSyncDismissed(true)}/>}
+ {visible.map(t=><Toast key={t.id} toast={t} onClose={()=>dismiss(t.id)} onNavigate={t.target?()=>{dismiss(t.id);onNavigate(t.target!);}:undefined}/>)}</aside>;
+}

@@ -1,0 +1,23 @@
+import type {FarmiAlert} from './notificationService';
+export type ToastKind='success'|'warning'|'error'|'info';
+export type AlertToast={id:string;kind:ToastKind;title:string;description:string;target?:FarmiAlert['target'];sources?:string[]};
+export const alertKey=(a:FarmiAlert)=>JSON.stringify([a.id,a.version]);
+export const MAX_FLOATING_ALERTS=4;
+const rank:Record<ToastKind,number>={error:0,success:1,warning:2,info:3};
+export function alertKind(a:FarmiAlert):ToastKind{
+ if(a.priority==='Crítica')return 'error';
+ if(a.id.startsWith('expiry:')&&a.priority==='Media')return 'info';
+ return a.priority==='Alta'||a.id.startsWith('stock:')||a.id.startsWith('margin:')?'warning':'info';
+}
+export function batchFloatingAlerts(rows:FarmiAlert[],seen:Set<string>):AlertToast[]{
+ const groups=new Map<string,FarmiAlert[]>();
+ for(const a of rows){const key=alertKey(a);if(seen.has(key)||a.id==='sync')continue;seen.add(key);const group=JSON.stringify([alertKind(a),a.title,a.target]);const list=groups.get(group)??[];list.push(a);groups.set(group,list);}
+ return [...groups.values()].map(list=>{
+  const first=list[0],kind=alertKind(first),sources=list.map(alertKey);
+  return {id:'alert:'+sources[0],kind,title:first.title,description:list.length===1?first.description:list.length+' avisos. Consulta el centro de notificaciones para ver los detalles.',target:first.target,sources};
+ }).sort((a,b)=>rank[a.kind]-rank[b.kind]).slice(0,3);
+}
+export function enqueueFloatingAlerts(current:AlertToast[],incoming:AlertToast[]):AlertToast[]{
+ const combined=new Map(current.map(t=>[t.id,t]));for(const t of incoming)combined.set(t.id,t);
+ return [...combined.values()].sort((a,b)=>rank[a.kind]-rank[b.kind]).slice(0,MAX_FLOATING_ALERTS);
+}

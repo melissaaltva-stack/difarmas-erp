@@ -97,7 +97,7 @@ function useHistoryCache<T>(key:string,value:T,allowWrite:boolean,shared:boolean
  },[key,value,allowWrite,shared,confirmed]);
 }
 
-export function useErpState(userId: string, demoMode = false, readOnly = false, hrOnly = false) {
+export function useErpState(userId: string, demoMode = false, readOnly = false, hrOnly = false, onConfirmed?:(title:string,description:string)=>void) {
   const [active, setActive] = useState<Module>('dashboard');
   const scopedKey = (key: string) => demoMode ? `farmi_demo_${key}` : `farmi_account_${userId}_${key}`;
   const legacyOwned = () => { try { return !hrOnly && !demoMode && localStorage.getItem('difarmas_owner_user_id')===userId; } catch { return false; } };
@@ -463,6 +463,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
         .then(() => {
           rememberOrderSequence(highestOrderSequence(snapshot.orders??[]));
           setSyncStatus('synced'); setSyncError(null);
+          onConfirmed?.('Cambios guardados','La información se sincronizó correctamente.');
         })
         .catch((error: unknown) => {
           setSyncStatus('error');
@@ -515,6 +516,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       setQuotes(nextQuotes);
       setSyncStatus('synced');
       setSyncError(null);
+      onConfirmed?.('Cotización guardada',quote.number+' se guardó correctamente.');
       return quote;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'No se pudo guardar la cotización en Supabase.';
@@ -687,7 +689,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
 
   // Persist the complete sale, stock changes, receivable and POS sequence in a single CAS write.
   // Never mutate visible commercial state or acknowledge printing before the database responds.
-  const confirmSaleSnapshot=async(next:ErpSnapshot,apply:()=>void,persist:()=>Promise<void>=()=>saveErpSnapshot(userId,next)):Promise<boolean>=>{
+  const confirmSaleSnapshot=async(next:ErpSnapshot,apply:()=>void,persist:()=>Promise<void>=()=>saveErpSnapshot(userId,next),notice?:{title:string;description:string}):Promise<boolean>=>{
     if(saleInProgress.current||!canWriteSnapshotNow())return false;
     const priorRevision=demoMode?null:recoveryRevision(userId);
     saleInProgress.current=true;
@@ -698,7 +700,9 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       if(!demoMode){await persist();confirmedSnapshot.current=next;}
       apply();
       syncStateRef.current={remoteReady:true,syncStatus:'synced'};
-      setSyncStatus('synced');return true;
+      setSyncStatus('synced');
+      if(!demoMode)onConfirmed?.(notice?.title??'Operación guardada',notice?.description??'Los cambios se guardaron correctamente.');
+      return true;
     }catch(error){
       syncStateRef.current={remoteReady:true,syncStatus:'error'};
       setSyncStatus('error');setSyncError(error instanceof Error?error.message:'No se confirmó el guardado. Recarga y verifica el historial antes de repetir.');
@@ -1104,7 +1108,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     if(demoMode&&!saveJson('difarmas_products',nextProducts))throw new Error('El almacenamiento de la empresa de prueba está lleno. Reduce el tamaño de las imágenes o utiliza una cuenta sincronizada.');
     const nextSnapshot={...snapshot,products:nextProducts,inventoryMovements:nextMovements};
     const movement=nextMovements===inventoryMovements?undefined:nextMovements[nextMovements.length-1];
-    const ok=await confirmSaleSnapshot(nextSnapshot,()=>{setProducts(nextProducts);setInventoryMovements(nextMovements);},()=>saveProductDelta(userId,saved,!editing,movement,nextSnapshot));
+    const ok=await confirmSaleSnapshot(nextSnapshot,()=>{setProducts(nextProducts);setInventoryMovements(nextMovements);},()=>saveProductDelta(userId,saved,!editing,movement,nextSnapshot),{title:'Producto guardado',description:saved.name+' se guardó correctamente.'});
     if(!ok)throw new Error('No se confirmó el guardado del producto en Supabase. Revisa la sincronización antes de repetir.');
     setEditing(null);setShowForm(false);
     return saved;
