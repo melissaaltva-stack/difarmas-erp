@@ -612,7 +612,7 @@ async function checkInventoryRowGeometry(page){
   expect(row.actions.left).toBeGreaterThanOrEqual(row.expiry.right-1);
   expect(row.expiryBadge.right).toBeLessThanOrEqual(row.expiry.right+1);
   expect(row.expiryBadge.left).toBeGreaterThanOrEqual(row.expiry.left-1);
-  expect(row.buttons).toHaveLength(3);
+  expect(row.buttons).toHaveLength(4);
   for(let i=0;i<row.buttons.length;i++){
    const b=row.buttons[i];
    expect(b.left).toBeGreaterThanOrEqual(row.actions.left-1);
@@ -3989,4 +3989,36 @@ test('POS returns and notification preview remain independently clickable on des
   await bell.click();await expect(preview).toBeVisible();await bell.click();await expect(preview).toHaveCount(0);
  }
  expect(backend.commits()).toBe(0);
+});
+
+test('inventory deactivation is reversible and separate from deleted products',async({page})=>{
+ const removed={...product,id:2,code:'DELETED-002',name:'Producto eliminado',archivedAt:'2026-12-01T00:00:00Z'};
+ const fixture={...empty,products:[{...product},removed]};
+ const backend=await setup(page,{fixture,persistFixture:true});backend.release();
+ page.on('dialog',dialog=>dialog.accept());
+ await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ await page.getByRole('button',{name:'Desactivar '+product.name,exact:true}).click();
+ await expect(page.getByRole('button',{name:'Ver productos inactivos',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Desactivar '+product.name,exact:true})).toHaveCount(0);
+ await expect.poll(backend.commits).toBe(1);
+ expect(backend.patches[0].products.find(p=>p.id===product.id)).toMatchObject({archiveReason:'inactive',stock:product.stock,cost:product.cost});
+ expect(backend.patches[0].products.find(p=>p.id===product.id).archivedAt).toBeTruthy();
+ expect(backend.patches[0].inventoryMovements??[]).toEqual([]);
+ await page.getByRole('button',{name:'Ver productos inactivos',exact:true}).click();
+ const inactive=page.getByRole('region',{name:'Productos inactivos',exact:true});
+ await expect(inactive.getByText(product.name,{exact:false})).toBeVisible();
+ await expect(inactive.getByText('Producto eliminado',{exact:true})).toHaveCount(0);
+ await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);
+ await page.getByRole('textbox',{name:'Buscar o escanear código de producto'}).fill(product.code);
+ await expect(page.locator('.pos-result-copy').getByText(product.name,{exact:false})).toHaveCount(0);
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ await page.getByRole('button',{name:'Ver productos inactivos',exact:true}).click();
+ await page.getByRole('button',{name:'Reactivar '+product.name,exact:true}).click();
+ await expect(page.getByRole('button',{name:'Desactivar '+product.name,exact:true})).toBeVisible();
+ await expect.poll(backend.commits).toBe(2);
+ const restored=backend.patches[1].products.find(p=>p.id===product.id);
+ expect(restored.archivedAt).toBeFalsy();expect(restored.archiveReason).toBeFalsy();expect(restored.stock).toBe(product.stock);
+ expect(backend.patches[1].inventoryMovements??[]).toEqual([]);
+ await expect(page.getByRole('button',{name:'Ver productos eliminados',exact:true})).toBeVisible();
 });

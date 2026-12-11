@@ -1,3 +1,6 @@
+## 11 diciembre — desactivar y reactivar productos en Inventario
+- Nueva acción independiente con icono Power, confirmación y guardado confirmado. Desactivación utiliza la exclusión existente archivedAt y distingue archiveReason='inactive' de eliminación histórica; sección Productos inactivos con buscador, paginación y Reactivar, separada de Productos eliminados. Conserva stock, lotes, costos y documentos; no crea movimientos ni realiza migraciones. Se amplía la columna de acciones para cuatro botones de 34px sin superposición. La reactivación limpia los dos campos de exclusión. Las reservas existentes y devoluciones históricas conservan los flujos previos. CI/preview pendientes, producción intacta. Prueba sintética de exclusión POS, reactivación y conservación de stock/historial, y geometría de cuatro botones.
+
 ## 11 diciembre — limpieza de Control de vencimientos
 - Se elimina únicamente el párrafo explicativo bajo el encabezado Control de vencimientos, conservando el título, icono, filtros, indicadores, tablas y cálculos FEFO. CI/preview pendientes. Producción intacta.
 
