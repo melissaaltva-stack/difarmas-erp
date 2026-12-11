@@ -15,3 +15,12 @@ it('excludes archived products from new catalog searches without removing their 
  expect(searchCatalog(buildCatalogSearchIndex(source,p=>[p.code,p.name]),'')).toEqual([products[1]]);
  expect(source[0].stock).toBe(12);
 });
+
+it('includes inactive rows only in the inventory search, never in normal catalog search',()=>{
+ const inactive:Product={...products[0],stock:12,archivedAt:'2026-12-11T00:00:00Z',archiveReason:'inactive'};
+ const deleted:Product={...products[1],archivedAt:'2026-12-11T00:00:00Z'};
+ const rows=[inactive,deleted,products[2]];
+ expect(searchCatalog(buildCatalogSearchIndex(rows,p=>[p.code,p.name]),'')).toEqual([products[2]]);
+ expect(searchCatalog(buildCatalogSearchIndex(rows,p=>[p.code,p.name],{includeInactive:true}),'')).toEqual([inactive,products[2]]);
+ expect(searchCatalog(buildCatalogSearchIndex(rows,p=>[p.code,p.name],{includeInactive:true}),'A1')).toEqual([inactive]);
+});

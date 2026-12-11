@@ -3991,7 +3991,7 @@ test('POS returns and notification preview remain independently clickable on des
  expect(backend.commits()).toBe(0);
 });
 
-test('inventory deactivation is reversible and separate from deleted products',async({page})=>{
+test('inventory deactivation retains the colored row in the main table and excludes it from sales',async({page})=>{
  const removed={...product,id:2,code:'DELETED-002',name:'Producto eliminado',archivedAt:'2026-12-01T00:00:00Z'};
  const fixture={...empty,products:[{...product},removed]};
  const backend=await setup(page,{fixture,persistFixture:true});backend.release();
@@ -3999,24 +3999,26 @@ test('inventory deactivation is reversible and separate from deleted products',a
  await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  await visualNavigate(page,'Inventario',null,'Inventario',false);
  await page.getByRole('button',{name:'Desactivar '+product.name,exact:true}).click();
- await expect(page.getByRole('button',{name:'Ver productos inactivos',exact:true})).toBeVisible();
+ const row=page.locator('.inventory-products-table tbody tr').filter({has:page.getByRole('button',{name:'Reactivar '+product.name,exact:true})});
+ await expect(row).toBeVisible();await expect(row).toHaveAttribute('data-product-status','inactive');
+ await expect(row.locator('td').nth(1)).toHaveCSS('background-color','rgb(241, 243, 245)');
+ await expect(page.getByRole('button',{name:'Ver productos inactivos',exact:true})).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Desactivar '+product.name,exact:true})).toHaveCount(0);
  await expect.poll(backend.commits).toBe(1);
  expect(backend.patches[0].products.find(p=>p.id===product.id)).toMatchObject({archiveReason:'inactive',stock:product.stock,cost:product.cost});
  expect(backend.patches[0].products.find(p=>p.id===product.id).archivedAt).toBeTruthy();
  expect(backend.patches[0].inventoryMovements??[]).toEqual([]);
- await page.getByRole('button',{name:'Ver productos inactivos',exact:true}).click();
- const inactive=page.getByRole('region',{name:'Productos inactivos',exact:true});
- await expect(inactive.getByText(product.name,{exact:false})).toBeVisible();
- await expect(inactive.getByText('Producto eliminado',{exact:true})).toHaveCount(0);
+ await page.getByPlaceholder('Buscar por código, producto, categoría...').fill(product.code);
+ await expect(row).toBeVisible();await expect(row.locator('td').nth(5).locator('.stock')).toHaveText(String(product.stock));
+ await expect(page.locator('.inventory-products-table').getByText('Producto eliminado',{exact:true})).toHaveCount(0);
  await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);
  await page.getByRole('textbox',{name:'Buscar o escanear código de producto'}).fill(product.code);
  await expect(page.locator('.pos-result-copy').getByText(product.name,{exact:false})).toHaveCount(0);
  await visualNavigate(page,'Inventario',null,'Inventario',false);
- await page.getByRole('button',{name:'Ver productos inactivos',exact:true}).click();
  await page.getByRole('button',{name:'Reactivar '+product.name,exact:true}).click();
  await expect(page.getByRole('button',{name:'Desactivar '+product.name,exact:true})).toBeVisible();
  await expect.poll(backend.commits).toBe(2);
+ await expect(page.locator('.inventory-products-table tbody tr').filter({has:page.getByRole('button',{name:'Desactivar '+product.name,exact:true})})).toHaveAttribute('data-product-status','active');
  const restored=backend.patches[1].products.find(p=>p.id===product.id);
  expect(restored.archivedAt).toBeFalsy();expect(restored.archiveReason).toBeFalsy();expect(restored.stock).toBe(product.stock);
  expect(backend.patches[1].inventoryMovements??[]).toEqual([]);

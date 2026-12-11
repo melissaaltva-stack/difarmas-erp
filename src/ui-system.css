@@ -1843,3 +1843,32 @@
  #root .app table.inventory-products-table :is(th,td).inventory-location-cell,
  #root .app table.inventory-products-table :is(th,td).inventory-expiry-cell {text-align:left!important;}
 }
+
+/* Inactive inventory rows remain in the main table. Only their visual state
+   changes; keep prices, stock, expiry and actions legible in both themes. */
+@media screen {
+ #root .app .inventory-products-table tr.inventory-product-inactive > td {
+   background-color:#f1f3f5 !important;
+   color:#52606b;
+ }
+ #root .app .inventory-products-table tr.inventory-product-inactive > td:nth-child(2) {
+   box-shadow:inset 3px 0 #8b97a1;
+ }
+ #root .app .inventory-products-table tr.inventory-product-inactive .product-cell strong {
+   color:#52606b !important;
+ }
+ #root .app .inventory-products-table tr.inventory-product-inactive .inventory-deactivate-btn {
+   color:#687783 !important;
+   border-color:#aab5bf !important;
+ }
+ #root .app[data-theme="dark"] .inventory-products-table tr.inventory-product-inactive > td {
+   background-color:#283238 !important;
+   color:#bac5cc;
+ }
+ #root .app[data-theme="dark"] .inventory-products-table tr.inventory-product-inactive .product-cell strong {
+   color:#bac5cc !important;
+ }
+ #root .app[data-theme="dark"] .inventory-products-table tr.inventory-product-inactive .inventory-deactivate-btn {
+   color:#bac5cc !important;
+ }
+}

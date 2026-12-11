@@ -527,8 +527,8 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   // Inventory is the only consumer of this index. Do not normalize the entire
   // catalog on login, or after a stock change while another module is active.
   const inventorySearchActive=active==='inventario'&&search.length>0;
-  const catalogSearchIndex=useMemo(()=>inventorySearchActive?buildCatalogSearchIndex(products,p=>[p.code,p.name,p.category,p.laboratory,p.presentation,productLocationLabel(p)]):null,[products,inventorySearchActive]);
-  const filtered=useMemo(()=>active!=='inventario'?[]:catalogSearchIndex?searchCatalog(catalogSearchIndex,search):products.filter(p=>!p.archivedAt),[active,catalogSearchIndex,search,products]);
+  const catalogSearchIndex=useMemo(()=>inventorySearchActive?buildCatalogSearchIndex(products,p=>[p.code,p.name,p.category,p.laboratory,p.presentation,productLocationLabel(p)],{includeInactive:true}):null,[products,inventorySearchActive]);
+  const filtered=useMemo(()=>active!=='inventario'?[]:catalogSearchIndex?searchCatalog(catalogSearchIndex,search):products.filter(p=>!p.archivedAt||p.archiveReason==='inactive'),[active,catalogSearchIndex,search,products]);
 
   const recordMissingProduct=(request:Omit<MissingProductRequest,'id'|'requestedAt'|'status'>):boolean=>{
     if (!canWriteSnapshotNow()) return false;
@@ -1148,7 +1148,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     if(!canWriteSnapshotNow()){window.alert('No se puede modificar mientras el sistema no esté sincronizado.');return false;}
     const product=products.find(p=>p.id===id);
     if(!product)return false;
-    if(Boolean(product.archivedAt)===archived)return true;
+    if(Boolean(product.archivedAt)===archived&&(!archived||product.archiveReason===reason))return true;
     const saved:Product={...product,archivedAt:archived?new Date().toISOString():undefined,archiveReason:archived?reason:undefined};
     const nextProducts=products.map(p=>p.id===id?saved:p);
     if(demoMode&&!saveJson('difarmas_products',nextProducts)){window.alert('No hay espacio de almacenamiento disponible.');return false;}
