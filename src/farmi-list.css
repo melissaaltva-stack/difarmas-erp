@@ -196,3 +196,14 @@
  .demand-unified-table .farmi-column-trigger{display:none!important;}
  .demand-unified-table .demand-request-row>td:first-child{padding-left:15px;}
 }
+
+/* Inventory listing header: keep title and exports on one compact row. */
+@media screen{
+ #root .app .inventory-products-card>.card-title.inventory-list-heading{display:flex!important;align-items:center!important;justify-content:space-between!important;flex-wrap:wrap!important;gap:6px 12px!important;margin:0 0 4px!important;padding:0 2px 4px!important;min-height:0!important;}
+ #root .app .inventory-products-card>.inventory-list-heading>.inventory-list-heading-copy{flex:1 1 190px;min-width:0;}
+ #root .app .inventory-products-card>.inventory-list-heading>.inventory-list-heading-copy h3{margin:0!important;line-height:1.3;}
+ #root .app .inventory-products-card>.inventory-list-heading>.inventory-list-heading-copy p{margin:2px 0 0!important;line-height:1.3;}
+ #root .app .inventory-products-card>.inventory-list-heading>.list-export-actions{width:auto!important;flex:0 1 auto;max-width:100%;margin:0 0 0 auto!important;align-self:center;gap:6px!important;}
+ #root .app .inventory-products-card>.inventory-movement-pagination[data-pagination-position="top"]{padding:5px 2px!important;margin:0!important;gap:6px!important;}
+ @media(max-width:560px){#root .app .inventory-products-card>.inventory-list-heading>.inventory-list-heading-copy{flex-basis:100%;}#root .app .inventory-products-card>.inventory-list-heading>.list-export-actions{flex:0 1 auto;justify-content:flex-end!important;}#root .app .inventory-products-card>.inventory-movement-pagination[data-pagination-position="top"]>div{width:auto;}}
+}

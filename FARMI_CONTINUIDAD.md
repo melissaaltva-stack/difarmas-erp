@@ -1,3 +1,6 @@
+## 11 diciembre — encabezado compacto de inventario
+- Título y conteo a la izquierda, exportación PDF/Excel a la derecha en la misma fila cuando hay espacio, sin icono decorativo aislado. Paginación superior junto al encabezado y adaptación móvil. Se conservan acciones, exportaciones, datos y tabla. Validación visual pendiente; producción intacta.
+
 ## 11 diciembre — usuario conectado en barra superior
 - La cabecera muestra nombre de la sesión autenticada (nombre completo, nombre, usuario o correo como respaldo) y rol verificado de app_metadata junto a Cerrar sesión. Estilo compacto y responsive, sin solicitudes de red ni modificación de permisos/datos. Tres pruebas unitarias añadidas; validación del despliegue y visual pendiente. Producción sin cambios.
 
