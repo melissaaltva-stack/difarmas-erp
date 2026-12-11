@@ -3964,3 +3964,29 @@ test('mobile product editor uses intrinsic rows without blank vertical gaps',asy
  await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
  await expect(modal).toHaveCount(0);expect(backend.commits()).toBe(0);
 });
+
+
+test('POS returns and notification preview remain independently clickable on desktop and phones',async({page})=>{
+ const sales=[{id:92,date:'2026-12-01T12:00:00Z',type:'minorista',invoiceNumber:'RETURN-MOBILE-92',customer:'Cliente de auditoría',payment:'Efectivo',total:20,cost:10,profit:10,items:[{productId:product.id,productName:product.name,qty:1,unitPrice:20,unitCost:10,revenue:20,cost:10}]}];
+ const backend=await setup(page,{fixture:{...empty,products:[{...product,stock:0}],sales}});backend.release();
+ await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const trigger=page.getByRole('button',{name:'Abrir devoluciones',exact:true});
+ const bell=page.locator('.farmi-notifications-trigger'),preview=page.getByRole('dialog',{name:'Notificaciones',exact:true});
+ const returns=page.getByRole('dialog',{name:'Devoluciones y anulaciones de facturas',exact:true});
+ for(const [width,height] of [[1440,900],[390,844],[320,568],[844,390]]){
+  await page.setViewportSize({width,height});
+  await bell.click();await expect(preview).toBeVisible();
+  const bounds=await preview.boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(-1);expect(bounds.x+bounds.width).toBeLessThanOrEqual(width+1);expect(bounds.y+bounds.height).toBeLessThanOrEqual(height+1);
+  await trigger.click();await expect(preview).toHaveCount(0);await expect(returns).toBeVisible();
+  expect(await returns.evaluate(el=>Boolean(el.closest('.checkout')))).toBe(false);
+  const frame=await returns.boundingBox();expect(frame.x).toBeGreaterThanOrEqual(-1);expect(frame.y).toBeGreaterThanOrEqual(-1);expect(frame.x+frame.width).toBeLessThanOrEqual(width+1);expect(frame.y+frame.height).toBeLessThanOrEqual(height+1);
+  await returns.locator('#invoice-return-search').fill('RETURN-MOBILE-92');
+  await returns.getByRole('button',{name:/RETURN-MOBILE-92/}).click();
+  await expect(returns.getByText('Factura seleccionada',{exact:true})).toBeVisible();
+  await returns.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await returns.getByRole('button',{name:'Cerrar devoluciones y anulaciones',exact:true}).click();
+  await expect(returns).toHaveCount(0);
+  await bell.click();await expect(preview).toBeVisible();await bell.click();await expect(preview).toHaveCount(0);
+ }
+ expect(backend.commits()).toBe(0);
+});

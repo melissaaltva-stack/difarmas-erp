@@ -1,5 +1,5 @@
 import {SummaryIndicatorIcon} from './SummaryIndicatorIcon';
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {AlertTriangle,Bell,Check,CheckCheck,ChevronRight,X} from 'lucide-react';
 import type {Module} from '../domain/types';
 import {businessDateKey} from '../services/reportingService';
@@ -58,9 +58,26 @@ const priorityClass=(r:FarmiAlert)=>r.priority==='Crítica'?'critical':r.priorit
 export function NotificationBell({model,onOpenCenter,onNavigate}:{model:Model;onOpenCenter?:()=>void;onNavigate:(m:Module)=>void}){
  const [open,setOpen]=useState(false);
  const ref=useRef<HTMLDivElement>(null);
- useEffect(()=>{if(!open)return;const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setOpen(false);};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);},[open]);
+ const triggerRef=useRef<HTMLButtonElement>(null);
+ useEffect(()=>{
+  if(!open)return;
+  const outside=(event:PointerEvent)=>{if(event.target instanceof Node&&!ref.current?.contains(event.target))setOpen(false);};
+  const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'){setOpen(false);triggerRef.current?.focus();}};
+  document.addEventListener('pointerdown',outside,true);window.addEventListener('keydown',escape);
+  return()=>{document.removeEventListener('pointerdown',outside,true);window.removeEventListener('keydown',escape);};
+ },[open]);
+ useLayoutEffect(()=>{
+  if(!open)return;
+  const update=()=>{const anchor=triggerRef.current?.getBoundingClientRect();const host=ref.current;if(!anchor||!host)return;
+   host.style.setProperty('--farmi-notification-top',Math.round(anchor.bottom+8)+'px');
+   host.style.setProperty('--farmi-notification-right',Math.max(8,Math.round(document.documentElement.clientWidth-anchor.right))+'px');
+  };
+  update();window.addEventListener('resize',update);window.addEventListener('scroll',update,true);
+  window.visualViewport?.addEventListener('resize',update);window.visualViewport?.addEventListener('scroll',update);
+  return()=>{window.removeEventListener('resize',update);window.removeEventListener('scroll',update,true);window.visualViewport?.removeEventListener('resize',update);window.visualViewport?.removeEventListener('scroll',update);};
+ },[open]);
  const preview=useMemo(()=>open?[...model.unread.slice(0,6),...(model.unread.length<6?model.rows.filter(r=>isRead(r,model.read)).slice(0,6-model.unread.length):[])]:[],[open,model.unread,model.rows,model.read]);
- return <div className="farmi-notifications" ref={ref}><button type="button" className="farmi-notifications-trigger" aria-label={'Notificaciones: '+model.unread.length+' sin leer'} aria-expanded={open} title="Notificaciones" onClick={()=>setOpen(v=>!v)}><Bell size={19}/>{model.unread.length>0&&<span className="farmi-notification-badge">{model.unread.length>99?'99+':model.unread.length}</span>}</button>{open&&<><button type="button" className="farmi-notifications-dismiss" aria-label="Cerrar notificaciones" onClick={()=>setOpen(false)}/><section className="farmi-notifications-panel farmi-notification-preview" role="dialog" aria-label="Notificaciones"><header><strong>Notificaciones</strong><span>{model.unread.length} sin leer</span><button type="button" className="icon-btn" aria-label="Cerrar notificaciones" onClick={()=>setOpen(false)}><X size={15}/></button></header>{preview.map(r=><button type="button" key={r.id} className={'farmi-notification-item '+(r.priority==='Crítica'?'is-error':'')} onClick={()=>{model.mark(r);setOpen(false);onNavigate(r.target);}}><span className="notification-item-icon" aria-hidden="true"><AlertTriangle size={14}/></span><span className="notification-item-copy"><strong>{r.title}</strong><small>{r.description}</small></span>{!isRead(r,model.read)&&<i className="notification-unread-dot"/>}</button>)}{model.storeStatus==='error'&&<p className="farmi-notifications-empty" role="status">No se pudieron consultar las alertas de la tienda.</p>}{!preview.length&&<p className="farmi-notifications-empty">{model.storeStatus==='error'?'Consulta comercial no disponible.':model.storeStatus==='loading'?'Consultando alertas comerciales…':model.ready?'No hay alertas activas.':'Consultando datos…'}</p>}<footer>{onOpenCenter&&<button type="button" className="secondary" onClick={()=>{setOpen(false);onOpenCenter();}}>Ver todas <ChevronRight size={15}/></button>}<button type="button" className="secondary" disabled={!model.unread.length} onClick={model.markAll}><CheckCheck size={15}/> Marcar leídas</button></footer></section></>}</div>;
+ return <div className="farmi-notifications" ref={ref}><button ref={triggerRef} type="button" className="farmi-notifications-trigger" aria-haspopup="dialog" aria-controls={open?"farmi-notifications-preview":undefined} aria-label={'Notificaciones: '+model.unread.length+' sin leer'} aria-expanded={open} title="Notificaciones" onClick={()=>setOpen(v=>!v)}><Bell size={19}/>{model.unread.length>0&&<span className="farmi-notification-badge">{model.unread.length>99?'99+':model.unread.length}</span>}</button>{open&&<section id="farmi-notifications-preview" className="farmi-notifications-panel farmi-notification-preview" role="dialog" aria-label="Notificaciones"><header><strong>Notificaciones</strong><span>{model.unread.length} sin leer</span><button type="button" className="icon-btn" aria-label="Cerrar notificaciones" onClick={()=>{setOpen(false);triggerRef.current?.focus();}}><X size={15}/></button></header>{preview.map(r=><button type="button" key={r.id} className={'farmi-notification-item '+(r.priority==='Crítica'?'is-error':'')} onClick={()=>{model.mark(r);setOpen(false);onNavigate(r.target);}}><span className="notification-item-icon" aria-hidden="true"><AlertTriangle size={14}/></span><span className="notification-item-copy"><strong>{r.title}</strong><small>{r.description}</small></span>{!isRead(r,model.read)&&<i className="notification-unread-dot"/>}</button>)}{model.storeStatus==='error'&&<p className="farmi-notifications-empty" role="status">No se pudieron consultar las alertas de la tienda.</p>}{!preview.length&&<p className="farmi-notifications-empty">{model.storeStatus==='error'?'Consulta comercial no disponible.':model.storeStatus==='loading'?'Consultando alertas comerciales…':model.ready?'No hay alertas activas.':'Consultando datos…'}</p>}<footer>{onOpenCenter&&<button type="button" className="secondary" onClick={()=>{setOpen(false);onOpenCenter();}}>Ver todas <ChevronRight size={15}/></button>}<button type="button" className="secondary" disabled={!model.unread.length} onClick={model.markAll}><CheckCheck size={15}/> Marcar leídas</button></footer></section>}</div>;
 }
 export function NotificationCenter({model,onNavigate}:{model:Model;onNavigate:(m:Module)=>void}){
  const [search,setSearch]=useState(''),[category,setCategory]=useState(''),[priority,setPriority]=useState(''),[status,setStatus]=useState('unread');
