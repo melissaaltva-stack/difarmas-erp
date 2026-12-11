@@ -1,3 +1,6 @@
+## 11 diciembre — simplificar reporte de productos solicitados
+- Se retira la columna Nota del reporte de demanda, impresión, descarga y búsqueda por nombre; se conservan las notas originales en la base de datos. Siete columnas con títulos breves, anchos proporcionados, estilos de FarmiTable, filtros de columna, paginación y edición individual de estados. Sin cambios de datos. Validación visual autenticada pendiente.
+
 ## 11 diciembre — tabla de productos solicitados
 - Ajuste de tabla de demanda tras carga de 589 solicitudes: ocho columnas con anchos explícitos, nombres amplios, encabezados sin corte de palabras, scroll horizontal móvil y notas desplegables. Los textos completos permanecen en impresión, filtros y descargas. Sin escrituras de datos ni producción. Validación visual autenticada pendiente.
 
