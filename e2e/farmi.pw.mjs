@@ -4083,3 +4083,31 @@ test('column filters use the entire inventory before pagination and keep exports
  await expect(page.locator('.inventory-products-table tbody tr')).toHaveCount(25);
  expect(backend.commits()).toBe(0);
 });
+
+test('unavailable demand uses one grouped list and edits individual requests independently',async({page})=>{
+ const a={id:201,name:'Producto demanda A',presentation:'Caja x 10',quantity:2,notes:'Primera solicitud',requestedAt:'2026-12-09T12:00:00Z',status:'Pendiente'};
+ const fixture={...empty,missingProductRequests:[a,{...a,id:202,quantity:3,notes:'Segunda solicitud',requestedAt:'2026-12-10T12:00:00Z',status:'Comprado'},{...a,id:203,name:'Producto demanda B',quantity:1,notes:'Nota única'}]};
+ const backend=await setup(page,{fixture,persistFixture:true});backend.release();await openPos(page);
+ await visualNavigate(page,'Reportes e impresión',null,'Reportes e impresión',false);
+ await page.getByLabel('Tipo de reporte').selectOption('demanda');
+ const table=page.locator('.demand-unified-table');
+ await expect(table.locator('.demand-group-row')).toHaveCount(2);
+ await expect(page.getByRole('heading',{name:'Solicitudes y seguimiento de compras',exact:true})).toHaveCount(0);
+ const group=table.locator('.demand-group-row').filter({hasText:'Producto demanda A'});
+ await expect(group.locator('td').nth(2)).toHaveText('2');await expect(group.locator('td').nth(3)).toHaveText('5');await expect(group.locator('td').nth(5)).toHaveText('1');await expect(group).toContainText('Estados mixtos');
+ await group.getByRole('button',{name:'Ver solicitudes de Producto demanda A',exact:true}).click();
+ await expect(table.locator('.demand-request-row')).toHaveCount(2);
+ await table.getByRole('combobox',{name:'Estado de Producto demanda A · solicitud 201',exact:true}).selectOption('Comprado');
+ await expect(group.locator('td').nth(5)).toHaveText('0');await expect(group).toContainText('Comprado');
+ await expect.poll(()=>fixture.missingProductRequests.find(r=>r.id===201)?.status).toBe('Comprado');
+ expect(fixture.missingProductRequests.find(r=>r.id===203)?.status).toBe('Pendiente');
+ await group.getByRole('button',{name:'Ocultar solicitudes de Producto demanda A',exact:true}).click();
+ await expect(table.locator('.demand-request-row')).toHaveCount(0);
+ await table.getByRole('button',{name:'Filtrar columna Estado',exact:true}).click();
+ const filter=page.getByRole('dialog',{name:'Filtro de Estado',exact:true});
+ await filter.getByRole('checkbox',{name:'Todos los valores',exact:true}).uncheck();
+ await filter.getByRole('checkbox',{name:'Comprado',exact:true}).check();
+ await filter.getByRole('button',{name:'Aplicar',exact:true}).click();
+ await expect(table.locator('.demand-group-row')).toHaveCount(1);
+ await expect(table.locator('.demand-group-row')).toContainText('Producto demanda A');
+});

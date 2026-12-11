@@ -1,3 +1,6 @@
+## 11 diciembre — unificar demanda y seguimiento de compras
+- Reportes → Productos más solicitados: una sola tabla por producto/presentación, con veces solicitado, unidades, última fecha, pendientes, notas y estado. Solicitudes únicas editables directamente, grupos múltiples desplegables con estado individual y resumen mixto cuando corresponde. Sin borrar registros ni alterar el flujo de compras. Filtros de columna, paginación, métricas y exportación coherentes; exportación única con detalle textual por solicitud, e impresión de todos los grupos filtrados. Pruebas unitarias de agrupación y regresión de navegador agregadas; CI/preview pendientes, producción intacta.
+
 ## 11 diciembre — extensión de filtros de columna
 - Filtros en detalle de cuentas por cobrar/pagar, movimientos y pagos, publicación de tienda y cantidades del Kardex FEFO. Los documentos contables/estados de cuenta siguen completos por diseño; sus totales no se redefinen con filtros visuales. Los historiales remotos aún requieren conexión completa y validada; no se filtran páginas parciales. CI/preview pendientes, producción intacta.
 

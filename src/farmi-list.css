@@ -166,3 +166,22 @@
  #root .app .farmi-column-clear-all{font-size:11px!important;}
  @media(max-width:760px){#root .app .farmi-column-trigger{height:28px!important;min-height:28px!important;flex-basis:26px;width:26px!important;}#root .app .farmi-column-menu>input{font-size:16px!important;}}
 }
+
+@media screen{
+ #root .app .demand-unified-scroll{overflow-x:auto;max-width:100%;min-width:0;}
+ #root .app .demand-unified-table{min-width:1030px;}
+ #root .app .demand-unified-table .demand-product-heading{display:flex;align-items:center;gap:6px;min-width:0;text-align:left;}
+ #root .app .demand-unified-table .demand-product-heading strong{overflow-wrap:anywhere;}
+ #root .app .demand-unified-table .demand-expand{flex:none;}
+ #root .app .demand-unified-table .demand-expand svg.is-expanded{transform:rotate(180deg);}
+ #root .app .demand-unified-table .demand-request-row>td{background:var(--farmi-pro-soft)!important;}
+ #root .app .demand-unified-table .demand-request-row>td:first-child{padding-left:34px!important;}
+ #root .app .demand-unified-table .demand-detail-label{font-size:12px;color:var(--farmi-ui-caption);}
+ #root .app .demand-unified-table .demand-status-select,#root .app .demand-unified-table .demand-group-status{min-height:34px;max-width:100%;width:100%;font-size:12px!important;white-space:normal;}
+ #root .app .demand-unified-table .demand-group-status{display:flex;align-items:center;justify-content:space-between;gap:4px;}
+ @media(max-width:760px){#root .app .demand-unified-table .demand-status-select,#root .app .demand-unified-table .demand-group-status{min-height:44px;}}
+}
+@media print{
+ .demand-unified-table .farmi-column-trigger{display:none!important;}
+ .demand-unified-table .demand-request-row>td:first-child{padding-left:15px;}
+}
