@@ -1,3 +1,6 @@
+## 11 diciembre — usuario conectado en barra superior
+- La cabecera muestra nombre de la sesión autenticada (nombre completo, nombre, usuario o correo como respaldo) y rol verificado de app_metadata junto a Cerrar sesión. Estilo compacto y responsive, sin solicitudes de red ni modificación de permisos/datos. Tres pruebas unitarias añadidas; validación del despliegue y visual pendiente. Producción sin cambios.
+
 ## 11 diciembre — punto de equilibrio sin ventas
 - Dashboard usa margen bruto estimado configurable (30% por defecto, no modifica meta ni gastos) cuando no existe margen real positivo; distingue el cálculo estimado del real. Mantiene 26 días de trabajo. Campo persistido en settings de cada cuenta con guardas de sincronización existentes. Cinco pruebas unitarias añadidas; compilación, despliegue y validación autenticada pendientes. Producción sin cambios.
 

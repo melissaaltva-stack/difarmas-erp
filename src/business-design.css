@@ -903,3 +903,14 @@
   #root .app .product-edit-footer-actions>button{flex:1 1 0;min-width:0;}
  }
 }
+
+/* Authenticated session identity; no additional requests or permission changes. */
+@media screen{
+ #root .app .topbar-session-user{display:flex;align-items:center;gap:7px;min-width:0;max-width:220px;flex:0 1 auto;padding:3px 8px;border-left:1px solid var(--farmi-ui-line);text-align:left;color:var(--farmi-ui-ink);}
+ #root .app .topbar-session-avatar{display:grid;place-items:center;flex:0 0 30px;width:30px;height:30px;border-radius:8px;background:var(--farmi-pro-soft);color:var(--farmi-ui-primary);}
+ #root .app .topbar-session-copy{min-width:0;display:grid;gap:2px;line-height:1.2;}
+ #root .app .topbar-session-copy>strong{font-size:12px!important;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+ #root .app .topbar-session-copy>small{font-size:11px!important;color:var(--farmi-ui-caption);white-space:nowrap;}
+ @media(max-width:760px){#root .app .topbar-session-user{max-width:150px;padding:2px 4px;gap:5px;}#root .app .topbar-session-avatar{flex-basis:26px;width:26px;height:26px;}}
+ @media(max-width:560px){#root .app .topbar-session-user{flex:1 1 125px;max-width:none;min-width:0;border-left:0;padding:2px;}#root .app .topbar-session-copy>strong{white-space:normal;overflow-wrap:anywhere;}}
+}
