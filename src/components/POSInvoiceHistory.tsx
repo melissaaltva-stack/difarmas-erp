@@ -1,3 +1,4 @@
+import {HistoricalSales} from './HistoricalSales';
 import {ListPagination} from './ListPagination';
 import {FarmiTable} from './FarmiTable';
 import {useState,useRef,useEffect,useMemo} from 'react';
@@ -12,7 +13,9 @@ import {posReceiptData,printInvoiceDocument} from '../services/printLayout';
 const money=(n:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'}).format(n);
 const normalize=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().trim();
 type Format='ticket'|'carta';
-export function POSInvoiceHistory({sales,settings,products,onClose,userId,remote,reader}:{reader:PosHistoryReader;userId:string;remote:boolean;sales:SaleRecord[];settings:ErpSettings;products:Product[];onClose:()=>void}){
+export function POSInvoiceHistory({historicalAccess=false,sales,settings,products,onClose,userId,remote,reader}:{historicalAccess?:boolean;reader:PosHistoryReader;userId:string;remote:boolean;sales:SaleRecord[];settings:ErpSettings;products:Product[];onClose:()=>void}){
+ const [origin,setOrigin]=useState<'current'|'historical'>('current');
+ const showHistorical=historicalAccess&&origin==='historical';
  const [from,setFrom]=useState(()=>localDateKey().slice(0,7)+'-01');
  const [to,setTo]=useState(()=>localDateKey());
  const [search,setSearch]=useState('');
@@ -29,7 +32,7 @@ export function POSInvoiceHistory({sales,settings,products,onClose,userId,remote
  const key=JSON.stringify([revision,from,to,search,page,retry]);
  const previousSearch=useRef(search);
  useEffect(()=>{
-  if(!server||!revision)return;
+  if(!server||!revision||showHistorical)return;
   let cancelled=false;
   const typed=search!==previousSearch.current;previousSearch.current=search;
   const request=()=>{void reader.read(revision,from,to,search,page).then(data=>{
@@ -39,17 +42,17 @@ export function POSInvoiceHistory({sales,settings,products,onClose,userId,remote
   const timer=typed&&search.trim()?window.setTimeout(request,150):null;
   if(timer===null)request();
   return()=>{cancelled=true;if(timer!==null)window.clearTimeout(timer);};
- },[server,revision,from,to,search,page,key,reader]);
+ },[server,revision,from,to,search,page,key,reader,showHistorical]);
  const filtered=useMemo(()=>server?[]:sales.filter(s=>s.type==='minorista'||s.type==='mayorista').filter(s=>{const date=dateKey(s.date);return (!from||date>=from)&&(!to||date<=to)&&(!search.trim()||normalize([s.invoiceNumber??'',s.customer??'',s.customerRtn??'',...(s.items??[]).map(i=>i.productName)].join(' ')).includes(normalize(search)));}).sort((a,b)=>new Date(b.date).getTime()-new Date(a.date).getTime()),[server,sales,from,to,search]);
  const ready=result?.key===key?result.data:null;
  const pageError=readError?.key===key?readError.message:'';
- const loading=server&&!ready&&!pageError;
+ const loading=!showHistorical&&server&&!ready&&!pageError;
  const preview=server&&revision&&!ready&&!pageError?reader.peek(revision,from,to,search,page):null;
  const display=ready??preview;
  const total=server?(display?.total??0):filtered.length;
  const pageSize=25,pageCount=Math.max(1,Math.ceil(total/pageSize)),currentPage=server?(display?.page??page):Math.min(page,pageCount);
  const visible=server?(display?.rows??[]):filtered.slice((currentPage-1)*pageSize,currentPage*pageSize);
- const selected=loading?undefined:visible.find(s=>s.id===selectedId);
+ const selected=loading||showHistorical?undefined:visible.find(s=>s.id===selectedId);
  const select=(sale:SaleRecord)=>{setSelectedId(sale.id);setFormat(sale.posReceipt?.format??'');setNotice('');setError('');};
  const reprint=async(sale:SaleRecord,chosen?:Format|'')=>{
   if(busy.current)return;
@@ -61,9 +64,10 @@ export function POSInvoiceHistory({sales,settings,products,onClose,userId,remote
  };
  return <div className="invoice-history-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!printing)onClose();}}>
   <section className={"card invoice-history invoice-history-modal pos-invoice-history-modal"+(selected?" is-detail":" is-list")} aria-busy={loading} role="dialog" aria-modal="true" aria-label="Historial de facturas POS">
-   <div className="invoice-history-heading"><div><h3>Historial de facturas</h3><span>{loading?(preview?'Actualizando…':'Consultando…'):total+' registros'}</span></div><button className="icon-button" type="button" aria-label="Cerrar historial" disabled={printing} onClick={onClose}><X size={18}/></button></div>
+   <div className="invoice-history-heading"><div><h3>Historial de facturas</h3><span>{showHistorical?'Consulta histórica':loading?(preview?'Actualizando…':'Consultando…'):total+' registros'}</span></div><button className="icon-button" type="button" aria-label="Cerrar historial" disabled={printing} onClick={onClose}><X size={18}/></button></div>
    {notice&&<p role="status" className="invoice-notice">{notice}</p>}{error&&<p className="form-error" role="alert">{error}</p>}
-   {selected?<><div className="invoice-detail-meta"><div><small>Factura</small><strong>{selected.invoiceNumber||'V-'+selected.id}</strong></div><div><small>Fecha</small><strong>{new Date(selected.date).toLocaleString('es-HN')}</strong></div><div><small>Cliente</small><strong>{selected.customer||'Consumidor final'}</strong></div><div><small>Forma de pago</small><strong>{salePaymentLabel(selected)}</strong></div><div><small>RTN</small><strong>{selected.customerRtn||'—'}</strong></div></div>
+   {historicalAccess&&!selected&&<label>Origen de las facturas<select aria-label="Origen de las facturas" value={origin} onChange={e=>{setOrigin(e.target.value as 'current'|'historical');setSelectedId(null);setNotice('');setError('');}}><option value="current">Registradas en Farmi</option><option value="historical">Anteriores a Farmi</option></select></label>}
+   {showHistorical?<HistoricalSales compact/>:selected?<><div className="invoice-detail-meta"><div><small>Factura</small><strong>{selected.invoiceNumber||'V-'+selected.id}</strong></div><div><small>Fecha</small><strong>{new Date(selected.date).toLocaleString('es-HN')}</strong></div><div><small>Cliente</small><strong>{selected.customer||'Consumidor final'}</strong></div><div><small>Forma de pago</small><strong>{salePaymentLabel(selected)}</strong></div><div><small>RTN</small><strong>{selected.customerRtn||'—'}</strong></div></div>
     <div className="table-wrap invoice-detail-table"><FarmiTable><thead><tr><th>Producto</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th></tr></thead><tbody>{(selected.items??[]).map((item,i)=><tr key={i}><td>{item.productName}</td><td>{item.qty} {item.unit||''}</td><td>{money(item.unitPrice)}</td><td>{money(item.lineTotal??item.revenue)}</td></tr>)}</tbody></FarmiTable></div>
     <div className="grand"><span>Total</span><strong>{money(selected.total)}</strong></div>
     <label>Formato de impresión<select value={format} onChange={e=>setFormat(e.target.value as Format|'')} disabled={printing}><option value="">Seleccionar formato</option><option value="ticket">Ticket (80 mm)</option><option value="carta">Tamaño carta</option></select></label>

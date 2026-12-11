@@ -1,3 +1,4 @@
+import {SalesContinuityOverview} from './SalesContinuityOverview';
 import {SummaryIndicatorIcon} from './SummaryIndicatorIcon';
 import { businessDateKey, salesEvents, summarizeSales, inventoryValuation, taxAdjustmentWarnings } from '../services/reportingService';
 import { AlertTriangle, CalendarDays, DollarSign, LayoutDashboard, Target, Package, ShoppingCart, TrendingUp, Wallet } from 'lucide-react';
@@ -13,7 +14,7 @@ const calendarDays = (count: number, end = new Date()) => Array.from({ length: c
   return { key: localDateKey(day), label: day.toLocaleDateString('es-HN', { weekday: 'short' }).replace('.', '').slice(0, 2).toUpperCase() };
 });
 
-export function Dashboard({ products, sales, saleAdjustments, expenses, monthlyGoal, fixedExpenses, lots, fefoProductIds }: { products: Product[]; sales: SaleRecord[]; saleAdjustments: SaleAdjustmentRecord[]; expenses: Expense[]; monthlyGoal: number; fixedExpenses: number; lots: InventoryLot[]; fefoProductIds: number[] }) {
+export function Dashboard({ historicalAccess=false, products, sales, saleAdjustments, expenses, monthlyGoal, fixedExpenses, lots, fefoProductIds }: { historicalAccess?:boolean; products: Product[]; sales: SaleRecord[]; saleAdjustments: SaleAdjustmentRecord[]; expenses: Expense[]; monthlyGoal: number; fixedExpenses: number; lots: InventoryLot[]; fefoProductIds: number[] }) {
   const now = new Date();
   const monthKey = businessDateKey(now).slice(0,7);
   const events=salesEvents(sales,saleAdjustments);
@@ -159,6 +160,7 @@ export function Dashboard({ products, sales, saleAdjustments, expenses, monthlyG
       </article>
     </section>
 
+    {historicalAccess&&<SalesContinuityOverview sales={sales} adjustments={saleAdjustments}/>}
     <section className="dashboard-grid">
       <article className="card">
         <div className="card-title"><div><h3>Tendencia diaria de ventas</h3><p>Ventas netas de los últimos 7 días; barras negativas identifican días con devoluciones netas.</p></div><CalendarDays size={19} aria-hidden="true" /></div>
