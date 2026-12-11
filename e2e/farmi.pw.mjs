@@ -3931,3 +3931,36 @@ test('mobile dialog contract fits portrait, narrow and landscape screens and pre
  await expect(history).toHaveCount(0);
  expect(backend.commits()).toBe(0);
 });
+
+
+test('mobile product editor uses intrinsic rows without blank vertical gaps',async({page})=>{
+ const backend=await setup(page,{fixture:{...empty,products:[{...product}],settings:printSettings}});backend.release();
+ await page.setViewportSize({width:390,height:844});await openPos(page);
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ await page.getByRole('button',{name:'Editar '+product.name,exact:true}).click();
+ const modal=page.locator('.product-edit-modal'),body=modal.locator('.product-edit-scroll-body');
+ const name=modal.getByRole('textbox',{name:'Nombre del producto',exact:true});
+ const sku=modal.getByLabel('Código de barras / SKU',{exact:true});
+ await expect(name).toHaveValue(product.name);await expect(sku).toHaveValue(product.code);
+ for(const [width,height] of [[390,844],[320,568],[844,390],[390,420]]){
+  await page.setViewportSize({width,height});await body.evaluate(el=>{el.scrollTop=0;});
+  const geometry=await body.evaluate(el=>{
+   const rect=node=>node.getBoundingClientRect();
+   const [type,code,generate]=el.querySelector('.barcode-field').children;
+   const [name,image]=el.querySelector('.product-name-image-row').children;
+   const gap=(first,next)=>rect(next).top-rect(first).bottom;
+   return {typeHeight:rect(type).height,codeHeight:rect(code).height,nameHeight:rect(name).height,
+    codeGap:gap(type,code),generateGap:gap(code,generate),imageGap:gap(name,image),
+    barcodeHeight:rect(el.querySelector('.barcode-field')).height,bodyWidth:el.clientWidth,scrollWidth:el.scrollWidth};
+  });
+  for(const height of [geometry.typeHeight,geometry.codeHeight,geometry.nameHeight])expect(height).toBeLessThan(100);
+  for(const gap of [geometry.codeGap,geometry.generateGap,geometry.imageGap]){expect(gap).toBeGreaterThanOrEqual(-1);expect(gap).toBeLessThanOrEqual(16);}
+  expect(geometry.barcodeHeight).toBeLessThan(250);
+  expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.bodyWidth+1);
+  await name.scrollIntoViewIfNeeded();await expect(name).toBeInViewport();
+  await modal.getByRole('region',{name:'Ubicación física del producto'}).scrollIntoViewIfNeeded();
+  await expect(modal.getByRole('button',{name:'Agregar ubicación',exact:true})).toBeInViewport();
+ }
+ await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
+ await expect(modal).toHaveCount(0);expect(backend.commits()).toBe(0);
+});
