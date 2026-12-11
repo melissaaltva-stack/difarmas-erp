@@ -263,7 +263,7 @@ export function Inventory({onAssignPhysicalLocation,onSaveLocationSettings,remot
         <button type="button" className="secondary" onClick={()=>{setExpirySearch('');setExpiryFilter('all');setExpiryPage(1);}}>Limpiar filtros</button>
       </div>
       <section className="card expiry-control-panel">
-      <div className="expiry-control-heading"><div><h3>Control de vencimientos</h3><p>Filtra los productos por fecha y revisa el valor de inventario comprometido. Cuando FEFO está activo, los importes y alertas se calculan con la cantidad disponible y el costo de cada lote.</p></div><CalendarClock size={20}/></div>
+      <div className="expiry-control-heading"><div><h3>Control de vencimientos</h3></div><CalendarClock size={20}/></div>
       <div className="expiry-summary">
         <div><small>Valor al costo vencido</small><strong>{money(expiredValue)}</strong><span>{expired.length} producto(s)</span></div>
         <div><small>Valor al costo que vence en 120 días</small><strong>{money(upcomingValue)}</strong><span>{products.filter(p=>hasExpiringLot(p,120)).length} producto(s)</span></div>
