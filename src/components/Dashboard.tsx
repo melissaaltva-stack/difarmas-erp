@@ -1,3 +1,4 @@
+import {dashboardWorkDays} from '../services/systemPreferences';
 import {calculateBreakEven} from '../services/breakEven';
 import {SalesContinuityOverview} from './SalesContinuityOverview';
 import {SummaryIndicatorIcon} from './SummaryIndicatorIcon';
@@ -15,7 +16,7 @@ const calendarDays = (count: number, end = new Date()) => Array.from({ length: c
   return { key: localDateKey(day), label: day.toLocaleDateString('es-HN', { weekday: 'short' }).replace('.', '').slice(0, 2).toUpperCase() };
 });
 
-export function Dashboard({ historicalAccess=false, products, sales, saleAdjustments, expenses, monthlyGoal, fixedExpenses, estimatedMargin, lots, fefoProductIds }: { historicalAccess?:boolean; products: Product[]; sales: SaleRecord[]; saleAdjustments: SaleAdjustmentRecord[]; expenses: Expense[]; monthlyGoal: number; fixedExpenses: number; estimatedMargin?:number; lots: InventoryLot[]; fefoProductIds: number[] }) {
+export function Dashboard({ historicalAccess=false, products, sales, saleAdjustments, expenses, monthlyGoal, fixedExpenses, estimatedMargin, configuredWorkDays, lots, fefoProductIds }: { historicalAccess?:boolean; products: Product[]; sales: SaleRecord[]; saleAdjustments: SaleAdjustmentRecord[]; expenses: Expense[]; monthlyGoal: number; fixedExpenses: number; estimatedMargin?:number; configuredWorkDays?:number; lots: InventoryLot[]; fefoProductIds: number[] }) {
   const now = new Date();
   const monthKey = businessDateKey(now).slice(0,7);
   const events=salesEvents(sales,saleAdjustments);
@@ -34,7 +35,7 @@ export function Dashboard({ historicalAccess=false, products, sales, saleAdjustm
   const todayKey = businessDateKey(now);
   const salesToday=summarizeSales(events.filter(e=>businessDateKey(e.date)===todayKey)).revenue;
   const goal = monthlyGoal;
-  const workDays = 26;
+  const workDays = dashboardWorkDays(configuredWorkDays);
   const dailyGoal = goal / workDays;
   const progress = goal > 0 ? Math.min(100, Math.max(0, (salesTotal / goal) * 100)) : 0;
   const equilibrium=calculateBreakEven(fixedExpenses,salesTotal,grossProfit,estimatedMargin,workDays);

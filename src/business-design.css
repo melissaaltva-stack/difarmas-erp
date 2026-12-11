@@ -939,3 +939,5 @@
  @media(prefers-reduced-motion:reduce){#root .app .farmi-toast{animation:none;}}
 }
 @media print{.farmi-floating-toasts{display:none!important;}}
+
+@media screen{#root .app .farmi-floating-toasts.farmi-floating-toasts-bottom{top:auto;bottom:72px;max-height:calc(100dvh - 150px)}#root .app .farmi-preference-fieldset{border:0;padding:0;margin:0;min-width:0}#root .app .farmi-preference-switches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 12px}#root .app .farmi-preference-switches label{display:flex;align-items:center;gap:8px;border:1px solid var(--farmi-ui-line);border-radius:8px;padding:8px;min-width:0}#root .app .farmi-preference-switches input{width:auto;accent-color:var(--farmi-ui-primary)}@media(max-width:560px){#root .app .farmi-preference-switches{grid-template-columns:1fr}#root .app .farmi-floating-toasts.farmi-floating-toasts-bottom{max-height:42dvh}}}

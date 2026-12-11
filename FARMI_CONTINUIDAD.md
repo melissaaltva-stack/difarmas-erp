@@ -1,3 +1,6 @@
+## 11 diciembre — configuración centralizada, fase inicial
+- Nueva pestaña Preferencias del sistema: interruptor y tipos de avisos no críticos, posición, duración, máximo simultáneo, días laborales del Dashboard. Metas, gastos fijos y margen disponibles también aquí reutilizando el editor existente. Preferencias por cuenta, guardado confirmado con permisos y sincronización existentes. Errores críticos siguen activos. Cuatro pruebas nuevas de normalización y límites; validación visual y despliegue pendientes. No se modifican datos fiscales, permisos, producción ni parámetros aún no parametrizados.
+
 ## 11 diciembre — alertas flotantes globales
 - Diseño aprobado: avisos de éxito, advertencia, error e información, esquina superior derecha, cierre manual, adaptación móvil/oscura e impresión excluida. Reutiliza alertas con permisos existentes; agrupa la carga inicial, deduplica por versión y limita a cuatro. Cerrar no marca leída ni resuelve la alerta. Éxito solo después de guardado remoto confirmado (operaciones de snapshot, producto, cotización y autosave); error de sincronización permanece hasta cierre o recuperación. Cinco pruebas unitarias añadidas; verificación de compilación y navegación pendiente. Sin escrituras de datos ni producción.
 
