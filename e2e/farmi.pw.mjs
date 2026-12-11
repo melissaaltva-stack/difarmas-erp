@@ -3885,3 +3885,49 @@ test('product report catalog paginates both ends and downloads all filtered prod
  await page.getByLabel('Buscar producto',{exact:true}).fill('CAT-053');await expect(top).toContainText('Página 1 de 1');await expect(bottom).toContainText('Página 1 de 1');await expect(report.locator('.catalog-product')).toHaveCount(1);
  expect(backend.commits()).toBe(0);
 });
+
+
+test('mobile dialog contract fits portrait, narrow and landscape screens and preserves nested drafts',async({page})=>{
+ const backend=await setup(page,{fixture:{...empty,products:[{...product}],settings:printSettings}});backend.release();
+ await page.setViewportSize({width:390,height:844});await openPos(page);
+ async function checkBounds(dialog,width,height){
+  await expect(dialog).toBeVisible();
+  const bounds=await dialog.boundingBox();expect(bounds).not.toBeNull();
+  expect(bounds.x).toBeGreaterThanOrEqual(-1);expect(bounds.y).toBeGreaterThanOrEqual(-1);
+  expect(bounds.x+bounds.width).toBeLessThanOrEqual(width+1);
+  expect(bounds.y+bounds.height).toBeLessThanOrEqual(height+1);
+ }
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ await page.getByRole('button',{name:'Nuevo producto',exact:true}).click();
+ const editor=page.locator('.product-edit-modal');
+ const name=editor.getByRole('textbox',{name:'Nombre del producto',exact:true});
+ await name.fill('Borrador móvil');
+ for(const [width,height] of [[390,844],[320,568],[844,390],[390,420]]){
+  await page.setViewportSize({width,height});
+  await checkBounds(editor,width,height);
+  await expect(name).toHaveValue('Borrador móvil');
+  const cancel=editor.getByRole('button',{name:'Cancelar',exact:true});
+  await cancel.scrollIntoViewIfNeeded();
+  expect((await cancel.boundingBox()).height).toBeGreaterThanOrEqual(43);
+  const fieldFont=await name.evaluate(el=>parseFloat(getComputedStyle(el).fontSize));expect(fieldFont).toBeGreaterThanOrEqual(16);
+ }
+ await page.setViewportSize({width:320,height:568});
+ await editor.getByRole('button',{name:'Nuevo proveedor',exact:true}).click();
+ const supplier=page.getByRole('dialog',{name:'Nuevo proveedor',exact:true});
+ await checkBounds(supplier,320,568);
+ await supplier.getByLabel('Nombre del proveedor *',{exact:true}).fill('Proveedor móvil');
+ await supplier.getByRole('button',{name:'Cancelar',exact:true}).click();
+ await expect(supplier).toHaveCount(0);await expect(name).toHaveValue('Borrador móvil');
+ await editor.getByRole('button',{name:'Cancelar',exact:true}).click();
+ await expect(editor).toHaveCount(0);
+ await page.setViewportSize({width:390,height:844});
+ await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);
+ await page.getByRole('button',{name:/Historial de facturas/}).click();
+ const history=page.getByRole('dialog',{name:'Historial de facturas POS'});
+ await checkBounds(history,390,844);
+ await page.setViewportSize({width:844,height:390});await checkBounds(history,844,390);
+ await page.setViewportSize({width:390,height:420});await checkBounds(history,390,420);
+ await history.getByRole('button',{name:'Cerrar historial',exact:true}).click();
+ await expect(history).toHaveCount(0);
+ expect(backend.commits()).toBe(0);
+});

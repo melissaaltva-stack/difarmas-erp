@@ -1,0 +1,133 @@
+/* Farmi mobile dialog contract. Screen-only: keep desktop and print geometry.
+ * Covers native dialogs and legacy modal panels, not notification popovers.
+ * Use the visual viewport on phones, with dynamic viewport fallback. */
+@media screen and (max-width:760px), screen and (max-width:1000px) and (max-height:500px) {
+  #root .app {
+    --farmi-dialog-edge: 8px;
+    --farmi-dialog-top: max(var(--farmi-dialog-edge), env(safe-area-inset-top, 0px));
+    --farmi-dialog-bottom: max(var(--farmi-dialog-edge), env(safe-area-inset-bottom, 0px));
+    --farmi-dialog-left: max(var(--farmi-dialog-edge), env(safe-area-inset-left, 0px));
+    --farmi-dialog-right: max(var(--farmi-dialog-edge), env(safe-area-inset-right, 0px));
+    --farmi-dialog-height: calc(var(--farmi-visible-height, 100dvh) - var(--farmi-dialog-top) - var(--farmi-dialog-bottom));
+    --farmi-dialog-width: calc(100vw - var(--farmi-dialog-left) - var(--farmi-dialog-right));
+  }
+
+  /* Keep the overlay within the visible screen when the virtual keyboard opens.
+     Do not treat the sidebar backdrop or a non-modal popover as a modal. */
+  #root .app.app :is(.modal-backdrop,[class$="-backdrop"],[class*="-backdrop "]):has(> :is(.modal,.modal-card,.customer-modal,.social-modal,[aria-modal="true"],.pos-receivables-modal,.invoice-history-modal,.invoice-ai-modal,.orders-pending-modal,.pos-cash-closure-modal,.pos-cash-movement-modal)) {
+    box-sizing: border-box;
+    position: fixed !important;
+    inset: auto !important;
+    top: var(--farmi-visible-top, 0px) !important;
+    left: 0 !important;
+    width: 100vw !important;
+    height: var(--farmi-visible-height, 100dvh) !important;
+    max-height: none !important;
+    padding: var(--farmi-dialog-top) var(--farmi-dialog-right) var(--farmi-dialog-bottom) var(--farmi-dialog-left) !important;
+    display: flex;
+    align-items: center !important;
+    justify-content: center !important;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  #root .app.app :is(dialog,.modal,.modal-card,.customer-modal,.social-modal,[aria-modal="true"],.pos-receivables-modal,.invoice-history-modal,.invoice-ai-modal,.orders-pending-modal,.pos-cash-closure-modal,.pos-cash-movement-modal):not(.modal-backdrop):not([class$="-backdrop"]):not([class*="-backdrop "]) {
+    box-sizing: border-box !important;
+    min-width: 0 !important;
+    max-width: min(100%, var(--farmi-dialog-width)) !important;
+    min-height: 0 !important;
+    max-height: max(0px, var(--farmi-dialog-height)) !important;
+    flex-shrink: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 12px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Native top-layer dialogs use the same safe area as overlays.
+     The configuration band's own drag offsets are intentionally preserved. */
+  #root .app.app dialog:modal:not(.sales-expiry-config-dialog) {
+    position: fixed;
+    inset: calc(var(--farmi-visible-top, 0px) + var(--farmi-dialog-top)) var(--farmi-dialog-right) calc(100% - var(--farmi-visible-top, 0px) - var(--farmi-visible-height, 100dvh) + var(--farmi-dialog-bottom)) var(--farmi-dialog-left);
+    margin: auto;
+  }
+  #root .app.app [data-farmi-moved]:not(.sales-expiry-config-dialog) {
+    translate: none !important;
+  }
+
+  #root .app.app :is(dialog,.modal,.modal-card,[aria-modal="true"]):not(.modal-backdrop):not([class$="-backdrop"]) > :is(header,.modal-head,.modal-header,.dialog-head,.dialog-header,.customer-form-header,.customer-detail-header,.inventory-detail-head,.invoice-history-heading,.invoice-ai-modal-header,.pos-receivables-modal-head,.pos-cash-closure-header,.medication-modal-header,.orders-pending-modal-header) {
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  #root .app.app :is(dialog,.modal,.modal-card,[aria-modal="true"]) :is(h1,h2,h3,h4,label,p,small) {
+    overflow-wrap: anywhere;
+  }
+  #root .app.app :is(dialog,.modal,.modal-card,[aria-modal="true"]) :is(.form-grid,.form-row,.customer-form-grid,.settings-form-grid,.accounting-form-grid,.hr-form-grid,.receivables-payment-fields,.catalog-config-fields,.drug-assistant-fields,.medication-bottom-fields,.pos-missing-fields,.mixed-payment-fields) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  #root .app.app :is(dialog,.modal,.modal-card,[aria-modal="true"]) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),select,textarea) {
+    min-width: 0;
+    max-width: 100%;
+    font-size: 16px !important; /* prevents automatic focus zoom on iOS */
+    scroll-margin-block: 12px;
+  }
+  #root .app.app :is(dialog,.modal,.modal-card,[aria-modal="true"]) :is(label,.customer-form-field) > :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),select,textarea) {
+    min-height: 44px;
+  }
+  #root .app.app :is(dialog,.modal,.modal-card,[aria-modal="true"]) :is(.modal-actions,.customer-form-footer,.customer-detail-footer,.payment-modal-actions,.product-edit-footer-actions,.pos-missing-footer,.catalog-config-footer,.sales-expiry-config-footer,.medication-modal-footer) {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  #root .app.app :is(dialog,.modal,.modal-card,[aria-modal="true"]) :is(.modal-actions,.customer-form-footer,.customer-detail-footer,.payment-modal-actions,.product-edit-footer-actions,.pos-missing-footer,.catalog-config-footer,.sales-expiry-config-footer,.medication-modal-footer) button {
+    min-height: 44px !important;
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    touch-action: manipulation;
+  }
+  #root .app.app :is(dialog,.modal,.modal-card,[aria-modal="true"]) :is(button[aria-label^="Cerrar"],button[title^="Cerrar"]) {
+    min-width: 44px !important;
+    min-height: 44px !important;
+    flex-shrink: 0;
+    touch-action: manipulation;
+  }
+  /* Long records scroll locally rather than expanding the dialog. Preserve
+     column widths and the independent print documents. */
+  #root .app.app :is(dialog,.modal,.modal-card,[aria-modal="true"]) :is(.table-wrap,.table-scroll,.finance-table,.orders-table-wrap,.purchase-table-wrap,.pricing-table-scroll) {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto !important;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  #root .app.app .product-edit-modal.modal {
+    overflow-y: auto !important;
+  }
+  #root .app.app .product-edit-modal.modal > .product-edit-scroll-body {
+    min-height: 80px;
+    flex-shrink: 1;
+  }
+  #root .app.app .pos-invoice-history-modal.is-list {
+    height: min(680px, var(--farmi-dialog-height));
+    overflow-y: auto;
+  }
+  #root .app.app .pos-invoice-history-modal.is-list > .table-wrap {
+    min-height: 96px;
+  }
+}
+@media screen and (max-width:560px) {
+  #root .app.app :is(dialog,.modal,.modal-card,[aria-modal="true"]) :is(.form-grid,.customer-form-grid,.settings-form-grid,.accounting-form-grid,.hr-form-grid,.receivables-payment-fields,.catalog-config-fields,.drug-assistant-fields,.medication-bottom-fields,.pos-missing-fields,.mixed-payment-fields) {
+    grid-template-columns: minmax(0,1fr) !important;
+  }
+  #root .app.app :is(dialog,.modal,.modal-card,[aria-modal="true"]) :is(.form-grid,.customer-form-grid,.settings-form-grid,.accounting-form-grid,.hr-form-grid,.receivables-payment-fields,.catalog-config-fields,.drug-assistant-fields,.medication-bottom-fields,.pos-missing-fields,.mixed-payment-fields) > * {
+    min-width: 0;
+    max-width: 100%;
+    grid-column: auto;
+  }
+}
