@@ -1,3 +1,6 @@
+## 11 diciembre — encabezados de inventario en una línea
+- Tipografía de 10 px solo en encabezados del listado de productos, sin corte de palabras, con espacio reservado para filtros y anchos ajustados de costo/precios, stock, ubicación y vencimiento. Mantiene desplazamiento horizontal móvil, datos y acciones existentes. Validación visual pendiente; producción intacta.
+
 ## 11 diciembre — encabezado compacto de inventario
 - Título y conteo a la izquierda, exportación PDF/Excel a la derecha en la misma fila cuando hay espacio, sin icono decorativo aislado. Paginación superior junto al encabezado y adaptación móvil. Se conservan acciones, exportaciones, datos y tabla. Validación visual pendiente; producción intacta.
 
