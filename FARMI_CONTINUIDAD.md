@@ -1,3 +1,6 @@
+## 11 diciembre — extensión de filtros de columna
+- Filtros en detalle de cuentas por cobrar/pagar, movimientos y pagos, publicación de tienda y cantidades del Kardex FEFO. Los documentos contables/estados de cuenta siguen completos por diseño; sus totales no se redefinen con filtros visuales. Los historiales remotos aún requieren conexión completa y validada; no se filtran páginas parciales. CI/preview pendientes, producción intacta.
+
 ## 11 diciembre — filtros en encabezados de tablas (primera integración)
 - Componente reutilizable FarmiTable/useColumnFilters: menú compacto, búsqueda de valores, selección múltiple, orden ascendente/descendente, filtros combinados y limpieza individual/global; usa datos completos antes de paginar y exportar. Integrado en Inventario, Vencimientos, contenedores, historial de costos, lotes/Kardex, traslados, clientes, proveedores, cotizaciones, pedidos pendientes y notificaciones. Se conservan acciones y editores. No se simulan filtros sobre páginas remotas: compras, movimientos e historial POS requieren integración adicional con consultas de servidor; otras tablas aún pendientes. Pruebas unitarias y de navegador agregadas, CI/preview pendientes. Producción intacta.
 
