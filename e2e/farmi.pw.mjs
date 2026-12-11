@@ -4059,3 +4059,27 @@ test('registered account rows align role, access and action columns without mobi
  }
  expect(backend.commits()).toBe(0);
 });
+
+test('column filters use the entire inventory before pagination and keep exports consistent',async({page})=>{
+ const products=Array.from({length:60},(_,i)=>({...product,id:i+100,code:'COLUMN-'+i,name:'Producto columna '+i,stock:i+1}));
+ const backend=await setup(page,{fixture:{...empty,products}});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ await page.getByRole('button',{name:'Filtrar columna Stock',exact:true}).click();
+ const menu=page.getByRole('dialog',{name:'Filtro de Stock',exact:true});
+ await menu.getByRole('button',{name:'Descendente',exact:true}).click();
+ await menu.getByRole('button',{name:'Aplicar',exact:true}).click();
+ await expect(page.locator('.inventory-products-table tbody tr').first()).toContainText('Producto columna 59');
+ await page.getByRole('button',{name:'Filtrar columna Stock',exact:true}).click();
+ await menu.getByRole('checkbox',{name:'Todos los valores',exact:true}).uncheck();
+ await menu.getByRole('textbox',{name:'Buscar valores de Stock',exact:true}).fill('60');
+ await menu.getByRole('checkbox',{name:'60',exact:true}).check();
+ await menu.getByRole('button',{name:'Aplicar',exact:true}).click();
+ await expect(page.locator('.inventory-products-table tbody tr')).toHaveCount(1);
+ await expect(page.locator('.inventory-products-table tbody tr')).toContainText('Producto columna 59');
+ await expect(page.getByRole('navigation',{name:'Paginación superior',exact:true})).toContainText('1–1 de 1');
+ await page.getByRole('button',{name:'Filtrar columna Stock',exact:true}).click();
+ await menu.getByRole('button',{name:'Limpiar',exact:true}).click();
+ await expect(page.locator('.inventory-products-table tbody tr')).toHaveCount(25);
+ expect(backend.commits()).toBe(0);
+});

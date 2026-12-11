@@ -1,3 +1,6 @@
+## 11 diciembre — filtros en encabezados de tablas (primera integración)
+- Componente reutilizable FarmiTable/useColumnFilters: menú compacto, búsqueda de valores, selección múltiple, orden ascendente/descendente, filtros combinados y limpieza individual/global; usa datos completos antes de paginar y exportar. Integrado en Inventario, Vencimientos, contenedores, historial de costos, lotes/Kardex, traslados, clientes, proveedores, cotizaciones, pedidos pendientes y notificaciones. Se conservan acciones y editores. No se simulan filtros sobre páginas remotas: compras, movimientos e historial POS requieren integración adicional con consultas de servidor; otras tablas aún pendientes. Pruebas unitarias y de navegador agregadas, CI/preview pendientes. Producción intacta.
+
 ## 11 diciembre — alinear filas de cuentas registradas
 - Ajuste visual exclusivo de Configuración → Usuarios y permisos: identidad a la izquierda, columnas comunes para Rol, Acceso activo, Editar permisos y contraseña; controles de igual altura alineados por su base, checkbox junto a su texto, separación vertical compacta. Diseño de dos columnas en pantallas estrechas, sin modificar permisos ni lógica Auth. Regresión geométrica con cuentas sintéticas de usuario/correo en 1440, 1280, 768, 390 y 320 px. CI/preview pendientes, producción intacta.
 

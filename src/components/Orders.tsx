@@ -1,7 +1,7 @@
 import {useId} from 'react';
 import {resolveDocumentCustomer} from '../services/customerDocumentCode';
 import {CustomerCodeField} from './CustomerCodeField';
-import {FarmiTable} from './FarmiTable';
+import {FarmiTable,useColumnFilters,ColumnFilterHeading} from './FarmiTable';
 import {OrderPrintDialog} from './OrderPrintDialog';
 import {productLocationLabel} from '../services/productLocations';
 import { orderAmounts, orderData, printDocument, savedOrderPrintData, type LayoutData } from '../services/printLayout';
@@ -146,8 +146,10 @@ function OrdersEditor({settings,orders,onDelete,onInvoice,userId,products,custom
  const openOrders=editingIds.flatMap(id=>pending.find(order=>order.id===id)??[]);
  const tabIds=[...newDrafts.map(draft=>'new:'+draft.id),...openOrders.map(order=>'saved:'+order.id)];
  const activeTab=tabIds.includes(selectedTab)?selectedTab:tabIds[0];
- const visiblePending=pending.filter(order=>!pendingSearch.trim()||[order.number,order.customer??'',order.customerRtn??'',...order.items.map(item=>item.name)].join(' ').toLocaleLowerCase('es').includes(pendingSearch.trim().toLocaleLowerCase('es')));
- const pagination=useListPagination(visiblePending,pendingSearch);
+ const visiblePendingBase=pending.filter(order=>!pendingSearch.trim()||[order.number,order.customer??'',order.customerRtn??'',...order.items.map(item=>item.name)].join(' ').toLocaleLowerCase('es').includes(pendingSearch.trim().toLocaleLowerCase('es')));
+ const orderColumns=useColumnFilters(visiblePendingBase,{'Pedido / fecha':o=>o.number,'Cliente':o=>o.customer||'Consumidor final','Artículos':o=>o.items.reduce((sum,item)=>sum+item.qty,0),'Total':o=>o.total});
+ const visiblePending=orderColumns.rows;
+ const pagination=useListPagination(visiblePending,pendingSearch+orderColumns.key);
  const createDraft=():OrderDraft=>({id:'new-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),customer:'',customerRtn:'',items:[]});
  const addDraft=()=>{const draft=createDraft();setNewDrafts(current=>[draft,...current]);setActiveTab('new:'+draft.id);};
  const openSavedOrder=(id:number)=>{setPendingModalOpen(false);setEditingIds(current=>current.includes(id)?current:[...current,id]);setActiveTab('saved:'+id);};
@@ -203,8 +205,8 @@ function OrdersEditor({settings,orders,onDelete,onInvoice,userId,products,custom
     <header className="orders-pending-modal-header"><div><h3 id="orders-pending-title">Pedidos pendientes</h3><p>{visiblePending.length} de {pending.length} pedido(s) por facturar</p></div><button type="button" className="icon-button" aria-label="Cerrar pedidos pendientes" onClick={()=>setPendingModalOpen(false)}><X size={18}/></button></header>
     <div className="orders-pending-modal-body">
      <label className="orders-pending-filter"><Search size={15}/><input type="search" value={pendingSearch} onChange={event=>setPendingSearch(event.target.value)} placeholder="Filtrar por número, cliente o producto..." aria-label="Filtrar pedidos pendientes"/><button type="button" className="secondary" onClick={()=>setPendingSearch('')} disabled={!pendingSearch}>Limpiar</button></label>
-     <ListPagination {...pagination} position="top"/>{!pending.length?<p className="muted orders-pending-empty">{orders.some(order=>order.status==='Pendiente')?'No hay pedidos pendientes que coincidan con los filtros.':'Todavía no hay pedidos pendientes.'}</p>:!visiblePending.length?<p className="muted orders-pending-empty">No hay pedidos que coincidan con el filtro.</p>:<div className="orders-pending-rows">
-      <div className="orders-pending-row orders-pending-row-head"><span>Pedido / fecha</span><span>Cliente</span><span>Artículos</span><span>Total</span><span>Acciones</span></div>
+     <ListPagination {...pagination} position="top"/>{!pending.length?<p className="muted orders-pending-empty">{orders.some(order=>order.status==='Pendiente')?'No hay pedidos pendientes que coincidan con los filtros.':'Todavía no hay pedidos pendientes.'}</p>:<div className="orders-pending-rows">
+      <div className="orders-pending-row orders-pending-row-head"><ColumnFilterHeading title="Pedido / fecha" filters={orderColumns.headers}/><ColumnFilterHeading title="Cliente" filters={orderColumns.headers}/><ColumnFilterHeading title="Artículos" filters={orderColumns.headers}/><ColumnFilterHeading title="Total" filters={orderColumns.headers}/><span>Acciones</span></div>
       {pagination.rows.map(order=><article className="orders-pending-row" key={order.id}>
        <div className="orders-pending-order"><strong>{order.number}</strong><small>{orderDate(order.date)}</small></div>
        <span className="orders-pending-customer">{order.customer||'Consumidor final'}</span>
