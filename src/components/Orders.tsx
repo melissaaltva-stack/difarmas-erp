@@ -1,3 +1,4 @@
+import {useOrderBatchSelection,OrderBatchCheckbox,OrderBatchToolbar} from './OrderBatchSelection';
 import {useId} from 'react';
 import {resolveDocumentCustomer} from '../services/customerDocumentCode';
 import {CustomerCodeField} from './CustomerCodeField';
@@ -109,13 +110,13 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
  </div>;
 }
 
-type OrdersProps={settings:ErpSettings;workspace:ReturnType<typeof useOrderWorkspace>;orders:OrderRecord[];onDelete:(id:number)=>boolean;onInvoice:(order:OrderRecord)=>void;userId:string;products:Product[];customers:Customer[];onCreateCustomer:(customer:Customer)=>void;remoteReady:boolean;onSaveOrder:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails)=>Promise<OrderRecord|null>;onSaveWebOrder:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails,webRequestId:string)=>Promise<OrderRecord|null>;onUpdateOrder:(id:number,items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails)=>Promise<OrderRecord|null>};
+type OrdersProps={settings:ErpSettings;workspace:ReturnType<typeof useOrderWorkspace>;orders:OrderRecord[];onDelete:(id:number)=>boolean;onInvoice:(order:OrderRecord)=>void;onInvoiceBatch?:(ids:number[])=>boolean;userId:string;products:Product[];customers:Customer[];onCreateCustomer:(customer:Customer)=>void;remoteReady:boolean;onSaveOrder:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails)=>Promise<OrderRecord|null>;onSaveWebOrder:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails,webRequestId:string)=>Promise<OrderRecord|null>;onUpdateOrder:(id:number,items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails)=>Promise<OrderRecord|null>};
 export function Orders(props:OrdersProps){
  const workspace=props.workspace;
  if(!workspace.loaded)return workspace.status==='error'?<div className="content"><WorkspaceStatus {...workspace}/><button type="button" className="secondary" onClick={workspace.retryLoad}>Reintentar conexión</button></div>:<div className="farmi-workspace-loading" role="status" aria-label="Cargando espacio de trabajo" aria-busy="true"><span aria-hidden="true"/></div>;
  return <><WorkspaceStatus {...workspace}/><OrdersEditor {...props} workspace={workspace}/></>;
 }
-function OrdersEditor({settings,orders,onDelete,onInvoice,userId,products,customers,onSaveOrder,onSaveWebOrder,onUpdateOrder,onCreateCustomer,remoteReady,workspace}:OrdersProps){
+function OrdersEditor({settings,orders,onDelete,onInvoice,onInvoiceBatch,userId,products,customers,onSaveOrder,onSaveWebOrder,onUpdateOrder,onCreateCustomer,remoteReady,workspace}:OrdersProps){
  const [notice,setNotice]=useState('');
  const [pendingModalOpen,setPendingModalOpen]=useState(false);
  const [pendingSearch,setPendingSearch]=useState('');
@@ -142,6 +143,7 @@ function OrdersEditor({settings,orders,onDelete,onInvoice,userId,products,custom
  useEffect(()=>{if(workspace.cloud)return;try{localStorage.setItem(draftKey(userId),JSON.stringify(newDrafts));}catch{/* Los borradores siguen disponibles en memoria durante esta sesión. */}},[newDrafts,userId]);
  useEffect(()=>{if(workspace.cloud)return;try{localStorage.setItem(tabTitleKey(userId),JSON.stringify(savedTabTitles));}catch{/* Los nombres personalizados siguen disponibles en memoria durante esta sesión. */}},[savedTabTitles,userId]);
  const pending=orders.filter(order=>order.status==='Pendiente');
+ const batchSelection=useOrderBatchSelection(orders,products);
  const openOrders=editingIds.flatMap(id=>pending.find(order=>order.id===id)??[]);
  const tabIds=[...newDrafts.map(draft=>'new:'+draft.id),...openOrders.map(order=>'saved:'+order.id)];
  const activeTab=tabIds.includes(selectedTab)?selectedTab:tabIds[0];
@@ -205,10 +207,11 @@ function OrdersEditor({settings,orders,onDelete,onInvoice,userId,products,custom
     <header className="orders-pending-modal-header"><div><h3 id="orders-pending-title">Pedidos pendientes</h3><p>{visiblePending.length} de {pending.length} pedido(s) por facturar</p></div><button type="button" className="icon-button" aria-label="Cerrar pedidos pendientes" onClick={()=>setPendingModalOpen(false)}><X size={18}/></button></header>
     <div className="orders-pending-modal-body">
      <label className="orders-pending-filter"><Search size={15}/><input type="search" value={pendingSearch} onChange={event=>setPendingSearch(event.target.value)} placeholder="Filtrar por número, cliente o producto..." aria-label="Filtrar pedidos pendientes"/><button type="button" className="secondary" onClick={()=>setPendingSearch('')} disabled={!pendingSearch}>Limpiar</button></label>
+     {onInvoiceBatch&&<OrderBatchToolbar selection={batchSelection} onInvoice={ids=>{if(!onInvoiceBatch(ids))return false;setPendingModalOpen(false);return true;}} disabled={!remoteReady}/>}
      <ListPagination {...pagination} position="top"/>{!pending.length?<p className="muted orders-pending-empty">{orders.some(order=>order.status==='Pendiente')?'No hay pedidos pendientes que coincidan con los filtros.':'Todavía no hay pedidos pendientes.'}</p>:<div className="orders-pending-rows">
-      <div className="orders-pending-row orders-pending-row-head"><ColumnFilterHeading title="Pedido / fecha" filters={orderColumns.headers}/><ColumnFilterHeading title="Cliente" filters={orderColumns.headers}/><ColumnFilterHeading title="Artículos" filters={orderColumns.headers}/><ColumnFilterHeading title="Total" filters={orderColumns.headers}/><span>Acciones</span></div>
+      <div className="orders-pending-row orders-pending-row-head"><div className="farmi-order-select-cell">{onInvoiceBatch&&<OrderBatchCheckbox checked={visiblePending.length>0&&visiblePending.every(o=>batchSelection.selectedIds.has(o.id))} partial={visiblePending.some(o=>batchSelection.selectedIds.has(o.id))&&!visiblePending.every(o=>batchSelection.selectedIds.has(o.id))} label="Seleccionar todos los pedidos filtrados" disabled={!remoteReady||!visiblePending.length} onChange={()=>batchSelection.selectAll(visiblePending)}/>}<ColumnFilterHeading title="Pedido / fecha" filters={orderColumns.headers}/></div><ColumnFilterHeading title="Cliente" filters={orderColumns.headers}/><ColumnFilterHeading title="Artículos" filters={orderColumns.headers}/><ColumnFilterHeading title="Total" filters={orderColumns.headers}/><span>Acciones</span></div>
       {pagination.rows.map(order=><article className="orders-pending-row" key={order.id}>
-       <div className="orders-pending-order"><strong>{order.number}</strong><small>{orderDate(order.date)}</small></div>
+       <div className="farmi-order-select-cell">{onInvoiceBatch&&<OrderBatchCheckbox checked={batchSelection.selectedIds.has(order.id)} disabled={!remoteReady||order.invoiceId!==undefined} label={"Seleccionar "+order.number} onChange={()=>batchSelection.toggle(order.id)}/>}<div className="orders-pending-order"><strong>{order.number}</strong><small>{orderDate(order.date)}</small></div></div>
        <span className="orders-pending-customer">{order.customer||'Consumidor final'}</span>
        <span>{order.items.reduce((sum,item)=>sum+item.qty,0)} unidades</span>
        <strong className="orders-pending-total">{money(order.total)}</strong>

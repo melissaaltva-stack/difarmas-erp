@@ -1,3 +1,4 @@
+import {prepareOrderBatch,orderCustomerIdentity} from '../services/orderBatch';
 import {validEstimatedMargin} from '../services/breakEven';
 import {productLocationLabel,normalizeProductLocations,appendPhysicalLocation} from '../services/productLocations';
 import {buildCatalogSearchIndex,searchCatalog} from '../services/catalogSearch';
@@ -797,9 +798,18 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     const normalizedInvoiceNumber=invoiceNumber.trim().toLocaleLowerCase();
     if(!normalizedInvoiceNumber||sales.some(sale=>sale.invoiceNumber?.trim().toLocaleLowerCase()===normalizedInvoiceNumber))return false;
     const requestedQuantities=new Map<number,number>();sold.forEach(item=>requestedQuantities.set(item.id,(requestedQuantities.get(item.id)??0)+baseQuantityOf(item)));
-    const sourceOrder=invoiceDetails?.orderId?orders.find(order=>order.id===invoiceDetails.orderId&&order.status==='Pendiente'):undefined;
-    if(invoiceDetails?.orderId&&!sourceOrder)return false;
-    if(sourceOrder){const reserved=new Map<number,number>();sourceOrder.items.forEach(item=>reserved.set(item.id,(reserved.get(item.id)??0)+baseQuantityOf(item)));if([...requestedQuantities].some(([id,qty])=>qty>(reserved.get(id)??0))||[...reserved].some(([id,qty])=>qty!==(requestedQuantities.get(id)??0)))return false;}
+    const sourceIds=invoiceDetails?.orderIds??(invoiceDetails?.orderId!==undefined?[invoiceDetails.orderId]:[]);
+    if(invoiceDetails?.orderIds&&(invoiceDetails.orderId!==undefined||sourceIds.length<2)||new Set(sourceIds).size!==sourceIds.length)return false;
+    const sourceOrders=sourceIds.map(id=>orders.find(order=>order.id===id&&order.status==='Pendiente'&&order.invoiceId===undefined));
+    if(sourceOrders.some(o=>!o))return false;
+    const reservedOrders=sourceOrders.filter((o):o is OrderRecord=>Boolean(o)).sort((a,b)=>a.id-b.id);
+    const sourceOrder=reservedOrders[0];
+    if(reservedOrders.length>1){
+      const plan=prepareOrderBatch(reservedOrders,products);if(!plan.ok||!invoiceDetails||invoiceDetails.priceList!==plan.batch.priceList||orderCustomerIdentity(customer,customerRtn)!==orderCustomerIdentity(plan.batch.customer,plan.batch.rtn))return false;
+      const close=(a:number,b:number)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=0.000001;
+      if(sold.length!==plan.batch.cart.length||invoiceDetails.lines.length!==sold.length||sold.some(item=>{const expected=plan.batch.cart.find(p=>p.id===item.id),a=plan.batch.adjustments[item.id],d=invoiceDetails.lines.find(l=>l.productId===item.id);return !expected||!a||!d||!close(item.price,expected.price)||!close(item.cost,expected.cost)||item.qty!==expected.qty||(item.baseUnitsPerSale??1)!==(expected.baseUnitsPerSale??1)||d.unit!==a.unit||!close(d.discountPercent,a.discountPercent)||!close(d.taxPercent,a.taxPercent);})||Math.abs(invoiceDetails.lines.reduce((sum,l)=>sum+l.lineTotal,0)-plan.batch.total)>0.011)return false;
+    }
+    if(sourceOrder){const reserved=new Map<number,number>();reservedOrders.flatMap(o=>o.items).forEach(item=>reserved.set(item.id,(reserved.get(item.id)??0)+baseQuantityOf(item)));if([...requestedQuantities].some(([id,qty])=>qty>(reserved.get(id)??0))||[...reserved].some(([id,qty])=>qty!==(requestedQuantities.get(id)??0)))return false;}
     else if ([...requestedQuantities.entries()].some(([id,qty])=>!products.some(p=>p.id===id&&!p.archivedAt&&p.stock>=qty))) return false;
     let updated: Product[]=products;let saleLots=inventoryLots;const saleLotMovements:LotKardexMovement[]=[];const saleLotAllocations:LotAllocation[]=[];
     if(!sourceOrder){try { updated = applySaleToInventory(products,[...requestedQuantities].map(([id,qty])=>{const product=products.find(item=>item.id===id)!;return {...product,qty,price:product.retail,cost:product.cost};})); } catch { return false; }
@@ -822,7 +832,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       customer:customer.trim()||undefined,
       customerRtn:customerRtn.trim()||undefined,
       items,
-      lotAllocations:sourceOrder?.lotAllocations??saleLotAllocations,
+      lotAllocations:sourceOrder?reservedOrders.flatMap(o=>o.lotAllocations??[]):saleLotAllocations,
       total:mixedPayments?toCents(invoiceDetails?invoiceDetails.lines.reduce((sum,row)=>sum+row.lineTotal,0):base.total)/100:invoiceDetails?invoiceDetails.lines.reduce((sum,row)=>sum+row.lineTotal,0):base.total,
       profit:items?.reduce((sum,line)=>sum+line.profit,0)??base.profit,
       customerAddress:invoiceDetails?.customerAddress||undefined,
@@ -841,7 +851,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     const nextMovements=sourceOrder?inventoryMovements:[...inventoryMovements,...createInventoryMovementsForSale(products,[...requestedQuantities].map(([id,qty])=>({id,qty})),sale.id,nextInventoryMovementId)];
     const nextLots=!sourceOrder&&saleLotMovements.length?saleLots:inventoryLots;
     const nextKardex=!sourceOrder&&saleLotMovements.length?[...lotKardex,...saleLotMovements.map(m=>({...m,reference:invoiceNumber||String(sale.id)}))]:lotKardex;
-    const nextOrders=sourceOrder?orders.map(order=>order.id===sourceOrder.id?{...order,status:'Facturado' as const,invoiceId:sale.id,updatedAt:new Date().toISOString()}:order):orders;
+    const nextOrders=sourceOrder?orders.map(order=>sourceIds.includes(order.id)?{...order,status:'Facturado' as const,invoiceId:sale.id,updatedAt:new Date().toISOString()}:order):orders;
     const nextSales=[...sales,sale];
     const nextReceivables=saleIsCredit?[...receivables,createReceivableFromSale(sale,customer,dueDate)]:receivables;
     let nextSettings=settings;
