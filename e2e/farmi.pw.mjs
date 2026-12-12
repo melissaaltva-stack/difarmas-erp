@@ -4165,3 +4165,30 @@ test('POS and standard invoice share the unified history and reprint an existing
  }
  expect(backend.commits()).toBe(0);
 });
+
+test('Farmi calendar preserves native date values, bounds and form handlers',async({page})=>{
+ const backend=await setup(page,{fixture:empty});backend.release();
+ await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',false);
+ const date=page.locator('#standard-invoice-date');
+ const due=page.locator('#standard-invoice-max-date');
+ await date.fill('2026-12-12');
+ await due.fill('2026-12-15');
+ await due.press('Alt+ArrowDown');
+ const calendar=page.locator('.farmi-calendar-popup:popover-open');
+ await expect(calendar).toBeVisible();
+ await expect(calendar.getByLabel('Mes',{exact:true})).toHaveValue('11');
+ await expect(calendar.getByLabel('Año',{exact:true})).toHaveValue('2026');
+ await expect(calendar.getByRole('button',{name:'11/12/2026',exact:true})).toBeDisabled();
+ await calendar.getByRole('button',{name:'18/12/2026',exact:true}).click();
+ await expect(due).toHaveValue('2026-12-18');
+ await expect(calendar).toHaveCount(0);
+ await due.press('Alt+ArrowDown');
+ await expect(calendar.getByRole('button',{name:'18/12/2026',exact:true})).toHaveAttribute('aria-pressed','true');
+ await page.keyboard.press('Escape');
+ await expect(calendar).toHaveCount(0);
+ await date.click({position:{x:Math.max(1,(await date.boundingBox()).width-12),y:12}});
+ await expect(calendar).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(date).toHaveValue('2026-12-12');
+ expect(backend.commits()).toBe(0);
+});

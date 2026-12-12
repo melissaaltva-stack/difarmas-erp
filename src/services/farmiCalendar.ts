@@ -45,7 +45,7 @@ export function installFarmiCalendar(){
   function move(amount:number){const candidate=shiftCalendarMonth(view,amount);if(calendarMonthAllowed(candidate,input.min,input.max)){view=candidate;render();}}
   function render(){
    const lo=calendarMonth(input.min),hi=calendarMonth(input.max);
-   const from=Math.max(lo?.year??1,Math.min(view.year-60,1900)),to=Math.min(hi?.year??9999,Math.max(view.year+60,2100));
+   const from=Math.max(lo?.year??1,view.year-100),to=Math.min(hi?.year??9999,view.year+100);
    year.replaceChildren();for(let y=from;y<=to;y++)year.add(new Option(String(y),String(y)));year.value=String(view.year);
    month.value=String(view.month);
    Array.from(month.options).forEach((opt,i)=>opt.disabled=!calendarMonthAllowed({year:view.year,month:i},input.min,input.max));
@@ -99,12 +99,15 @@ export function installFarmiCalendar(){
   render();if(!closed)(days.querySelector<HTMLButtonElement>('.is-selected:not(:disabled)')??days.querySelector<HTMLButtonElement>('.is-today:not(:disabled)')??month).focus({preventScroll:true});
   return !closed;
  }
+ let openedByPointer:HTMLInputElement|null=null;
  document.addEventListener('pointerdown',e=>{
+  openedByPointer=null;
   if(e.button!==0||!eligible(e.target))return;
   const input=e.target,r=input.getBoundingClientRect();
   if(e.pointerType!=='touch'&&e.clientX<r.right-32)return;
-  if(open(input)){e.preventDefault();e.stopPropagation();}
+  if(open(input)){openedByPointer=input;e.preventDefault();e.stopPropagation();}
  },true);
+ document.addEventListener('click',e=>{if(eligible(e.target)&&openedByPointer===e.target){openedByPointer=null;e.preventDefault();e.stopPropagation();}},true);
  document.addEventListener('keydown',e=>{if(eligible(e.target)&&((e.altKey&&e.key==='ArrowDown')||e.key==='F4')){if(open(e.target)){e.preventDefault();e.stopPropagation();}}},true);
  window.addEventListener('blur',()=>active?.close(false));
 }

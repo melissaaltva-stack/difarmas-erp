@@ -1,3 +1,6 @@
+## 12 diciembre — calendario común aprobado
+- Selector de fechas unificado con meses y años, navegación, semana desde lunes, fecha seleccionada, hoy y limpiar. Conserva el input date original, valor ISO, validaciones min/max/step/required y eventos de React; entrada manual nativa y respaldo nativo en navegadores sin Popover. Se integra globalmente, incluidos campos dinámicos; sin cambios de datos ni producción. Pruebas unitarias y de navegador añadidas; resultado pendiente de verificar.
+
 ## 12 diciembre — botones superiores de Factura estándar, Pedidos y Cotizaciones
 - Se aplica la misma cuadrícula y estilos de tarjetas de Inventario e Inteligencia 360 a los accesos superiores de los tres documentos de venta. Se conservan iconos, textos, contadores, estados deshabilitados, permisos y acciones de apertura. Se unifica el estado expandido con el resaltado activo y se retiran reglas de tamaño específicas de documentos. CI/preview y validación visual pendientes; producción intacta.
 
