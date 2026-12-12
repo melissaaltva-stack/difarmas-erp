@@ -238,7 +238,6 @@ function ActiveApp({ userId, userEmail, userMetadata={}, userAppMetadata, signOu
     if(syncStatus==='saving'){setWorkspaceNotice('Espera a que se confirme el guardado antes de cerrar una pestaña.');return;}
     const current=workspaceRef.current.filter(isWorkspaceAllowed);
     if(!current.includes(module)||(current.length<=1&&!dashboardAllowed))return;
-    if(module!=='dashboard'&&module!=='notificaciones'&&!window.confirm('¿Cerrar '+workspaceLabel(module)+'? Los cambios de formularios que no se hayan guardado podrían perderse. Los documentos ya registrados no se modifican.'))return;
     const result=removeWorkspaceTab(current,active,module,dashboardAllowed?'dashboard':undefined);
     if(module==='facturacion_estandar'){setSelectedOrder(null);setSelectedOrderAction(null);setSelectedQuoteToInvoice(null);setOrderBatchIds([]);}
     workspaceRef.current=result.tabs;setWorkspaceTabs(result.tabs);setWorkspaceNotice('');if(result.active!==active)setErpActive(result.active);

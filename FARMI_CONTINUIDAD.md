@@ -1,3 +1,6 @@
+## 12 diciembre — cierre directo de pestañas
+- Se elimina la confirmación genérica del navegador al cerrar módulos mediante X. Se mantiene la protección durante el guardado en curso y la navegación de retorno al Dashboard o a otro módulo autorizado. Cerrar puede descartar formularios sin guardar; no altera documentos registrados. Sin cambios de datos ni producción. Validación de CI y navegador pendiente.
+
 ## 12 diciembre — pestañas internas compactas y Dashboard sin pestaña
 - Dashboard es inicio, no consume un espacio del máximo de cinco módulos y se abre desde el menú sin cerrar los borradores. La barra se oculta si no hay módulos abiertos; el cierre del último vuelve al Dashboard si está autorizado. Para usuarios sin ese permiso se conserva el último módulo. Estilo conectado al encabezado, indicador activo, iconos y cierres uniformes, contador y desplazamiento horizontal móvil. Ocho pruebas unitarias de navegación; CI y revisión visual pendientes. Sin cambios de datos ni producción.
 
