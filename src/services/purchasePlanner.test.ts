@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {allocatePurchaseBudget,latestSupplierCosts,pendingPurchaseQuantities,priorityRestockRows} from './purchasePlanner';
+import {allocatePurchaseBudget,latestSupplierCosts,pendingPurchaseQuantities,priorityRestockRows,estimatedSupplierLeadTimes} from './purchasePlanner';
 import {buildPurchaseRecommendations} from './purchaseRecommendationService';
 import type {Product,PurchaseItem,Supplier,PurchaseCostHistoryEntry,PurchaseLogisticsRecord} from '../domain/types';
 const p={id:1,name:'A',stock:0,minStock:5,cost:10,taxEnabled:true,taxRate:15} as Product;
