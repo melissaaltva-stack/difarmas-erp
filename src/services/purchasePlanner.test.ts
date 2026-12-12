@@ -25,3 +25,15 @@ describe('priority restock',()=>{
  expect(priorityRestockRows(candidates,[],new Map(),[{productId:2,quantityRemaining:1}] as any,[2]).map(r=>r.product.id)).toEqual([1]);
  });
 });
+
+describe('supplier lead times',()=>{
+ const asOf=new Date('2026-12-01T12:00:00Z');
+ const product={...p,supplier:'Proveedor A'};
+ const order=(id:string,receivedAt:string,status:PurchaseLogisticsRecord['status']='Recibida')=>({id,supplier:'Proveedor A',createdAt:'2026-11-01T12:00:00Z',receivedAt,status}) as PurchaseLogisticsRecord;
+ it('requires three recent complete receipts and uses their median',()=>{
+  const orders=[order('a','2026-11-03T12:00:00Z'),order('b','2026-11-05T12:00:00Z'),order('c','2026-11-11T12:00:00Z'),order('d','2026-11-02T12:00:00Z','Recepción parcial')];
+  expect(estimatedSupplierLeadTimes([product],orders.slice(0,2),asOf).has(1)).toBe(false);
+  expect(estimatedSupplierLeadTimes([product],orders,asOf).get(1)).toBe(4);
+  expect(estimatedSupplierLeadTimes([product],orders.map(o=>({...o,supplier:'Otro'})),asOf).has(1)).toBe(false);
+ });
+});
