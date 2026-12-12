@@ -8583,3 +8583,41 @@ button.icon-btn:focus-visible svg,
 #root .app :is(.invoice-history-actions,.orders-pending-actions,.inventory-row-actions,.hr-row-actions,.customer-actions){display:flex;flex-direction:row;align-items:center;gap:5px;flex-wrap:wrap}
 #root .app .inventory-products-table :is(th,td):last-child{width:156px;min-width:156px;max-width:156px}
 #root .app .inventory-products-table .inventory-row-actions{white-space:normal}
+
+/* Pending orders: common column tracks for the heading and every row. */
+@media screen {
+ #root .app .orders-pending-rows { --pending-order-columns:minmax(178px,1.15fr) minmax(140px,1.3fr) 108px 106px 190px; }
+ #root .app .orders-pending-rows.has-selection { --pending-order-columns:24px minmax(178px,1.15fr) minmax(140px,1.3fr) 108px 106px 190px; }
+ #root .app .orders-pending-rows .orders-pending-row {box-sizing:border-box;grid-template-columns:var(--pending-order-columns);gap:10px;padding:8px 10px;align-items:center;min-height:54px;text-align:left;}
+ #root .app .orders-pending-rows .orders-pending-row-head {min-height:36px;border:1px solid transparent;padding:6px 10px;}
+ #root .app .orders-pending-rows .orders-pending-select {display:grid;place-items:center;align-self:stretch;width:24px;}
+ #root .app .orders-pending-rows .orders-pending-select input.farmi-order-select {margin:0!important;vertical-align:middle;}
+ #root .app .orders-pending-rows .orders-pending-order {justify-items:start;align-content:center;gap:3px;text-align:left;overflow:hidden;}
+ #root .app .orders-pending-rows .orders-pending-order :is(strong,small) {text-align:left;margin:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.35;}
+ #root .app .orders-pending-rows .orders-pending-customer {text-align:left;}
+ #root .app .orders-pending-rows .orders-pending-qty {text-align:center;white-space:nowrap;}
+ #root .app .orders-pending-rows .orders-pending-total {text-align:right;justify-self:stretch;padding-right:2px;}
+ #root .app .orders-pending-rows .orders-pending-actions-heading {text-align:center;}
+ #root .app .orders-pending-rows :is(.orders-pending-number-heading,.orders-pending-customer-heading,.orders-pending-qty-heading,.orders-pending-total-heading) {min-width:0;}
+ #root .app .orders-pending-rows .farmi-column-heading {display:flex;align-items:center;justify-content:space-between;gap:3px;min-width:0;width:100%;}
+ #root .app .orders-pending-rows .orders-pending-qty-heading .farmi-column-heading {justify-content:center;}
+ #root .app .orders-pending-rows .orders-pending-total-heading .farmi-column-heading {justify-content:flex-end;}
+ #root .app .orders-pending-rows .orders-pending-actions {width:190px;display:grid;grid-template-columns:repeat(5,34px);gap:5px;align-items:center;justify-content:end;justify-self:end;flex-wrap:nowrap;}
+ #root .app .orders-pending-rows .orders-pending-actions .icon-button {transform:none;}
+}
+@media screen and (min-width:761px) and (max-width:920px) {
+ #root .app .orders-pending-rows {overflow-x:auto;}
+ #root .app .orders-pending-rows .orders-pending-row {min-width:790px;}
+ #root .app .orders-pending-rows.has-selection .orders-pending-row {min-width:824px;}
+}
+@media screen and (max-width:760px) {
+ #root .app .orders-pending-rows .orders-pending-row {grid-template-columns:24px minmax(0,1fr) auto;grid-template-areas:"select number total" ". customer qty" ". actions actions";gap:6px 8px;padding:9px 10px;}
+ #root .app .orders-pending-rows:not(.has-selection) .orders-pending-row {grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"number total" "customer qty" "actions actions";}
+ #root .app .orders-pending-rows .orders-pending-row-head {display:none;}
+ #root .app .orders-pending-rows .orders-pending-select {grid-area:select;}
+ #root .app .orders-pending-rows .orders-pending-order {grid-area:number;}
+ #root .app .orders-pending-rows .orders-pending-customer {grid-area:customer;}
+ #root .app .orders-pending-rows .orders-pending-qty {grid-area:qty;justify-self:end;}
+ #root .app .orders-pending-rows .orders-pending-total {grid-area:total;}
+ #root .app .orders-pending-rows .orders-pending-actions {grid-area:actions;max-width:100%;}
+}
