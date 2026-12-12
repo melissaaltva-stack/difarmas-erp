@@ -89,3 +89,35 @@ describe('receipt-based purchase demand and lot rotation',()=>{
    expect(net.soldLast30Days).toBe(5);expect(net.averageDaysToSale).toBeNull();
  });
 });
+
+describe('adaptive purchasing',()=>{
+ const asOf=new Date('2026-11-30T12:00:00Z');
+ const opts={asOf,historyDays:60,leadTimeDays:0,safetyDays:0,targetCoverageDays:30,adaptiveCoverage:true};
+ it('adapts coverage to demand in base units rather than using the same horizon for every product',()=>{
+  const products=[product({id:1,stock:0,minStock:0}),product({id:2,stock:0,minStock:0}),product({id:3,stock:0,minStock:0})];
+  const rows=buildPurchaseRecommendations(products,[sale('2026-11-10T12:00:00Z',1,120),sale('2026-11-11T12:00:00Z',2,30),sale('2026-11-12T12:00:00Z',3,6)],opts);
+  const a=rows.find(r=>r.product.id===1)!,b=rows.find(r=>r.product.id===2)!,c=rows.find(r=>r.product.id===3)!;
+  expect([a.rotationClass,b.rotationClass,c.rotationClass]).toEqual(['Alta','Media','Baja']);
+  expect([a.plannedCoverageDays,b.plannedCoverageDays,c.plannedCoverageDays]).toEqual([30,21,7]);
+  expect([a.suggestedQuantity,b.suggestedQuantity,c.suggestedQuantity]).toEqual([60,11,1]);
+ });
+ it('does not inflate a minimum-only replenishment and uses a documented lead when available',()=>{
+  const [noSales]=buildPurchaseRecommendations([product({stock:2,minStock:5})],[],opts);
+  expect(noSales.suggestedQuantity).toBe(3);expect(noSales.rotationClass).toBe('Sin movimiento');
+  const [row]=buildPurchaseRecommendations([product({stock:0,minStock:0})],[sale('2026-11-10T12:00:00Z',1,60)],{...opts,leadTimeByProduct:new Map([[1,4]])});
+  expect(row.historicalLead).toBe(true);expect(row.leadDays).toBe(4);expect(row.suggestedQuantity).toBe(34);
+ });
+ it('reports the three independent net demand windows',()=>{
+  const s=[sale('2026-11-20T12:00:00Z',1,10),sale('2026-10-15T12:00:00Z',1,20),sale('2026-09-15T12:00:00Z',1,30)];
+  const adjustment={id:1,saleId:s[0].id,date:'2026-11-25T12:00:00Z',items:[{productId:1,quantity:2}]} as SaleAdjustmentRecord;
+  const [row]=buildPurchaseRecommendations([product({stock:0,minStock:0})],s,{...opts,adjustments:[adjustment]});
+  expect([row.soldLast30Days,row.soldLast60Days,row.soldLast90Days]).toEqual([8,28,58]);
+ });
+ it('reduces excessive coverage when traced units consistently take a long time to sell',()=>{
+  const s=sale('2026-11-25T12:00:00Z',1,60);
+  s.lotAllocations=[{lotId:'slow',lotCode:'L',expiry:'2028-01-01',quantity:60,unitCost:10}];
+  const lots=[{id:'slow',productId:1,lotCode:'L',expiry:'2028-01-01',receivedAt:'2026-09-01T12:00:00Z',supplier:'Proveedor',unitCost:10,quantityReceived:60,quantityRemaining:0,sourceReference:'C-1',opening:false}] as InventoryLot[];
+  const [row]=buildPurchaseRecommendations([product({stock:0,minStock:0})],[s],{...opts,lots});
+  expect(row.rotationBasis).toBe('Lotes trazables');expect(row.rotationClass).toBe('Baja');expect(row.plannedCoverageDays).toBe(7);expect(row.suggestedQuantity).toBe(7);
+ });
+});
