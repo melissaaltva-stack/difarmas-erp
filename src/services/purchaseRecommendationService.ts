@@ -20,6 +20,8 @@ export type PurchaseRecommendation = {
   rotationClass: 'Alta' | 'Media' | 'Baja' | 'Sin movimiento';
   plannedCoverageDays: number;
   rotationBasis: 'Lotes trazables' | 'Demanda observada' | 'Sin ventas';
+  leadDays: number;
+  historicalLead: boolean;
 };
 
 /** Transparent initial thresholds, in base units; coverage is a maximum, not a mandatory quantity. */
@@ -50,7 +52,7 @@ function dateValue(value: string): number | null {
 export function buildPurchaseRecommendations(
   products: Product[],
   sales: SaleRecord[],
-  options: { asOf?: Date; historyDays?: number; leadTimeDays?: number; targetCoverageDays?: number; safetyDays?: number; adaptiveCoverage?:boolean; adjustments?:SaleAdjustmentRecord[]; lots?:InventoryLot[] } = {},
+  options: { asOf?: Date; historyDays?: number; leadTimeDays?: number; targetCoverageDays?: number; safetyDays?: number; adaptiveCoverage?:boolean; leadTimeByProduct?:ReadonlyMap<number,number>; adjustments?:SaleAdjustmentRecord[]; lots?:InventoryLot[] } = {},
 ): PurchaseRecommendation[] {
   const asOf = options.asOf ?? new Date();
   const historyDays = Math.max(1, options.historyDays ?? 60);
@@ -145,32 +147,35 @@ export function buildPurchaseRecommendations(
     const limitedData=soldUnits===0||observedDays<Math.min(historyDays,14);
     const policy=rotationPlanningPolicy(averageDailyDemand,targetCoverageDays,averageDaysToSale,tracedSoldUnits,soldUnits,observedDays);
     const coverage=options.adaptiveCoverage?policy.plannedCoverageDays:targetCoverageDays;
+    const documentedLead=options.leadTimeByProduct?.get(product.id);
+    const historicalLead=documentedLead!==undefined&&Number.isFinite(documentedLead)&&documentedLead>=0;
+    const leadDays=historicalLead?documentedLead!:leadTimeDays;
     const daysOfStock = averageDailyDemand > 0 ? product.stock / averageDailyDemand : null;
     const stockLow = product.minStock>0&&product.stock <= product.minStock;
     const expiryDate = product.expiry ? dateValue(product.expiry + 'T12:00:00') : null;
     const daysUntilExpiry = expiryDate === null ? Infinity : Math.ceil((expiryDate - new Date(asOf.getFullYear(), asOf.getMonth(), asOf.getDate()).getTime()) / DAY_MS);
     const expiryRisk = daysUntilExpiry >= 0 && daysUntilExpiry <= 120;
-    const reorderPoint = averageDailyDemand > 0 ? averageDailyDemand * (leadTimeDays + safetyDays) : product.minStock;
+    const reorderPoint = averageDailyDemand > 0 ? averageDailyDemand * (leadDays + safetyDays) : product.minStock;
     const needsReorder = stockLow || (averageDailyDemand > 0 && product.stock <= reorderPoint);
     if (!needsReorder) continue;
     if (expiryRisk && !stockLow) continue;
 
     const targetStock = averageDailyDemand > 0
-      ? Math.max(options.adaptiveCoverage?product.minStock:product.minStock * 2, Math.ceil(averageDailyDemand * (leadTimeDays + coverage + safetyDays)))
+      ? Math.max(options.adaptiveCoverage?product.minStock:product.minStock * 2, Math.ceil(averageDailyDemand * (leadDays + coverage + safetyDays)))
       : options.adaptiveCoverage?product.minStock:Math.max(product.minStock * 2, product.minStock + 1);
     const suggestedQuantity = Math.max(0, Math.ceil(targetStock - product.stock));
     if (suggestedQuantity <= 0) continue;
     const projectedDays = daysOfStock === null ? null : Math.floor(daysOfStock);
     const priority: PurchaseRecommendation['priority'] =
-      stockLow || (projectedDays !== null && projectedDays <= leadTimeDays) ? 'Alta' :
-      (projectedDays !== null && projectedDays <= leadTimeDays + safetyDays + 7) ? 'Media' : 'Baja';
+      stockLow || (projectedDays !== null && projectedDays <= leadDays) ? 'Alta' :
+      (projectedDays !== null && projectedDays <= leadDays + safetyDays + 7) ? 'Media' : 'Baja';
     const reason = soldUnits===0
       ? `Existencia ${product.stock}, mínimo ${product.minStock}. No hay ventas recientes registradas; cantidad sugerida basada solo en el mínimo configurado.`
       : `Vendidas ${soldUnits} unidades en ${observedDays} días de observación (${soldLast30Days} en los últimos 30 días); promedio ${averageDailyDemand.toFixed(2)} al día y cobertura aproximada de ${projectedDays ?? 0} días.${expiryRisk ? ' Revisar vencimiento próximo antes de comprar.' : ''}`;
     recommendations.push({
       product, soldUnits, soldLast30Days, averageMonthlyDemand, averageDaysToSale, tracedSoldUnits, observedDays, averageDailyDemand, daysOfStock, suggestedQuantity,
       estimatedCost: Number((suggestedQuantity * Math.max(0, product.cost)).toFixed(2)),
-      priority, reason, limitedData, soldLast60Days:sales60.get(product.id)??0,soldLast90Days:sales90.get(product.id)??0,...policy,plannedCoverageDays:coverage,
+      priority, reason, limitedData, soldLast60Days:sales60.get(product.id)??0,soldLast90Days:sales90.get(product.id)??0,...policy,plannedCoverageDays:coverage,leadDays,historicalLead,
     });
   }
 
