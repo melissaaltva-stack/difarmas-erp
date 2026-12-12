@@ -1135,3 +1135,16 @@
  #root .app .farmi-page .dashboard-content [hidden]{display:none!important;}
  #root .app .farmi-page .dashboard-content .dashboard-grid.personal-dashboard-single{grid-template-columns:minmax(0,1fr);}
 }
+
+/* Desktop modal geometry: only manually resized windows use custom dimensions.
+   Mobile and print keep their existing contracts. */
+@media screen and (min-width:761px) and (any-pointer:fine) {
+ #root .app.app [data-farmi-sized]{
+  box-sizing:border-box!important;width:var(--farmi-dialog-custom-width)!important;height:var(--farmi-dialog-custom-height)!important;
+  min-width:0!important;min-height:0!important;max-width:calc(100vw - 16px)!important;max-height:calc(100dvh - 16px)!important;
+  flex-shrink:0!important;overflow:auto!important;scrollbar-gutter:auto;
+ }
+ #root .app.app [data-farmi-resizing]{user-select:none;transition:none!important;}
+ #root .app.app [data-farmi-resize-edge],#root .app.app [data-farmi-resize-edge] *:not(button,input,select,textarea,a,label){cursor:var(--farmi-resize-cursor)!important;}
+ #root .app.app [data-farmi-sized] :is(.table-wrap,.table-scroll,.product-edit-scroll-body){min-width:0;max-width:100%;overflow:auto;}
+}
