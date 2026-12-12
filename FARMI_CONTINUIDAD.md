@@ -1,3 +1,6 @@
+## 12 diciembre — listas desplegables unificadas (diseño aprobado)
+- Estilo común de selectores nativos, menú emergente de escritorio en navegadores con Popover API, búsqueda sin acentos en listas de más de siete opciones, grupos existentes, selección resaltada, desplazamiento y navegación por teclado. Conserva control nativo, valores, validación, opciones deshabilitadas y eventos; móvil, multiselección nativa y navegadores sin soporte mantienen su selector nativo. Buscadores actuales de clientes/proveedores comparten tokens visuales. No se convierte una selección simple a múltiple ni se altera la lógica transaccional. Seis pruebas de modelo/posición añadidas; CI/preview y prueba visual pendientes. Producción y base de datos intactas.
+
 ## 12 diciembre — ventanas desplazables y redimensionables
 - Se amplía el servicio compartido dialogDragging para arrastre por encabezado y redimensionamiento por los cuatro bordes/esquinas con mouse en escritorio, dentro de los límites de pantalla. Doble clic en encabezado o Alt+Mayús+R restaura el tamaño y posición predeterminados; no modifica valores de formularios, permisos, impresión ni persistencia. Se conservan las reglas de dispositivos móviles; no se aplica a popovers no modales. Se agregan seis pruebas geométricas; CI, despliegue y validación visual pendientes. Producción y base de datos intactas.
 

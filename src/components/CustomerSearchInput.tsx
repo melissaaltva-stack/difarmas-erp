@@ -38,10 +38,10 @@ export function CustomerSearchInput({customers,query,onQueryChange,open,onOpenCh
      onKeyDown={event=>{if(event.key==='Escape')onOpenChange(false);if(event.key==='Enter'&&open&&!onRegisterNew&&matches.length===1){event.preventDefault();onSelect(matches[0]);onOpenChange(false);}}}/>
    </div>
    {open&&<div id={id+'-results'} className="customer-search-results" role="listbox" aria-label="Clientes encontrados">
-    {showConsumerFinal&&<button type="button" role="option" className="customer-search-option" onMouseDown={event=>event.preventDefault()} onClick={()=>{onSelect(null);onOpenChange(false);}}>
+    {showConsumerFinal&&<button type="button" role="option" aria-selected={normalize(query)===normalize('Consumidor Final')} className="customer-search-option" onMouseDown={event=>event.preventDefault()} onClick={()=>{onSelect(null);onOpenChange(false);}}>
      <strong>Consumidor Final</strong><small>Cliente sin registro</small>
     </button>}
-    {matches.map(customer=><button type="button" role="option" className="customer-search-option" key={customer.id} onMouseDown={event=>event.preventDefault()} onClick={()=>{onSelect(customer);onOpenChange(false);}}>
+    {matches.map(customer=><button type="button" role="option" aria-selected={normalize(query)===normalize(customer.name)} className="customer-search-option" key={customer.id} onMouseDown={event=>event.preventDefault()} onClick={()=>{onSelect(customer);onOpenChange(false);}}>
      <strong>{customer.name}</strong>
      <small>{[customer.code?'Código: '+customer.code:'',customer.rtn?'RTN: '+customer.rtn:''].filter(Boolean).join(' · ')||'Cliente registrado'}</small>
     </button>)}

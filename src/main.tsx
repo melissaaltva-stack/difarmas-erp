@@ -9,6 +9,8 @@ import './sales-priority.css';
 import './sales-document.css';
 import './farmi-list.css';
 import './mobile-dialog.css';
+import './farmi-dropdown.css';
+import {installFarmiDropdown} from './services/farmiDropdown';
 import {installMobileDialogViewport} from './services/mobileDialogViewport';
 import {installGlobalSpellcheck} from './services/spanishAccents';
 
@@ -16,6 +18,7 @@ import {installDialogDragging} from './services/dialogDragging';
 
 installGlobalSpellcheck();
 installDialogDragging();
+installFarmiDropdown();
 installMobileDialogViewport();
 
 type BoundaryState = { error: string | null };

@@ -1,0 +1,41 @@
+/* Unified screen dropdowns, without changing form layout or print geometry. */
+@media screen{
+ #root .app select:not([multiple]):not([size]),#root .app select[size="1"]:not([multiple]){
+  appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23536d62' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important;
+  background-repeat:no-repeat!important;background-position:right 8px center!important;background-size:14px!important;padding-right:27px!important;cursor:pointer;text-overflow:ellipsis;
+ }
+ #root .app[data-theme="dark"] select:not([multiple]):not([size]),#root .app[data-theme="dark"] select[size="1"]:not([multiple]){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23b3c4bd' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important;}
+ #root .app select:disabled{cursor:not-allowed;opacity:.72;}
+ #root .app select:focus,#root .app select[data-farmi-dropdown-open]{border-color:var(--farmi-ui-primary,#16856b)!important;box-shadow:0 0 0 2px var(--farmi-pro-focus,rgba(22,133,107,.14))!important;}
+ #root .app .farmi-dropdown-popup{
+  position:fixed;inset:auto;margin:0;padding:5px;border:1px solid var(--farmi-ui-line,#dce7e1);border-radius:8px;
+  background:var(--farmi-ui-paper,#fff);color:var(--farmi-ui-ink,#263b33);box-shadow:0 7px 22px #102e2028;
+  box-sizing:border-box;min-width:0;min-height:0;overflow:hidden;z-index:2000;font-family:inherit;font-size:13px;
+  display:none;
+ }
+ #root .app .farmi-dropdown-popup:popover-open{display:flex;flex-direction:column;gap:4px;}
+ #root .app .farmi-dropdown-search-wrap{flex:0 0 auto;padding:2px;}
+ #root .app .farmi-dropdown-popup .farmi-dropdown-search{box-sizing:border-box;width:100%!important;min-width:0!important;height:33px!important;min-height:33px!important;margin:0!important;padding:5px 9px!important;border-radius:6px!important;border:1px solid var(--farmi-ui-line)!important;background:var(--farmi-ui-field)!important;color:var(--farmi-ui-ink)!important;font-size:13px!important;}
+ #root .app .farmi-dropdown-list{display:flex;flex-direction:column;gap:2px;min-height:0;overflow:auto;overscroll-behavior:contain;outline:0;scrollbar-width:thin;}
+ #root .app .farmi-dropdown-popup .farmi-dropdown-option{flex:0 0 auto;box-sizing:border-box;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px;width:100%!important;min-width:0!important;min-height:32px!important;height:auto!important;padding:7px 9px!important;margin:0!important;border:0!important;border-radius:5px!important;background:transparent!important;color:var(--farmi-ui-ink)!important;box-shadow:none!important;font-size:13px!important;font-weight:500;line-height:1.35;text-align:left!important;white-space:normal;}
+ #root .app .farmi-dropdown-popup .farmi-dropdown-option:is(.is-active,:hover,:focus-visible):not(:disabled){background:var(--farmi-pro-head)!important;}
+ #root .app .farmi-dropdown-popup .farmi-dropdown-option[aria-selected="true"]{background:var(--farmi-pro-soft)!important;color:var(--farmi-ui-secondary-ink)!important;font-weight:650;}
+ #root .app .farmi-dropdown-popup .farmi-dropdown-option:disabled{opacity:.5;cursor:not-allowed;}
+ #root .app .farmi-dropdown-option-label{min-width:0;overflow-wrap:anywhere;flex:1;text-align:left!important;}
+ #root .app .farmi-dropdown-check{flex:0 0 auto;color:var(--farmi-ui-secondary-ink);font-weight:750;}
+ #root .app .farmi-dropdown-group{padding:5px 8px;border-radius:4px;background:var(--farmi-pro-head);color:var(--farmi-ui-secondary-ink);font-size:11px;font-weight:700;overflow-wrap:anywhere;}
+ #root .app .farmi-dropdown-empty{padding:10px 8px;color:var(--farmi-ui-caption);font-size:12px;}
+ /* Existing customer and supplier autocomplete menus keep their actual
+    search/selection handlers and share the same visual tokens. */
+ #root .app :is(.customer-search-results,.purchase-supplier-results){
+  padding:4px!important;gap:2px!important;border:1px solid var(--farmi-ui-line)!important;border-radius:8px!important;background:var(--farmi-ui-paper)!important;box-shadow:0 7px 22px #102e2028!important;max-height:300px;overflow-y:auto;scrollbar-width:thin;
+ }
+ #root .app :is(.customer-search-results,.purchase-supplier-results)>button{
+  display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;gap:2px!important;min-height:34px!important;padding:7px 9px!important;margin:0!important;border:0!important;border-radius:5px!important;background:transparent!important;color:var(--farmi-ui-ink)!important;text-align:left!important;white-space:normal;box-shadow:none!important;
+ }
+ #root .app :is(.customer-search-results,.purchase-supplier-results)>button :is(strong,b){font-size:13px!important;color:var(--farmi-ui-ink)!important;text-align:left!important;}
+ #root .app :is(.customer-search-results,.purchase-supplier-results)>button small{font-size:11px!important;color:var(--farmi-ui-caption)!important;text-align:left!important;}
+ #root .app :is(.customer-search-results,.purchase-supplier-results)>button:is(:hover,:focus-visible,[aria-selected="true"]){background:var(--farmi-pro-head)!important;}
+ #root .app :is(.customer-search-empty,.purchase-supplier-no-results){padding:8px;color:var(--farmi-ui-caption)!important;}
+}
+@media print{.farmi-dropdown-popup{display:none!important;}}
