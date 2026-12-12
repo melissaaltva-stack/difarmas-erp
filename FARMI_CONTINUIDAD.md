@@ -1,3 +1,6 @@
+## 12 diciembre — CRM integrado en Registros de clientes
+- Se elimina la vista/pestaña separada del CRM: el registro de clientes conserva un único buscador, filtros, tabla, paginación y exportación. Se añaden filtros de segmento/vendedor, resumen de contactos/recompra, columnas comerciales opcionales, exportación de datos comerciales y acción por fila para historial y nuevo seguimiento. Reutiliza el cálculo y formulario del CRM por ID; permanece limitado a administradores autorizados no demo, sin cambiar permisos ni datos. Registros inactivos conservados sin seguimiento activo. CI/preview y validación visual pendientes. Producción y base de datos intactas.
+
 ## 12 diciembre — margen interior del editor de productos
 - El cuerpo desplazable de Nuevo/Editar producto tenía 0 px de relleno izquierdo y recortaba los bordes/indicadores de enfoque. Se añade espacio interior simétrico, reserva para la barra de desplazamiento y límites de ancho de los campos, también al redimensionar. En móvil se conserva un margen compacto. Sin modificar dimensiones predeterminadas de la ventana ni lógica de productos. Validación visual pendiente; producción intacta.
 

@@ -1160,3 +1160,15 @@
  #root .app.app .product-edit-modal[data-farmi-sized] > .product-edit-scroll-body{overflow-x:hidden!important;overflow-y:auto!important;}
  #root .app.app .product-edit-modal .pricing-table-scroll{max-width:100%;min-width:0;overflow-x:auto;}
 }
+
+@media screen{
+ #root .app .customers-page .customer-crm-summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 12px;}
+ #root .app .customer-crm-summary>div{flex:1;min-width:180px;display:grid;gap:3px;}
+ #root .app .customer-crm-summary small{color:var(--farmi-ui-caption);font-size:12px;}
+ #root .app .customer-crm-summary button{min-height:34px;}
+ #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table{min-width:1450px!important;table-layout:auto!important;}
+ #root .app .customer-crm-integrated :is(td,th):last-child{min-width:120px!important;}
+ #root .app .customer-crm-integrated :is(td,th):nth-child(8),#root .app .customer-crm-integrated :is(td,th):nth-child(9),#root .app .customer-crm-integrated :is(td,th):nth-child(10){min-width:115px!important;}
+ #root .app .customer-crm-integrated .customer-crm-due{color:var(--farmi-ui-danger-ink);font-weight:650;}
+ #root .app .customers-page.directory-page .customer-actions:has(button[title="Seguimiento comercial"]){min-width:102px;}
+}

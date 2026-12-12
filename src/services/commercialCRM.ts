@@ -35,3 +35,12 @@ export function buildCommercialCRM(customers:Customer[],sales:SaleRecord[],adjus
 }
 export function addCommercialFollowUp(customer:Customer,followUp:CommercialFollowUp):Customer{return {...customer,commercialFollowUps:[followUp,...(customer.commercialFollowUps??[])]};}
 export function completeCommercialFollowUp(customer:Customer,id:string,date:string):Customer{return {...customer,commercialFollowUps:(customer.commercialFollowUps??[]).map(f=>f.id===id&&f.status==='Pendiente'?{...f,status:'Completado',completedAt:date}:f)};}
+
+export type CommercialCRMRow=ReturnType<typeof buildCommercialCRM>['rows'][number];
+export const commercialSegments=[{id:'all',label:'Todos'},{id:'wholesale',label:'Mayoristas'},{id:'inactive',label:'Sin compras (60 días)'},{id:'opportunity',label:'Oportunidad de recompra'},{id:'due',label:'Seguimiento por atender'},{id:'new',label:'Sin compra identificada'}] as const;
+export type CommercialSegment=typeof commercialSegments[number]['id'];
+export function matchesCommercialSegment(row:CommercialCRMRow|undefined,segment:CommercialSegment):boolean{
+ if(segment==='all')return true;
+ if(!row)return false;
+ return segment==='wholesale'?row.wholesale:segment==='inactive'?row.inactive:segment==='opportunity'?row.opportunity:segment==='due'?row.overdue.length>0:!row.last;
+}
