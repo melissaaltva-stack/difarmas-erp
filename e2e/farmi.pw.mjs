@@ -833,20 +833,6 @@ for(const mode of [{name:'desktop',width:1440,height:900,dark:false},{name:'mobi
   for(const [parent,child,title] of visualRoutes.slice(2,5)){
    await visualNavigate(page,parent,child,title,mode.width<600);
    const editor=page.locator('.sales-document-page');
-   const orderTabs=page.getByRole('tablist',{name:'Pedidos abiertos'});
-   const printDialog=page.getByRole('dialog',{name:'Imprimir pedido',exact:true});
-   const originalOrderTab=orderTabs.getByRole('tab').filter({has:page.locator('input[value="Geometría auditoría"]')});
-   if(title==='Pedidos guardados'){
-    await orderTabs.getByRole('tab',{selected:true}).getByRole('textbox').fill('Geometría auditoría');
-   }
-   const restoreOrderTab=async()=>{
-    await expect(printDialog).toHaveCount(0);
-    await expect(orderTabs.getByRole('tab',{selected:true}).getByRole('textbox')).toHaveValue('');
-    await expect(editor.locator('.sales-document-line:visible')).toHaveCount(0);
-    await originalOrderTab.getByRole('textbox').click();
-    await expect(originalOrderTab).toHaveAttribute('aria-selected','true');
-    await expect(editor.locator('.sales-document-line:visible')).toHaveCount(1);
-   };
    await expect(editor.locator('.invoice-header-card:visible').first()).toBeVisible();
    const search=editor.getByRole('textbox',{name:'Buscar producto',exact:true});
    await search.fill(product.name);
@@ -867,27 +853,7 @@ for(const mode of [{name:'desktop',width:1440,height:900,dark:false},{name:'mobi
    const include=notesCard.getByRole('switch');
    await expect(include).toBeChecked();await include.click();await expect(include).not.toBeChecked();
    await expect(textarea).toHaveValue('Notas de prueba');
-   if(title==='Pedidos guardados'){
-    await editor.getByRole('button',{name:'Imprimir pedido',exact:true}).click();
- await page.getByRole('dialog',{name:'Imprimir pedido',exact:true}).getByRole('button',{name:'Imprimir',exact:true}).click();
-    const printed=page.locator('iframe[data-print-called="yes"]').last().contentFrame();
-    await expect(printed.locator('.receipt')).toHaveCount(1);
-    await expect(printed.locator('.receipt')).not.toContainText('Notas de prueba');
-    await restoreOrderTab();
-    await expect(textarea).toHaveValue('Notas de prueba');
-    await expect(include).not.toBeChecked();
-   }
    await include.click();await expect(include).toBeChecked();
-   if(title==='Pedidos guardados'){
-    await editor.getByRole('button',{name:'Imprimir pedido',exact:true}).click();
- await page.getByRole('dialog',{name:'Imprimir pedido',exact:true}).getByRole('button',{name:'Imprimir',exact:true}).click();
-    await expect(page.locator('iframe[data-print-called="yes"]')).toHaveCount(2);
-    const printed=page.locator('iframe[data-print-called="yes"]').last().contentFrame();
-    await expect(printed.locator('.receipt')).toContainText('Notas de prueba');
-    await restoreOrderTab();
-    await expect(textarea).toHaveValue('Notas de prueba');
-    await expect(include).toBeChecked();
-   }
    await textarea.fill('');
    const customerRow=editor.locator('.invoice-customer-field .customer-search-row:visible').first();
    await expect(customerRow).toBeVisible();
@@ -1487,7 +1453,7 @@ test('opening and closing draft tabs leaves the next order number available',asy
   await editor.getByRole('button',{name:'Guardar pedido',exact:true}).click();
   await expect.poll(()=>backend.patches.some(patch=>patch.orders?.some(order=>order.number==='PED-000045'))).toBe(true);
   await expect(editor.locator('.invoice-field-number input')).toHaveValue('');
-  await closeDraft();
+  await expect(editor.getByRole('button',{name:'Guardar pedido',exact:true})).toBeDisabled();
   expect(await savedSequence()).toBe('44');
  }finally{backend.release();}
  await expect.poll(savedSequence).toBe('45');
@@ -1680,7 +1646,8 @@ test('the saved order format is used to print drafts and reprint pending orders'
  await expect(draftPrint.locator('.receipt')).toContainText('Pedido personalizado');
  await expect(draftPrint.locator('.receipt')).toContainText(product.name);
  await expect(draftPrint.locator('.receipt')).toContainText('Observación del borrador');
- expect(backend.commits()).toBe(1);
+ expect(backend.commits()).toBe(2);
+ await expect(draftPrint.locator('[data-layout-id="number"]')).toHaveText(/PED-\d{6}/);
 
  await expect(page.getByRole('dialog',{name:'Imprimir pedido',exact:true})).toHaveCount(0);
  const tabs=page.getByRole('tablist',{name:'Pedidos abiertos'});
@@ -1695,7 +1662,7 @@ test('the saved order format is used to print drafts and reprint pending orders'
  await page.getByRole('dialog',{name:'Imprimir pedido',exact:true}).getByRole('button',{name:'Imprimir',exact:true}).click();
  await expect(frames).toHaveCount(3);
  const draftReceipt=frames.last().contentFrame().locator('.receipt');
- await expect(draftReceipt.locator('[data-layout-id="number"]')).toContainText('Borrador');
+ await expect(draftReceipt.locator('[data-layout-id="number"]')).toContainText(/PED-\d{6}/);
  const layoutWithoutNumber=receipt=>receipt.evaluate(element=>{
   const copy=element.cloneNode(true);
   copy.querySelector('[data-layout-id="number"]').remove();
@@ -1704,12 +1671,7 @@ test('the saved order format is used to print drafts and reprint pending orders'
  const beforeSaving=await layoutWithoutNumber(draftReceipt);
  await expect(page.getByRole('dialog',{name:'Imprimir pedido',exact:true})).toHaveCount(0);
  await expect(editor.locator('.sales-document-line')).toHaveCount(0);
- const draftToSave=tabs.getByRole('tab').filter({has:page.locator('input[value="Pedido para guardar"]')});
- await draftToSave.getByRole('textbox').click();
- await expect(draftToSave).toHaveAttribute('aria-selected','true');
- await expect(editor.getByRole('textbox',{name:'Notas del pedido',exact:true})).toHaveValue('Entregar en recepción');
-
- await editor.getByRole('button',{name:'Guardar pedido',exact:true}).click();
+ await expect(tabs.getByRole('tab').filter({has:page.locator('input[value="Pedido para guardar"]')})).toHaveCount(0);
  const savedOrder=()=>backend.patches.flatMap(patch=>patch.orders??[]).find(order=>order.printDetails?.notes==='Entregar en recepción');
  await expect.poll(()=>savedOrder()?.printDetails).toMatchObject({
   payment:'Transferencia',due:'2099-12-30',notes:'Entregar en recepción',includeNotes:true,
@@ -1725,6 +1687,7 @@ test('the saved order format is used to print drafts and reprint pending orders'
  await expect(reprinted).toContainText('Transferencia');
  await expect(reprinted.locator('[data-layout-id="number"]')).toContainText(number);
  expect(await layoutWithoutNumber(reprinted)).toBe(beforeSaving);
+ expect(backend.commits()).toBe(3);
 });
 
 test('the base invoice, purchase order, delivery order and quote use their saved formats',async({page})=>{
@@ -3699,8 +3662,8 @@ test('physical product locations persist and appear in inventory and POS without
  await expect(page.locator('.pos-result-copy').getByText(/Ubicación: Estante 03/)).toBeVisible();
 });
 
-test('POS prints a draft order beside save without changing stock or consuming a number',async({page})=>{
- const backend=await setup(page,{fixture:empty});backend.release();await openPos(page);
+test('POS confirms an order before printing and reprints without another stock movement',async({page})=>{
+ const backend=await setup(page,{fixture:empty});await openPos(page);
  const actions=page.locator('.pos-order-actions');
  const save=actions.getByRole('button',{name:'Guardar pedido',exact:true});
  const print=actions.getByRole('button',{name:'Imprimir pedido',exact:true});
@@ -3710,16 +3673,31 @@ test('POS prints a draft order beside save without changing stock or consuming a
  await expect(save).toBeEnabled();await expect(print).toBeEnabled();
  const a=await save.boundingBox(),b=await print.boundingBox();
  expect(Math.abs(a.y-b.y)).toBeLessThanOrEqual(1);expect(b.x).toBeGreaterThanOrEqual(a.x+a.width);
- await print.click();const dialog=page.getByRole('dialog',{name:'Imprimir pedido',exact:true});
+ const dialog=page.getByRole('dialog',{name:'Imprimir pedido',exact:true});
+ try{
+  await print.click();
+  await expect.poll(()=>backend.patches.some(p=>p.orders?.length===1)).toBe(true);
+  await expect(dialog).toHaveCount(0);
+  await expect(print).toBeDisabled();
+ }finally{backend.release();}
  await expect(dialog).toBeVisible();
- await dialog.getByRole('button',{name:'Cancelar',exact:true}).click();
- await expect(dialog).toHaveCount(0);await expect(save).toBeEnabled();
- await print.click();await dialog.getByRole('button',{name:'Imprimir',exact:true}).click();
+ const saved=backend.patches.flatMap(p=>p.orders??[])[0];
+ expect(saved.number).toMatch(/^PED-\d{6}$/);
+ expect(backend.commits()).toBe(1);
+ expect(backend.patches[0].products.find(p=>p.id===product.id).stock).toBe(product.stock-1);
+ await dialog.getByRole('button',{name:'Imprimir',exact:true}).click();
  await expect(dialog).toHaveCount(0);
  const frame=page.locator('iframe[data-farmi-document-print]').last().contentFrame();
  await expect(frame.locator('.receipt')).toContainText(product.name);
- await expect(frame.locator('.receipt')).toContainText('Borrador');
- await expect(save).toBeEnabled();expect(backend.commits()).toBe(0);
+ await expect(frame.locator('.receipt')).toContainText(saved.number);
+ await expect(frame.locator('.receipt')).not.toContainText('Borrador');
+ await expect(save).toBeDisabled();
+ await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
+ await page.getByRole('button',{name:/Pedidos pendientes/}).click();
+ await page.getByRole('button',{name:'Reimprimir pedido '+saved.number,exact:true}).click();
+ await dialog.getByRole('button',{name:'Imprimir',exact:true}).click();
+ await expect(page.locator('iframe[data-farmi-document-print]').last().contentFrame().locator('.receipt')).toContainText(saved.number);
+ expect(backend.commits()).toBe(1);
 });
 
 test('product location and ingredient panels share identical controls and responsive layout',async({page})=>{

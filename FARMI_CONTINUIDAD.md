@@ -1,3 +1,6 @@
+## 12 diciembre — imprimir pedidos con correlativo confirmado
+- Pedidos y POS guardan el pedido y su reserva de inventario mediante el contrato CAS antes de abrir la impresión. Se imprime el registro confirmado, se conserva su número al reimprimir, y se limpia el borrador solo después de confirmar. Cancelar la impresión de un pedido ya guardado no cancela la reserva. Se actualizaron pruebas de navegador; ejecución final pendiente. No se modificaron datos ni producción.
+
 ## 12 diciembre — confirmaciones exclusivamente flotantes
 - Se retiran confirmaciones de éxito en línea de formatos, ajustes, inventario, compras, facturación, pedidos, finanzas, RRHH, respaldos y acciones directas revisadas. Se conserva la confirmación remota del hook ERP, los errores de validación y las acciones para reimprimir recibos. Los eventos directos se muestran en el mismo sistema flotante. Las ventanas nativas reciben el único contenedor de alertas mediante portal para evitar que queden detrás del diálogo. Se priorizan las confirmaciones nuevas sin duplicarlas. Pruebas actualizadas, validación final de CI y navegador pendiente. Sin cambios de datos ni producción.
 
