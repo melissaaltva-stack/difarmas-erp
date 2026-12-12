@@ -576,8 +576,8 @@ for(const mode of [{name:'desktop-dark',width:1440,height:900,dark:true},{name:'
   await page.getByRole('button',{name:'Abrir movimiento de caja',exact:true}).click();
   await inspectDialog(page,testInfo,mode,'movimiento','.pos-cash-movement-modal','Cerrar movimiento de caja');
   await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',mobile);
-  await page.getByRole('button',{name:/Historial de facturas/}).click();
-  await inspectDialog(page,testInfo,mode,'historial','.invoice-history-modal','Cerrar historial de facturas');
+  await page.getByRole('button',{name:/Historial de documentos/}).click();
+  await inspectDialog(page,testInfo,mode,'historial','.invoice-history-modal','Cerrar historial');
   await visualNavigate(page,'Recursos Humanos',null,'Recursos Humanos',mobile);
   await page.getByRole('button',{name:'Nuevo colaborador',exact:true}).click();
   await inspectDialog(page,testInfo,mode,'colaborador','.hr-employee-modal','Cerrar');
@@ -1723,7 +1723,8 @@ test('the base invoice, purchase order, delivery order and quote use their saved
  await assertPrint(1,'Orden de compra personalizada','Borrador','@page{size:A5 landscape;margin:13mm}');
 
  await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',false);
- await page.getByRole('button',{name:/Historial de facturas/}).click();
+ await page.getByRole('button',{name:/Historial de documentos/}).click();
+ await page.getByLabel('Tipo de documento').selectOption('standard');
  await page.getByRole('button',{name:'Todo el historial',exact:true}).click();
  await page.getByRole('button',{name:'Reimprimir',exact:true}).click();
  await assertPrint(2,'Factura estándar personalizada','EST-FORMATO-41','@page{size:letter landscape;margin:13mm}');
@@ -1731,8 +1732,8 @@ test('the base invoice, purchase order, delivery order and quote use their saved
  await page.getByRole('button',{name:'Ver detalle',exact:true}).click();
  await page.getByRole('button',{name:'Imprimir con plantilla base',exact:true}).click();
  await assertPrint(3,'Plantilla base personalizada','EST-FORMATO-41','@page{size:A5 landscape;margin:13mm}');
- await page.getByRole('button',{name:'Cerrar detalle',exact:true}).click();
- await page.getByRole('button',{name:'Cerrar historial de facturas',exact:true}).click();
+ await page.getByRole('button',{name:'Volver al historial',exact:true}).click();
+ await page.getByRole('button',{name:'Cerrar historial',exact:true}).click();
 
  await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
  await page.getByRole('button',{name:/Pedidos pendientes/}).click();
@@ -2311,8 +2312,9 @@ test('synthetic large history measures startup payload and bounded POS history',
  expect(backend.historyReads).toHaveLength(0);
  await page.getByRole('button',{name:'Ventas / POS',exact:true}).click();
  await expect(page.getByRole('textbox',{name:'Buscar o escanear código de producto'})).toBeVisible();
- await page.getByRole('button',{name:/Historial de facturas/}).click();
- const dialog=page.getByRole('dialog',{name:'Historial de facturas POS'});
+ await page.getByRole('button',{name:/Historial de documentos/}).click();
+ const dialog=page.getByRole('dialog',{name:'Historial de documentos'});
+ await dialog.getByLabel('Tipo de documento').selectOption('pos');
  const pagePromise=page.waitForResponse(r=>r.url().includes('/rest/v1/rpc/farmi_pos_history_page')&&r.status()===200&&!r.request().postDataJSON()?.p_from&&!r.request().postDataJSON()?.p_to&&r.request().postDataJSON()?.p_page===1);
  const historyStart=performance.now();
  await dialog.getByRole('button',{name:'Todo el historial',exact:true}).click();
@@ -2330,8 +2332,9 @@ test('POS invoice history requests bounded pages and filters from the server',as
  const sales=Array.from({length:61},(_,i)=>({id:i+1,date:new Date(Date.UTC(2026,0,1,12,0,i)).toISOString(),type:'minorista',invoiceNumber:'PAGE-'+String(i+1).padStart(3,'0'),customer:'Cliente '+(i+1),payment:'Efectivo',total:20,cost:10,profit:10,items:[]}));
  const backend=await setup(page,{fixture:{...empty,sales}});backend.release();
  await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
- await page.getByRole('button',{name:/Historial de facturas/}).click();
- const dialog=page.getByRole('dialog',{name:'Historial de facturas POS'});
+ await page.getByRole('button',{name:/Historial de documentos/}).click();
+ const dialog=page.getByRole('dialog',{name:'Historial de documentos'});
+ await dialog.getByLabel('Tipo de documento').selectOption('pos');
  await dialog.getByRole('button',{name:'Todo el historial',exact:true}).click();
  for(const position of ['superior','inferior'])await expect(dialog.getByRole('navigation',{name:'Paginación '+position,exact:true}).getByText('1–25 de 61',{exact:true})).toBeVisible();
  await expect(dialog.locator('tbody tr')).toHaveCount(25);
@@ -2342,7 +2345,7 @@ test('POS invoice history requests bounded pages and filters from the server',as
  await expect(dialog.locator('tbody tr')).toHaveCount(11);
  await dialog.getByRole('navigation',{name:'Paginación inferior',exact:true}).getByRole('button',{name:'Anterior',exact:true}).click();
  for(const position of ['superior','inferior'])await expect(dialog.getByRole('navigation',{name:'Paginación '+position,exact:true}).getByText('26–50 de 61',{exact:true})).toBeVisible();
- await dialog.getByRole('textbox',{name:'Buscar factura'}).fill('PAGE-001');
+ await dialog.getByRole('textbox',{name:'Buscar documento'}).fill('PAGE-001');
  for(const position of ['superior','inferior'])await expect(dialog.getByRole('navigation',{name:'Paginación '+position,exact:true}).getByText('1–1 de 1',{exact:true})).toBeVisible();
  await dialog.getByRole('button',{name:'Ver detalle',exact:true}).click();
  await expect(dialog.getByText('PAGE-001',{exact:true})).toBeVisible();
@@ -3088,19 +3091,19 @@ test('shared desktop dialog dragging preserves dimensions, controls, screen boun
   return {before,after};
  }
  await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',false);
- const openHistory=page.getByRole('button',{name:/Historial de facturas/});
+ const openHistory=page.getByRole('button',{name:/Historial de documentos/});
  await openHistory.click();const history=page.locator('.invoice-history-modal');
- const title=history.getByRole('heading',{name:'Historial de facturas',exact:true});
+ const title=history.getByRole('heading',{name:'Historial de documentos',exact:true});
  const moved=await dragTitle(history,title,80,40);
  expect(moved.after.x-moved.before.x).toBeCloseTo(80,0);expect(moved.after.y-moved.before.y).toBeCloseTo(40,0);
- await history.getByPlaceholder('Buscar por número o cliente').fill('prueba de arrastre');
- await expect(history.getByPlaceholder('Buscar por número o cliente')).toHaveValue('prueba de arrastre');
+ await history.getByPlaceholder('Buscar por número, cliente o producto').fill('prueba de arrastre');
+ await expect(history.getByPlaceholder('Buscar por número, cliente o producto')).toHaveValue('prueba de arrastre');
  const clamped=await dragTitle(history,title,-1000,-1000);
  expect(clamped.after.x).toBeGreaterThanOrEqual(0);expect(clamped.after.y).toBeGreaterThanOrEqual(0);
- await history.getByRole('button',{name:'Cerrar historial de facturas',exact:true}).click();await expect(history).toHaveCount(0);
+ await history.getByRole('button',{name:'Cerrar historial',exact:true}).click();await expect(history).toHaveCount(0);
  await openHistory.click();const reopened=await history.boundingBox();
  expect(reopened.x).toBeCloseTo(moved.before.x,0);
- await history.getByRole('button',{name:'Cerrar historial de facturas',exact:true}).click();
+ await history.getByRole('button',{name:'Cerrar historial',exact:true}).click();
  await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
  const shortcut=page.getByRole('button',{name:'Compras inteligentes',exact:true});await shortcut.click();
  const planner=page.getByRole('dialog',{name:'Compras inteligentes',exact:true});
@@ -3116,15 +3119,16 @@ test('POS history stays stable during slow reads and safely revalidates cached r
  const sales=Array.from({length:30},(_,i)=>({id:i+1,date:new Date().toISOString(),type:'minorista',invoiceNumber:'LOAD-'+String(i+1).padStart(3,'0'),customer:'Cliente prueba',payment:'Efectivo',total:20,cost:10,profit:10,items:[]}));
  const backend=await setup(page,{fixture:{...empty,sales},posHistoryDelay:1200});backend.release();
  await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
- const opener=page.getByRole('button',{name:/Historial de facturas/});await opener.click();
- const modal=page.getByRole('dialog',{name:'Historial de facturas POS'});
- await expect(modal).toHaveAttribute('aria-busy','true');await expect(modal.getByText('Consultando facturas…')).toBeVisible();
+ const opener=page.getByRole('button',{name:/Historial de documentos/});await opener.click();
+ const modal=page.getByRole('dialog',{name:'Historial de documentos'});
+ await modal.getByLabel('Tipo de documento').selectOption('pos');
+ await expect(modal).toHaveAttribute('aria-busy','true');await expect(modal.getByText('Consultando documentos…')).toBeVisible();
  const initial=await modal.boundingBox();
  for(const position of ['superior','inferior'])await expect(modal.getByRole('navigation',{name:'Paginación '+position,exact:true}).getByText('1–25 de 30',{exact:true})).toBeVisible();
  const loaded=await modal.boundingBox();
  expect(loaded.height).toBeCloseTo(initial.height,0);expect(loaded.y).toBeCloseTo(initial.y,0);
  await modal.getByRole('button',{name:'Cerrar historial',exact:true}).click();
- await opener.click();await expect(modal).toHaveAttribute('aria-busy','true');
+ await opener.click();await modal.getByLabel('Tipo de documento').selectOption('pos');await expect(modal).toHaveAttribute('aria-busy','true');
  await expect(modal.locator('tbody tr')).toHaveCount(25);
  await expect(modal.getByRole('button',{name:'Ver detalle',exact:true}).first()).toBeDisabled();
  for(const position of ['superior','inferior'])await expect(modal.getByRole('navigation',{name:'Paginación '+position,exact:true}).getByText('1–25 de 30',{exact:true})).toBeVisible();
@@ -3904,8 +3908,8 @@ test('mobile dialog contract fits portrait, narrow and landscape screens and pre
  await expect(editor).toHaveCount(0);
  await page.setViewportSize({width:390,height:844});
  await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);
- await page.getByRole('button',{name:/Historial de facturas/}).click();
- const history=page.getByRole('dialog',{name:'Historial de facturas POS'});
+ await page.getByRole('button',{name:/Historial de documentos/}).click();
+ const history=page.getByRole('dialog',{name:'Historial de documentos'});
  await checkBounds(history,390,844);
  await page.setViewportSize({width:844,height:390});await checkBounds(history,844,390);
  await page.setViewportSize({width:390,height:420});await checkBounds(history,390,420);
@@ -4131,6 +4135,33 @@ test('Inventory shortcuts share rows and export actions fit the heading',async({
    expect(actions.x).toBeGreaterThanOrEqual(title.x+title.width);
    expect(Math.abs(actions.y+actions.height/2-title.y-title.height/2)).toBeLessThan(3);
   }
+ }
+ expect(backend.commits()).toBe(0);
+});
+
+test('POS and standard invoice share the unified history and reprint an existing order without writes',async({page})=>{
+ const date=new Date().toISOString();
+ const base={date,payment:'Efectivo',total:20,cost:10,profit:10,items:[]};
+ const orders=[{id:1,number:'PED-UNIFICADO-01',date,updatedAt:date,status:'Facturado',invoiceId:2,customer:'Cliente de pedido',total:20,items:[{...product,qty:1,price:20}]}];
+ const sales=[{...base,id:1,type:'minorista',invoiceNumber:'POS-UNIFICADO-01'},{...base,id:2,type:'factura_estandar',invoiceNumber:'EST-UNIFICADO-02'}];
+ const backend=await setup(page,{fixture:{...empty,orders,sales}});backend.release();
+ await openPos(page);
+ for(const [parent,child,title] of [['Ventas / POS',null,'Ventas / POS'],['Facturación','Facturación estándar','Facturación estándar']]){
+  if(child)await visualNavigate(page,parent,child,title,false);
+  await page.getByRole('button',{name:/Historial de documentos/}).click();
+  const dialog=page.getByRole('dialog',{name:'Historial de documentos',exact:true});
+  await expect(dialog.locator('tbody tr')).toHaveCount(3);
+  await expect(dialog.getByText('PED-UNIFICADO-01',{exact:true})).toBeVisible();
+  await expect(dialog.getByText('POS-UNIFICADO-01',{exact:true})).toBeVisible();
+  await expect(dialog.getByText('EST-UNIFICADO-02',{exact:true})).toBeVisible();
+  await dialog.getByLabel('Tipo de documento').selectOption('order');
+  await expect(dialog.locator('tbody tr')).toHaveCount(1);
+  await dialog.getByRole('button',{name:'Ver detalle',exact:true}).click();
+  await expect(dialog.getByText('Factura asociada: EST-UNIFICADO-02')).toBeVisible();
+  await dialog.getByRole('button',{name:'Reimprimir pedido',exact:true}).click();
+  await page.getByRole('dialog',{name:'Imprimir pedido',exact:true}).getByRole('button',{name:'Imprimir',exact:true}).click();
+  await expect(page.locator('iframe[data-print-called="yes"]').last().contentFrame().locator('.receipt')).toContainText('PED-UNIFICADO-01');
+  await dialog.getByRole('button',{name:'Cerrar historial',exact:true}).click();
  }
  expect(backend.commits()).toBe(0);
 });

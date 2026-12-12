@@ -1,3 +1,6 @@
+## 12 diciembre — historial unificado de documentos
+- POS y factura estándar comparten DocumentHistory: facturas POS, estándar y pedidos pendientes/facturados; fechas, buscador, paginación, detalles y reimpresión con su formato. El listado combinado usa el snapshot operativo ya autorizado; el filtro POS conserva la consulta paginada al servidor. Ventas históricas separadas. Sin cambios de datos ni producción. Pruebas nuevas pendientes de ejecución.
+
 ## 12 diciembre — imprimir pedidos con correlativo confirmado
 - Pedidos y POS guardan el pedido y su reserva de inventario mediante el contrato CAS antes de abrir la impresión. Se imprime el registro confirmado, se conserva su número al reimprimir, y se limpia el borrador solo después de confirmar. Cancelar la impresión de un pedido ya guardado no cancela la reserva. Se actualizaron pruebas de navegador; ejecución final pendiente. No se modificaron datos ni producción.
 
