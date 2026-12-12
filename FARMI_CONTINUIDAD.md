@@ -1,3 +1,6 @@
+## 12 diciembre — restaurar logotipo original
+- Se recupera exactamente el marcado original de Farmi y su tipografía, sin dividir las letras del nombre. El lateral compacto utiliza una marca independiente F. solo cuando está contraído. Los tres diseños de menú permanecen disponibles. Validación visual pendiente; producción intacta.
+
 ## 12 diciembre — tres diseños personales de menú
 - Configuración → Apariencia → Diseño del menú: lateral actual (predeterminado), horizontal superior y lateral compacto por iconos. Se reutilizan los botones, permisos, submenús y navegación de pestañas existentes. El compacto se amplía temporalmente al abrir un grupo; el horizontal admite filas y submenús anclados; móviles usan menú desplegable. Preferencia local por usuario/navegador sin escrituras al ERP; los usuarios sin Configuración disponen de Apariencia en el menú. Cuatro pruebas unitarias añadidas; CI, despliegue y validación visual pendientes. Sin cambios en producción ni base de datos.
 
