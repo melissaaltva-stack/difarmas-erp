@@ -185,7 +185,7 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
     try{
       if(!await onSaveOrder(order)){setError('No se confirmó la orden. Conserva el carrito y verifica el historial antes de repetir.');return;}
       setCart([]);setManualLines([]);setSupplier('');setSearch('');setExpectedDelivery('');setInvoiceNumber('');setInvoiceDate(localDateKey());setPurchaseNotes('');setPaymentMethod('Efectivo');setPaymentTerms('Contado - Efectivo');setDocumentType('directa');
-      setOrderNotice(order.procurement?.kind==='solicitud'?'Solicitud de cotización '+order.procurement.requestNumber+' guardada. Consulta las ofertas en Historial de órdenes.':'Orden de compra '+order.procurement?.orderNumber+' guardada. No se modificó el inventario.');
+      setOrderNotice('');
     }catch(e){setError(e instanceof Error?e.message:'No se confirmó la orden. Verifica el historial antes de repetir.');}
     finally{receivingRef.current=false;setReceiving(false);}
   };

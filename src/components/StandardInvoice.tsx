@@ -1,3 +1,4 @@
+import {publishFloatingFeedback} from '../services/floatingAlerts';
 import {HistoricalSales} from './HistoricalSales';
 import {resolveDocumentCustomer} from '../services/customerDocumentCode';
 import {CustomerCodeField} from './CustomerCodeField';
@@ -77,7 +78,7 @@ export function StandardInvoice({historicalAccess=false,products,customers,sales
  const printInvoice=(invoice:SaleRecord,key:'standard'|'factura'='standard',paper?:StandardInvoicePaper)=>{
   setError('');setNotice('');
   void printInvoiceDocument(settings,key,standardData(invoice,settings,products),paper).then(result=>{
-   if(result)setNotice(`Factura ${invoice.invoiceNumber||''} enviada a ${result.printer}.${result.signed?'':' QZ Tray puede solicitar autorización.'}`);
+   if(result)publishFloatingFeedback('info','Impresión enviada',`Factura ${invoice.invoiceNumber||''} enviada a ${result.printer}.${result.signed?'':' QZ Tray puede solicitar autorización.'}`);
   }).catch(cause=>{
    const detail=cause instanceof Error?cause.message:'Error de conexión con QZ Tray.';
    setError(`La factura ${invoice.invoiceNumber||''} está guardada, pero no se pudo enviar a la impresora. ${detail}`);
@@ -86,13 +87,13 @@ export function StandardInvoice({historicalAccess=false,products,customers,sales
  const add=(p:Product,option=selectedInvoiceUnit(p))=>{if(invoiceOrderId!==null){setError('Este pedido ya tiene sus existencias reservadas. Factúralo sin cambiar los productos; para modificarlo, vuelve a Pedidos y usa Editar.');return;}const old=cart.find(x=>x.id===p.id);if(old&&old.baseUnitsPerSale!==option.unitsPerPresentation){setError(`Quita la línea actual de ${p.name} antes de cambiar su presentación.`);return;}const baseInCart=cart.filter(x=>x.id===p.id).reduce((sum,item)=>sum+item.qty*(item.baseUnitsPerSale??1),0);const availableBase=p.stock+reservedForCurrentEdit(p.id);if(baseInCart+option.unitsPerPresentation>availableBase){setError(`No hay existencias suficientes para ${option.name} de ${p.name}.`);return;}const price=priceFor(p,priceList,option.unitsPerPresentation,option.name);if(!Number.isFinite(price)||price<=0){setError(`Configura un precio válido para ${option.name} de ${p.name}.`);return;}const newQty=(old?.qty??0)+1;const applyPromotion=priceList!=='Precio de venta mayoreo'&&option.unitsPerPresentation===1&&promotionIsActive(p);setCart(current=>old?current.map(x=>x.id===p.id?{...x,qty:newQty,promotionApplied:applyPromotion}:x):[...current,{...p,cost:p.cost*option.unitsPerPresentation,qty:1,price,saleUnit:option.name,baseUnitsPerSale:option.unitsPerPresentation,promotionApplied:applyPromotion}]);setLineAdjustments(current=>({...current,[p.id]:{unit:option.name,discountPercent:applyPromotion?promotionDiscountPercent(p,newQty):(old?current[p.id]?.discountPercent??0:0),taxPercent:current[p.id]?.taxPercent??(p.taxEnabled===false?0:(p.taxRate??settings.billingInfo?.isvRate??15))}}));setError('');setSearch('');};
  const updateQty=(id:number,qty:number)=>{const item=cart.find(p=>p.id===id);if(!item)return;const nextQty=Math.max(1,Math.min(Math.floor(item.stock/(item.baseUnitsPerSale??1)),Math.floor(qty)||1));setCart(current=>current.map(p=>p.id===id?{...p,qty:nextQty}:p));if(item.promotionApplied)setLineAdjustments(current=>({...current,[id]:{...(current[id]??{unit:item.saleUnit||item.baseUnitName||item.presentation||'Unidad',taxPercent:item.taxEnabled===false?0:(item.taxRate??settings.billingInfo?.isvRate??15)}),discountPercent:promotionDiscountPercent(item,nextQty)}}));};
   const togglePromotion=(id:number)=>{const item=cart.find(p=>p.id===id);if(!item)return;const apply=!item.promotionApplied;setCart(current=>current.map(p=>p.id===id?{...p,promotionApplied:apply}:p));setLineAdjustments(current=>({...current,[id]:{...(current[id]??{unit:item.saleUnit||item.baseUnitName||item.presentation||'Unidad',taxPercent:item.taxEnabled===false?0:(item.taxRate??settings.billingInfo?.isvRate??15)}),discountPercent:apply?promotionDiscountPercent(item,item.qty):0}}));};
- const saveAsOrder=()=>{setError('');setNotice('');if(!cart.length){setError('Agrega al menos un producto al pedido.');return;}const ok=onSaveOrder(cart.map(item=>({...item})),customer==='Consumidor Final'?'':customer,rtn,total);if(!ok){setError('No se pudo guardar el pedido. Verifica las existencias y la sincronización.');return;}setCart([]);setLineAdjustments({});setInvoiceOrderId(null);setOrderEditId(null);setSearch('');setNotice('Pedido guardado correctamente. Las existencias fueron reservadas.');};
+ const saveAsOrder=()=>{setError('');setNotice('');if(!cart.length){setError('Agrega al menos un producto al pedido.');return;}const ok=onSaveOrder(cart.map(item=>({...item})),customer==='Consumidor Final'?'':customer,rtn,total);if(!ok){setError('No se pudo guardar el pedido. Verifica las existencias y la sincronización.');return;}setCart([]);setLineAdjustments({});setInvoiceOrderId(null);setOrderEditId(null);setSearch('');setNotice('');};
  const submitting=useRef(false);
  const [confirmingInvoice,setConfirmingInvoice]=useState(false);
  const submit=async()=>{
   if(submitting.current)return;
   setError('');setNotice('');
-  if(orderEditId!==null){const ok=onUpdateOrder(orderEditId,cart.map(item=>({...item})),customer==='Consumidor Final'?'':customer,rtn,total);if(!ok){setError('No se pudieron guardar los cambios del pedido. Verifica las existencias disponibles y la sincronización.');return;}setCart([]);setLineAdjustments({});setOrderEditId(null);setSearch('');setNotice('Pedido actualizado correctamente. Las existencias reservadas fueron ajustadas.');return;}
+  if(orderEditId!==null){const ok=onUpdateOrder(orderEditId,cart.map(item=>({...item})),customer==='Consumidor Final'?'':customer,rtn,total);if(!ok){setError('No se pudieron guardar los cambios del pedido. Verifica las existencias disponibles y la sincronización.');return;}setCart([]);setLineAdjustments({});setOrderEditId(null);setSearch('');setNotice('');return;}
   if(!cart.length){setError('Agrega al menos un producto a la factura.');return;}
   const effectiveCredit=editingInvoice?Boolean(editingInvoice.dueDate):!mixedMode&&credit;
   const capturedPayments=editingInvoice||effectiveCredit?undefined:mixedMode?mixed.payments:single.payments;
@@ -117,7 +118,7 @@ export function StandardInvoice({historicalAccess=false,products,customers,sales
   if(!record){setError('No se confirmó el guardado. Conserva el carrito y verifica sincronización e historial antes de repetir.');return;}
   setShowPaymentModal(false);
   const shouldPrintAfterSave=!editingInvoice;
-  setReprintPaper(null);setSelectedInvoice(shouldPrintAfterSave?null:record);setInvoiceOrderId(null);setCart([]);setLineAdjustments({});setSearch('');setEditingInvoice(null);setNotice(editingInvoice?`Factura ${record.invoiceNumber??number} actualizada correctamente.`:`Factura ${record.invoiceNumber??number} guardada correctamente.`);
+  setReprintPaper(null);setSelectedInvoice(shouldPrintAfterSave?null:record);setInvoiceOrderId(null);setCart([]);setLineAdjustments({});setSearch('');setEditingInvoice(null);setNotice('');
   setInvoiceNumber(nextInvoiceNumber([...sales.filter(s=>s.type==='factura_estandar').map(s=>s.invoiceNumber??''),record.invoiceNumber??number]));setNotes('');setIncludeNotes(true);
   if(shouldPrintAfterSave)printInvoice(record,'standard',invoicePaper??configuredPaper);
  };

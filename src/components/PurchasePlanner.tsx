@@ -1,3 +1,4 @@
+import {publishFloatingFeedback} from '../services/floatingAlerts';
 import {FarmiTable} from './FarmiTable';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Plus,ShoppingCart,Settings2,AlertTriangle,X} from 'lucide-react';
@@ -34,7 +35,7 @@ export function PurchasePlanner({products,sales,adjustments,lots,fefoIds,history
  function clear(){setSelected({});setNotice('');}
  function submit(){if(disabled||invalid||!valid||lock.current)return;lock.current=true;try{
  const risks=chosen.filter(({row})=>expiryRisk(row.product,lots,fefo,today));if(risks.length&&!window.confirm('Hay '+risks.length+' productos seleccionados con existencia vencida o próxima a vencer. ¿Agregar de todas formas al borrador?'))return;
- if(onAddBatch(chosen.map(({row,quantity})=>({product:row.product,quantity})))){setSelected({});setNotice('Productos agregados al borrador. Revisa proveedor, costos, lotes y vencimientos antes de recibir.');}
+ if(onAddBatch(chosen.map(({row,quantity})=>({product:row.product,quantity})))){setSelected({});setNotice('');publishFloatingFeedback('info','Productos en borrador','Revisa proveedor, costos, lotes y vencimientos antes de recibir.');}
  else setNotice('No se pudo agregar la selección. Verifica la sincronización y vuelve a intentarlo.');
  }finally{lock.current=false;}}
  return <section className="card purchase-planner farmi-simple-planner">

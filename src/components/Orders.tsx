@@ -100,7 +100,7 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
     <button type="button" className="secondary" onClick={()=>{if(items.length&&window.confirm('¿Vaciar todos los productos del detalle?'))setItems([]);else if(!items.length)setItems([]);}}><Eraser size={15}/>Vaciar detalle</button>
     {onCancel&&<button type="button" className="secondary" onClick={onCancel}><X size={15}/>Cancelar</button>}
     <button type="button" className="secondary" disabled={!items.length} onClick={printOrder}><Printer size={15}/>Imprimir pedido</button>
-    <button type="button" className="primary" disabled={!items.length||savingOrder} onClick={async()=>{if(savingOrderRef.current)return;savingOrderRef.current=true;setSavingOrder(true);setNotice('');try{if(await onSave(items,customer,customerRtn.trim(),total,printDetails))setNotice('Pedido guardado correctamente.');else setNotice('No se confirmó el pedido. Revisa existencias, sincronización e historial antes de repetir.');}catch{setNotice('No se confirmó el pedido. Revisa el historial antes de repetir.');}finally{savingOrderRef.current=false;setSavingOrder(false);}}}><Save size={15}/>{saveLabel}</button>
+    <button type="button" className="primary" disabled={!items.length||savingOrder} onClick={async()=>{if(savingOrderRef.current)return;savingOrderRef.current=true;setSavingOrder(true);setNotice('');try{if(!await onSave(items,customer,customerRtn.trim(),total,printDetails))setNotice('No se confirmó el pedido. Revisa existencias, sincronización e historial antes de repetir.');}catch{setNotice('No se confirmó el pedido. Revisa el historial antes de repetir.');}finally{savingOrderRef.current=false;setSavingOrder(false);}}}><Save size={15}/>{saveLabel}</button>
    </DocumentActions>
    {notice&&<p className="helper" role="status">{notice}</p>}
   </section>
@@ -190,7 +190,7 @@ function OrdersEditor({settings,orders,onDelete,onInvoice,userId,products,custom
        return remaining.length?remaining:[next];
       });
       setActiveTab('new:'+next.id);
-      setNotice('Pedido '+saved.number+' guardado.');
+      setNotice('');
       return true;
      }}/></div>)}
     {openOrders.map(order=><div key={'saved:'+order.id} className="orders-tab-panel" hidden={activeTab!=='saved:'+order.id}><OrderEditor settings={settings} products={products} customers={customers} initialItems={order.items} initialCustomer={order.customer??''} initialRtn={order.customerRtn??''} initialDate={order.date} initialPrintDetails={order.printDetails} orderNumber={order.number} saveLabel="Guardar cambios" onCreateCustomer={onCreateCustomer} onPrinted={addDraft} onCancel={()=>closeTab('saved:'+order.id)} onSave={(items,customer,rtn,total,details)=>{const ok=onUpdateOrder(order.id,items,customer,rtn,total,details);if(ok)closeTab('saved:'+order.id);return ok;}}/></div>)}

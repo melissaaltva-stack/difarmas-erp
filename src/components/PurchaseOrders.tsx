@@ -63,7 +63,7 @@ export function PurchaseOrders({historyOnly=false,onEditorStateChange,initialRec
   const issue=record.procurement?validateProcurementDetails(record.procurement):'Registro inválido.';
   if(issue){setError(issue);return false;}
   lock.current=true;setBusy(true);setError('');setNotice('');
-  try{const ok=await onSave(record);if(!ok){setError('No se confirmó el guardado. Revisa la sincronización antes de repetir.');return false;}setDraft(structuredClone(record));setNotice(success);return true;}
+  try{const ok=await onSave(record);if(!ok){setError('No se confirmó el guardado. Revisa la sincronización antes de repetir.');return false;}setDraft(structuredClone(record));setNotice('');return true;}
   catch(e){setError(e instanceof Error?e.message:'No se pudo guardar.');return false;}
   finally{lock.current=false;setBusy(false);}
  };
@@ -103,7 +103,7 @@ export function PurchaseOrders({historyOnly=false,onEditorStateChange,initialRec
   if(!items.length){setError('Indica la cantidad recibida.');return;}
   if(items.some(i=>!Number.isSafeInteger(i.qty)||i.qty<=0||!Number.isFinite(i.unitCost)||i.unitCost<0||fefoIds.includes(i.id)&&(!i.expiry||!i.lot.trim()))){setError('Revisa las cantidades, costos, lotes y vencimientos FEFO.');return;}
   lock.current=true;setBusy(true);setError('');
-  try{if(!await onReceive(draft.id,items)){setError('No se confirmó la recepción. Conserva los datos y verifica la sincronización.');return;}setBatch(null);setDraft(null);setNotice('Recepción confirmada por el servidor.');}
+  try{if(!await onReceive(draft.id,items)){setError('No se confirmó la recepción. Conserva los datos y verifica la sincronización.');return;}setBatch(null);setDraft(null);setNotice('');}
   catch(e){setError(e instanceof Error?e.message:'No se confirmó la recepción.');}
   finally{lock.current=false;setBusy(false);}
  };

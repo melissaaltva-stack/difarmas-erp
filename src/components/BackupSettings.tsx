@@ -18,7 +18,6 @@ export function BackupSettings(){
  const [history,setHistory]=useState<BackupHistory|null>(null);
  const [busy,setBusy]=useState('');
  const [error,setError]=useState('');
- const ;
  const [kind,setKind]=useState('all');
  const [from,setFrom]=useState('');
  const [to,setTo]=useState('');
