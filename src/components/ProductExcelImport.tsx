@@ -103,7 +103,7 @@ export function ProductExcelImport({ products, catalogs, onImport, onClose }: Pr
 
   const confirmImport = () => {
     const count = onImport(rows);
-    setMessage(count + ' producto(s) importado(s) correctamente.');
+    setMessage(count>0?'':'No se añadieron productos. Revisa los datos y la sincronización.');
     setRows([]); setErrors([]); setFileName('');
     if (inputRef.current) inputRef.current.value = '';
   };

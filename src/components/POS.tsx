@@ -1,3 +1,4 @@
+import {publishFloatingFeedback} from '../services/floatingAlerts';
 import {resolveDocumentCustomer} from '../services/customerDocumentCode';
 import {CustomerCodeField} from './CustomerCodeField';
 import {FarmiTable} from './FarmiTable';
@@ -264,7 +265,7 @@ export function POS({historicalAccess=false,products,fefoProductIds=[],customers
     const record:SaleAdjustmentRecord={id:nextSaleAdjustmentId(),saleId:selectedSale.id,invoiceNumber:selectedSale.invoiceNumber||('V-'+selectedSale.id),type:adjustmentType,date:new Date().toISOString(),reason:adjustmentReason.trim(),items:adjustmentItems.map(line=>({productId:line.productId,productName:line.productName,quantity:line.quantity,unitPrice:line.unitPrice,unitCost:line.unitCost,returnToStock:returnStock,baseUnitsPerSale:line.baseUnitsPerSale??1,netAmount:preparedAdjustment.lines.find(i=>i.productId===line.productId)?.netAmount,taxAmount:preparedAdjustment.lines.find(i=>i.productId===line.productId)?.taxAmount})),amount:adjustmentAmount,netAmount:preparedAdjustment.netAmount,taxAmount:preparedAdjustment.taxAmount,debtReduction:preparedAdjustment.debtReduction,cashRefund:preparedAdjustment.cashRefund,refundPending:preparedAdjustment.refundPending,paymentMethod:selectedSale.payment,notes:''};
     adjustmentSubmissionLocks.current.add(selectedSale.id);
     setConfirmingAdjustment(true);
-    try{if(await onRecordAdjustment(record)){setAdjustmentNotice(record.refundPending?'Ajuste registrado. Queda un reembolso pendiente de '+money(record.refundPending)+'. No se ha efectuado el pago.':'Ajuste registrado. Verifica el comprobante y el procedimiento fiscal aplicable.');setSelectedSaleId('');setAdjustmentReason('');setAdjustmentQuantities({});}
+    try{if(await onRecordAdjustment(record)){setAdjustmentNotice('');publishFloatingFeedback('warning','Revisar ajuste',record.refundPending?'Queda un reembolso pendiente de '+money(record.refundPending)+'. No se ha efectuado el pago.':'Verifica el comprobante y el procedimiento fiscal aplicable.');setSelectedSaleId('');setAdjustmentReason('');setAdjustmentQuantities({});}
     else {setAdjustmentNotice('No se confirmó el ajuste. Verifica el historial y la sincronización antes de repetir.');}}catch{setAdjustmentNotice('No se confirmó el guardado. Verifica el historial antes de repetir.');}finally{adjustmentSubmissionLocks.current.delete(selectedSale.id);setConfirmingAdjustment(false);}
   };
   const received=Number(amountReceived);
@@ -368,7 +369,7 @@ export function POS({historicalAccess=false,products,fefoProductIds=[],customers
  const quantity=Number(missingQuantity);
  if(!missingName.trim()||!Number.isInteger(quantity)||quantity<1){setMissingNotice('Escribe el nombre y una cantidad entera mayor que cero.');return;}
  if(onRecordMissingProduct({name:missingName.trim(),presentation:missingPresentation.trim(),quantity,notes:missingNotes.trim()})){
-  setMissingNotice('Solicitud añadida correctamente.');setShowMissingForm(false);setSearch('');setMissingName('');setMissingPresentation('');setMissingQuantity('1');setMissingNotes('');
+  setMissingNotice('');setShowMissingForm(false);setSearch('');setMissingName('');setMissingPresentation('');setMissingQuantity('1');setMissingNotes('');
  }else setMissingNotice('No se pudo registrar. Revisa los datos e inténtalo de nuevo.');
 }}>
  <header className="pos-missing-heading"><span className="pos-missing-symbol"><PackagePlus size={19}/></span><div><h3 id="pos-missing-title">Registrar producto solicitado</h3><p>Solicitud de producto no disponible</p></div><button className="icon-btn" type="button" aria-label="Cerrar formulario" onClick={closeMissingForm}><X size={18}/></button></header>

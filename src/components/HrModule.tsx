@@ -1,3 +1,4 @@
+import {publishFloatingFeedback} from '../services/floatingAlerts';
 import {FarmiTable} from './FarmiTable';
 import {spanishTextProps} from '../services/spanishAccents';
 import {ListPagination,useListPagination} from './ListPagination';
@@ -84,6 +85,7 @@ export function HrModule({canWrite:authorized,demoMode=false}:Pick<Props,'canWri
       }
       ++loadVersion.current;
       apply();
+      publishFloatingFeedback(demoMode?'info':'success',demoMode?'Registro de prueba actualizado':'Registro de RRHH guardado',demoMode?'Cambios locales de demostración.':'El servidor confirmó el guardado.');
       return true;
     }catch{
       setSyncError('No se confirmó el guardado de RRHH. Los cambios no se muestran como guardados. Intenta nuevamente.');
@@ -170,7 +172,7 @@ export function HrModule({canWrite:authorized,demoMode=false}:Pick<Props,'canWri
     const now=new Date().toISOString();
     const record:HrAttendanceRecord={id:existing?.id??makeId('att'),employeeId:attendanceEmployeeId,date:attendanceDate,status:attendanceStatus,checkIn:attendanceStatus==='Ausente'||attendanceStatus==='Permiso'||attendanceStatus==='Vacaciones'?'':checkIn,checkOut:attendanceStatus==='Ausente'||attendanceStatus==='Permiso'||attendanceStatus==='Vacaciones'?'':checkOut,notes:attendanceNotes.trim(),createdAt:existing?.createdAt??now,updatedAt:now};
     if(!await persistAttendance(record))return;
-    setAttendanceNotice(existing?'Registro de asistencia actualizado.':'Asistencia registrada correctamente.');
+    setAttendanceNotice('');
     setAttendanceNotes('');
   };
   const createLeave=async(event:FormEvent<HTMLFormElement>)=>{
