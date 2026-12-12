@@ -39,3 +39,12 @@
  #root .app :is(.customer-search-empty,.purchase-supplier-no-results){padding:8px;color:var(--farmi-ui-caption)!important;}
 }
 @media print{.farmi-dropdown-popup{display:none!important;}}
+
+@media screen{
+ #root .app .farmi-dropdown-option-icon{width:15px;height:15px;flex:0 0 15px;background:var(--farmi-ui-secondary-ink);mask:var(--dropdown-icon) center/contain no-repeat;-webkit-mask:var(--dropdown-icon) center/contain no-repeat;}
+ .farmi-dropdown-option-icon[data-kind="supplier"]{--dropdown-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M3 9l2-5h14l2 5v3H3zM5 12v8h14v-8M9 20v-5h6v5'/%3E%3C/svg%3E");}
+ .farmi-dropdown-option-icon[data-kind="customer"]{--dropdown-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3Cpath d='M4 21v-2a8 8 0 0 1 16 0v2'/%3E%3C/svg%3E");}
+ .farmi-dropdown-option-icon[data-kind="category"]{--dropdown-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5'/%3E%3C/svg%3E");}
+ .farmi-dropdown-option-icon[data-kind="lab"]{--dropdown-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 3h6M10 3v7L4 20a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1L14 10V3M7 15h10'/%3E%3C/svg%3E");}
+ .farmi-dropdown-option-icon[data-kind="product"]{--dropdown-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='3' y='7' width='18' height='10' rx='5' transform='rotate(-45 12 12)'/%3E%3Cpath d='m8.5 8.5 7 7'/%3E%3C/svg%3E");}
+}

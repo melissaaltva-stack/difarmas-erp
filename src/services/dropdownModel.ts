@@ -16,3 +16,13 @@ export function dropdownPlacement(rect:{left:number;top:number;right:number;bott
  const maxHeight=Math.min(desiredHeight,up?above:below);
  return {left:Math.max(edge,Math.min(rect.left,vw-width-edge)),top:up?rect.top-gap-maxHeight:rect.bottom+gap,width,maxHeight,up};
 }
+
+export function dropdownKind(label:string):'supplier'|'customer'|'category'|'lab'|'product'|null{
+ const text=normalizeDropdownText(label);
+ if(/proveedor|supplier/.test(text))return 'supplier';
+ if(/cliente|customer/.test(text))return 'customer';
+ if(/laboratorio|laboratory/.test(text))return 'lab';
+ if(/categoria|category/.test(text))return 'category';
+ if(/producto|product/.test(text))return 'product';
+ return null;
+}
