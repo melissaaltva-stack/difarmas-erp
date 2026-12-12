@@ -40,13 +40,13 @@
     #root .app.sidebar-collapsed .sidebar {margin-inline-start:-232px}
   }
   #root .app .sidebar .brand {
-    align-items:flex-start;gap:4px;padding:10px 11px 15px;
+    display:flex;flex-direction:column;align-items:flex-start;gap:0;padding:2px 11px 12px;
     margin:0 0 4px;border-bottom:1px solid #ffffff20;
   }
   #root .app .brand-wordmark {font-size:29px;letter-spacing:-1.6px;font-weight:800;color:#fff}
   #root .app .brand-wordmark>span {color:#72dfb1}
   #root .app .brand-caption {font-size:11px !important;color:#b6d8cd;letter-spacing:.01em;margin-top:2px}
-  #root .app .sidebar .section-label {font-size:10px !important;font-weight:700;letter-spacing:.12em;color:#a6c8bd;padding:7px 11px 5px}
+  #root .app .sidebar .section-label {font-size:10px !important;text-align:left;font-weight:700;letter-spacing:.12em;color:#a6c8bd;padding:7px 11px 5px}
   #root .app .sidebar .nav {
     position:relative;min-height:38px;padding:9px 11px;gap:10px;
     color:#d2e7df;border:1px solid transparent;border-radius:8px;
@@ -76,6 +76,7 @@
   }
   /* Header: one calm surface with the current page as the focal point. */
   #root .app .topbar {border-bottom-color:var(--farmi-ui-line) !important;box-shadow:0 1px 3px #102e2010;gap:12px}
+  #root .app .topbar-title :is(h1,.eyebrow) {text-align:left!important}
   #root .app .topbar-title h1 {font-size:20px !important;font-weight:720;letter-spacing:-.025em;margin:0;line-height:1.25}
   #root .app .topbar-title .eyebrow {font-size:10px !important;text-transform:uppercase;letter-spacing:.085em;font-weight:650;color:var(--farmi-ui-caption);margin:0 0 3px}
   #root .app .topbar .signout {border:1px solid var(--farmi-ui-line);border-radius:7px;font-size:12px !important;font-weight:600}
@@ -918,17 +919,18 @@
 /* Floating notices share Farmi's typography and theme; never block page clicks. */
 @media screen{
  #root .app .farmi-floating-toasts{position:fixed;top:var(--farmi-toast-top,76px);right:16px;z-index:2100;width:min(380px,calc(100vw - 32px));max-height:calc(100dvh - var(--farmi-toast-top,76px) - 16px);display:flex;flex-direction:column;gap:8px;pointer-events:none;overflow:auto;overscroll-behavior:contain;}
- #root .app .farmi-toast{--toast-accent:#16834f;--toast-tint:#edf9f1;display:grid;grid-template-columns:30px minmax(0,1fr) 24px;align-items:start;gap:9px;min-width:0;box-sizing:border-box;padding:12px 10px 12px 12px;border:1px solid var(--farmi-ui-line);border-left:4px solid var(--toast-accent);border-radius:10px;background:var(--toast-tint);color:var(--farmi-ui-ink);box-shadow:0 6px 20px #17372b24;pointer-events:auto;flex:none;animation:farmi-toast-in .18s ease-out;}
+ #root .app .farmi-toast{--toast-accent:#16834f;--toast-tint:#edf9f1;display:grid;grid-template-columns:30px minmax(0,1fr) 30px;align-items:center;gap:7px;min-width:0;box-sizing:border-box;padding:8px;border:1px solid var(--farmi-ui-line);border-left:4px solid var(--toast-accent);border-radius:10px;background:var(--toast-tint);color:var(--farmi-ui-ink);box-shadow:0 6px 20px #17372b24;pointer-events:auto;flex:none;animation:farmi-toast-in .18s ease-out;}
  #root .app .farmi-toast--warning{--toast-accent:#b5770a;--toast-tint:#fff8e9;}
  #root .app .farmi-toast--error{--toast-accent:#c83737;--toast-tint:#fff0f0;}
  #root .app .farmi-toast--info{--toast-accent:#087e9d;--toast-tint:#eef8fc;}
  #root .app .farmi-toast-icon{display:grid;place-items:center;width:30px;height:30px;color:var(--toast-accent);}
- #root .app .farmi-toast-copy{min-width:0;overflow-wrap:anywhere;}
+ #root .app .farmi-toast-copy{min-width:0;overflow-wrap:anywhere;display:flex;align-items:center;justify-content:space-between;gap:6px;}
+ #root .app .farmi-toast-copy :is(strong,p){text-align:left!important;}
  #root .app .farmi-toast-copy strong{display:block;font-size:13px!important;font-weight:700;line-height:1.35;color:inherit;}
  #root .app .farmi-toast-copy p{font-size:12px!important;line-height:1.4;margin:3px 0 0;color:inherit;}
  #root .app .farmi-toast-close,#root .app .farmi-toast-open{display:inline-flex;align-items:center;justify-content:center;min-height:26px;background:transparent!important;color:inherit!important;border:0!important;padding:2px!important;cursor:pointer;box-shadow:none!important;}
- #root .app .farmi-toast-close{width:24px;min-width:24px;}
- #root .app .farmi-toast-open{font-size:11px!important;font-weight:650;text-decoration:underline;text-underline-offset:2px;margin-top:3px;color:var(--toast-accent)!important;}
+ #root .app .farmi-toast-close{width:30px;min-width:30px;min-height:32px;}
+ #root .app .farmi-toast-open{flex:none;min-height:32px;font-size:12px!important;font-weight:650;text-decoration:underline;text-underline-offset:2px;margin-top:0;color:var(--farmi-ui-ink)!important;}
  #root .app .farmi-toast button:focus-visible{outline:2px solid var(--toast-accent);outline-offset:2px;}
  #root .app[data-theme="dark"] .farmi-toast{--toast-tint:var(--farmi-ui-paper);--toast-accent:#5bc98b;}
  #root .app[data-theme="dark"] .farmi-toast--warning{--toast-accent:#efc16b;}

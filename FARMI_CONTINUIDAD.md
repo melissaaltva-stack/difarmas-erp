@@ -1,3 +1,7 @@
+## 12 diciembre — propuesta visual de Farmi
+- Rama independiente `design/farmi-visual-preview`, basada en `feat/orders-page-multidrafts` (4d21d23). Panel con avance mensual único, gráfica de siete días consultable por teclado y toque, alertas de inventario y ventas recientes con importes identificados. Encabezado común y avisos compactos. Inventario con accesos alineados, exportación junto al título en escritorio y ajustes de columnas. Se conservan los permisos, la configuración y las operaciones.
+- Validación local con datos ficticios y servicios simulados. Compilación correcta, 531 pruebas unitarias y 15 pruebas seleccionadas en Chromium aprobadas, incluidas seis configuraciones visuales. Tras el fallo inicial de ancho en Ubicación se restauraron las medidas previstas y se repitió la prueba con éxito. Pendiente de revisión con sesión autorizada en la vista previa. Sin cambios en producción.
+
 ## 11 diciembre — configuración centralizada, fase inicial
 - Nueva pestaña Preferencias del sistema: interruptor y tipos de avisos no críticos, posición, duración, máximo simultáneo, días laborales del Dashboard. Metas, gastos fijos y margen disponibles también aquí reutilizando el editor existente. Preferencias por cuenta, guardado confirmado con permisos y sincronización existentes. Errores críticos siguen activos. Cuatro pruebas nuevas de normalización y límites; validación visual y despliegue pendientes. No se modifican datos fiscales, permisos, producción ni parámetros aún no parametrizados.
 

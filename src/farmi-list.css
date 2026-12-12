@@ -199,11 +199,11 @@
 
 /* Inventory listing header: keep title and exports on one compact row. */
 @media screen{
- #root .app .inventory-products-card>.card-title.inventory-list-heading{display:flex!important;align-items:center!important;justify-content:space-between!important;flex-wrap:wrap!important;gap:6px 12px!important;margin:0 0 4px!important;padding:0 2px 4px!important;min-height:0!important;}
+ #root .app .farmi-page .inventory-products-card>.card-title.inventory-list-heading{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;flex-wrap:wrap!important;gap:6px 12px!important;margin:0 0 4px!important;padding:0 2px 4px!important;min-height:0!important;}
  #root .app .inventory-products-card>.inventory-list-heading>.inventory-list-heading-copy{flex:1 1 190px;min-width:0;}
  #root .app .inventory-products-card>.inventory-list-heading>.inventory-list-heading-copy h3{margin:0!important;line-height:1.3;}
  #root .app .inventory-products-card>.inventory-list-heading>.inventory-list-heading-copy p{margin:2px 0 0!important;line-height:1.3;}
- #root .app .inventory-products-card>.inventory-list-heading>.list-export-actions{width:auto!important;flex:0 1 auto;max-width:100%;margin:0 0 0 auto!important;align-self:center;gap:6px!important;}
+ #root .app .farmi-page .inventory-products-card>.inventory-list-heading>.list-export-actions{width:auto!important;flex:0 1 auto;max-width:100%;margin:0 0 0 auto!important;align-self:center;gap:6px!important;}
  #root .app .inventory-products-card>.inventory-movement-pagination[data-pagination-position="top"]{padding:5px 2px!important;margin:0!important;gap:6px!important;}
  @media(max-width:560px){#root .app .inventory-products-card>.inventory-list-heading>.inventory-list-heading-copy{flex-basis:100%;}#root .app .inventory-products-card>.inventory-list-heading>.list-export-actions{flex:0 1 auto;justify-content:flex-end!important;}#root .app .inventory-products-card>.inventory-movement-pagination[data-pagination-position="top"]>div{width:auto;}}
 }
@@ -212,10 +212,60 @@
    Keep the shared list styling and the existing mobile horizontal scroll. */
 @media screen{
  #root .app table.inventory-products-table.farmi-table--list[data-farmi-list="true"] > thead > tr > th{font-size:10px!important;letter-spacing:0!important;line-height:1.25!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;padding-block:6px!important;}
- #root .app .inventory-products-table thead .farmi-column-heading{gap:2px;white-space:nowrap!important;}
+ #root .app .inventory-products-table thead .farmi-column-heading{font-size:10px!important;gap:2px;white-space:nowrap!important;}
  #root .app .inventory-products-table thead .farmi-column-heading>span{flex:0 0 auto;min-width:max-content;font-size:inherit!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;letter-spacing:0!important;}
  #root .app .inventory-products-table col.inventory-col-price{width:104px;}
  #root .app .inventory-products-table col.inventory-col-stock{width:80px;}
- #root .app .inventory-products-table col.inventory-col-location{width:118px;}
- #root .app .inventory-products-table col.inventory-col-expiry{width:128px;}
+ #root .app table.inventory-products-table.farmi-table--list[data-farmi-list="true"] > thead > tr > th.inventory-expiry-cell{padding-inline:2px!important;}
+}
+
+/* Keep all eight inventory sections aligned without affecting other shortcut groups. */
+@media screen {
+  #root .app .farmi-page .inventory-page {
+    @media (min-width: 561px) {
+      & .inventory-products-card > .inventory-list-heading.card-title {
+        display: grid !important;
+        grid-template-columns: minmax(0,1fr) auto;
+      }
+    }
+    & .inventory-tabs-bar.standard-invoice-shortcuts {
+      display: grid !important;
+      grid-template-columns: repeat(4, minmax(0,1fr)) !important;
+      grid-auto-rows: 1fr;
+      gap: 8px;
+    }
+    & .inventory-tabs-bar .inventory-tab {
+      width: 100%;
+      min-width: 0;
+      gap: 8px;
+      padding: 8px;
+      border-radius: var(--farmi-card-radius) !important;
+      background: var(--farmi-ui-paper) !important;
+      border-color: var(--farmi-ui-line) !important;
+      box-shadow: var(--farmi-ui-shadow) !important;
+    }
+    & .inventory-tabs-bar .inventory-tab:is(.active,:hover,:focus-visible) {
+      border-color: var(--farmi-ui-primary) !important;
+      background: var(--farmi-pro-head) !important;
+    }
+    & .inventory-tab .orders-pending-shortcut-copy {min-width: 0; overflow-wrap: anywhere}
+    & .inventory-tab .orders-pending-shortcut-copy strong {font-size: 13px !important; color: var(--farmi-ui-ink) !important}
+    & .inventory-tab .orders-pending-shortcut-copy small {font-size: 11px !important; font-weight: 400; color: var(--farmi-ui-caption) !important}
+    & .inventory-tab .orders-pending-shortcut-icon {background: var(--farmi-pro-head); color: var(--farmi-ui-secondary-ink)}
+    & .inventory-tab.active .orders-pending-shortcut-icon {background: var(--farmi-pro-nav-active); color: white}
+    & .inventory-alerts:not(:empty) {grid-template-columns: repeat(auto-fit,minmax(min(210px,100%),1fr)) !important}
+    @media (max-width: 1140px) {
+      & .inventory-tabs-bar.standard-invoice-shortcuts {grid-template-columns: repeat(2,minmax(0,1fr)) !important}
+    }
+    @media (max-width: 600px) {
+      & .inventory-tabs-bar .inventory-tab {padding: 6px; gap: 6px; min-height: 48px}
+      & .inventory-tab .orders-pending-shortcut-icon {width: 26px; height: 30px; flex-basis: 26px}
+      & .inventory-tab .orders-pending-shortcut-copy small {
+        position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+      }
+    }
+    @media (max-width: 359px) {
+      & .inventory-tabs-bar.standard-invoice-shortcuts {grid-template-columns: minmax(0,1fr) !important}
+    }
+  }
 }

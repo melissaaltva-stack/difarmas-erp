@@ -4111,3 +4111,44 @@ test('unavailable demand uses one grouped list and edits individual requests ind
  await expect(table.locator('.demand-group-row')).toHaveCount(1);
  await expect(table.locator('.demand-group-row')).toContainText('Producto demanda A');
 });
+
+test('Weekly dashboard keeps returns below zero and shows the chosen day without saving',async({page})=>{
+ const date=new Date().toISOString();
+ const yesterday=new Date(Date.now()-86400000).toISOString();
+ const fixture={...empty,sales:[{id:12,date:yesterday,total:115,taxTotal:15,cost:50,profit:50,payment:'Efectivo',type:'minorista',items:[]}],
+  saleAdjustments:[{id:22,saleId:12,date,invoiceNumber:'F-12',type:'Devolución parcial',reason:'Prueba',items:[],amount:23,netAmount:20,paymentMethod:'Efectivo'}]};
+ const backend=await setup(page,{fixture});backend.release();
+ await page.goto('/');
+ const plot=page.getByRole('group',{name:'Consultar ventas por día'});
+ const days=plot.getByRole('button');
+ await expect(days).toHaveCount(7);
+ await expect(page.locator('.weekly-amount strong')).toContainText('20.00');
+ const base=await plot.locator('.weekly-baseline').boundingBox();
+ const negative=await plot.locator('.negative').boundingBox();
+ expect(Math.abs(negative.y-base.y)).toBeLessThan(2);
+ await days.nth(5).focus();await page.keyboard.press('Enter');
+ await expect(page.locator('.weekly-amount strong')).toContainText('100.00');
+ await page.setViewportSize({width:390,height:844});
+ await days.nth(4).click();
+ await expect(page.locator('.weekly-amount strong')).toContainText('0.00');
+ expect(backend.commits()).toBe(0);
+});
+
+test('Inventory shortcuts share rows and export actions fit the heading',async({page})=>{
+ const backend=await setup(page);backend.release();
+ await page.goto('/');
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ for(const width of [1440,1280,768,390,320]){
+  await page.setViewportSize({width,height:844});
+  const rects=await page.locator('.inventory-tabs-bar .inventory-tab').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
+  expect(rects).toHaveLength(8);
+  expect(rects.every(rect=>rect.right<=width+1&&Math.abs(rect.height-rects[0].height)<1)).toBe(true);
+  if(width>=768){
+   const title=await page.locator('.inventory-list-heading-copy').boundingBox();
+   const actions=await page.locator('.inventory-list-heading .list-export-actions').boundingBox();
+   expect(actions.x).toBeGreaterThanOrEqual(title.x+title.width);
+   expect(Math.abs(actions.y+actions.height/2-title.y-title.height/2)).toBeLessThan(3);
+  }
+ }
+ expect(backend.commits()).toBe(0);
+});

@@ -1,0 +1,146 @@
+#root .app .farmi-page .dashboard-content {
+  --chart-accent: var(--farmi-ui-primary, #16856b);
+  --chart-soft: color-mix(in srgb, var(--chart-accent) 32%, var(--farmi-ui-paper));
+  --farmi-summary-figure: var(--farmi-ui-ink);
+  font-variant-numeric: tabular-nums;
+
+  & .account-overview {
+    background: linear-gradient(108deg, var(--farmi-pro-nav), var(--farmi-pro-nav-active));
+    color: white;
+    border-radius: var(--farmi-card-radius);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 16px;
+    padding: 18px 20px !important;
+    text-align: left;
+  }
+  & .account-date, & .account-progress > div:first-child {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  & .account-date {color: #d1f0e6; font-size: 12px !important}
+  & .account-overview h2 {margin: 4px 0 0; font-size: 21px !important; letter-spacing: -.025em}
+  & .account-overview :is(h2,h3,strong) {color: white !important; text-align: left}
+  & .account-progress > div:first-child {justify-content: space-between; flex-wrap: wrap}
+  & .account-progress h3 {font-size: 13px !important; margin: 0}
+  & .account-progress strong {font-size: 18px !important}
+  & .account-track {height: 7px; border-radius: 6px; margin-top: 8px; background: #ffffff35}
+  & .account-track > div {height: 100%; border-radius: inherit; background: #82efc5}
+  & .dashboard-kpis {--farmi-summary-figure: var(--farmi-ui-secondary-ink)}
+  & .dashboard-grid h3 {color: var(--farmi-ui-ink); text-align: left; margin: 0}
+  & .weekly-heading, & .stock-value {display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; text-align: left}
+  & .weekly-heading span, & .stock-value span, & .recent-operations span {
+    font-size: 12px !important;
+    color: var(--farmi-ui-caption);
+  }
+  & .weekly-amount {display: grid; text-align: right}
+  & .weekly-amount strong {font-size: 17px !important; color: var(--farmi-ui-secondary-ink)}
+  & .weekly-plot {
+    display: grid;
+    grid-template-columns: repeat(7,minmax(0,1fr));
+    position: relative;
+    margin: 18px 0 28px;
+    height: 120px;
+    background: repeating-linear-gradient(to top, var(--farmi-ui-line) 0 1px, transparent 1px 25%);
+  }
+  & .weekly-baseline {position: absolute; width: 100%; border-top: 1px solid var(--farmi-ui-caption)}
+  & .weekly-plot > button {
+    position: relative;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    min-width: 0;
+    height: 100%;
+    cursor: pointer;
+    color: var(--farmi-ui-caption);
+  }
+  & .weekly-plot > button:focus-visible {outline: 2px solid var(--chart-accent)}
+  & .weekly-bar {
+    position: absolute;
+    width: min(58%,44px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--chart-soft);
+    border-radius: 5px 5px 0 0;
+  }
+  & .weekly-bar.negative {border-radius: 0 0 5px 5px; background: #e47a7a}
+  & .weekly-day {
+    position: absolute;
+    top: calc(100% + 5px);
+    left: 0;
+    width: 100%;
+    text-align: center;
+    font-size: 12px !important;
+    text-transform: capitalize;
+  }
+  & .weekly-plot button:is([aria-pressed=true],:hover,:focus-visible) {
+    color: var(--farmi-ui-secondary-ink);
+    font-weight: 700;
+    & .weekly-bar {background: var(--chart-accent)}
+    & .negative {background: #cd4444}
+  }
+  & .weekly-empty {
+    position: absolute;
+    justify-self: center;
+    align-self: center;
+    padding: 5px 8px;
+    background: var(--farmi-ui-paper);
+    color: var(--farmi-ui-caption);
+    pointer-events: none;
+  }
+  & .stock-line {
+    display: grid;
+    align-items: center;
+    grid-template-columns: 18px 1fr auto;
+    gap: 8px;
+    margin: 0;
+    padding: 7px 0;
+    color: var(--farmi-ui-caption);
+  }
+  & .stock-line[data-tone=warning] {color: #97600a}
+  & .stock-line[data-tone=danger] {color: var(--farmi-ui-danger-ink)}
+  & .stock-line strong {text-align: left; color: var(--farmi-ui-ink); font-weight: 500}
+  & .stock-line span {
+    min-width: 32px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-weight: 700;
+    background: color-mix(in srgb, currentColor 10%, var(--farmi-ui-paper));
+    text-align: center;
+  }
+  & .stock-value {align-items: center; padding-top: 10px}
+  & .recent-operations > div {
+    display: grid;
+    grid-template-columns: 2fr minmax(0,1fr) minmax(0,1fr);
+    gap: 6px;
+    padding: 8px 0;
+    align-items: center;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  & .recent-operations > div + div {border-top: 1px solid var(--farmi-ui-line)}
+  & .recent-operations > div > :first-child {text-align: left}
+  & .recent-operations strong:last-child {color: var(--farmi-ui-secondary-ink)}
+  & strong.loss {color: var(--farmi-ui-danger-ink) !important}
+
+  @media (max-width: 760px) {
+    & .account-overview {grid-template-columns: minmax(0,1fr); gap: 10px; padding: 12px !important}
+    & .account-overview h2 {font-size: 18px !important}
+    & .stock-line {grid-template-columns: 18px auto minmax(32px,1fr)}
+    & .stock-line span {justify-self: start}
+    & .recent-operations > div {grid-template-columns: 1.35fr minmax(0,1fr) minmax(0,1fr)}
+    & .weekly-heading {align-items: center}
+  }
+  @media (min-width: 360px) and (max-width: 560px) {
+    & .grid.metrics.dashboard-kpis {grid-template-columns: repeat(2,minmax(0,1fr)) !important}
+  }
+}
+#root .app[data-theme=dark] .farmi-page .dashboard-content {
+  --chart-accent: #65dcb6;
+  & .stock-line[data-tone=warning] {color: #f2bf72}
+}
+#root .app .farmi-page .dashboard-content .finance-summary > div > span {
+  color: var(--farmi-ui-caption);
+}

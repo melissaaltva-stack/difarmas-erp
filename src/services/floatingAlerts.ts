@@ -14,7 +14,7 @@ export function batchFloatingAlerts(rows:FarmiAlert[],seen:Set<string>):AlertToa
  for(const a of rows){const key=alertKey(a);if(seen.has(key)||a.id==='sync')continue;seen.add(key);const group=JSON.stringify([alertKind(a),a.title,a.target]);const list=groups.get(group)??[];list.push(a);groups.set(group,list);}
  return [...groups.values()].map(list=>{
   const first=list[0],kind=alertKind(first),sources=list.map(alertKey);
-  return {id:'alert:'+sources[0],kind,title:first.title,description:list.length===1?first.description:list.length+' avisos. Consulta el centro de notificaciones para ver los detalles.',target:first.target,sources};
+  return {id:'alert:'+sources[0],kind,title:first.title,description:list.length===1?first.description:list.length+' avisos',target:first.target,sources};
  }).sort((a,b)=>rank[a.kind]-rank[b.kind]).slice(0,3);
 }
 export function enqueueFloatingAlerts(current:AlertToast[],incoming:AlertToast[]):AlertToast[]{
