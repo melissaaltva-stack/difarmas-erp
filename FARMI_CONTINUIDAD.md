@@ -1,3 +1,6 @@
+## 12 diciembre — alertas de alta rotación y riesgo de agotamiento
+- Campana, Centro de notificaciones y avisos flotantes usan la demanda neta de ventas operativas de Compras inteligentes (60 días; alta rotación según política existente, plazo histórico o 14 días, seguridad 7 días). Agotado es crítico incluso sin mínimo; cobertura inferior al plazo/seguridad o mínimo es alta. Se indican pedidos pendientes (sin sumarlos al stock); se excluyen servicios, archivados, insumos y datos insuficientes. Una alerta por producto sustituye la genérica; se renueva al escalar o resolverse y reaparecer, no con cada venta. Acceso con permisos de compras, o inventario más ventas/facturación; pedidos pendientes solo con compras. Sin cambios de datos ni producción. Diez pruebas unitarias añadidas; CI, preview y validación de interfaz pendientes.
+
 ## 12 diciembre — cierre directo de pestañas
 - Se elimina la confirmación genérica del navegador al cerrar módulos mediante X. Se mantiene la protección durante el guardado en curso y la navegación de retorno al Dashboard o a otro módulo autorizado. Cerrar puede descartar formularios sin guardar; no altera documentos registrados. Sin cambios de datos ni producción. Validación de CI y navegador pendiente.
 

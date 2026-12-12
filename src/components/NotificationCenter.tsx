@@ -2,15 +2,15 @@ import {FarmiTable,useColumnFilters} from './FarmiTable';
 import {SummaryIndicatorIcon} from './SummaryIndicatorIcon';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {AlertTriangle,Bell,Check,CheckCheck,ChevronRight,X} from 'lucide-react';
-import type {Module} from '../domain/types';
+import type {Module,Product,SaleRecord,SaleAdjustmentRecord,PurchaseLogisticsRecord} from '../domain/types';
 import {businessDateKey} from '../services/reportingService';
-import {buildNotifications,isRead,pruneRead,parseStoreAlerts,type AlertInput,type BackupHealth,type FarmiAlert} from '../services/notificationService';
+import {buildNotifications,buildRotationStockAlerts,pruneResolvedStockReads,isRead,pruneRead,parseStoreAlerts,type AlertInput,type BackupHealth,type FarmiAlert} from '../services/notificationService';
 import {requireSupabase} from '../services/supabaseClient';
 import {ListPagination,useListPagination} from './ListPagination';
 const keyFor=(id:string)=>'farmi-notification-read:'+id;
 function loadRead(id:string):Record<string,string>{try{const data=JSON.parse(localStorage.getItem(keyFor(id))||'{}');return data&&typeof data==='object'&&!Array.isArray(data)?Object.fromEntries(Object.entries(data).filter(([,v])=>typeof v==='string')) as Record<string,string>:{};}catch{return {};}}
-export function useFarmiNotifications(input:Omit<AlertInput,'today'|'backupHealth'>&{userId:string;ready:boolean;checkBackups:boolean;checkStore:boolean}){
- const {userId,ready,checkBackups,checkStore,products,lots,fefoIds,orders,receivables,payables,checkMargins,syncError}=input;
+export function useFarmiNotifications(input:Omit<AlertInput,'today'|'backupHealth'|'rotationAlerts'>&{userId:string;ready:boolean;checkBackups:boolean;checkStore:boolean;rotationProducts?:Product[];rotationSales?:SaleRecord[];rotationAdjustments?:SaleAdjustmentRecord[];rotationOrders?:PurchaseLogisticsRecord[];rotationTarget?:'inventario'|'compras'}){
+ const {userId,ready,checkBackups,checkStore,products,lots,fefoIds,orders,receivables,payables,checkMargins,syncError,rotationProducts,rotationSales,rotationAdjustments,rotationOrders,rotationTarget}=input;
  const [today,setToday]=useState(()=>businessDateKey(new Date()));
  const [readState,setReadState]=useState(()=>({userId,read:loadRead(userId)}));
  const read=readState.userId===userId?readState.read:{};
@@ -46,8 +46,10 @@ export function useFarmiNotifications(input:Omit<AlertInput,'today'|'backupHealt
   void check();const timer=window.setInterval(check,60000);window.addEventListener('focus',check);document.addEventListener('visibilitychange',check);
   return()=>{cancelled=true;controller?.abort();window.clearInterval(timer);window.removeEventListener('focus',check);document.removeEventListener('visibilitychange',check);};
  },[userId,checkStore]);
- const rows=useMemo(()=>buildNotifications({products:ready?products:[],lots:ready?lots:[],fefoIds,orders:ready?orders:[],receivables:ready?receivables:[],payables:ready?payables:[],checkMargins,syncError,today,backupHealth,storeAlerts}),[ready,products,lots,fefoIds,orders,receivables,payables,checkMargins,syncError,today,backupHealth,storeAlerts]);
+ const rotationAlerts=useMemo(()=>ready&&!syncError&&rotationProducts&&rotationSales&&rotationTarget?buildRotationStockAlerts({products:rotationProducts,sales:rotationSales,adjustments:rotationAdjustments,lots,purchaseOrders:rotationOrders,target:rotationTarget}):[],[ready,syncError,rotationProducts,rotationSales,rotationAdjustments,lots,rotationOrders,rotationTarget,today]);
+ const rows=useMemo(()=>buildNotifications({products:ready?products:[],lots:ready?lots:[],fefoIds,orders:ready?orders:[],receivables:ready?receivables:[],payables:ready?payables:[],checkMargins,syncError,today,backupHealth,storeAlerts,rotationAlerts}),[ready,products,lots,fefoIds,orders,receivables,payables,checkMargins,syncError,today,backupHealth,storeAlerts,rotationAlerts]);
  const write=(next:Record<string,string>)=>{setReadState({userId,read:next});try{localStorage.setItem(keyFor(userId),JSON.stringify(next));}catch{/* session state remains available */}};
+ useEffect(()=>{if(!ready||syncError||readState.userId!==userId)return;const next=pruneResolvedStockReads(rows,readState.read);if(next===readState.read)return;setReadState({userId,read:next});try{localStorage.setItem(keyFor(userId),JSON.stringify(next));}catch{/* session state remains available */}},[rows,ready,syncError,userId,readState]);
  const retainedStoreReads=storeStatus==='loading'||storeStatus==='error'?Object.fromEntries(Object.entries(read).filter(([id])=>id.startsWith('store:'))):{};
  const mark=(row:FarmiAlert)=>write({...retainedStoreReads,...pruneRead(rows,read),[row.id]:row.version});
  const markAll=()=>write({...retainedStoreReads,...Object.fromEntries(rows.map(r=>[r.id,r.version]))});

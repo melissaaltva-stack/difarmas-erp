@@ -249,7 +249,8 @@ function ActiveApp({ userId, userEmail, userMetadata={}, userAppMetadata, signOu
   const [purchaseRequestedSection,setPurchaseRequestedSection]=useState<'compras'|'proveedores'|'nueva-compra'|'lista-compras'>('compras');
   const goToPurchaseSection=(target:'nueva-compra'|'lista-compras')=>{if(!canOpenWorkspace('compras'))return;setPurchaseRequestedSection(target);setPurchaseSectionRequest(n=>n+1);startTransition(()=>setActive('compras'));setPurchasesExpanded(true);setMobileMenuOpen(false);window.setTimeout(()=>document.getElementById(target==='nueva-compra'?'purchase-order':'purchases-panel')?.scrollIntoView({behavior:'smooth',block:'start'}),180);};
 
-  const notifications=useFarmiNotifications({userId,ready:remoteReady||demoMode,syncError:syncStatus==='error',products:canSee('inventario')?products:[],lots:canSee('inventario')?inventoryLots:[],fefoIds:canSee('inventario')?fefoProductIds:[],orders:canSee('pedidos')?orders:[],receivables:canSee('cuentas_cobrar')?receivables:[],payables:canSee('cuentas_pagar')?payables:[],checkMargins:canSee('inteligencia_360'),checkStore:remoteReady&&canSee('tienda_online'),checkBackups:!demoMode&&remoteReady&&metadataRole==='Administrador'&&userAppMetadata.farmi_active===true});
+  const canCheckRotation=canSee('compras')||(canSee('inventario')&&(canSee('ventas')||canSee('facturacion_estandar')));
+  const notifications=useFarmiNotifications({rotationProducts:canCheckRotation?products:undefined,rotationSales:canCheckRotation?sales:undefined,rotationAdjustments:canCheckRotation?saleAdjustments:undefined,rotationOrders:canSee('compras')?purchaseLogistics:undefined,rotationTarget:canSee('compras')?'compras':canCheckRotation?'inventario':undefined,userId,ready:remoteReady||demoMode,syncError:syncStatus==='error',products:canSee('inventario')?products:[],lots:canSee('inventario')||canCheckRotation?inventoryLots:[],fefoIds:canSee('inventario')?fefoProductIds:[],orders:canSee('pedidos')?orders:[],receivables:canSee('cuentas_cobrar')?receivables:[],payables:canSee('cuentas_pagar')?payables:[],checkMargins:canSee('inteligencia_360'),checkStore:remoteReady&&canSee('tienda_online'),checkBackups:!demoMode&&remoteReady&&metadataRole==='Administrador'&&userAppMetadata.farmi_active===true});
   const openNotificationTarget=(target:Module)=>{if(!canSee(target))return;if(target==='compras')goToPurchaseSection('nueva-compra');else{startTransition(()=>setActive(target));setMobileMenuOpen(false);}};
   const [priorityDate,setPriorityDate]=useState(()=>localDateKey());
   useEffect(()=>{const timer=window.setInterval(()=>setPriorityDate(localDateKey()),60000);return()=>window.clearInterval(timer);},[]);
@@ -320,7 +321,7 @@ function ActiveApp({ userId, userEmail, userMetadata={}, userAppMetadata, signOu
       </section>}
       <button type="button" className={'farmi-assistant-fab'+(floatingAssistantOpen?' is-open':'')} aria-label={floatingAssistantOpen?'Cerrar asistente FARMI':'Abrir asistente FARMI'} aria-expanded={floatingAssistantOpen} onClick={()=>setFloatingAssistantOpen(open=>!open)}><MessageCircle size={22}/><span>{floatingAssistantOpen?'Cerrar':'Asistente IA'}</span></button>
     </div>}
-    <FloatingAlerts preferences={settings.floatingAlertPreferences} model={floatingAlerts} rows={notifications.rows} unread={notifications.unread} syncError={syncStatus==='error'} onNavigate={openNotificationTarget}/>
+    <FloatingAlerts ready={notifications.ready} preferences={settings.floatingAlertPreferences} model={floatingAlerts} rows={notifications.rows} unread={notifications.unread} syncError={syncStatus==='error'} onNavigate={openNotificationTarget}/>
   </div></SalesPriorityProvider>;
 }
 

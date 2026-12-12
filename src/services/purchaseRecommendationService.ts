@@ -52,7 +52,7 @@ function dateValue(value: string): number | null {
 export function buildPurchaseRecommendations(
   products: Product[],
   sales: SaleRecord[],
-  options: { asOf?: Date; historyDays?: number; leadTimeDays?: number; targetCoverageDays?: number; safetyDays?: number; adaptiveCoverage?:boolean; leadTimeByProduct?:ReadonlyMap<number,number>; adjustments?:SaleAdjustmentRecord[]; lots?:InventoryLot[] } = {},
+  options: { asOf?: Date; historyDays?: number; leadTimeDays?: number; targetCoverageDays?: number; safetyDays?: number; adaptiveCoverage?:boolean; includeExpiryRiskForAlerts?:boolean; leadTimeByProduct?:ReadonlyMap<number,number>; adjustments?:SaleAdjustmentRecord[]; lots?:InventoryLot[] } = {},
 ): PurchaseRecommendation[] {
   const asOf = options.asOf ?? new Date();
   const historyDays = Math.max(1, options.historyDays ?? 60);
@@ -158,7 +158,9 @@ export function buildPurchaseRecommendations(
     const reorderPoint = averageDailyDemand > 0 ? averageDailyDemand * (leadDays + safetyDays) : product.minStock;
     const needsReorder = stockLow || (averageDailyDemand > 0 && product.stock <= reorderPoint);
     if (!needsReorder) continue;
-    if (expiryRisk && !stockLow) continue;
+    // Purchase suggestions avoid excessive near-expiry stock; operational risk alerts
+    // must still report a potential shortage rather than silently hide the product.
+    if (expiryRisk && !stockLow && !options.includeExpiryRiskForAlerts) continue;
 
     const targetStock = averageDailyDemand > 0
       ? Math.max(options.adaptiveCoverage?product.minStock:product.minStock * 2, Math.ceil(averageDailyDemand * (leadDays + coverage + safetyDays)))

@@ -25,7 +25,7 @@ function Toast({toast,onClose,onNavigate,seconds}:{toast:AlertToast;onClose:()=>
   <button type="button" className="farmi-toast-close" aria-label={'Cerrar aviso: '+toast.title} onClick={onClose}><X size={16}/></button>
  </article>;
 }
-export function FloatingAlerts({model,rows,unread,syncError,onNavigate,preferences}:{preferences?:FloatingAlertPreferences;model:Model;rows:FarmiAlert[];unread:FarmiAlert[];syncError:boolean;onNavigate:(target:FarmiAlert['target'])=>void}){
+export function FloatingAlerts({model,rows,unread,syncError,ready=true,onNavigate,preferences}:{ready?:boolean;preferences?:FloatingAlertPreferences;model:Model;rows:FarmiAlert[];unread:FarmiAlert[];syncError:boolean;onNavigate:(target:FarmiAlert['target'])=>void}){
  const prefs=normalizeFloatingAlertPreferences(preferences);
  const seen=useRef(new Set<string>());
  const [syncDismissed,setSyncDismissed]=useState(false);
@@ -33,7 +33,7 @@ export function FloatingAlerts({model,rows,unread,syncError,onNavigate,preferenc
  const [modalTarget,setModalTarget]=useState<HTMLDialogElement|null>(null);
  useLayoutEffect(()=>{const root=document.querySelector('#root .app');if(!root)return;const update=()=>{const dialogs=Array.from(root.querySelectorAll<HTMLDialogElement>('dialog:modal'));setModalTarget(current=>{const next=dialogs[dialogs.length-1]??null;return current===next?current:next;});};update();const observer=new MutationObserver(update);observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});return()=>observer.disconnect();},[]);
  const {push,dismiss,toasts}=model;
- useEffect(()=>{push(batchFloatingAlerts(unread,seen.current));},[unread,push]);
+ useEffect(()=>{if(ready&&!syncError){const live=new Set(rows.filter(r=>r.id.startsWith('stock:')).map(alertKey));for(const key of seen.current)if(key.startsWith('["stock:')&&!live.has(key))seen.current.delete(key);}push(batchFloatingAlerts(unread,seen.current));},[rows,unread,ready,syncError,push]);
  useEffect(()=>{if(!syncError)setSyncDismissed(false);},[syncError]);
  useLayoutEffect(()=>{const header=document.querySelector<HTMLElement>('#root .app .topbar');if(!header)return;const update=()=>host.current?.style.setProperty('--farmi-toast-top',Math.max(8,header.getBoundingClientRect().bottom+10)+'px');update();const observer=new ResizeObserver(update);observer.observe(header);window.addEventListener('resize',update);window.addEventListener('scroll',update,true);return()=>{observer.disconnect();window.removeEventListener('resize',update);window.removeEventListener('scroll',update,true);};},[modalTarget]);
  const activeKeys=new Set(rows.map(alertKey));
