@@ -123,7 +123,9 @@ export type OrderPrintInput = Pick<OrderRecord,'number'|'date'|'customer'|'custo
 };
 
 export function orderAmounts(items:CartItem[]){
- const subtotal=items.reduce((sum,item)=>sum+(Number(item.price)||0)*(Number(item.qty)||0),0);
+ const gross=items.reduce((sum,item)=>sum+(Number(item.price)||0)*(Number(item.qty)||0),0);
+ const includedTax=items.reduce((sum,item)=>{if(!item.taxEnabled||!item.priceIncludesTax)return sum;const rate=Math.max(0,Number(item.taxRate??15));return sum+Math.max(0,Number(item.price)||0)*Math.max(0,Number(item.qty)||0)*rate/(100+rate);},0);
+ const subtotal=gross-includedTax;
  const taxTotal=items.reduce((sum,item)=>{
   if(!item.taxEnabled)return sum;
   const rate=Math.max(0,Number(item.taxRate??15));
