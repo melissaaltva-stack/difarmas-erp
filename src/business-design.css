@@ -1036,3 +1036,80 @@
  @media(max-width:700px){#root .app .farmi-workspace-tabs{padding-inline:8px;gap:4px;}#root .app .farmi-workspace-tab{flex:0 0 auto;min-width:110px;max-width:180px;}#root .app .farmi-workspace-count{font-size:10px;}}
 }
 @media print {.farmi-workspace-tabs,.farmi-workspace-notice{display:none!important;}}
+
+/* Personal menu styles. The original sidebar is untouched by alternate rules. */
+@media screen {
+ #root .app .sidebar .brand-wordmark>.farmi-brand-rest {color:inherit;font:inherit;letter-spacing:inherit;}
+ #root .app .farmi-menu-options {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}
+ #root .app .farmi-menu-option {display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:8px;min-width:0;padding:10px!important;border:1px solid var(--farmi-ui-line)!important;border-radius:var(--farmi-card-radius,10px)!important;background:var(--farmi-ui-paper)!important;color:var(--farmi-ui-ink)!important;text-align:left!important;box-shadow:none!important;}
+ #root .app .farmi-menu-option.is-selected {border-color:var(--farmi-ui-primary)!important;box-shadow:0 0 0 1px var(--farmi-ui-primary)!important;}
+ #root .app .farmi-menu-option:focus-visible {outline:2px solid var(--farmi-ui-primary);outline-offset:3px;}
+ #root .app .farmi-menu-option-title {display:flex;align-items:center;gap:6px;min-width:0;font-size:13px;font-weight:650;}
+ #root .app .farmi-menu-option-title strong {flex:1;min-width:0;}
+ #root .app .farmi-menu-option-title svg {flex:0 0 17px;color:var(--farmi-ui-primary);}
+ #root .app .farmi-menu-option small,#root .app .farmi-menu-preference-note {color:var(--farmi-ui-caption);font-size:11px;text-align:left;white-space:normal;line-height:1.35;}
+ #root .app .farmi-menu-preview {height:118px;display:flex;overflow:hidden;border:1px solid var(--farmi-ui-line);border-radius:7px;background:var(--farmi-pro-soft);}
+ #root .app .farmi-menu-preview-nav {display:flex;flex-direction:column;gap:5px;width:29%;flex:0 0 29%;background:var(--farmi-pro-nav);padding:7px;}
+ #root .app .farmi-menu-preview-nav b {color:#fff;font-size:11px;line-height:1.2;text-align:left;}
+ #root .app .farmi-menu-preview-nav b .preview-brand-name {color:#fff;}
+ #root .app .farmi-menu-preview-nav i {display:flex;gap:3px;align-items:center;min-width:0;}
+ #root .app .farmi-menu-preview-nav i em {flex:0 0 5px;height:5px;background:#a2c9bd;border-radius:1px;}
+ #root .app .farmi-menu-preview-nav i span {height:3px;width:100%;background:#a2c9bd;border-radius:1px;}
+ #root .app .farmi-menu-preview-main {flex:1;min-width:0;display:flex;flex-direction:column;padding:7px;gap:6px;}
+ #root .app .farmi-menu-preview-header {height:8px;width:100%;background:var(--farmi-ui-line);border-radius:2px;}
+ #root .app .farmi-menu-preview-metrics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;}
+ #root .app .farmi-menu-preview-metrics i,#root .app .farmi-menu-preview-table {border:1px solid var(--farmi-ui-line);background:var(--farmi-ui-paper);border-radius:3px;}
+ #root .app .farmi-menu-preview-metrics i {height:25px;}
+ #root .app .farmi-menu-preview-table {display:flex;flex:1;flex-direction:column;justify-content:space-evenly;padding:4px;}
+ #root .app .farmi-menu-preview-table i {height:3px;background:var(--farmi-ui-line);border-radius:1px;}
+ #root .app .preview-horizontal {flex-direction:column;}
+ #root .app .preview-horizontal .farmi-menu-preview-nav {flex:0 0 23px;width:100%;padding:5px 7px;flex-direction:row;align-items:center;}
+ #root .app .preview-horizontal .farmi-menu-preview-nav i {flex:1;}
+ #root .app .preview-compact .farmi-menu-preview-nav {flex:0 0 23px;width:23px;align-items:center;}
+ #root .app .preview-compact .preview-brand-name,#root .app .preview-compact .farmi-menu-preview-nav i span {display:none;}
+ #root .app .farmi-menu-quick-dialog {width:min(780px,calc(100vw - 32px));max-width:780px;color:var(--farmi-ui-ink);padding:12px;}
+ #root .app .farmi-menu-quick-dialog .farmi-menu-appearance {padding:8px;border:0;box-shadow:none;}
+ @media(max-width:680px){#root .app .farmi-menu-options{grid-template-columns:1fr;}#root .app .farmi-menu-preview{height:100px;}}
+}
+@media screen and (min-width:761px){
+ /* Compact icon rail. Opening a group temporarily reveals its text and
+    existing submenu, rather than clipping a flyout inside the scroll rail. */
+ #root .app[data-menu-layout="compact"] {--farmi-menu-width:64px;}
+ #root .app[data-menu-layout="compact"][data-menu-expanded="true"] {--farmi-menu-width:232px;}
+ #root .app[data-menu-layout="compact"] .sidebar {width:var(--farmi-menu-width);min-width:var(--farmi-menu-width);flex:0 0 var(--farmi-menu-width);padding:12px 8px;align-items:stretch;scrollbar-gutter:auto;}
+ #root .app[data-menu-layout="compact"].sidebar-collapsed .sidebar {margin-left:calc(-1 * var(--farmi-menu-width));margin-inline-start:calc(-1 * var(--farmi-menu-width));}
+ #root .app[data-menu-layout="compact"][data-menu-expanded="false"] .sidebar .brand {align-items:center;justify-content:center;padding:2px 0 10px;}
+ #root .app[data-menu-layout="compact"][data-menu-expanded="false"] .sidebar :is(.farmi-brand-rest,.brand-caption,.section-label,.sidebar-footer,.nav>span,.nav-submenu) {display:none!important;}
+ #root .app[data-menu-layout="compact"][data-menu-expanded="false"] .sidebar .nav {font-size:0!important;justify-content:center!important;gap:0;min-height:40px;padding:8px!important;width:100%;}
+ #root .app[data-menu-layout="compact"] .sidebar .nav>svg {margin:0!important;flex:0 0 19px!important;width:19px!important;height:19px!important;}
+ #root .app[data-menu-layout="compact"][data-menu-expanded="true"] .sidebar .nav {justify-content:flex-start!important;width:100%;font-size:13px!important;text-align:left;}
+ #root .app[data-menu-layout="compact"][data-menu-expanded="true"] .sidebar .nav>span:not(.nav-chevron),#root .app[data-menu-layout="compact"][data-menu-expanded="true"] .sidebar .brand-caption {display:inline!important;}
+ #root .app[data-menu-layout="compact"][data-menu-expanded="true"] .sidebar .nav-chevron {display:inline!important;margin-inline-start:auto;}
+ /* Horizontal navigation uses the same buttons with wrapping, no hidden
+    modules. Group menus are anchored to their button and viewport-clamped. */
+ #root .app[data-menu-layout="horizontal"] {flex-direction:column;align-items:stretch;}
+ #root .app[data-menu-layout="horizontal"]>.main {width:100%;flex:1 0 auto;min-width:0;}
+ #root .app[data-menu-layout="horizontal"]>.sidebar {position:sticky;top:0;z-index:45;display:flex;flex:0 0 auto;flex-direction:row;flex-wrap:wrap;align-items:center;align-content:center;align-self:stretch;width:100%;min-width:0;max-width:100%;height:auto;min-height:49px;max-height:none;overflow:visible;scrollbar-gutter:auto;margin:0;padding:5px 12px;gap:4px;box-shadow:0 1px 3px #102e2018;}
+ #root .app[data-menu-layout="horizontal"].sidebar-collapsed>.sidebar {display:none!important;margin:0;}
+ #root .app[data-menu-layout="horizontal"]>.sidebar .brand {flex:0 0 auto;display:flex;justify-content:center;align-items:center;align-self:stretch;border:0;border-inline-end:1px solid #ffffff25;margin:0 5px 0 0;padding:0 12px 0 0;}
+ #root .app[data-menu-layout="horizontal"]>.sidebar .brand-wordmark {font-size:22px;letter-spacing:-.8px;}
+ #root .app[data-menu-layout="horizontal"]>.sidebar :is(.brand-caption,.section-label,.sidebar-footer,.mobile-menu-close) {display:none!important;}
+ #root .app[data-menu-layout="horizontal"]>.sidebar .nav-group {position:relative;flex:0 0 auto;width:auto;gap:0;min-width:0;max-width:100%;}
+ #root .app[data-menu-layout="horizontal"]>.sidebar .nav {width:auto;flex:0 0 auto;min-height:34px;gap:6px;padding:6px 8px!important;font-size:12px!important;font-weight:550;white-space:nowrap;justify-content:flex-start!important;}
+ #root .app[data-menu-layout="horizontal"]>.sidebar .nav>span {display:inline!important;font-size:12px!important;}
+ #root .app[data-menu-layout="horizontal"]>.sidebar .nav>svg {width:15px!important;height:15px!important;flex:0 0 15px!important;margin:0!important;}
+ #root .app[data-menu-layout="horizontal"]>.sidebar .nav.active::before {inset:auto 8px 0;height:2px;width:auto;}
+ #root .app[data-menu-layout="horizontal"]>.sidebar .nav-submenu {position:absolute;inset-block-start:calc(100% + 4px);inset-inline-start:0;transform:translateX(var(--farmi-menu-offset,0px));z-index:60;width:max-content;min-width:205px;max-width:270px;max-height:min(65dvh,460px);overflow:auto;border:1px solid #ffffff26;border-radius:8px;background:var(--farmi-pro-nav);box-shadow:0 8px 22px #102e2040;margin:0;padding:5px;gap:3px;}
+ #root .app[data-menu-layout="horizontal"]>.sidebar .nav-submenu button {text-align:left;min-height:32px;white-space:normal;}
+ #root .app[data-menu-layout="horizontal"] .topbar {position:relative;top:auto;}
+ #root .app[data-menu-layout="horizontal"] .sidebar-toggle {display:grid;}
+}
+@media screen and (min-width:561px) and (max-width:760px){
+ #root .app[data-menu-layout="horizontal"]>.sidebar,#root .app[data-menu-layout="compact"]>.sidebar {display:flex;position:fixed;z-index:100;inset:0 auto 0 0;height:100dvh;width:min(304px,86vw);min-width:0;max-width:86vw;flex:0 0 auto;flex-direction:column;align-items:stretch;margin:0;padding:12px;overflow:auto;transform:translateX(-105%);box-shadow:12px 0 36px #102f2f30;}
+ #root .app[data-menu-layout="horizontal"].mobile-menu-open>.sidebar,#root .app[data-menu-layout="compact"].mobile-menu-open>.sidebar {transform:translateX(0);}
+ #root .app:is([data-menu-layout="horizontal"],[data-menu-layout="compact"]) .mobile-menu-toggle {display:inline-flex;align-items:center;justify-content:center;flex:0 0 40px;width:40px;height:40px;}
+ #root .app:is([data-menu-layout="horizontal"],[data-menu-layout="compact"]) .mobile-menu-close {display:flex;align-self:flex-end;align-items:center;justify-content:center;flex:0 0 38px;width:38px;height:38px;}
+ #root .app:is([data-menu-layout="horizontal"],[data-menu-layout="compact"]).mobile-menu-open .mobile-menu-backdrop {display:block;position:fixed;z-index:99;inset:0;background:#0a2420a8;}
+ #root .app:is([data-menu-layout="horizontal"],[data-menu-layout="compact"]) .sidebar .nav {justify-content:flex-start!important;width:100%;font-size:14px!important;text-align:left;}
+ #root .app:is([data-menu-layout="horizontal"],[data-menu-layout="compact"]) .sidebar .nav>span {display:inline!important;}
+}
