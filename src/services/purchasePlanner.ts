@@ -2,6 +2,18 @@ import type {Product,PurchaseItem,PurchaseCostHistoryEntry,Supplier,InventoryLot
 import type {PurchaseRecommendation} from './purchaseRecommendationService';
 import {businessDateKey} from './reportingService';
 const normalize=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+/** Median days from order creation to complete receipt, using at least three recent orders per supplier. */
+export function estimatedSupplierLeadTimes(products:Product[],orders:PurchaseLogisticsRecord[],asOf=new Date()){
+ const window=180*86400000,now=asOf.getTime(),bySupplier=new Map<string,number[]>(),seen=new Set<string>();
+ for(const o of orders){if(o.status!=='Recibida'||o.procurement?.kind==='solicitud'||!o.receivedAt||!o.supplier.trim()||seen.has(o.id))continue;
+  const start=Date.parse(o.createdAt),end=Date.parse(o.receivedAt);if(!Number.isFinite(start)||!Number.isFinite(end)||start>end||end>now||end<now-window)continue;
+  seen.add(o.id);const key=normalize(o.supplier),list=bySupplier.get(key)??[];list.push(Math.ceil((end-start)/86400000));bySupplier.set(key,list);
+ }
+ const medians=new Map<string,number>();
+ for(const [key,list] of bySupplier){if(list.length<3)continue;list.sort((a,b)=>a-b);const mid=Math.floor(list.length/2);medians.set(key,Math.ceil(list.length%2?list[mid]:(list[mid-1]+list[mid])/2));}
+ const result=new Map<number,number>();for(const p of products){const lead=medians.get(normalize(p.supplier??''));if(lead!==undefined)result.set(p.id,lead);}
+ return result;
+}
 export const purchaseTax=(p:Product)=>p.taxEnabled&&Number.isFinite(Number(p.taxRate??15))?Math.max(0,Number(p.taxRate??15)):0;
 export const estimateUnitCost=(p:Product)=>Math.ceil(p.cost*(1+purchaseTax(p)/100)*100-1e-8)/100;
 export function latestSupplierCosts(history:PurchaseCostHistoryEntry[],suppliers:Supplier[],today:string){
