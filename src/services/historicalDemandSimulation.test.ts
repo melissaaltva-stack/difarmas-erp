@@ -17,3 +17,13 @@ describe('historical budget simulation',()=>{
  it('prioritizes the existing coverage order and never exceeds budget',()=>{const p2={...p,id:2,name:'PRODUCTO B',stock:0};const d={...demand,rows:[...demand.rows,{...demand.rows[0],id:'2',product_name:'PRODUCTO B'}]};const a=allocateHistoricalBudget(run([p,p2],d),15);expect(a.rows[0].product.id).toBe(2);expect(a.rows[0].planned).toBe(1);expect(a.rows[1].planned).toBe(0);expect(a.total).toBe(10);});
  it('rejects invalid budgets and excludes blocked products even with no limit',()=>{expect(allocateHistoricalBudget(run([p]),-1).valid).toBe(false);expect(allocateHistoricalBudget(run([p]),NaN).total).toBe(0);expect(allocateHistoricalBudget(run([{...p,cost:0}]),null).total).toBe(0);expect(allocateHistoricalBudget(run([p]),null).total).toBe(490);});
 });
+
+it('reduces slow-demand coverage and deducts pending base units',()=>{
+ const slow={...demand,rows:[{...demand.rows[0],quantity:6}]};
+ const [r]=simulateHistoricalDemand([{...p,stock:0}],slow,[],[],'2026-12-07',14,30,new Map([[1,1]]));
+ expect(r.rotationClass).toBe('Baja');expect(r.plannedCoverageDays).toBe(7);expect(r.needed).toBe(2);
+});
+it('uses a documented supplier delivery lead without combining sales sources',()=>{
+ const [r]=simulateHistoricalDemand([p],demand,[],[],'2026-12-07',14,30,new Map([[1,3]]),new Map([[1,4]]));
+ expect(r.historicalLead).toBe(true);expect(r.leadDays).toBe(4);expect(r.needed).toBe(36);
+});
