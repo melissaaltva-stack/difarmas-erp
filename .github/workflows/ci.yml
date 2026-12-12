@@ -7,7 +7,7 @@ permissions:
 
 on:
   push:
-    branches: [main, ci/verify-build, refactor/erp-architecture, 'feat/**', 'security/**']
+    branches: [main, ci/verify-build, refactor/erp-architecture, 'feat/**', 'security/**', 'design/farmi-visual-preview']
   pull_request:
     branches: [main]
 
