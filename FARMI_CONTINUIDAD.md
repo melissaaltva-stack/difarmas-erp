@@ -1,3 +1,6 @@
+## 12 diciembre — pestañas internas de módulos (preview)
+- Hasta cinco módulos en una sola sesión; navegación por el menú existente, barra de pestañas con cierre individual y confirmación de posibles cambios sin guardar. Los paneles conservan estado de React durante el cambio y suspenden efectos al ocultarse mediante Activity; no hay una segunda sesión ni escrituras independientes. POS y factura estándar tienen pago separado; se evita volver a cargar una cotización ya abierta al reactivar factura. Proveedores tiene panel independiente y las cuentas por cobrar/pagar comparten una ruta cada una. Se conserva el acceso por rol y no se cambian datos, reglas de guardado ni producción. Las pestañas son de sesión, no un respaldo al recargar la página. Cinco pruebas unitarias añadidas; compilación, despliegue y verificación de borradores y regresiones de navegador pendientes de evidencia.
+
 ## 12 diciembre — historial unificado de documentos
 - POS y factura estándar comparten DocumentHistory: facturas POS, estándar y pedidos pendientes/facturados; fechas, buscador, paginación, detalles y reimpresión con su formato. El listado combinado usa el snapshot operativo ya autorizado; el filtro POS conserva la consulta paginada al servidor. Ventas históricas separadas. Sin cambios de datos ni producción. Pruebas nuevas pendientes de ejecución.
 

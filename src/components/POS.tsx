@@ -206,7 +206,10 @@ export function POS({historicalAccess=false,orders,products,fefoProductIds=[],cu
     setDraftStore(next);
     try{localStorage.setItem(draftStorageKey,JSON.stringify(next));}catch{/* Keep working in memory if browser storage is unavailable. */}
   };
+  const restoredWorkspaceDraft=useRef(false);
   useEffect(()=>{
+    if(restoredWorkspaceDraft.current)return;
+    restoredWorkspaceDraft.current=true;
     const saved=draftStore.drafts.find(draft=>draft.id===activeDraftId);
     if(saved){
       setCart(saved.cart);setSaleType(saved.saleType);setPayment(saved.payment);setSearch(saved.search);

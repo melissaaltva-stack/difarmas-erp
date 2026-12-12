@@ -40,7 +40,8 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
   const [purchaseListPayment,setPurchaseListPayment]=useState('');
   const [purchaseListFrom,setPurchaseListFrom]=useState('');
   const [purchaseListTo,setPurchaseListTo]=useState('');
-  useEffect(()=>{setSection(requestedSection==='proveedores'?'proveedores':requestedSection==='lista-compras'?'lista-compras':'compras');},[sectionRequest,requestedSection]);
+  const lastSectionRequest=useRef<string|null>(null);
+  useEffect(()=>{const key=sectionRequest+':'+requestedSection;if(lastSectionRequest.current===key)return;lastSectionRequest.current=key;setSection(requestedSection==='proveedores'?'proveedores':requestedSection==='lista-compras'?'lista-compras':'compras');},[sectionRequest,requestedSection]);
   const [plannerOrigin,setPlannerOrigin]=useState<'current'|'historical'>('current');
   const [showPlanner,setShowPlanner]=useState(false);
   const plannerDialog=useRef<HTMLDialogElement>(null);
