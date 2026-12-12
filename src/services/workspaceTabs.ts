@@ -2,7 +2,7 @@ import type {Module} from '../domain/types';
 export const WORKSPACE_LIMIT=5;
 // Legacy CRM links resolve to the one customer directory; keep the old
 // permission identifier separate from navigation.
-export function canonicalWorkspace(module:Module):Module{return module==='crm_comercial'?'clientes':module;}
+export function canonicalWorkspace(module:Module):Exclude<Module,'crm_comercial'>{return module==='crm_comercial'?'clientes':module;}
 // Dashboard is the home screen, never a document workspace or a limit slot.
 export function addWorkspaceTab(tabs:Module[],module:Module,limit=WORKSPACE_LIMIT):Module[]|null {
  if(module==='dashboard'||tabs.includes(module))return tabs;

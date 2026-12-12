@@ -1,3 +1,6 @@
+## 12 diciembre — corrección definitiva de la comparación de rutas del CRM
+- El preview c415997 falló de nuevo con TS2367. El diagnóstico apunta a la comparación de nav.find dentro de la última rama del render: tras descartar los módulos renderizados, TypeScript infería únicamente la ruta antigua crm_comercial, que no existe en nav. Se sustituye esa búsqueda por workspaceLabel(requested), fuera de la reducción de tipos de la rama; canonicalWorkspace devuelve Exclude<Module,'crm_comercial'>. Sin cambiar datos ni permisos. CI/preview pendientes de confirmación.
+
 ## 12 diciembre — corrección de compilación CRM integrado
 - El preview 476fc1b falló con TS2367 en App.tsx (comparación con la antigua ruta crm_comercial). Se centraliza el alias de navegación en canonicalWorkspace, con tipo Module explícito y resolución previa al renderizado; se elimina la etiqueta separada y se añade prueba de alias sin duplicación de pestañas. Se mantiene la comprobación de permisos CRM original, sin alterar registros ni producción. CI/preview pendientes de confirmación.
 
