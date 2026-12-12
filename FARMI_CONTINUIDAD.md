@@ -1,3 +1,6 @@
+## 12 diciembre — corrección de compilación de listas desplegables
+- Los despliegues f8c7f3a y 5269604 fallaron en compilación. Vercel confirmó TS2322: HTMLElement.hidden admite boolean o 'until-found'; se normaliza explícitamente a boolean para DropdownOption. Se conserva el diseño aprobado. CI y nuevo preview pendientes de comprobación; producción intacta.
+
 ## 12 diciembre — listas desplegables unificadas (diseño aprobado)
 - Estilo común de selectores nativos, menú emergente de escritorio en navegadores con Popover API, búsqueda sin acentos en listas de más de siete opciones, grupos existentes, selección resaltada, desplazamiento y navegación por teclado. Conserva control nativo, valores, validación, opciones deshabilitadas y eventos; móvil, multiselección nativa y navegadores sin soporte mantienen su selector nativo. Buscadores actuales de clientes/proveedores comparten tokens visuales. No se convierte una selección simple a múltiple ni se altera la lógica transaccional. Seis pruebas de modelo/posición añadidas; CI/preview y prueba visual pendientes. Producción y base de datos intactas.
 

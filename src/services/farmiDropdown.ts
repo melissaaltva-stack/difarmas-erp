@@ -5,7 +5,7 @@ const eligible=(el:EventTarget|null):el is HTMLSelectElement=>el instanceof HTML
 const desktop=()=>window.matchMedia('(min-width:761px) and (hover:hover) and (pointer:fine)').matches;
 const read=(select:HTMLSelectElement):DropdownOption[]=>Array.from(select.options,(o,index)=>{
  const group=o.parentElement instanceof HTMLOptGroupElement?o.parentElement:null;
- return {index,label:o.label,value:o.value,group:group?.label??'',disabled:o.disabled||!!group?.disabled,hidden:o.hidden||!!group?.hidden};
+ return {index,label:o.label,value:o.value,group:group?.label??'',disabled:o.disabled||!!group?.disabled,hidden:Boolean(o.hidden||group?.hidden)};
 });
 const make=<K extends keyof HTMLElementTagNameMap>(tag:K,cls:string)=>{const el=document.createElement(tag);el.className=cls;return el;};
 let sequence=0;
