@@ -25,6 +25,6 @@ export function batchFloatingAlerts(rows:FarmiAlert[],seen:Set<string>):AlertToa
  }).sort((a,b)=>rank[a.kind]-rank[b.kind]).slice(0,3);
 }
 export function enqueueFloatingAlerts(current:AlertToast[],incoming:AlertToast[]):AlertToast[]{
- const combined=new Map(current.map(t=>[t.id,t]));for(const t of incoming)combined.set(t.id,t);
+ const combined=new Map<string,AlertToast>();for(const t of [...incoming].reverse())if(!combined.has(t.id))combined.set(t.id,t);for(const t of current)if(!combined.has(t.id))combined.set(t.id,t);
  return [...combined.values()].sort((a,b)=>rank[a.kind]-rank[b.kind]).slice(0,MAX_FLOATING_ALERTS);
 }

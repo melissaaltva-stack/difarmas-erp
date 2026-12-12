@@ -728,7 +728,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     if(nextProducts.every((p,i)=>p===products[i]))return true;
     return confirmSaleSnapshot({...snapshot,products:nextProducts},()=>setProducts(nextProducts));
   };
-  const saveDocumentSettings=(next:ErpSettings):Promise<boolean>=>confirmSaleSnapshot({...snapshot,settings:next},()=>setSettings(next));
+  const saveDocumentSettings=(next:ErpSettings,notice?:{title:string;description:string}):Promise<boolean>=>confirmSaleSnapshot({...snapshot,settings:next},()=>setSettings(next),undefined,notice??{title:'Configuración guardada',description:'Los cambios se guardaron correctamente.'});
   const createSupplier=async(draft:Omit<Supplier,'id'>):Promise<Supplier>=>{
     const name=draft.name.trim();
     if(!name)throw new Error('El nombre del proveedor es obligatorio.');

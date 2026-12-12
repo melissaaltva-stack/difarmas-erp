@@ -1611,9 +1611,10 @@ test('the saved order format is used to print drafts and reprint pending orders'
  try{
   await expect.poll(()=>backend.patches.some(patch=>patch.settings?.documentLayouts?.order?.paper==='A5')).toBe(true);
   await expect(designer.getByRole('button',{name:'Guardando formato…',exact:true})).toBeDisabled();
-  await expect(page.getByRole('status').filter({hasText:'Formato guardado.'})).toHaveCount(0);
+  await expect(page.locator('.farmi-floating-toasts').getByRole('status').filter({hasText:'Formato guardado'})).toHaveCount(0);
  }finally{backend.release();}
- await expect(page.getByRole('status').filter({hasText:'Formato guardado.'})).toBeVisible();
+ await expect(page.locator('.farmi-floating-toasts').getByRole('status').filter({hasText:'Formato guardado'})).toHaveCount(1);
+ await expect(page.locator('.settings-notice').filter({hasText:'Formato guardado'})).toHaveCount(0);
  await designer.getByRole('combobox',{name:'Pedido para vista previa'}).selectOption({label:'PED-FORMATO-43'});
  await expect(preview).toContainText('Producto del pedido guardado');
  await expect(preview.getByRole('img',{name:'Logotipo'})).toBeVisible();
@@ -2192,7 +2193,8 @@ test('intelligent purchasing shortcut replaces priority restock and ranks out of
  await planner.getByRole('checkbox',{name:'Seleccionar Agotado menor',exact:true}).check();
  await planner.getByRole('spinbutton',{name:'Comprar Agotado menor',exact:true}).fill('1');
  await planner.getByRole('button',{name:'Agregar a la compra',exact:true}).click();
- await expect(planner.getByRole('status')).toContainText('Productos agregados al borrador');
+ await expect(modal.locator('.farmi-floating-toasts').getByRole('status').filter({hasText:'Productos en borrador'})).toBeVisible();
+ await expect(planner.locator('.settings-notice')).toHaveCount(0);
  await planner.getByRole('button',{name:/Ver borrador/}).click();
  await expect(page.getByRole('button',{name:'Quitar Agotado popular de la compra',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Quitar Agotado menor de la compra',exact:true})).toBeVisible();
@@ -2237,7 +2239,8 @@ test('simple intelligent purchasing supports bulk selection, optional settings a
  await planner.getByRole('checkbox',{name:'Seleccionar Agotado menor',exact:true}).check();
  await planner.getByRole('spinbutton',{name:'Comprar Agotado menor',exact:true}).fill('1');
  await planner.getByRole('button',{name:'Agregar a la compra',exact:true}).click();
- await expect(planner.getByRole('status')).toContainText('Productos agregados al borrador');
+ await expect(modal.locator('.farmi-floating-toasts').getByRole('status').filter({hasText:'Productos en borrador'})).toBeVisible();
+ await expect(planner.locator('.settings-notice')).toHaveCount(0);
  await planner.getByRole('button',{name:/Ver borrador/}).click();
  await expect(page.getByRole('button',{name:'Quitar Agotado popular de la compra',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Quitar Agotado menor de la compra',exact:true})).toBeVisible();
@@ -2843,7 +2846,7 @@ test('Nueva compra saves an order without stock or debt and receives it once fro
  await page.getByRole('button',{name:'Agregar '+product.name+' a la compra'}).click();
  await page.getByLabel('Fecha prevista de entrega',{exact:true}).fill('2026-12-15');
  await page.getByRole('button',{name:'Guardar orden de compra',exact:true}).click();
- await expect(page.getByRole('status').filter({hasText:/Orden de compra.*guardada/})).toBeVisible();
+ await expect(page.locator('.farmi-floating-toasts').getByRole('status').filter({hasText:'Operación guardada'})).toBeVisible();
  expect(fixture.purchaseLogistics).toHaveLength(1);
  expect(fixture.purchaseLogistics[0]).toMatchObject({status:'Confirmada',supplier:'Proveedor A',total:10,invoiceNumber:''});
  expect(fixture.products[0].stock).toBe(5);expect(fixture.purchases).toHaveLength(0);expect(fixture.payables??[]).toHaveLength(0);
@@ -2855,10 +2858,10 @@ test('Nueva compra saves an order without stock or debt and receives it once fro
  await history.getByLabel('N.º de factura del proveedor',{exact:true}).fill('AUDIT-OC-INTEGRADA');
  await history.getByLabel('Fecha de factura',{exact:true}).fill('2026-12-15');
  await history.getByRole('button',{name:'Guardar',exact:true}).click();
- await expect(history.getByRole('status').filter({hasText:'Registro guardado.'})).toBeVisible();
+ await expect(history.locator('.farmi-floating-toasts').getByRole('status').filter({hasText:'Operación guardada'})).toBeVisible();
  await history.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
  await history.getByRole('button',{name:'Confirmar recepción',exact:true}).click();
- await expect(history.getByRole('status').filter({hasText:'Recepción confirmada por el servidor.'})).toBeVisible();
+ await expect(history.locator('.farmi-floating-toasts').getByRole('status').filter({hasText:'Operación guardada'})).toBeVisible();
  expect(fixture.purchaseLogistics[0].status).toBe('Recibida');expect(fixture.products[0].stock).toBe(6);expect(fixture.purchases).toHaveLength(1);
  await history.getByRole('button',{name:'Ver '+fixture.purchaseLogistics[0].procurement.orderNumber,exact:true}).click();
  await expect(history.getByRole('button',{name:'Recibir mercancía',exact:true})).toBeDisabled();
@@ -3548,7 +3551,8 @@ test('POS registers missing products in a compact modal',async({page})=>{
  await modal.getByLabel('Cantidad solicitada').fill('2');
  await modal.getByRole('button',{name:'Guardar solicitud',exact:true}).click();
  await expect(modal).toHaveCount(0);
- await expect(page.getByRole('status').filter({hasText:'Solicitud añadida correctamente.'})).toBeVisible();
+ await expect(page.locator('.farmi-floating-toasts').getByRole('status').filter({hasText:'Cambios guardados'})).toBeVisible();
+ await expect(page.locator('.pos-missing-success')).toHaveCount(0);
  await expect.poll(()=>fixture.missingProductRequests.length).toBe(1);
  expect(fixture.missingProductRequests[0]).toMatchObject({name:'Producto solicitado de auditoría',quantity:2,status:'Pendiente'});
  expect(fixture.products[0].stock).toBe(5);

@@ -1,5 +1,6 @@
 import {normalizeFloatingAlertPreferences,floatingKindEnabled,type FloatingAlertPreferences} from '../services/systemPreferences';
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
 import {CheckCircle2,AlertTriangle,XCircle,Info,X} from 'lucide-react';
 import type {FarmiAlert} from '../services/notificationService';
 import {alertKey,batchFloatingAlerts,enqueueFloatingAlerts,FLOATING_FEEDBACK_EVENT,type AlertToast} from '../services/floatingAlerts';
@@ -29,15 +30,18 @@ export function FloatingAlerts({model,rows,unread,syncError,onNavigate,preferenc
  const seen=useRef(new Set<string>());
  const [syncDismissed,setSyncDismissed]=useState(false);
  const host=useRef<HTMLElement>(null);
+ const [modalTarget,setModalTarget]=useState<HTMLDialogElement|null>(null);
+ useLayoutEffect(()=>{const root=document.querySelector('#root .app');if(!root)return;const update=()=>{const dialogs=Array.from(root.querySelectorAll<HTMLDialogElement>('dialog:modal'));setModalTarget(current=>{const next=dialogs[dialogs.length-1]??null;return current===next?current:next;});};update();const observer=new MutationObserver(update);observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});return()=>observer.disconnect();},[]);
  const {push,dismiss,toasts}=model;
  useEffect(()=>{push(batchFloatingAlerts(unread,seen.current));},[unread,push]);
  useEffect(()=>{if(!syncError)setSyncDismissed(false);},[syncError]);
- useLayoutEffect(()=>{const header=document.querySelector<HTMLElement>('#root .app .topbar');if(!header)return;const update=()=>host.current?.style.setProperty('--farmi-toast-top',Math.max(8,header.getBoundingClientRect().bottom+10)+'px');update();const observer=new ResizeObserver(update);observer.observe(header);window.addEventListener('resize',update);window.addEventListener('scroll',update,true);return()=>{observer.disconnect();window.removeEventListener('resize',update);window.removeEventListener('scroll',update,true);};},[]);
+ useLayoutEffect(()=>{const header=document.querySelector<HTMLElement>('#root .app .topbar');if(!header)return;const update=()=>host.current?.style.setProperty('--farmi-toast-top',Math.max(8,header.getBoundingClientRect().bottom+10)+'px');update();const observer=new ResizeObserver(update);observer.observe(header);window.addEventListener('resize',update);window.addEventListener('scroll',update,true);return()=>{observer.disconnect();window.removeEventListener('resize',update);window.removeEventListener('scroll',update,true);};},[modalTarget]);
  const activeKeys=new Set(rows.map(alertKey));
  const active=toasts.filter(t=>floatingKindEnabled(prefs,t.kind)&&(!t.sources||t.sources.some(k=>activeKeys.has(k))));
  const showSync=syncError&&!syncDismissed;
  const visible=active.slice(0,Math.max(0,prefs.maxVisible-(showSync?1:0)));
  const syncToast:AlertToast={id:'sync-error',kind:'error',title:'Error de sincronización',description:'No se confirmó la conexión con el sistema central. Revisa el aviso de sincronización antes de repetir una operación.'};
- return <aside ref={host} className={"farmi-floating-toasts no-print "+(prefs.position==="bottom-right"?"farmi-floating-toasts-bottom":"")} aria-label="Alertas flotantes">{showSync&&<Toast toast={syncToast} seconds={prefs.noticeSeconds} onClose={()=>setSyncDismissed(true)}/>}
+ const content=<aside ref={host} className={"farmi-floating-toasts no-print "+(prefs.position==="bottom-right"?"farmi-floating-toasts-bottom":"")} aria-label="Alertas flotantes">{showSync&&<Toast toast={syncToast} seconds={prefs.noticeSeconds} onClose={()=>setSyncDismissed(true)}/>}
  {visible.map(t=><Toast key={t.id} toast={t} seconds={t.kind==='success'?prefs.successSeconds:prefs.noticeSeconds} onClose={()=>dismiss(t.id)} onNavigate={t.target?()=>{dismiss(t.id);onNavigate(t.target!);}:undefined}/>)}</aside>;
+ return modalTarget?.isConnected?createPortal(content,modalTarget):content;
 }

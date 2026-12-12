@@ -38,7 +38,7 @@ function normalizeFiscalRange(value:string|undefined):string {
   return digits.length>8?digits.slice(-8):digits;
 }
 
-export function Settings({settings,setSettings,saveDocumentSettings,userEmail,userId,orders,customers,canManageBackups=false,canEditPreferences=false,goalSettings}:{canEditPreferences?:boolean;goalSettings?:ReactNode;canManageBackups?:boolean;settings:ErpSettings;setSettings:(s:ErpSettings)=>void;saveDocumentSettings:(s:ErpSettings)=>Promise<boolean>;userEmail:string;userId:string;orders:OrderRecord[];customers:Customer[]}) {
+export function Settings({settings,setSettings,saveDocumentSettings,userEmail,userId,orders,customers,canManageBackups=false,canEditPreferences=false,goalSettings}:{canEditPreferences?:boolean;goalSettings?:ReactNode;canManageBackups?:boolean;settings:ErpSettings;setSettings:(s:ErpSettings)=>void;saveDocumentSettings:(s:ErpSettings,notice?:{title:string;description:string})=>Promise<boolean>;userEmail:string;userId:string;orders:OrderRecord[];customers:Customer[]}) {
   const [tab,setTab]=useState<'empresa'|'documentos'|'usuarios'|'sistema'|'monedas'|'locations'|'backups'|'preferences'>('documentos');
   const [selected,setSelected]=useState<DocumentTemplate['id']|'cotizacion'>('factura');
   const [notice,setNotice]=useState('');
@@ -257,7 +257,7 @@ export function Settings({settings,setSettings,saveDocumentSettings,userEmail,us
     {notice&&<div className="settings-notice" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Cerrar aviso">×</button></div>}
     {tab==='documentos'&&<DocumentDesigner settings={settings} orders={orders} customers={customers} onSave={async next=>{
       setNotice('');
-      const saved=await saveDocumentSettings(next);
+      const saved=await saveDocumentSettings(next,{title:'Formato guardado',description:'El formato de documento se guardó correctamente.'});
       if(!saved)setNotice('No se confirmó el guardado del formato. Revisa la sincronización.');
       return saved;
     }}/>}
