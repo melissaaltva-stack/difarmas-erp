@@ -1166,9 +1166,58 @@
  #root .app .customer-crm-summary>div{flex:1;min-width:180px;display:grid;gap:3px;}
  #root .app .customer-crm-summary small{color:var(--farmi-ui-caption);font-size:12px;}
  #root .app .customer-crm-summary button{min-height:34px;}
- #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table{min-width:1450px!important;table-layout:auto!important;}
- #root .app .customer-crm-integrated :is(td,th):last-child{min-width:120px!important;}
- #root .app .customer-crm-integrated :is(td,th):nth-child(8),#root .app .customer-crm-integrated :is(td,th):nth-child(9),#root .app .customer-crm-integrated :is(td,th):nth-child(10){min-width:115px!important;}
+ /* The integrated directory fits the workspace instead of forcing a
+    horizontal scroll. All columns remain present and text may wrap. */
+ #root .app .customers-page.directory-page>.directory-table{container-type:inline-size;min-width:0;max-width:100%;}
+ #root .app .customers-page.directory-page>.directory-table table.farmi-table{width:100%!important;min-width:0!important;max-width:100%!important;table-layout:fixed!important;}
+ #root .app .customers-page.directory-page>.directory-table table.farmi-table :is(th,td):nth-child(n){min-width:0!important;max-width:none!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important;padding-inline:4px!important;box-sizing:border-box;}
+ #root .app .customers-page.directory-page>.directory-table table.farmi-table th{font-size:11px!important;line-height:1.25!important;letter-spacing:0!important;}
+ #root .app .customers-page.directory-page>.directory-table table.farmi-table td{font-size:12px!important;line-height:1.35!important;}
+ #root .app .customers-page.directory-page>.directory-table table.farmi-table td small{font-size:10px!important;white-space:normal!important;overflow-wrap:anywhere!important;}
+ #root .app .customers-page.directory-page>.directory-table table.farmi-table th:nth-child(1){width:9%!important;}
+ #root .app .customers-page.directory-page>.directory-table table.farmi-table th:nth-child(2){width:19%!important;}
+ #root .app .customers-page.directory-page>.directory-table table.farmi-table th:nth-child(3){width:16%!important;}
+ #root .app .customers-page.directory-page>.directory-table table.farmi-table th:nth-child(4){width:15%!important;}
+ #root .app .customers-page.directory-page>.directory-table table.farmi-table th:nth-child(5){width:11%!important;}
+ #root .app .customers-page.directory-page>.directory-table table.farmi-table th:nth-child(6){width:11%!important;}
+ #root .app .customers-page.directory-page>.directory-table table.farmi-table th:nth-child(7){width:9%!important;}
+ #root .app .customers-page.directory-page>.directory-table table.farmi-table th:last-child{width:10%!important;}
+ #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(1){width:8%!important;}
+ #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(2){width:15%!important;}
+ #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(3){width:10%!important;}
+ #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(4){width:11%!important;}
+ #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(5){width:9%!important;}
+ #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(6){width:8%!important;}
+ #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(7){width:6%!important;}
+ #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(8){width:9%!important;}
+ #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(9){width:9%!important;}
+ #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(10){width:7%!important;}
+ #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:last-child{width:8%!important;}
+ #root .app .customers-page.directory-page>.directory-table .farmi-column-heading{gap:2px;white-space:normal!important;}
+ #root .app .customers-page.directory-page>.directory-table .farmi-column-heading>span{white-space:normal!important;overflow-wrap:anywhere!important;}
+ #root .app .customers-page.directory-page>.directory-table .farmi-column-trigger{flex:0 0 15px!important;width:15px!important;min-width:15px!important;}
+ #root .app .customers-page.directory-page>.directory-table .product-cell{min-width:0;gap:4px;}
+ #root .app .customers-page.directory-page>.directory-table .product-cell>div:last-child{min-width:0;white-space:normal;overflow-wrap:anywhere;}
+ #root .app .customers-page.directory-page>.directory-table .customer-avatar{width:24px;height:24px;flex:0 0 24px;}
+ #root .app .customers-page.directory-page>.directory-table :is(.customer-code,.stock,.customer-term){min-width:0;max-width:100%;box-sizing:border-box;padding:3px 4px;white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important;font-size:10px!important;}
+ #root .app .customers-page.directory-page>.directory-table .customer-actions{min-width:0!important;max-width:100%;flex-wrap:wrap!important;gap:3px!important;}
+ #root .app .customers-page.directory-page>.directory-table .customer-actions>.icon-btn{width:25px!important;height:25px!important;min-width:25px!important;min-height:25px!important;flex:0 0 25px!important;}
+ @container (max-width:1050px){
+  #root .app .customers-page.directory-page>.directory-table .customer-avatar{display:none;}
+  #root .app .customers-page.directory-page>.directory-table table.farmi-table td{font-size:11px!important;}
+ }
+ /* At phone/tablet widths preserve all fields and column filter buttons:
+    stack each row in a compact two-column layout rather than clipping. */
+ @container (max-width:740px){
+  #root .app .customers-page.directory-page>.directory-table table.farmi-table{display:block;}
+  #root .app .customers-page.directory-page>.directory-table table.farmi-table :is(thead,tbody){display:block;width:100%;}
+  #root .app .customers-page.directory-page>.directory-table table.farmi-table :is(thead,tbody)>tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;border-bottom:1px solid var(--farmi-ui-line);}
+  #root .app .customers-page.directory-page>.directory-table table.farmi-table :is(th,td):nth-child(n){display:block;width:auto!important;padding:5px 8px!important;}
+  #root .app .customers-page.directory-page>.directory-table table.farmi-table th:last-child{display:none;}
+  #root .app .customers-page.directory-page>.directory-table table.farmi-table td:last-child{grid-column:1/-1;}
+  #root .app .customers-page.directory-page>.directory-table table.farmi-table td[data-label]::before{content:attr(data-label);display:block;font-size:10px;font-weight:650;color:var(--farmi-ui-caption);margin-bottom:2px;}
+  #root .app .customers-page.directory-page>.directory-table .customer-actions{justify-content:flex-end;}
+ }
  #root .app .customer-crm-integrated .customer-crm-due{color:var(--farmi-ui-danger-ink);font-weight:650;}
- #root .app .customers-page.directory-page .customer-actions:has(button[title="Seguimiento comercial"]){min-width:102px;}
+
 }

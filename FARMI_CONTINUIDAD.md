@@ -1,3 +1,6 @@
+## 12 diciembre — compactación del registro integrado de clientes
+- Se elimina el ancho mínimo forzado de 1450 px del CRM y de 1060 px del listado normal. Distribución porcentual fija, encabezados y textos con ajuste de línea, acciones compactas con salto de línea; disposición adaptable en pantallas estrechas. Se conservan las columnas, filtros, exportación y datos. Validación visual pendiente; producción intacta.
+
 ## 12 diciembre — corrección definitiva de la comparación de rutas del CRM
 - El preview c415997 falló de nuevo con TS2367. El diagnóstico apunta a la comparación de nav.find dentro de la última rama del render: tras descartar los módulos renderizados, TypeScript infería únicamente la ruta antigua crm_comercial, que no existe en nav. Se sustituye esa búsqueda por workspaceLabel(requested), fuera de la reducción de tipos de la rama; canonicalWorkspace devuelve Exclude<Module,'crm_comercial'>. Sin cambiar datos ni permisos. CI/preview pendientes de confirmación.
 
