@@ -1,8 +1,8 @@
 /* Shared screen layout for invoices, quotations and orders. No print changes. */
 @media screen {
  #root .app .sales-document-page {min-width:0;display:block;--document-gap:8px}
- #root .app .sales-document-page .sales-document-shortcuts {display:flex;align-items:center;justify-content:flex-start;gap:8px;min-width:0;margin:0 0 8px!important;padding:0;flex-wrap:wrap}
- #root .app .sales-document-page .sales-document-shortcuts .orders-pending-shortcut {min-height:44px;flex:0 1 auto;margin:0}
+ #root .app .sales-document-page .sales-document-shortcuts {min-width:0;margin:0 0 8px!important;padding:0;}
+ #root .app .sales-document-page .sales-document-shortcuts .orders-pending-shortcut {margin:0;}
  #root .app .sales-document-page .sales-document-workspace {border:0!important;box-shadow:none!important;background:transparent!important;padding:0!important;overflow:visible!important;margin:0!important;border-radius:0!important;min-width:0}
  #root .app .sales-document-page .sales-document-workspace>.orders-tab-content {padding:0!important;margin:0;min-width:0}
  #root .app .sales-document-page .orders-tab-panel {min-width:0}
@@ -67,7 +67,7 @@
  #root .app .sales-document-page .invoice-layout>.card:first-child .invoice-customer-field .customer-search-row>.register-customer-icon{grid-column:2!important;grid-row:1}
  #root .app .sales-document-page .invoice-layout>.card:first-child .invoice-customer-field .customer-search-row>.invoice-payment-inline{grid-column:1/-1!important;grid-row:2}
  #root .app .sales-document-page .invoice-layout>.card,#root .app .sales-document-page .invoice-cart,#root .app .sales-document-page .invoice-notes-card {padding:10px!important}
- #root .app .sales-document-page .sales-document-shortcuts .orders-pending-shortcut {flex:1 1 140px;min-width:0}
+
  #root .app .sales-document-page .invoice-cart .invoice-actions button {flex:1 1 135px;min-height:40px!important;height:auto!important;white-space:normal}
  }
 }

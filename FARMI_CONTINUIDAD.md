@@ -1,3 +1,6 @@
+## 12 diciembre — botones superiores de Factura estándar, Pedidos y Cotizaciones
+- Se aplica la misma cuadrícula y estilos de tarjetas de Inventario e Inteligencia 360 a los accesos superiores de los tres documentos de venta. Se conservan iconos, textos, contadores, estados deshabilitados, permisos y acciones de apertura. Se unifica el estado expandido con el resaltado activo y se retiran reglas de tamaño específicas de documentos. CI/preview y validación visual pendientes; producción intacta.
+
 ## 12 diciembre — accesos superiores de Inteligencia 360
 - Se reutiliza el diseño de las tarjetas de secciones de Inventario (mismas clases y regla compartida de cuadrícula 4/2/1 columnas, iconos, descripción, estado seleccionado y tema). Se retiran los estilos propios de los botones de navegación de Inteligencia 360. Se conservan las secciones condicionales, selección, filtros y montaje diferido. CI/preview y comprobación visual pendientes; producción intacta.
 
