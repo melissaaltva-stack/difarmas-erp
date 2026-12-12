@@ -1,7 +1,8 @@
 import {describe,it,expect} from 'vitest';
-import {addWorkspaceTab,removeWorkspaceTab} from './workspaceTabs';
+import {addWorkspaceTab,removeWorkspaceTab,canonicalWorkspace} from './workspaceTabs';
 import type {Module} from '../domain/types';
 describe('internal Farmi workspaces',()=>{
+ it('normalizes legacy CRM navigation to the single customer directory',()=>{expect(canonicalWorkspace('crm_comercial')).toBe('clientes');expect(canonicalWorkspace('clientes')).toBe('clientes');expect(canonicalWorkspace('ventas')).toBe('ventas');expect(addWorkspaceTab(['clientes'],canonicalWorkspace('crm_comercial'))).toEqual(['clientes']);});
  const five:Module[]=['ventas','inventario','compras','facturacion_estandar','clientes'];
  it('opens each module once and keeps its position',()=>{expect(addWorkspaceTab([],'inventario')).toEqual(['inventario']);expect(addWorkspaceTab(five,'ventas')).toBe(five);});
  it('never creates a Dashboard tab, even at the limit',()=>{expect(addWorkspaceTab([],'dashboard')).toEqual([]);expect(addWorkspaceTab(five,'dashboard')).toBe(five);});

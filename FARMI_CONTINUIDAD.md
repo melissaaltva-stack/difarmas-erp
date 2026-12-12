@@ -1,3 +1,6 @@
+## 12 diciembre — corrección de compilación CRM integrado
+- El preview 476fc1b falló con TS2367 en App.tsx (comparación con la antigua ruta crm_comercial). Se centraliza el alias de navegación en canonicalWorkspace, con tipo Module explícito y resolución previa al renderizado; se elimina la etiqueta separada y se añade prueba de alias sin duplicación de pestañas. Se mantiene la comprobación de permisos CRM original, sin alterar registros ni producción. CI/preview pendientes de confirmación.
+
 ## 12 diciembre — CRM integrado en Registros de clientes
 - Se elimina la vista/pestaña separada del CRM: el registro de clientes conserva un único buscador, filtros, tabla, paginación y exportación. Se añaden filtros de segmento/vendedor, resumen de contactos/recompra, columnas comerciales opcionales, exportación de datos comerciales y acción por fila para historial y nuevo seguimiento. Reutiliza el cálculo y formulario del CRM por ID; permanece limitado a administradores autorizados no demo, sin cambiar permisos ni datos. Registros inactivos conservados sin seguimiento activo. CI/preview y validación visual pendientes. Producción y base de datos intactas.
 
