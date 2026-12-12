@@ -142,7 +142,7 @@
     overflow-y: auto;
     overflow-x: hidden;
     min-width: 0;
-    padding-inline: 0 4px;
+    padding-inline: 6px;
   }
   #root .app.app .product-edit-modal.modal :is(.barcode-field,.product-name-image-row) {
     display: grid !important;

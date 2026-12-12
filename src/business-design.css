@@ -892,7 +892,7 @@
 @media screen{
  #root .app .product-edit-modal.modal{display:flex!important;flex-direction:column!important;gap:0!important;overflow:hidden!important;}
  #root .app .product-edit-modal.modal > :is(.modal-head,[role="tablist"]){flex:0 0 auto;min-width:0;}
- #root .app .product-edit-modal.modal > .product-edit-scroll-body{flex:1 1 0;min-height:0;min-width:0;width:100%;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scroll-padding-block:8px;overscroll-behavior:contain;padding:0 5px 8px 0;box-sizing:border-box;}
+ #root .app .product-edit-modal.modal > .product-edit-scroll-body{flex:1 1 0;min-height:0;min-width:0;width:100%;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scroll-padding-block:8px;overscroll-behavior:contain;padding:4px 8px 8px;scrollbar-gutter:stable;box-sizing:border-box;}
  #root .app .product-edit-scroll-body::-webkit-scrollbar{display:block;width:7px;}
  #root .app .product-edit-scroll-body::-webkit-scrollbar-thumb{background:var(--farmi-ui-line);border-radius:6px;}
  #root .app .product-edit-modal.modal > .product-edit-footer{position:static!important;inset:auto!important;flex:0 0 auto;z-index:auto!important;display:flex!important;align-items:center;justify-content:space-between!important;gap:8px!important;flex-wrap:wrap;margin:0!important;padding:8px 0 0!important;background:var(--farmi-ui-paper)!important;border-top:1px solid var(--farmi-ui-line);}
@@ -1147,4 +1147,16 @@
  #root .app.app [data-farmi-resizing]{user-select:none;transition:none!important;}
  #root .app.app [data-farmi-resize-edge],#root .app.app [data-farmi-resize-edge] *:not(button,input,select,textarea,a,label){cursor:var(--farmi-resize-cursor)!important;}
  #root .app.app [data-farmi-sized] :is(.table-wrap,.table-scroll,.product-edit-scroll-body){min-width:0;max-width:100%;overflow:auto;}
+}
+
+/* Product editor: preserve an inner safe gutter for borders and focus rings,
+   including when the window is resized; keep wide tables locally scrollable. */
+@media screen{
+ #root .app.app .product-edit-modal.modal > .product-edit-scroll-body{padding-inline:8px;max-width:100%;margin-inline:0;box-sizing:border-box;overflow-x:hidden;}
+ #root .app.app .product-edit-modal.modal > .product-edit-scroll-body > :is(.barcode-field,.form-grid,.product-prices-section,.card,.product-data-section){min-width:0;max-width:100%;box-sizing:border-box;margin-inline:0;}
+ #root .app.app .product-edit-modal .form-grid > :is(label,.product-supplier-field,.product-name-image-row){min-width:0;max-width:100%;box-sizing:border-box;}
+ #root .app.app .product-edit-modal .product-supplier-control{min-width:0;max-width:100%;}
+ #root .app.app .product-edit-modal .product-edit-scroll-body:focus-visible{outline:2px solid var(--farmi-ui-primary,#16856b);outline-offset:-2px;border-radius:4px;}
+ #root .app.app .product-edit-modal[data-farmi-sized] > .product-edit-scroll-body{overflow-x:hidden!important;overflow-y:auto!important;}
+ #root .app.app .product-edit-modal .pricing-table-scroll{max-width:100%;min-width:0;overflow-x:auto;}
 }

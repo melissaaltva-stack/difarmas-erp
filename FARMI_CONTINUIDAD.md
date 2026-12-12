@@ -1,3 +1,6 @@
+## 12 diciembre — margen interior del editor de productos
+- El cuerpo desplazable de Nuevo/Editar producto tenía 0 px de relleno izquierdo y recortaba los bordes/indicadores de enfoque. Se añade espacio interior simétrico, reserva para la barra de desplazamiento y límites de ancho de los campos, también al redimensionar. En móvil se conserva un margen compacto. Sin modificar dimensiones predeterminadas de la ventana ni lógica de productos. Validación visual pendiente; producción intacta.
+
 ## 12 diciembre — corrección de compilación de listas desplegables
 - Los despliegues f8c7f3a y 5269604 fallaron en compilación. Vercel confirmó TS2322: HTMLElement.hidden admite boolean o 'until-found'; se normaliza explícitamente a boolean para DropdownOption. Se conserva el diseño aprobado. CI y nuevo preview pendientes de comprobación; producción intacta.
 
