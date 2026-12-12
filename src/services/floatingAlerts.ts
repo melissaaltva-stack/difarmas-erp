@@ -3,6 +3,13 @@ export type ToastKind='success'|'warning'|'error'|'info';
 export type AlertToast={id:string;kind:ToastKind;title:string;description:string;target?:FarmiAlert['target'];sources?:string[]};
 export const alertKey=(a:FarmiAlert)=>JSON.stringify([a.id,a.version]);
 export const MAX_FLOATING_ALERTS=4;
+export const FLOATING_FEEDBACK_EVENT='farmi:operation-feedback';
+/** For actions outside the ERP snapshot persistence flow. Do not announce a remote save before confirmation. */
+export function publishFloatingFeedback(kind:ToastKind,title:string,description:string){
+ if(typeof window==='undefined')return;
+ const toast:AlertToast={id:JSON.stringify([kind,title,description]),kind,title,description};
+ window.dispatchEvent(new CustomEvent<AlertToast>(FLOATING_FEEDBACK_EVENT,{detail:toast}));
+}
 const rank:Record<ToastKind,number>={error:0,success:1,warning:2,info:3};
 export function alertKind(a:FarmiAlert):ToastKind{
  if(a.priority==='Crítica')return 'error';

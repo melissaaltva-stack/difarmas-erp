@@ -1,3 +1,4 @@
+import {publishFloatingFeedback} from '../services/floatingAlerts';
 import { useEffect, useRef, useState } from 'react';
 import { DatabaseBackup, Download, RefreshCw, ShieldCheck } from 'lucide-react';
 import { requireSupabase } from '../services/supabaseClient';
@@ -17,7 +18,7 @@ export function BackupSettings(){
  const [history,setHistory]=useState<BackupHistory|null>(null);
  const [busy,setBusy]=useState('');
  const [error,setError]=useState('');
- const [notice,setNotice]=useState('');
+ const ;
  const [kind,setKind]=useState('all');
  const [from,setFrom]=useState('');
  const [to,setTo]=useState('');
@@ -31,7 +32,7 @@ export function BackupSettings(){
  };
  const run=async(action:string,operation:()=>Promise<void>)=>{
   if(running.current)return;
-  running.current=true;setBusy(action);setError('');setNotice('');
+  running.current=true;setBusy(action);setError('');
   try{await operation();}catch(cause){if(mounted.current)setError(errorText(cause));}
   finally{running.current=false;if(mounted.current)setBusy('');}
  };
@@ -39,7 +40,7 @@ export function BackupSettings(){
  const create=()=>run('create',async()=>{
   const {error}=await requireSupabase().rpc('farmi_create_backup');
   if(error)throw error;
-  if(mounted.current)setNotice('Respaldo manual creado correctamente.');
+  if(mounted.current)publishFloatingFeedback('success','Respaldo creado','Respaldo manual creado correctamente.');
   await load();
  });
  const download=(row:BackupRow)=>{
@@ -52,7 +53,7 @@ export function BackupSettings(){
    const url=URL.createObjectURL(blob);
    const anchor=document.createElement('a');anchor.href=url;anchor.download='Farmi-respaldo-'+row.created_at.slice(0,10)+'-'+row.id+'.json';
    document.body.appendChild(anchor);anchor.click();anchor.remove();window.setTimeout(()=>URL.revokeObjectURL(url),60000);
-   if(mounted.current)setNotice('Respaldo preparado para descargar.');
+   if(mounted.current)publishFloatingFeedback('info','Respaldo preparado','El respaldo está preparado para descargar.');
   });
  };
  const rows=(history?.backups??[]).filter(row=>{
@@ -62,7 +63,7 @@ export function BackupSettings(){
  const pagination=useListPagination(rows,JSON.stringify([kind,from,to]));
  return <section className="card settings-editor farmi-backup-settings">
   <div className="settings-section-head"><div><h3><DatabaseBackup size={18}/> Copias de seguridad</h3></div><div className="backup-actions"><button type="button" className="secondary" disabled={!!busy} onClick={()=>void run('history',load)} title="Actualizar historial"><RefreshCw size={15}/> Actualizar</button><button type="button" className="primary" disabled={!!busy||!history} onClick={()=>void create()}><DatabaseBackup size={15}/>{busy==='create'?'Creando respaldo…':'Crear respaldo'}</button></div></div>
-  {error&&<p className="form-error" role="alert">{error}</p>}{notice&&<p className="settings-notice" role="status">{notice}</p>}
+  {error&&<p className="form-error" role="alert">{error}</p>}
   {busy==='history'&&!history&&<p role="status" className="muted">Consultando respaldos…</p>}
   {history&&<><div className="backup-summary">
    <div><small>Respaldo automático</small><strong>{history.scheduled?'Cada 6 horas':'Desactivado'}</strong></div>

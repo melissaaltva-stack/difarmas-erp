@@ -2,12 +2,13 @@ import {normalizeFloatingAlertPreferences,floatingKindEnabled,type FloatingAlert
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {CheckCircle2,AlertTriangle,XCircle,Info,X} from 'lucide-react';
 import type {FarmiAlert} from '../services/notificationService';
-import {alertKey,batchFloatingAlerts,enqueueFloatingAlerts,type AlertToast} from '../services/floatingAlerts';
+import {alertKey,batchFloatingAlerts,enqueueFloatingAlerts,FLOATING_FEEDBACK_EVENT,type AlertToast} from '../services/floatingAlerts';
 export function useFloatingAlerts(){
  const [toasts,setToasts]=useState<AlertToast[]>([]);
  const dismiss=useCallback((id:string)=>setToasts(old=>old.filter(t=>t.id!==id)),[]);
  const push=useCallback((items:AlertToast[])=>{if(items.length)setToasts(old=>enqueueFloatingAlerts(old,items));},[]);
  const success=useCallback((title:string,description:string)=>push([{id:JSON.stringify(['success',title,description]),kind:'success',title,description}]),[push]);
+ useEffect(()=>{const receive=(event:Event)=>{const toast=(event as CustomEvent<AlertToast>).detail;if(toast)push([toast]);};window.addEventListener(FLOATING_FEEDBACK_EVENT,receive);return()=>window.removeEventListener(FLOATING_FEEDBACK_EVENT,receive);},[push]);
  return {toasts,dismiss,push,success};
 }
 type Model=ReturnType<typeof useFloatingAlerts>;

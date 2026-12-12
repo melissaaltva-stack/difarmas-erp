@@ -41,7 +41,7 @@ export function Finance({historicalAccess=false,section='resumen',hideSectionHea
   },[refundOpen,section]);
   useEffect(()=>{if(section!=='resumen')setRefundOpen(false);},[section]);
   const canWrite=canWriteFinance(remoteReady,syncStatus)&&!saving;
-  const persist=async(patch:Parameters<SaveFinance>[0])=>{if(!canWrite||savingRef.current)return false;savingRef.current=true;setSaving(true);setNotice('Confirmando guardado…');try{const ok=await saveFinance(patch);setNotice(ok?'Operación confirmada.':'No se confirmó la operación. Verifica la sincronización antes de repetir.');return ok;}catch{setNotice('No se confirmó la operación.');return false;}finally{savingRef.current=false;setSaving(false);}};
+  const persist=async(patch:Parameters<SaveFinance>[0])=>{if(!canWrite||savingRef.current)return false;savingRef.current=true;setSaving(true);setNotice('Confirmando guardado…');try{const ok=await saveFinance(patch);setNotice(ok?'':'No se confirmó la operación. Verifica la sincronización antes de repetir.');return ok;}catch{setNotice('No se confirmó la operación.');return false;}finally{savingRef.current=false;setSaving(false);}};
   const paymentLocks=useRef<Set<string>>(new Set()); const closingRef=useRef(false); const [isClosing,setIsClosing]=useState(false);
   const lastFinanceIds=useRef({expense:0,movement:0,closure:0,transaction:0});
   const nextFinanceId=(kind:keyof typeof lastFinanceIds.current,rows:{id:number}[])=>{const highest=rows.reduce((max,row)=>Math.max(max,Number(row.id)||0),0);const next=Math.max(Date.now(),highest,lastFinanceIds.current[kind])+1;lastFinanceIds.current[kind]=next;return next;};
