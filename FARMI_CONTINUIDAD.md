@@ -1,3 +1,6 @@
+## 12 diciembre — encabezados uniformes en el listado de clientes
+- Se aplica una única tipografía de 11 px a encabezados con y sin filtro, con la misma altura de línea y peso; contenido 12 px y metadatos 10 px. Se acortan etiquetas visibles manteniendo nombres completos de filtros y exportaciones; se compactan celdas y acciones, sin recuperar el ancho mínimo forzado. El componente compartido permite alias opcionales de encabezado sin alterar los demás módulos. Validación visual pendiente; producción intacta.
+
 ## 12 diciembre — compactación del registro integrado de clientes
 - Se elimina el ancho mínimo forzado de 1450 px del CRM y de 1060 px del listado normal. Distribución porcentual fija, encabezados y textos con ajuste de línea, acciones compactas con salto de línea; disposición adaptable en pantallas estrechas. Se conservan las columnas, filtros, exportación y datos. Validación visual pendiente; producción intacta.
 
