@@ -1,0 +1,25 @@
+/* Same compact calendar in every Farmi date field. Native input remains intact. */
+@media screen {
+ #root .app input[type="date"]::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.8;}
+ #root .app[data-theme="dark"] input[type="date"]{color-scheme:dark;}
+ #root .app input[data-farmi-calendar-open]{border-color:var(--farmi-ui-primary,#167b61)!important;box-shadow:0 0 0 2px var(--farmi-pro-focus,#167b6122)!important;}
+ #root .app .farmi-calendar-popup{position:fixed;inset:auto;margin:0;padding:12px;box-sizing:border-box;min-width:0;min-height:0;border:1px solid var(--farmi-ui-line,#dce7e1);border-radius:10px;background:var(--farmi-ui-paper,#fff);color:var(--farmi-ui-ink,#263b33);box-shadow:0 8px 26px #102e2028;overflow:auto;overscroll-behavior:contain;display:none;z-index:2100;}
+ #root .app .farmi-calendar-popup:popover-open{display:flex;flex-direction:column;gap:8px;}
+ #root .app .farmi-calendar-header{display:grid;grid-template-columns:30px minmax(0,1fr) 76px 30px;gap:5px;align-items:center;padding-bottom:8px;border-bottom:1px solid var(--farmi-ui-line,#dce7e1);}
+ #root .app .farmi-calendar-popup select{box-sizing:border-box;width:100%!important;min-width:0!important;height:32px!important;min-height:32px!important;margin:0!important;padding:4px 23px 4px 6px!important;border-radius:6px!important;font-weight:600;}
+ #root .app .farmi-calendar-week,#root .app .farmi-calendar-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;}
+ #root .app .farmi-calendar-week span{display:grid;place-items:center;min-height:22px;font-weight:600;color:var(--farmi-ui-caption,#78877f);}
+ #root .app .farmi-calendar-popup button{box-sizing:border-box;display:inline-flex!important;align-items:center!important;justify-content:center!important;min-width:0!important;min-height:30px!important;height:32px!important;padding:0!important;margin:0!important;border:1px solid transparent!important;border-radius:6px!important;background:transparent!important;color:var(--farmi-ui-ink,#263b33)!important;box-shadow:none!important;font-weight:500;line-height:1;text-align:center!important;cursor:pointer;}
+ #root .app .farmi-calendar-popup .farmi-calendar-nav{width:30px!important;border-color:var(--farmi-ui-line,#dce7e1)!important;font-size:20px!important;color:var(--farmi-ui-secondary-ink,#167b61)!important;}
+ #root .app .farmi-calendar-popup .farmi-calendar-day{width:100%!important;}
+ #root .app .farmi-calendar-popup .farmi-calendar-day.is-outside{color:var(--farmi-ui-caption,#78877f)!important;opacity:.65;}
+ #root .app .farmi-calendar-popup button:hover:not(:disabled){background:var(--farmi-pro-head,#eef5f1)!important;}
+ #root .app .farmi-calendar-popup .farmi-calendar-day.is-today:not(.is-selected){border-color:var(--farmi-ui-primary,#167b61)!important;}
+ #root .app .farmi-calendar-popup .farmi-calendar-day.is-selected{background:var(--farmi-ui-primary,#167b61)!important;color:white!important;font-weight:700;opacity:1;}
+ #root .app .farmi-calendar-popup button:disabled{opacity:.35!important;cursor:not-allowed!important;}
+ #root .app .farmi-calendar-popup button:focus-visible{outline:2px solid var(--farmi-ui-primary,#167b61);outline-offset:1px;}
+ #root .app .farmi-calendar-footer{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--farmi-ui-line,#dce7e1);padding-top:8px;}
+ #root .app .farmi-calendar-footer button{padding:0 12px!important;color:var(--farmi-ui-secondary-ink,#167b61)!important;}
+ #root .app .farmi-calendar-footer .farmi-calendar-today{border-color:var(--farmi-ui-line,#dce7e1)!important;}
+}
+@media print{.farmi-calendar-popup{display:none!important;}}
