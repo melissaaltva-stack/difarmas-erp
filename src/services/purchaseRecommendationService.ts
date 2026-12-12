@@ -15,7 +15,26 @@ export type PurchaseRecommendation = {
   priority: 'Alta' | 'Media' | 'Baja';
   reason: string;
   limitedData: boolean;
+  soldLast60Days: number;
+  soldLast90Days: number;
+  rotationClass: 'Alta' | 'Media' | 'Baja' | 'Sin movimiento';
+  plannedCoverageDays: number;
+  rotationBasis: 'Lotes trazables' | 'Demanda observada' | 'Sin ventas';
 };
+
+/** Transparent initial thresholds, in base units; coverage is a maximum, not a mandatory quantity. */
+export function rotationPlanningPolicy(daily:number,coverage:number,daysToSale:number|null=null,tracedUnits=0,soldUnits=0,observedDays=60){
+  const validDaily=Number.isFinite(daily)&&daily>0?daily:0;
+  const cap=Number.isFinite(coverage)?Math.max(1,Math.floor(coverage)):30;
+  const reliable=daysToSale!==null&&Number.isFinite(daysToSale)&&daysToSale>=0&&tracedUnits>=5&&soldUnits>0&&tracedUnits/soldUnits>=0.5;
+  let rank=validDaily>=1?3:validDaily>=1/7?2:validDaily>0?1:0;
+  if(rank>0&&reliable&&daysToSale!==null){if(daysToSale>=45)rank=Math.min(rank,1);else if(daysToSale>14)rank=Math.min(rank,2);}
+  if(observedDays<14)rank=Math.min(rank,2);
+  const rotationClass=rank===3?'Alta':rank===2?'Media':rank===1?'Baja':'Sin movimiento';
+  const plannedCoverageDays=rank===3?cap:rank===2?Math.min(cap,21):rank===1?Math.min(cap,7):0;
+  const rotationBasis=rank===0?'Sin ventas':reliable?'Lotes trazables':'Demanda observada';
+  return {rotationClass,plannedCoverageDays,rotationBasis} as const;
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -31,7 +50,7 @@ function dateValue(value: string): number | null {
 export function buildPurchaseRecommendations(
   products: Product[],
   sales: SaleRecord[],
-  options: { asOf?: Date; historyDays?: number; leadTimeDays?: number; targetCoverageDays?: number; safetyDays?: number; adjustments?:SaleAdjustmentRecord[]; lots?:InventoryLot[] } = {},
+  options: { asOf?: Date; historyDays?: number; leadTimeDays?: number; targetCoverageDays?: number; safetyDays?: number; adaptiveCoverage?:boolean; adjustments?:SaleAdjustmentRecord[]; lots?:InventoryLot[] } = {},
 ): PurchaseRecommendation[] {
   const asOf = options.asOf ?? new Date();
   const historyDays = Math.max(1, options.historyDays ?? 60);
@@ -41,6 +60,8 @@ export function buildPurchaseRecommendations(
   const now=asOf.getTime(), cutoff=now-historyDays*DAY_MS, monthlyCutoff=now-30*DAY_MS;
   const soldByProduct = new Map<number, number>();
   const monthlySales = new Map<number, number>();
+  const sales60=new Map<number,number>(),sales90=new Map<number,number>();
+  const cutoff60=now-60*DAY_MS,cutoff90=now-90*DAY_MS;
   const firstSaleByProduct = new Map<number, number>();
   const firstReceipt = new Map<number,number>();
   const openingProducts = new Set<number>();
@@ -80,12 +101,14 @@ export function buildPurchaseRecommendations(
       firstSaleByProduct.set(line.productId,Math.min(firstSaleByProduct.get(line.productId)??timestamp,timestamp));
       units.set(line.productId,(units.get(line.productId)??0)+qty);
     }
-    if(timestamp<Math.min(cutoff,monthlyCutoff))continue;
+    if(timestamp<Math.min(cutoff,monthlyCutoff,cutoff90))continue;
     const changes=returned.get(sale.id);
     for(const [id,gross] of units){
       const net=Math.max(0,gross-(changes?.get(id)??0));
       if(timestamp>=cutoff)soldByProduct.set(id,(soldByProduct.get(id)??0)+net);
       if(timestamp>=monthlyCutoff)monthlySales.set(id,(monthlySales.get(id)??0)+net);
+      if(timestamp>=cutoff60)sales60.set(id,(sales60.get(id)??0)+net);
+      if(timestamp>=cutoff90)sales90.set(id,(sales90.get(id)??0)+net);
     }
     if(timestamp<cutoff)continue;
     // Rotation uses only actual lot allocations and real receipts. Adjusted sale/product
@@ -120,6 +143,8 @@ export function buildPurchaseRecommendations(
     const averageDaysToSale=traced&&traced.units>0?traced.daysWeighted/traced.units:null;
     const tracedSoldUnits=traced?.units??0;
     const limitedData=soldUnits===0||observedDays<Math.min(historyDays,14);
+    const policy=rotationPlanningPolicy(averageDailyDemand,targetCoverageDays,averageDaysToSale,tracedSoldUnits,soldUnits,observedDays);
+    const coverage=options.adaptiveCoverage?policy.plannedCoverageDays:targetCoverageDays;
     const daysOfStock = averageDailyDemand > 0 ? product.stock / averageDailyDemand : null;
     const stockLow = product.minStock>0&&product.stock <= product.minStock;
     const expiryDate = product.expiry ? dateValue(product.expiry + 'T12:00:00') : null;
@@ -131,8 +156,8 @@ export function buildPurchaseRecommendations(
     if (expiryRisk && !stockLow) continue;
 
     const targetStock = averageDailyDemand > 0
-      ? Math.max(product.minStock * 2, Math.ceil(averageDailyDemand * (leadTimeDays + targetCoverageDays + safetyDays)))
-      : Math.max(product.minStock * 2, product.minStock + 1);
+      ? Math.max(options.adaptiveCoverage?product.minStock:product.minStock * 2, Math.ceil(averageDailyDemand * (leadTimeDays + coverage + safetyDays)))
+      : options.adaptiveCoverage?product.minStock:Math.max(product.minStock * 2, product.minStock + 1);
     const suggestedQuantity = Math.max(0, Math.ceil(targetStock - product.stock));
     if (suggestedQuantity <= 0) continue;
     const projectedDays = daysOfStock === null ? null : Math.floor(daysOfStock);
@@ -145,10 +170,10 @@ export function buildPurchaseRecommendations(
     recommendations.push({
       product, soldUnits, soldLast30Days, averageMonthlyDemand, averageDaysToSale, tracedSoldUnits, observedDays, averageDailyDemand, daysOfStock, suggestedQuantity,
       estimatedCost: Number((suggestedQuantity * Math.max(0, product.cost)).toFixed(2)),
-      priority, reason, limitedData,
+      priority, reason, limitedData, soldLast60Days:sales60.get(product.id)??0,soldLast90Days:sales90.get(product.id)??0,...policy,plannedCoverageDays:coverage,
     });
   }
 
   const priorityOrder = { Alta: 0, Media: 1, Baja: 2 };
-  return recommendations.sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority] || (a.daysOfStock ?? Infinity) - (b.daysOfStock ?? Infinity));
+  return recommendations.sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority] || (a.daysOfStock ?? Infinity) - (b.daysOfStock ?? Infinity) || b.averageDailyDemand-a.averageDailyDemand);
 }
