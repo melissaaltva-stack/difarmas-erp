@@ -144,11 +144,11 @@ function ActiveApp({ userId, userEmail, userMetadata={}, userAppMetadata, signOu
     if(!addWorkspaceTab(workspaceRef.current.filter(isWorkspaceAllowed),module)){setWorkspaceNotice('Hay '+WORKSPACE_LIMIT+' módulos abiertos. Cierra una pestaña para abrir otra.');return false;}
     return true;
   };
-  const setActive=(module:Module)=>{
-    if(!canOpenWorkspace(module))return false;
+  const setActive=(module:Module):void=>{
+    if(!canOpenWorkspace(module))return;
     const next=addWorkspaceTab(workspaceRef.current.filter(isWorkspaceAllowed),module);
-    if(!next)return false;
-    workspaceRef.current=next;setWorkspaceTabs(next);setWorkspaceNotice('');setErpActive(module);return true;
+    if(!next)return;
+    workspaceRef.current=next;setWorkspaceTabs(next);setWorkspaceNotice('');setErpActive(module);
   };
   const confirmInvoiceImport=()=>canOpenWorkspace('facturacion_estandar')&&(!workspaceRef.current.includes('facturacion_estandar')||window.confirm('Facturación estándar ya está abierta. Cargar este documento puede sustituir el borrador actual. ¿Continuar?'));
   // Opening the billing menu expresses navigation intent. Begin authorized,
