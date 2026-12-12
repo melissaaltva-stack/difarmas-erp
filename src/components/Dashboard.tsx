@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {usePersonalPreferences} from './PersonalPreferences';
 import './Dashboard.css';
 import {dashboardWorkDays} from '../services/systemPreferences';
 import {calculateBreakEven} from '../services/breakEven';
@@ -16,6 +17,7 @@ const calendarDays = (count: number, end = new Date()) => Array.from({ length: c
 });
 
 export function Dashboard({ historicalAccess=false, products, sales, saleAdjustments, expenses, monthlyGoal, fixedExpenses, estimatedMargin, configuredWorkDays, lots, fefoProductIds }: { historicalAccess?:boolean; products: Product[]; sales: SaleRecord[]; saleAdjustments: SaleAdjustmentRecord[]; expenses: Expense[]; monthlyGoal: number; fixedExpenses: number; estimatedMargin?:number; configuredWorkDays?:number; lots: InventoryLot[]; fefoProductIds: number[] }) {
+  const {dashboard:blocks,chartDays}=usePersonalPreferences();
   const now = new Date();
   const monthKey = businessDateKey(now).slice(0,7);
   const events=salesEvents(sales,saleAdjustments);
@@ -42,7 +44,7 @@ export function Dashboard({ historicalAccess=false, products, sales, saleAdjustm
   const equilibriumLabel=(equilibrium.source==='actual'?'Margen real ':'Margen estimado ')+(equilibrium.margin*100).toLocaleString('es-HN',{maximumFractionDigits:2})+'%';
   const goalRemaining = Math.max(0, goal - salesTotal);
 
-  const days = calendarDays(7, new Date(todayKey+'T12:00:00'));
+  const days = calendarDays(chartDays, new Date(todayKey+'T12:00:00'));
   const salesByDay = new Map<string, number>();
   for (const sale of events) {
     const key = businessDateKey(sale.date);
@@ -87,7 +89,7 @@ export function Dashboard({ historicalAccess=false, products, sales, saleAdjustm
     { title:'Vencen en 120 días o menos', count:expiringSoon.length, Icon:CalendarClock, tone:'warning' },
   ];
   return <div className="content dashboard-content">
-    <section className="dashboard-progress account-overview">
+    <section hidden={!blocks.progress} className="dashboard-progress account-overview">
       <div>
         <span className="account-date"><CalendarDays size={15} aria-hidden="true"/> DIFARMÁS · {formatDay(todayKey)} de {todayKey.slice(0,4)}</span>
         <h2>Resumen de esta cuenta</h2>
@@ -101,7 +103,7 @@ export function Dashboard({ historicalAccess=false, products, sales, saleAdjustm
     </section>
 
     {taxWarnings>0&&<p role="status" className="settings-notice">{taxWarnings} devolución(es) vinculadas a facturas con ISV requieren conciliación fiscal; el ajuste registrado no desglosa el impuesto.</p>}
-    <section className="grid metrics dashboard-kpis" aria-label="Indicadores principales">
+    <section hidden={!blocks.indicators} className="grid metrics dashboard-kpis" aria-label="Indicadores principales">
       <article className="card metric">
         <div className="metric-top"><span>Ventas netas del día</span><ShoppingCart size={19} aria-hidden="true" /></div>
         <strong>{money(salesToday)}</strong>
@@ -124,16 +126,16 @@ export function Dashboard({ historicalAccess=false, products, sales, saleAdjustm
       </article>
     </section>
 
-    <section className="dashboard-grid">
-      <article className="card weekly-sales">
+    <section hidden={!blocks.trend&&!blocks.stock} className={"dashboard-grid"+(blocks.trend&&blocks.stock?"":" personal-dashboard-single")}>
+      <article hidden={!blocks.trend} className="card weekly-sales">
         <div className="weekly-heading">
-          <div><h3>Tendencia diaria de ventas</h3><span>Ventas netas de los últimos 7 días</span></div>
+          <div><h3>Tendencia diaria de ventas</h3><span>Ventas netas de los últimos {chartDays} días</span></div>
           <div className="weekly-amount" aria-live="polite">
             <span>{formatDay(days[selected].key)}</span>
             <strong className={chartValues[selected]<0 ? 'loss' : undefined}>{money(chartValues[selected])}</strong>
           </div>
         </div>
-        <div className="weekly-plot" role="group" aria-label="Consultar ventas por día">
+        <div className="weekly-plot" style={{gridTemplateColumns:'repeat('+chartDays+',minmax(0,1fr))'}} role="group" aria-label="Consultar ventas por día">
           <div className="weekly-baseline" style={{bottom:Math.abs(floor)/range*100+'%'}}/>
           {days.map(({key, label}, index) => {
             const value = chartValues[index];
@@ -143,13 +145,13 @@ export function Dashboard({ historicalAccess=false, products, sales, saleAdjustm
               <span className={positive ? 'weekly-bar' : 'weekly-bar negative'} style={{
                 bottom:(Math.min(value,0)-floor)/range*100+'%',height:Math.abs(value)/range*100+'%'
               }}/>
-              <span className="weekly-day">{index===6?'Hoy':label}</span>
+              <span className="weekly-day">{index===days.length-1?'Hoy':chartDays===14?key.slice(8):label}</span>
             </button>;
           })}
-          {peak===floor&&<span className="weekly-empty">Sin ventas netas en los últimos 7 días</span>}
+          {peak===floor&&<span className="weekly-empty">Sin ventas netas en los últimos {chartDays} días</span>}
         </div>
       </article>
-      <article className="card stock-overview">
+      <article hidden={!blocks.stock} className="card stock-overview">
         <div className="card-title"><h3>Alertas operativas</h3><AlertTriangle size={18} aria-hidden="true"/></div>
         {alerts.map(({title,count,Icon,tone})=>
           <div key={title} className="alert stock-line" data-tone={count ? tone : 'neutral'}>
@@ -161,7 +163,7 @@ export function Dashboard({ historicalAccess=false, products, sales, saleAdjustm
       </article>
     </section>
 
-    <section className="dashboard-goals" aria-label="Metas y punto de equilibrio">
+    <section hidden={!blocks.goals} className="dashboard-goals" aria-label="Metas y punto de equilibrio">
       <div className="grid metrics">
         <article className="card metric"><SummaryIndicatorIcon label="Meta mensual"/><span>Meta mensual</span><strong>{money(goal)}</strong><small>{goal>0 ? 'Faltan '+money(goalRemaining) : 'Sin meta configurada'}</small></article>
         <article className="card metric"><SummaryIndicatorIcon label="Meta diaria"/><span>Meta diaria</span><strong>{money(dailyGoal)}</strong><small>Meta distribuida en {workDays} días</small></article>
@@ -170,8 +172,8 @@ export function Dashboard({ historicalAccess=false, products, sales, saleAdjustm
       </div>
     </section>
 
-    <section className="dashboard-grid">
-      <article className="card">
+    <section hidden={!blocks.recent&&!blocks.finance} className={"dashboard-grid"+(blocks.recent&&blocks.finance?"":" personal-dashboard-single")}>
+      <article hidden={!blocks.recent} className="card">
         <div className="card-title"><h3>Últimas ventas</h3><ShoppingCart size={18} aria-hidden="true"/></div>
         {recentSales.length === 0
           ? <div className="cart-empty">Aún no hay ventas registradas.</div>
@@ -184,7 +186,7 @@ export function Dashboard({ historicalAccess=false, products, sales, saleAdjustm
             </div>)}
           </div>}
       </article>
-      <article className="card">
+      <article hidden={!blocks.finance} className="card">
         <div className="card-title"><div><h3>Resumen financiero del mes</h3><p>Movimientos registrados en el mes actual</p></div><DollarSign size={19} aria-hidden="true" /></div>
         <div className="finance-summary">
           <div><span>Gastos</span><strong>{money(expenseTotal)}</strong></div>
@@ -193,6 +195,6 @@ export function Dashboard({ historicalAccess=false, products, sales, saleAdjustm
         </div>
       </article>
     </section>
-    {historicalAccess&&<SalesContinuityOverview sales={sales} adjustments={saleAdjustments}/>}
+    {historicalAccess&&blocks.history&&<SalesContinuityOverview sales={sales} adjustments={saleAdjustments}/>}
   </div>;
 }

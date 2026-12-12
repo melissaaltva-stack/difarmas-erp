@@ -1,3 +1,4 @@
+import {usePersonalPreferences} from './PersonalPreferences';
 import {ProductSupplierPicker} from './ProductSupplierPicker';
 import {FarmiFilterBar,FarmiFilterField} from './FarmiFilters';
 import {FarmiTable,useColumnFilters} from './FarmiTable';
@@ -101,9 +102,10 @@ export function Inventory({onAssignPhysicalLocation,onSaveLocationSettings,remot
   const [expiryFilter, setExpiryFilter] = useState<'all'|'expired'|'30'|'60'|'90'|'120'|'missing'>('all');
   const [expirySearch, setExpirySearch] = useState('');
   const [expiryPage, setExpiryPage] = useState(1);
-  const expiryPageSize = 25;
+  const personalPageSize=usePersonalPreferences().pageSize;
+  const expiryPageSize = personalPageSize;
   const [productPage, setProductPage] = useState(1);
-  const productPageSize = 25;
+  const productPageSize = personalPageSize;
   const productTableRef = useRef<HTMLDivElement>(null);
   const [movementFrom, setMovementFrom] = useState('');
   const [movementTo, setMovementTo] = useState('');
@@ -159,7 +161,7 @@ export function Inventory({onAssignPhysicalLocation,onSaveLocationSettings,remot
   }),[products,searchFields,normalizedProductSearch,expiryFilter,hasMissingLotExpiry,hasExpiredLot,hasExpiringLot,locationFilter,unassignedLocations]);
   const productColumns=useColumnFilters(visibleProductsBase,{'Producto':p=>productDisplayName(p),'Costo':p=>p.cost,'Minorista':p=>p.retail,'Mayorista':p=>p.wholesale,'Stock':p=>p.stock,'Ubicación':p=>productLocationLabel(p)||'Sin asignar','Vencimiento':p=>usesLotExpiry(p)?productLotsForExpiry(p).map(l=>l.expiry).sort().join(', ')||'Sin lotes activos':p.expiry||'Sin fecha'});
   const visibleProducts=productColumns.rows;
-  useEffect(()=>setProductPage(1),[productColumns.key]);
+  useEffect(()=>setProductPage(1),[productColumns.key,productPageSize]);
   const eligibleSelectedProducts=useMemo(()=>visibleProducts.filter(p=>selectedIds.has(p.id)&&!p.archivedAt&&p.itemType!=='Servicio'),[visibleProducts,selectedIds]);
   const productPageCount = Math.max(1, Math.ceil(visibleProducts.length / productPageSize));
   const currentProductPage = Math.min(productPage, productPageCount);
@@ -183,7 +185,7 @@ export function Inventory({onAssignPhysicalLocation,onSaveLocationSettings,remot
   }),[products,searchFields,normalizedExpirySearch,expiryFilter,hasMissingLotExpiry,hasExpiredLot,hasExpiringLot]);
   const expiryColumns=useColumnFilters(filteredExpiryProductsBase,{'Producto':p=>productDisplayName(p),'Stock disponible':p=>p.stock,'Vencimiento':p=>usesLotExpiry(p)?productLotsForExpiry(p).map(l=>l.expiry).sort().join(', ')||'Sin lotes activos':p.expiry||'Sin fecha','Costo':p=>p.cost,'Estado':p=>hasExpiredLot(p)?'Vencido':hasExpiringLot(p,120)?'Próximo a vencer':hasMissingLotExpiry(p)?'Sin fecha':'Vigente'});
   const filteredExpiryProducts=expiryColumns.rows;
-  useEffect(()=>setExpiryPage(1),[expiryColumns.key]);
+  useEffect(()=>setExpiryPage(1),[expiryColumns.key,expiryPageSize]);
   const expiryPageCount = Math.max(1, Math.ceil(filteredExpiryProducts.length / expiryPageSize));
   const pagedExpiryProducts = filteredExpiryProducts.slice((expiryPage - 1) * expiryPageSize, expiryPage * expiryPageSize);
   const toggle = (id:number, checked:boolean) => setSelected(current => checked ? [...new Set([...current,id])] : current.filter(x => x !== id));

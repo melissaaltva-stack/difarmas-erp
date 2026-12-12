@@ -1,9 +1,9 @@
 import type {Module} from '../domain/types';
 export const WORKSPACE_LIMIT=5;
 // Dashboard is the home screen, never a document workspace or a limit slot.
-export function addWorkspaceTab(tabs:Module[],module:Module):Module[]|null {
+export function addWorkspaceTab(tabs:Module[],module:Module,limit=WORKSPACE_LIMIT):Module[]|null {
  if(module==='dashboard'||tabs.includes(module))return tabs;
- if(tabs.length>=WORKSPACE_LIMIT)return null;
+ if(tabs.length>=limit)return null;
  return [...tabs,module];
 }
 export function removeWorkspaceTab(tabs:Module[],active:Module,module:Module,home?:Module):{tabs:Module[];active:Module}{

@@ -1,3 +1,6 @@
+## 12 diciembre — personalización integral, fase 1
+- Apariencia: densidad, tamaño de texto y filas alternas de tablas compartidas, tema personal, cantidad de registros en listados locales comunes e inventario de productos/vencimientos; no cambia páginas de consultas remotas ni documentos fiscales. Navegación: ordenar/priorizar módulos autorizados y elegir 3/5/7 pestañas sin cerrar borradores existentes. Dashboard: mostrar/ocultar ocho bloques y gráfica 7/14 días. Importar/exportar JSON de preferencias personales, restaurar valores originales, almacenamiento por usuario/navegador sin datos ni permisos. Acceso desde Apariencia y control personal para roles sin Configuración. Pruebas añadidas; CI/preview y revisión visual pendientes. Próxima fase: columnas por listado, reglas operativas de compras/ventas/inventario, perfiles empresariales y por rol, persistencia segura central y respaldos de configuración. Producción y base de datos intactas.
+
 ## 12 diciembre — restaurar logotipo original
 - Se recupera exactamente el marcado original de Farmi y su tipografía, sin dividir las letras del nombre. El lateral compacto utiliza una marca independiente F. solo cuando está contraído. Los tres diseños de menú permanecen disponibles. Validación visual pendiente; producción intacta.
 
