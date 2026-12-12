@@ -219,9 +219,9 @@
  #root .app table.inventory-products-table.farmi-table--list[data-farmi-list="true"] > thead > tr > th.inventory-expiry-cell{padding-inline:2px!important;}
 }
 
-/* Keep all eight inventory sections aligned without affecting other shortcut groups. */
+/* Shared section shortcuts for Inventory and Intelligence 360; other groups are unaffected. */
 @media screen {
-  #root .app .farmi-page .inventory-page {
+  #root .app .farmi-page :is(.inventory-page,.intelligence360-page) {
     @media (min-width: 561px) {
       & .inventory-products-card > .inventory-list-heading.card-title {
         display: grid !important;
