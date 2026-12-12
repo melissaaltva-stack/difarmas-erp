@@ -1,0 +1,29 @@
+import type {SaleRecord,OrderRecord} from '../domain/types';
+import {dateKey} from '../utils/dates';
+import {salePaymentLabel} from './mixedPaymentService';
+export type HistoryFilter='all'|'invoice'|'order'|'pos'|'standard';
+type Common={key:string;number:string;date:string;customer:string;rtn:string;payment:string;total:number;status:string;source:string};
+export type DocumentHistoryRow=Common&({kind:'invoice';standard:boolean;sale:SaleRecord}|{kind:'order';order:OrderRecord});
+export const isStandardInvoice=(s:SaleRecord)=>s.type==='factura_estandar'||(s.invoiceNumber??'').startsWith('EST-');
+const normalize=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().trim();
+export function invoiceHistoryRow(s:SaleRecord):DocumentHistoryRow{
+ const standard=isStandardInvoice(s);
+ return {key:'invoice:'+s.id,kind:'invoice',standard,sale:s,number:s.invoiceNumber||'V-'+s.id,date:s.date,customer:s.customer||'Consumidor final',rtn:s.customerRtn??'',payment:salePaymentLabel(s),total:s.total,status:'Registrada',source:standard?'Factura estándar':'POS Venta'};
+}
+export function buildDocumentHistory(sales:readonly SaleRecord[],orders:readonly OrderRecord[],filter:HistoryFilter,from:string,to:string,search:string):DocumentHistoryRow[]{
+ const query=normalize(search);
+ const rows:DocumentHistoryRow[]=[];
+ if(filter!=='order')for(const s of sales){
+  const standard=isStandardInvoice(s),pos=s.type==='minorista'||s.type==='mayorista';
+  if(!standard&&!pos)continue;
+  if(filter==='pos'&&(!pos||standard)||filter==='standard'&&!standard)continue;
+  rows.push(invoiceHistoryRow(s));
+ }
+ if(filter==='all'||filter==='order')for(const o of orders)rows.push({key:'order:'+o.id,kind:'order',order:o,number:o.number,date:o.date,customer:o.customer||'Consumidor final',rtn:o.customerRtn??'',payment:o.printDetails?.payment??'—',total:o.total,status:o.status,source:'Pedido'});
+ return rows.filter(r=>{
+  const date=dateKey(r.date);
+  if((from&&date<from)||(to&&date>to))return false;
+  const items=r.kind==='invoice'?(r.sale.items??[]).map(i=>i.productName):r.order.items.map(i=>i.name);
+  return !query||normalize([r.number,r.customer,r.rtn,...items].join(' ')).includes(query);
+ }).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date)||a.key.localeCompare(b.key));
+}
