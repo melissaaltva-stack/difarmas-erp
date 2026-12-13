@@ -26,7 +26,7 @@ export function Intelligence360({companyManagement,historicalSimulation=false,pr
   clients:{headers:['Cliente','Última compra registrada'],rows:model.inactive.map(r=>({id:String(r.id),name:r.name,cells:[r.last]}))}
  }),[model]);
  const table=selectedTab in tables?tables[selectedTab as DetailTab]:null;
- const rows=useMemo(()=>table?.rows.filter(r=>r.name.toLocaleLowerCase('es-HN').includes(search.trim().toLocaleLowerCase('es-HN')))??[],[table,search]);
+ const rows=useMemo(()=>table?.rows.filter(r=>(r.name??'').toLocaleLowerCase('es-HN').includes(search.trim().toLocaleLowerCase('es-HN')))??[],[table,search]);
  const pagination=useListPagination(rows,JSON.stringify([selectedTab,search]));
  const max=Math.max(1,...model.trend.map(r=>Math.abs(r.revenue)),monthlyGoal);
  const cards=[{title:'Margen bruto del mes',value:pct(model.monthTotals.margin),detail:'Ventas netas de ISV y devoluciones',Icon:TrendingUp},{title:'Inventario sin venta neta (90 días)',value:money(model.capital),detail:'Según el historial de esta cuenta',Icon:Boxes},{title:'Proyección de ventas del mes',value:model.projection===null?'—':money(model.projection),detail:'Ritmo diario observado; no es una garantía',Icon:Target},{title:'Riesgo por vencimiento',value:money(model.expiryValue),detail:'Vencidos y próximos 120 días',Icon:AlertTriangle}];

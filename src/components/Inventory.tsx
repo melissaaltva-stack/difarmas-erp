@@ -1,4 +1,5 @@
 import {inventorySearchText} from '../services/inventorySearchText';
+import {publishFloatingFeedback} from '../services/floatingAlerts';
 import {usePersonalPreferences} from './PersonalPreferences';
 import {ProductSupplierPicker} from './ProductSupplierPicker';
 import {FarmiFilterBar,FarmiFilterField} from './FarmiFilters';
@@ -152,7 +153,7 @@ export function Inventory({onAssignPhysicalLocation,onSaveLocationSettings,remot
   };
   const assignSelectedLocations=async()=>{if(locationLock.current||!onAssignPhysicalLocation||!locationSelection.length||!batchLocation.container.trim())return;
     locationLock.current=true;setLocationBusy(true);setLocationNotice('');
-    try{const ok=await onAssignPhysicalLocation(locationSelection,batchLocation);if(ok){setSelected(current=>current.filter(id=>!locationSelection.includes(id)));setLocationSelection([]);setBatchDialog(false);setLocationNotice('');}else setLocationNotice('No se confirmó la asignación. Revisa la sincronización y el límite de ubicaciones por producto.');}catch{setLocationNotice('No se confirmó la asignación.');}finally{locationLock.current=false;setLocationBusy(false);}
+    try{const ok=await onAssignPhysicalLocation(locationSelection,batchLocation);if(ok){setSelected(current=>current.filter(id=>!locationSelection.includes(id)));setLocationSelection([]);setBatchDialog(false);setLocationNotice('');publishFloatingFeedback('success','Ubicación guardada','Ubicación asignada a los productos seleccionados.');}else setLocationNotice('No se confirmó la asignación. Revisa la sincronización y el límite de ubicaciones por producto.');}catch{setLocationNotice('No se confirmó la asignación.');}finally{locationLock.current=false;setLocationBusy(false);}
   };
   const searchFields=useMemo(()=>new Map(products.map(p=>[p.id,[p.name,p.code,p.category,p.laboratory,p.presentation,productLocationLabel(p)].map(inventorySearchText)])),[products]);
   const normalizedProductSearch = inventorySearchText(search);

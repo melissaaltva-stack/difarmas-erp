@@ -1,3 +1,9 @@
+# Revalidación QA — segunda ronda (13 diciembre)
+- Ejecución 84f572a: 94 aprobadas, 16 fallidas, 18 omitidas; 594 unitarias, compilación, seguridad, integración y rendimiento aprobados. Evidencia: Actions 49124734018.
+- Navegación: la auditoría debe cerrar explícitamente una pestaña inactiva al alcanzar el límite configurado, sin alterar el límite ni descartar borradores reales. Selectores de prioridad, geometría, impresión y tablas deben operar en el panel o diálogo activo. Conservar todas las verificaciones y añadir diagnóstico de estilos.
+- Inteligencia 360: error de aplicación confirmado por captura de Playwright (toLocaleLowerCase sobre undefined); resolver nombre de línea histórica desde nombre legado, catálogo o ID, preservando importes; prueba de regresión unitaria y defensa en búsqueda. Inventario: restaurar confirmación flotante únicamente tras asignación confirmada.
+- Pendiente nueva ejecución y evidencia de pruebas reales en Farmi-testing. Sin cambios en main ni promoción.
+
 # Revalidación QA — corrección de contrato de pruebas (13 diciembre)
 - Ejecución f545950: 61 aprobadas, 49 fallidas, 18 omitidas; 594 unitarias y seguridad SQL aprobadas. La auditoría no se cierra.
 - Causa común observada: React Activity conserva paneles ocultos, mientras el helper elegía el primer .content; el layout ahora contiene un panel por módulo. Actualizar selectores a panel activo y conservar las comprobaciones de geometría, accesibilidad y flujos. Adaptar CRM a listado integrado, confirmar título real de clientes, verificar notificaciones flotantes y arrancar la prueba de calendario antes de navegar. No se eliminan escenarios ni se marcan aprobados por anticipado.

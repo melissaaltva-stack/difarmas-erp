@@ -20,6 +20,13 @@ export function buildIntelligence360({products,sales,adjustments,customers,lots,
  const valuation=inventoryValuation(catalog,lots,fefoIds);
  const valueById=new Map(valuation.map(v=>[v.productId,v.value]));
  const recentUnits=new Map<number,number>(),profits=new Map<number,{name:string;units:number;revenue:number;cost:number}>();
+ const catalogNames=new Map(products.map(p=>[p.id,p.name]));
+ // Older imports may carry `name` rather than `productName`, or neither.
+ // Keep financial totals and the product identity even when its label is missing.
+ const productName=(line:{productId:number;productName?:string})=>{
+  const legacy=(line as {name?:unknown}).name;
+  return [line.productName,legacy,catalogNames.get(line.productId)].find((value):value is string=>typeof value==='string'&&value.trim().length>0)?.trim()??`Producto #${line.productId}`;
+ };
  const saleById=new Map(sales.map(s=>[s.id,s]));
  const lastPurchase=new Map<string,string>(),activeSales=new Set<string>();
  const cancelled=new Set(adjustments.filter(a=>a.type==='Anulación'&&businessDateKey(a.date)<=today).map(a=>a.saleId));
@@ -31,12 +38,12 @@ export function buildIntelligence360({products,sales,adjustments,customers,lots,
  for(const s of sales){
   const day=businessDateKey(s.date);if(!day||day>today)continue;
   if(s.customer&&!cancelled.has(s.id)){const k=customerKey(s.customer);if(day>(lastPurchase.get(k)??''))lastPurchase.set(k,day);activeSales.add(k);}
-  for(const l of s.items??[])add(l.productId,l.productName,l.qty*(l.baseUnitsPerSale??1),l.revenue,l.cost,day);
+  for(const l of s.items??[])add(l.productId,productName(l),l.qty*(l.baseUnitsPerSale??1),l.revenue,l.cost,day);
  }
  for(const a of adjustments){
   const original=saleById.get(a.saleId);if(!original)continue;
   for(const l of a.items){const prior=original.items?.find(i=>i.productId===l.productId);if(!prior)continue;
-   add(l.productId,prior.productName,-l.quantity*(l.baseUnitsPerSale??prior.baseUnitsPerSale??1),-(l.netAmount??l.quantity*l.unitPrice),l.returnToStock?-l.quantity*l.unitCost:0,businessDateKey(a.date));}
+   add(l.productId,productName(prior),-l.quantity*(l.baseUnitsPerSale??prior.baseUnitsPerSale??1),-(l.netAmount??l.quantity*l.unitPrice),l.returnToStock?-l.quantity*l.unitCost:0,businessDateKey(a.date));}
  }
  const hasRotationData=sales.some(s=>{const d=businessDateKey(s.date);return d&&d<=rotationStart&&!!s.items?.length;})&&sales.some(s=>{const d=businessDateKey(s.date);return d>=rotationStart&&d<=today&&!!s.items?.length;});
  const slow=catalog.filter(p=>p.stock>0&&(recentUnits.get(p.id)??0)<=0).map(p=>({id:p.id,name:p.name,stock:p.stock,value:valueById.get(p.id)??null})).sort((a,b)=>(b.value??-1)-(a.value??-1));

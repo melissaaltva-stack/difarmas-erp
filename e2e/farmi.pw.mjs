@@ -339,6 +339,17 @@ const visualSubpages=[
 async function visualNavigate(page, parent, child, expected, mobile){
  const started=Date.now();
  await expect(page.locator('.main')).toBeVisible();
+ // The audit visits more modules than the configured capacity. Close an inactive
+ // test workspace explicitly, never evict a real user's draft or bypass the limit.
+ const target=parent==='Dashboard'?'dashboard':parent==='Facturación'?({'Facturación estándar':'facturacion_estandar','Pedidos':'pedidos','Cotizaciones':'cotizaciones','Redes sociales':'redes_sociales'}[child]):parent==='Clientes'?'clientes':parent==='Compras'?(child==='Registros de proveedores'?'proveedores':'compras'):parent==='Finanzas'?(child==='Cuentas por cobrar'?'cuentas_cobrar':child==='Cuentas por pagar'?'cuentas_pagar':'finanzas'):parent==='Asistentes IA'?(child==='Farmi · Orientación médica'?'farmi_doctor':'asistente_ia'):({'Ventas / POS':'ventas','Inventario':'inventario','Contabilidad':'contabilidad','Reportes e impresión':'reportes','Recursos Humanos':'rrhh','Configuración':'configuracion','Notificaciones':'notificaciones','Inteligencia 360':'inteligencia_360','Auditoría de operaciones':'auditoria_operaciones','Farmi Móvil':'farmi_movil','Tienda en línea':'tienda_online'}[parent]);
+ const count=page.getByLabel('Cantidad de módulos abiertos');
+ if(target&&target!=='dashboard'&&await count.isVisible()){
+  const [open,limit]=(await count.innerText()).split('/').map(Number);
+  if(open>=limit&&await page.locator('.farmi-module-panel[data-farmi-workspace="'+target+'"]').count()===0){
+   const close=page.locator('.farmi-workspace-tab:not(.is-active) .farmi-workspace-close').first();
+   await expect(close).toBeEnabled();await close.click();await expect(count).toHaveText((open-1)+'/'+limit);
+  }
+ }
  await page.evaluate(()=>{
   window.__farmiLoadingTexts=[];
   window.__farmiLoadingObserver?.disconnect();
@@ -484,7 +495,7 @@ for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name
    await visualCapture(page,testInfo,mode.name+'-'+String(i).padStart(2,'0'),{emit:(mode.name==='desktop-light'&&[0,1,2,6,8].includes(i))||(mode.name==='desktop-dark'&&[0,1,6,10].includes(i))||(mode.name==='mobile-light'&&[1,6].includes(i))});
    if(i===0)await expect(page.locator('.company-dashboard')).toHaveCount(0);
    if(mode.dark&&(i===3||i===4)){
-    const surfaces=await page.locator('.orders-tabs-bar, .orders-tab, .orders-tab-add').evaluateAll(nodes=>nodes.map(el=>({cls:el.className,bg:getComputedStyle(el).backgroundColor,fg:getComputedStyle(el).color})));
+    const surfaces=await page.locator('.orders-tabs-bar:visible, .orders-tab:visible, .orders-tab-add:visible').evaluateAll(nodes=>nodes.map(el=>({cls:el.className,bg:getComputedStyle(el).backgroundColor,fg:getComputedStyle(el).color})));
     expect(surfaces.length).toBeGreaterThanOrEqual(3);
     for(const surface of surfaces){
      const channels=surface.bg.match(/\d+/g)?.slice(0,3).map(Number)||[];
@@ -494,7 +505,7 @@ for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name
    }
    if(i===6){
     if(mode.dark){
-     const colors=await page.locator('.inventory-tab').evaluateAll(nodes=>nodes.map(el=>({bg:getComputedStyle(el).backgroundColor,fg:getComputedStyle(el.querySelector('strong')).color})));
+     const colors=await page.locator('.inventory-tab:visible').evaluateAll(nodes=>nodes.map(el=>({bg:getComputedStyle(el).backgroundColor,fg:getComputedStyle(el.querySelector('strong')).color})));
      expect(colors.every(x=>x.bg!=='rgb(255, 255, 255)'&&x.bg!=='rgba(0, 0, 0, 0)'&&x.fg==='rgb(226, 236, 231)')).toBeTruthy();
     }
     await page.getByRole('button',{name:'Nuevo producto',exact:true}).click();
@@ -810,8 +821,8 @@ test('sales priorities appear in four selling modules and exclude unsafe invento
   await expect(reminder).not.toBeVisible();
   const search=page.getByRole('textbox',{name:title==='Ventas / POS'?'Buscar o escanear código de producto':'Buscar producto',exact:true});
   await expect(search).toHaveValue(priority.code);
-  await expect(page.locator('.sales-priority-mark').filter({hasText:'Vence en 15 d'}).first()).toBeVisible();
-  await expect(page.locator('.sales-document-line')).toHaveCount(0);
+  await expect(page.locator('.sales-priority-mark:visible').filter({hasText:'Vence en 15 d'}).first()).toBeVisible();
+  await expect(page.locator('.farmi-module-panel:not([data-workspace-inactive="true"]) .sales-document-line')).toHaveCount(0);
   expect(backend.commits()).toBe(0);
  }
  await visualNavigate(page,'Inventario',null,'Inventario',false);
@@ -835,7 +846,7 @@ for(const mode of [{name:'desktop',width:1440,height:900,dark:false},{name:'mobi
   let base;
   for(const [parent,child,title] of visualRoutes.slice(2,5)){
    await visualNavigate(page,parent,child,title,mode.width<600);
-   const editor=page.locator('.sales-document-page');
+   const editor=page.locator('.sales-document-page:visible');
    await expect(editor.locator('.invoice-header-card:visible').first()).toBeVisible();
    const search=editor.getByRole('textbox',{name:'Buscar producto',exact:true});
    await search.fill(product.name);
@@ -1727,9 +1738,10 @@ test('the base invoice, purchase order, delivery order and quote use their saved
 
  await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',false);
  await page.getByRole('button',{name:/Historial de documentos/}).click();
- await page.getByLabel('Tipo de documento').selectOption('standard');
- await page.getByRole('button',{name:'Todo el historial',exact:true}).click();
- const invoiceRow=page.getByRole('dialog',{name:'Historial de documentos'}).getByRole('row').filter({hasText:'EST-FORMATO-41'});
+ const history=page.getByRole('dialog',{name:'Historial de documentos'});
+ await history.getByLabel('Tipo de documento').selectOption('standard');
+ await history.getByRole('button',{name:'Todo el historial',exact:true}).click();
+ const invoiceRow=history.getByRole('row').filter({hasText:'EST-FORMATO-41'});
  await expect(invoiceRow).toHaveCount(1);
  await invoiceRow.getByRole('button',{name:'Reimprimir',exact:true}).click();
  await assertPrint(2,'Factura estándar personalizada','EST-FORMATO-41','@page{size:letter landscape;margin:13mm}');
@@ -3659,7 +3671,7 @@ test('physical product locations persist and appear in inventory and POS without
  await batch.getByLabel('Contenedor para asignar').fill('Vitrina 02');
  await batch.getByRole('button',{name:'Asignar ubicación',exact:true}).click();
  await expect(batch).toHaveCount(0);
- await expect(page.getByText('Ubicación asignada a los productos seleccionados.',{exact:true})).toBeVisible();
+ await expect(page.locator('.farmi-toast--success').getByText('Ubicación asignada a los productos seleccionados.',{exact:true})).toBeVisible();
  await expect.poll(backend.commits).toBe(2);
  expect(backend.patches[1].products.map(p=>p.stock)).toEqual([5,5]);
  expect(backend.patches[1].inventoryMovements??[]).toEqual([]);
@@ -3775,11 +3787,11 @@ test('core operational lists use the same FarmiTable typography and header acros
   ['Finanzas','Compras recibidas','Compras recibidas','.farmi-received-purchases-page table'],
  ]){
   await visualNavigate(page,parent,child,title,false);
-  const table=page.locator(selector).first();
+  const table=page.locator('.farmi-module-panel:not([data-workspace-inactive="true"]) '+selector).filter({visible:true}).first();
   await expect(table).toBeVisible();await expect(table).toHaveAttribute('data-farmi-list','true');
   snapshots.push(await table.evaluate(el=>{const h=getComputedStyle(el.querySelector('thead th')),d=getComputedStyle(el.querySelector('tbody td'));return {headerBackground:h.backgroundColor,headerColor:h.color,headerSize:h.fontSize,headerWeight:h.fontWeight,headerPadding:h.padding,bodySize:d.fontSize,bodyLineHeight:d.lineHeight,bodyPadding:d.padding};}));
  }
- expect(snapshots.every(s=>s.headerBackground===snapshots[0].headerBackground&&s.headerColor===snapshots[0].headerColor&&s.headerSize==='12px'&&s.headerWeight==='700'&&s.bodySize==='13px'&&s.bodyLineHeight===snapshots[0].bodyLineHeight&&s.bodyPadding===snapshots[0].bodyPadding)).toBe(true);
+ expect(snapshots.every(s=>s.headerBackground===snapshots[0].headerBackground&&s.headerColor===snapshots[0].headerColor&&s.headerSize==='12px'&&s.headerWeight==='700'&&s.bodySize==='13px'&&s.bodyLineHeight===snapshots[0].bodyLineHeight&&s.bodyPadding===snapshots[0].bodyPadding),JSON.stringify(snapshots)).toBe(true);
  expect(backend.commits()).toBe(0);
 });
 
