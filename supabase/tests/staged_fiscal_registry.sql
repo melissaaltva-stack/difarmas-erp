@@ -59,3 +59,26 @@ end $test$;
 rollback to savepoint fiscal_admin_fixtures;
 release savepoint fiscal_admin_fixtures;
 select 'Private fiscal administration tests passed' as result;
+
+savepoint fiscal_rpc_fixtures;
+update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Administrador"}' where id='11111111-1111-4111-8111-111111111111';
+update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Ventas","farmi_permissions":["ventas"]}' where id='22222222-2222-4222-8222-222222222222';
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"22222222-2222-4222-8222-222222222222"}',true);
+do $$ begin
+ begin perform public.farmi_fiscal_list_unverified(50,0);raise exception 'Seller list exposed';exception when insufficient_privilege then null;end;
+ begin perform public.farmi_fiscal_register_unverified('00000000000000','ABCDEF-123456-ABCDEF-123456-ABCDEF-12','777-888-01','00000001','00000100',to_char(current_date+30,'YYYY-MM-DD'));raise exception 'Seller write exposed';exception when insufficient_privilege then null;end;
+end $$;
+select set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111"}',true);
+do $$ declare v uuid; rows jsonb;begin
+ v:=public.farmi_fiscal_register_unverified('00000000000000','ABCDEF-123456-ABCDEF-123456-ABCDEF-12','777-888-01','00000001','00000100',to_char(current_date+30,'YYYY-MM-DD'));
+ rows:=public.farmi_fiscal_list_unverified(50,0);
+ if jsonb_array_length(rows)<>1 or rows->0->>'id' is distinct from v::text or rows->0->>'status' is distinct from 'unverified' then raise exception 'Unexpected RPC list';end if;
+end $$;
+reset role;
+do $$ begin
+ if has_function_privilege('anon','public.farmi_fiscal_list_unverified(integer,integer)','EXECUTE') or has_function_privilege('service_role','public.farmi_fiscal_list_unverified(integer,integer)','EXECUTE') or has_function_privilege('anon','public.farmi_fiscal_register_unverified(text,text,text,text,text,text)','EXECUTE') or has_function_privilege('service_role','public.farmi_fiscal_register_unverified(text,text,text,text,text,text)','EXECUTE') then raise exception 'RPC privilege leak';end if;
+end $$;
+rollback to savepoint fiscal_rpc_fixtures;
+release savepoint fiscal_rpc_fixtures;
+select 'Staged fiscal RPC access tests passed' as result;

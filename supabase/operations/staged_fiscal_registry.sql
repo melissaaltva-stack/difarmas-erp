@@ -113,3 +113,16 @@ begin
  return result;
 end $$;
 revoke all on function private.farmi_list_fiscal_versions(integer,integer) from public,anon,authenticated,service_role;
+
+-- Staged RPC facade; never applied outside isolated CI in this phase.
+-- The private functions check current server-side active administrator status.
+create function public.farmi_fiscal_register_unverified(p_rtn text,p_cai text,p_series text,p_start text,p_end text,p_expiry text)
+returns uuid language sql security definer set search_path='' as $$
+ select private.farmi_register_fiscal_version(p_rtn,p_cai,p_series,p_start,p_end,p_expiry)
+$$;
+create function public.farmi_fiscal_list_unverified(p_limit integer,p_offset integer)
+returns jsonb language sql stable security definer set search_path='' as $$
+ select private.farmi_list_fiscal_versions(p_limit,p_offset)
+$$;
+revoke all on function public.farmi_fiscal_register_unverified(text,text,text,text,text,text),public.farmi_fiscal_list_unverified(integer,integer) from public,anon,authenticated,service_role;
+grant execute on function public.farmi_fiscal_register_unverified(text,text,text,text,text,text),public.farmi_fiscal_list_unverified(integer,integer) to authenticated;

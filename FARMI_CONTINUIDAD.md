@@ -1,3 +1,8 @@
+## Desarrollo — interfaz de autorizaciones SAR (13 diciembre 2026)
+
+- Base b87ef9aee2166ee102de39c5e482762856199d01; rama feat/qa-farmi-81-revalidation. Build fase 5 (49141745841) y seguridad aislada (49141745748) aprobados, navegador en ejecución. Se agrega interfaz de registro/historial no verificado en Configuración > Empresa, parser, flag desactivado por defecto y fachada RPC únicamente en SQL de preparación; pruebas de roles y parser. CI nuevo pendiente. No se aplicó migración, no se configuró flag, no se modificó Supabase ni main. Próximo: validar CI, generar migración formal y probar en entorno aislado con advisors y permisos reales; no promover ni habilitar emisión. 
+
+---
 ## Desarrollo — administración privada SAR (13 diciembre 2026)
 
 - Base ca8f9c0a11a52cfbbc5a54c5c1e866d6f6def250; rama feat/qa-farmi-81-revalidation. Build fase 4 (49141331961) y seguridad SQL aislada (49141331925) aprobados; navegador aún en ejecución al consultar. Se amplía contrato SQL de preparación con registro/listado privados, administrador activo, actor y fecha de servidor, idempotencia, paginación y pruebas de acceso. Sin RPC público ni interfaz conectada, sin migración activa; no se modificaron proyectos Supabase, main ni producción. CI nuevo pendiente. Siguiente paso: verificar SQL, preparar migración formal y transporte administrativo autorizado, conectar interfaz y luego vincular emisión transaccional. No promover.
