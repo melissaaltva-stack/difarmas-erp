@@ -52,3 +52,6 @@ Se preparan envoltorios de las dos rutas comerciales existentes (commit completo
 
 ### Revalidación de fase 8
 CI 49142751373: falló en la última comprobación de permisos por ambigüedad entre variable PL/pgSQL r y alias SQL r. Se califican explícitamente ambos alias y se agrega comprobación de ausencia de filas de registro y snapshot tras rechazo de CAI. La ejecución previa no acredita restauración ni concurrencia: ambas etapas quedaron omitidas por el fallo. Revalidación nueva pendiente. Sin cambios de lógica comercial ni base activa.
+
+## Preparación factura estándar — desglose interno de ISV
+Mientras se revalida integración POS se incorpora diagnóstico no bloqueante en el detalle de factura estándar: agrupa las bases netas e ISV por tasa registrada 0/15/18, indica otras tasas e inconsistencias, no clasifica 0% como exento/exonerado. No altera precios, impuestos guardados, impresión, correlativos ni transacción. Cuatro pruebas unitarias añadidas; CI nuevo pendiente. La emisión estándar sigue interna y el registro fiscal de factura estándar no se conecta hasta revalidación POS y conciliación de numeración.

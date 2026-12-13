@@ -1,3 +1,8 @@
+## Desarrollo — desglose ISV de factura estándar (13 diciembre 2026)
+
+- Base 5bad7d16a27419d24869f8cc8b3b4818b4dcad1b; rama feat/qa-farmi-81-revalidation. Build de corrección POS aprobado (49142978344); seguridad 49142978369 y navegador en ejecución al consultar. Se avanza en una función independiente sin activar emisión: desglose ISV interno en factura estándar con base neta 0/15/18, ISV separado, tasas no clasificadas e inconsistencias; cuatro pruebas unitarias. No cambia cálculos comerciales ni impresión. CI nuevo pendiente; revalidación de POS sigue bloqueante para integrar emisión estándar. Sin cambios en Supabase ni main. No promover.
+
+---
 ## Auditoría — corrección de prueba POS SAR (13 diciembre 2026)
 
 - Base fa835a4abb2617648e52ebe8991a43f88c8900c8; rama feat/qa-farmi-81-revalidation. Fase 7 build y seguridad aprobados (49142542060). Fase 8 build aprobado (49142751313), seguridad fallida (49142751373, job 151171234850): psql línea 37, referencia ambigua r en has_function_privilege. Se corrige con alias calificados y se añade verificación de rollback de registro/snapshot. Restauración y concurrencia no ejecutadas en el intento fallido. Nuevo CI pendiente; no avanzar emisión estándar hasta revalidación. No se toca Supabase, main ni producción.
