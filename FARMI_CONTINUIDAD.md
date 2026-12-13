@@ -1,3 +1,8 @@
+## Desarrollo — corrección SQL y pantalla ISV empresarial (13 diciembre 2026)
+
+- Base 6a71368794d47b2f253272b699682dc2b9fbea51; rama feat/qa-farmi-81-revalidation. Fase 19 build, SQL e integración selectiva aprobados (49156518471/486/515). Fase 20 build aprobado, SQL 49156735433 falló: alias a ambiguo (job 151215954427), restauración/concurrencia omitidas. Se corrige alias y agrega pantalla detrás del flag fiscal, admin activo sincronizado, parser y controles de sesión, totales parciales explícitos y exportación. Seis pruebas unitarias. CI nuevo, pruebas visuales y rendimiento pendientes; no aplicar migración ni habilitar flag. Siguiente: revalidación SQL y control de vigencia/consumo CAI. No promover ni activar emisión.
+
+---
 ## Desarrollo — consolidado empresarial ISV (13 diciembre 2026)
 
 - Base ab72b43c823c98dbe0a8c5faa25ac3588bc65ac2; rama feat/qa-farmi-81-revalidation. Fase 18 seguridad 49156331695 aprobada; fase 19 build 49156518471 aprobado, job SQL 151215255577 completó pruebas y restauración, concurrencia en ejecución. Se prepara reporte agregado de todas las cuentas de la instalación, solo administrador activo, sin datos personales ni SIM/CxC. Conciliación estricta a centavos, deduplicación, control de devoluciones y faltantes; SQL y pruebas de dos cuentas solo CI. CI nuevo pendiente; interfaz, rendimiento y validación real pendientes. No migrar, no promover, no emitir.

@@ -47,7 +47,7 @@ begin
  end loop;
  if gross>(p_sale->>'total')::numeric or tax>(p_sale->>'taxTotal')::numeric then return false;end if;
  if exists(
-  with returned as (select x->'productId' pid,coalesce(x->'baseUnitsPerSale','1'::jsonb) unit,sum((x->>'quantity')::numeric) qty,sum((x->>'netAmount')::numeric) net,sum((x->>'taxAmount')::numeric) tax from jsonb_array_elements(p_history) a cross join lateral jsonb_array_elements(a->'items') x group by 1,2)
+  with returned as (select x->'productId' pid,coalesce(x->'baseUnitsPerSale','1'::jsonb) unit,sum((x->>'quantity')::numeric) qty,sum((x->>'netAmount')::numeric) net,sum((x->>'taxAmount')::numeric) tax from jsonb_array_elements(p_history) as hist_row(adjustment_value) cross join lateral jsonb_array_elements(hist_row.adjustment_value->'items') x group by 1,2)
   select 1 from returned r join lateral (select x from jsonb_array_elements(p_sale->'items') x where x->'productId'=r.pid and coalesce(x->'baseUnitsPerSale','1'::jsonb)=r.unit) s on true
   where r.qty>(s.x->>'qty')::numeric or r.net>(s.x->>'revenue')::numeric or r.tax>(s.x->>'taxAmount')::numeric
  ) then return false;end if;
