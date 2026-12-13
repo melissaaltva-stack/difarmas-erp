@@ -1,0 +1,13 @@
+import {describe,it,expect} from 'vitest';
+import {buildFiscalPeriodReport} from './fiscalPeriodReport';
+import type {SaleRecord,SaleLine,SaleAdjustmentRecord} from '../domain/types';
+const line:SaleLine={productId:1,productName:'Prueba',category:'A',laboratory:'B',qty:1,unitCost:60,unitPrice:100,revenue:100,cost:60,profit:40,taxPercent:15,taxAmount:15,lineTotal:115};
+const sale:SaleRecord={id:1,invoiceNumber:'F-1',type:'factura_estandar',date:'2026-12-01T04:00:00Z',customer:'Cliente prueba',payment:'Efectivo',total:333,taxTotal:33,cost:180,profit:120,items:[line,{...line,productId:2,taxPercent:18,taxAmount:18,lineTotal:118},{...line,productId:3,taxPercent:0,taxAmount:0,lineTotal:100}]};
+const adj:SaleAdjustmentRecord={id:2,saleId:1,invoiceNumber:'F-1',type:'Devolución parcial',date:'2026-12-01T18:00:00Z',reason:'Audit',paymentMethod:'Efectivo',notes:'',netAmount:100,taxAmount:15,amount:115,items:[{productId:1,productName:'Prueba',quantity:1,unitPrice:100,unitCost:60,returnToStock:false,netAmount:100,taxAmount:15}]};
+describe('internal fiscal period report',()=>{
+ it('groups recorded 0/15/18 rates and preserves Honduras business day',()=>{const r=buildFiscalPeriodReport([sale],[],'2026-11-30','2026-11-30');expect(r.rows).toHaveLength(1);expect(r.totals).toEqual({base0:100,base15:100,base18:100,tax15:15,tax18:18,total:333});});
+ it('includes returns in their own period without adding previous sales',()=>{const r=buildFiscalPeriodReport([sale],[adj],'2026-12-01','2026-12-31');expect(r.rows).toHaveLength(1);expect(r.totals).toMatchObject({base15:-100,tax15:-15,total:-115});});
+ it('keeps incomplete tax information out of totals, not zero-rated',()=>{const r=buildFiscalPeriodReport([{...sale,taxTotal:undefined}],[],'','');expect(r.unreconciled).toBe(1);expect(r.rows[0].recordedTotal).toBe(333);expect(r.rows[0].amounts).toBeNull();expect(r.totals.base0).toBe(0);});
+ it('rejects forged, orphan, duplicated and excessive returns',()=>{expect(buildFiscalPeriodReport([],[adj],'','').unreconciled).toBe(1);expect(buildFiscalPeriodReport([sale],[{...adj,taxAmount:16,amount:116}],'','').unreconciled).toBe(1);expect(buildFiscalPeriodReport([sale],[adj,adj],'','').unreconciled).toBe(2);expect(buildFiscalPeriodReport([sale],[adj,{...adj,id:3},{...adj,id:4},{...adj,id:5}],'','').unreconciled).toBe(4);});
+ it('matches invoice and customer, rejects reversed periods, flags invalid dates',()=>{expect(buildFiscalPeriodReport([sale],[],'','','F-1').rows).toHaveLength(1);expect(buildFiscalPeriodReport([sale],[],'','','other').rows).toHaveLength(0);expect(buildFiscalPeriodReport([sale],[],'2026-12-01','2026-11-01').invalidPeriod).toBe(true);expect(buildFiscalPeriodReport([{...sale,date:'bad'}],[],'','').invalidDates).toBe(1);});
+});

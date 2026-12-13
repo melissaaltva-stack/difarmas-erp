@@ -1,3 +1,8 @@
+## Desarrollo — control interno de ISV SAR (13 diciembre 2026)
+
+- Base 6617635162e25825a0c2d9daaca9d49e356ed8eb; rama feat/qa-farmi-81-revalidation. Corrección 49156151217 aprobada; fase 18 build 49156331734 aprobado, job SQL 151214644072 completó pruebas y restauración, concurrencia en ejecución. Se agrega reporte de cuenta cargada por fecha/cliente/factura, bases 0/15/18, devoluciones y anulaciones, alertas, totales conciliados y descarga existente; cinco pruebas. No es declaración ni consolidado, no incluye notas SIM o CxC, faltantes no se tratan como tasa cero. CI nuevo y revisión visual pendientes; pendiente reporte empresarial autorizado, control CAI, conciliación y validación Testing. Sin cambios en Supabase ni main. No promover ni activar emisión.
+
+---
 ## Desarrollo — registro de simulación de débito SAR (13 diciembre 2026)
 
 - Base 37cc433381069fd51c83b2e278abdfe6a26b4c98; rama feat/qa-farmi-81-revalidation. Corrección previa build 49156151231 aprobado y job 151214057719 completó SQL y restauración; concurrencia aún en ejecución. Se agrega SQL privado para simulación de débito con serie 07, evidencia referenciada no verificada, ISV servidor, correlativo SIM e idempotencia. Pruebas de límites, permisos, inmutabilidad, cancelación y ausencia de cambios contables; CI nuevo pendiente. No migra ni habilita entorno real. Siguiente: revalidar y preparar reporte tributario diagnóstico, revisar brechas para Testing. No promover ni activar emisión.

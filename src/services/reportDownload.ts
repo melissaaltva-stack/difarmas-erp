@@ -3,7 +3,7 @@ import type {CatalogDownloadFormat} from './catalogExport';
 export type ReportDownloadTable={title:string;headers:string[];rows:string[][];numericColumns?:number[]};
 export type ReportDownloadData={key:string;title:string;businessName:string;period:string;scope:string;filter:string;notes:string[];tables:ReportDownloadTable[]};
 const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char] as string));
-const numericIndices:Record<string,number[]>={resumen:[1],cobrar:[4,5,6],pagar:[3,4,5],cobros:[4],reembolsos:[4,5,6,7,8],ventas:[4,5,6],compras:[3],gastos:[3],cierres:[1,2,3,4],inventario:[6,7,8,9,10,11],movimientos:[3,4,5,6],caja:[4],clientes:[2],demanda:[2,3,5]};
+const numericIndices:Record<string,number[]>={resumen:[1],cobrar:[4,5,6],pagar:[3,4,5],cobros:[4],reembolsos:[4,5,6,7,8],ventas:[4,5,6],fiscal_control:[4,5,6,7,8,9],compras:[3],gastos:[3],cierres:[1,2,3,4],inventario:[6,7,8,9,10,11],movimientos:[3,4,5,6],caja:[4],clientes:[2],demanda:[2,3,5]};
 export const reportNumericColumns=(key:string)=>numericIndices[key]??[];
 export function reportSpreadsheetRows(table:ReportDownloadTable):(string|number)[][]{
  const indices=new Set(table.numericColumns??[]);
