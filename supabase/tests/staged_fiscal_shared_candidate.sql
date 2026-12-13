@@ -38,6 +38,23 @@ begin
  begin perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,jsonb_build_object('sales',old_standard));raise exception 'Linked standard invoice editable';exception when insufficient_privilege then null;end;
  execute 'reset role';
  if not exists(select 1 from private.farmi_internal_fiscal_snapshots f where f.invoice_number=n and f.authorization_id=v) then raise exception 'Standard snapshot missing';end if;
+ -- Exercise the table boundary, not just the fiscal commit wrapper.
+ begin
+  update public.erp_state set state=jsonb_set(state,'{sales}',(select coalesce(jsonb_agg(x),'[]') from jsonb_array_elements(state->'sales') x where x->'id'<>s->'id')) where user_id=b;
+  raise exception 'Direct linked-sale deletion accepted';
+ exception when insufficient_privilege then if SQLERRM is distinct from 'Linked fiscal document is immutable; use authorized adjustment' then raise;end if;end;
+ begin
+  update public.erp_state set state=jsonb_set(state,'{sales}',old_standard) where user_id=b;
+  raise exception 'Direct linked-sale edit accepted';
+ exception when insufficient_privilege then if SQLERRM is distinct from 'Linked fiscal document is immutable; use authorized adjustment' then raise;end if;end;
+ begin delete from public.erp_state where user_id=b;raise exception 'Linked owner deleted';exception when insufficient_privilege then if SQLERRM is distinct from 'Linked fiscal documents cannot be deleted' then raise;end if;end;
+ begin truncate public.erp_state;raise exception 'Linked sales truncated';exception when insufficient_privilege then if SQLERRM is distinct from 'Linked fiscal documents cannot be truncated' then raise;end if;end;
+ -- Reordering the history or updating only unrelated fields does not change
+ -- the issued document. Existing financial/adjustment fixtures remain active.
+ update public.erp_state set state=jsonb_set(state,'{sales}',(select jsonb_agg(x order by ord desc) from jsonb_array_elements(state->'sales') with ordinality z(x,ord))) where user_id=b;
+ update public.erp_state set updated_at=updated_at where user_id=b;
+ if exists(select 1 from unnest(array['anon','authenticated','service_role']) role_name where has_function_privilege(role_name,'private.farmi_guard_linked_fiscal_sale()','EXECUTE') or has_function_privilege(role_name,'private.farmi_guard_linked_fiscal_truncate()','EXECUTE')) then raise exception 'Fiscal guard executable by client';end if;
+
  execute 'set local role authenticated';perform set_config('request.jwt.claims',jsonb_build_object('sub',a)::text,true);
  begin perform public.farmi_read_internal_fiscal_snapshot('777-890-0100000001','99709810');raise exception 'Cross-account read accepted';exception when insufficient_privilege then null;end;
  c:=public.farmi_next_invoice_number('pos');n:=c->>'number';
