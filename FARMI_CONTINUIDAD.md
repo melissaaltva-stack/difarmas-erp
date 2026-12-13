@@ -1,3 +1,7 @@
+## 12 diciembre — rendimiento de inventario y tablas
+- Búsqueda local de productos independiente de vencimientos y etiquetas. Admite tildes omitidas, botón de limpieza y Esc. Filtros de columnas con selección de coincidencias y orden natural con comparador reutilizable.
+- Node, 10 000 filas simuladas, orden por nombre 553 ms antes y 22 ms después, mismos resultados en cinco casos. Pendiente comprobar interfaz con sesión y suite completa.
+ 
 ## 12 diciembre — calendario común aprobado
 - Selector de fechas unificado con meses y años, navegación, semana desde lunes, fecha seleccionada, hoy y limpiar. Conserva el input date original, valor ISO, validaciones min/max/step/required y eventos de React; entrada manual nativa y respaldo nativo en navegadores sin Popover. Se integra globalmente, incluidos campos dinámicos; sin cambios de datos ni producción. Pruebas unitarias y de navegador añadidas; resultado pendiente de verificar.
 

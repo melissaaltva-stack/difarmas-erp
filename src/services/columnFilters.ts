@@ -3,7 +3,8 @@ export type ColumnValues<T>=Record<string,(row:T)=>ColumnValue>;
 export type ColumnRule={values?:string[];direction?:'asc'|'desc'};
 export type ColumnRules=Record<string,ColumnRule>;
 export const valueKey=(value:ColumnValue)=>value===null||value===undefined||value===''?'—':String(value);
-export const compareValues=(a:ColumnValue,b:ColumnValue)=>typeof a==='number'&&typeof b==='number'?a-b:valueKey(a).localeCompare(valueKey(b),'es',{numeric:true,sensitivity:'base'});
+const collator=new Intl.Collator('es',{numeric:true,sensitivity:'base'});
+export const compareValues=(a:ColumnValue,b:ColumnValue)=>typeof a==='number'&&typeof b==='number'?a-b:collator.compare(valueKey(a),valueKey(b));
 export function applyColumnRules<T>(rows:T[],columns:ColumnValues<T>,rules:ColumnRules):T[]{
  const entries=Object.entries(rules).filter(([key])=>Boolean(columns[key]));
  if(!entries.length)return rows;
@@ -12,5 +13,9 @@ export function applyColumnRules<T>(rows:T[],columns:ColumnValues<T>,rules:Colum
  const sort=entries.find(([,rule])=>rule.direction);
  if(!sort)return filtered;
  const [key,rule]=sort;
- return filtered.slice().sort((a,b)=>compareValues(columns[key](a),columns[key](b))*(rule.direction==='desc'?-1:1));
+ const direction=rule.direction==='desc'?-1:1;
+ const get=columns[key];
+ return filtered.map(row=>({row,value:get(row)}))
+   .sort((a,b)=>compareValues(a.value,b.value)*direction)
+   .map(entry=>entry.row);
 }

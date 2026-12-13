@@ -1,7 +1,6 @@
 import {prepareOrderBatch,orderCustomerIdentity} from '../services/orderBatch';
 import {validEstimatedMargin} from '../services/breakEven';
-import {productLocationLabel,normalizeProductLocations,appendPhysicalLocation} from '../services/productLocations';
-import {buildCatalogSearchIndex,searchCatalog} from '../services/catalogSearch';
+import {normalizeProductLocations,appendPhysicalLocation} from '../services/productLocations';
 import {preparePhysicalCount,type PhysicalCountLine} from '../services/physicalInventory';
 import {validateStoredMixedPayment,defaultPosPaymentMethods,toCents} from '../services/mixedPaymentService';
 import { prepareReturn, matchesPreparedReturn } from '../services/returnIntegrityService';
@@ -133,7 +132,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     }
     return loadJson<Product[]>('difarmas_products',demoMode?initialProducts:[]);
   });
-  const [search, setSearch] = useState('');
+
   const [monthlyGoal, setMonthlyGoal] = useState(() => loadNumber('difarmas_monthly_goal',100000));
   const [fixedExpenses, setFixedExpenses] = useState(() => loadNumber('difarmas_fixed_expenses',25000));
   const [showForm, setShowForm] = useState(false);
@@ -528,11 +527,6 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     }
   };
 
-  // Inventory is the only consumer of this index. Do not normalize the entire
-  // catalog on login, or after a stock change while another module is active.
-  const inventorySearchActive=active==='inventario'&&search.length>0;
-  const catalogSearchIndex=useMemo(()=>inventorySearchActive?buildCatalogSearchIndex(products,p=>[p.code,p.name,p.category,p.laboratory,p.presentation,productLocationLabel(p)],{includeInactive:true}):null,[products,inventorySearchActive]);
-  const filtered=useMemo(()=>active!=='inventario'?[]:catalogSearchIndex?searchCatalog(catalogSearchIndex,search):products.filter(p=>!p.archivedAt||p.archiveReason==='inactive'),[active,catalogSearchIndex,search,products]);
 
   const recordMissingProduct=(request:Omit<MissingProductRequest,'id'|'requestedAt'|'status'>):boolean=>{
     if (!canWriteSnapshotNow()) return false;
@@ -1331,5 +1325,5 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   const guardedSetPurchaseLogistics=guardSnapshotSetter(setPurchaseLogistics,canWriteSnapshotNow);
   const guardedSetSaleAdjustments = guardSnapshotSetter(setSaleAdjustments, canWriteSnapshotNow);
 
-  return {active,setActive,accountingDeferred,purchaseCostsDeferred,applyPhysicalCount,assignPhysicalLocation,saveAccounting,saveFinance,saveDocumentSettings,inventoryTransfers,createInventoryTransfer,receiveInventoryTransfer,fractionInventoryProduct,purchaseLogistics,saveProcurement,setPurchaseLogistics:guardedSetPurchaseLogistics,inventoryLots,lotKardex,fefoProductIds,registerOpeningLot,activateFefo,adjustInventoryLot,hrEmployees,setHrEmployees:guardedSetHrEmployees,hrAttendance,setHrAttendance:guardedSetHrAttendance,hrLeaveRequests,setHrLeaveRequests:guardedSetHrLeaveRequests,accountingAccounts,setAccountingAccounts:guardedSetAccountingAccounts,accountingEntries,setAccountingEntries:guardedSetAccountingEntries,orders,saveOrder,saveConfirmedOrder,saveWebOrder,updateOrder,updateConfirmedOrder,deleteOrder,customers,setCustomers:guardedSetCustomers,quotes,setQuotes:guardedSetQuotes,saveQuote,suppliers,createSupplier,setSuppliers:guardedSetSuppliers,products,setProducts:guardedSetProducts,search,setSearch,monthlyGoal,setMonthlyGoal:guardedSetMonthlyGoal,saveDashboardGoals,fixedExpenses,setFixedExpenses:guardedSetFixedExpenses,settings,setSettings:guardedSetSettings,showForm,setShowForm,editing,setEditing,cart,setCart,saleType,setSaleType,payment,setPayment,saleSearch,setSaleSearch,purchaseCart,setPurchaseCart,purchaseSearch,setPurchaseSearch,purchaseSupplier,setPurchaseSupplier,sales,setSales:guardedSetSales,purchases,purchaseCostHistory,receivePurchaseLogistics,expenses,setExpenses:guardedSetExpenses,receivables,setReceivables:guardedSetReceivables,payables,setPayables:guardedSetPayables,inventoryMovements,cashClosures,setCashClosures:guardedSetCashClosures,cashMovements,setCashMovements:guardedSetCashMovements,cashOpenings,setCashOpenings:guardedSetCashOpenings,paymentTransactions,setPaymentTransactions:guardedSetPaymentTransactions,missingProductRequests,setMissingProductRequests:guardedSetMissingProductRequests,supplierReturns,setSupplierReturns:guardedSetSupplierReturns,saleAdjustments,setSaleAdjustments:guardedSetSaleAdjustments,recordSupplierDispatch,resolveSupplierReturn,recordSaleAdjustment,recordMissingProduct,filtered,recordSale,updateStandardInvoice,saveProduct,importProducts,deleteProduct,restoreProduct,deactivateProduct,reactivateProduct,receivePurchase,syncStatus,syncError,remoteReady,retrySync,canRetrySync,recoveryChecking};
+  return {active,setActive,accountingDeferred,purchaseCostsDeferred,applyPhysicalCount,assignPhysicalLocation,saveAccounting,saveFinance,saveDocumentSettings,inventoryTransfers,createInventoryTransfer,receiveInventoryTransfer,fractionInventoryProduct,purchaseLogistics,saveProcurement,setPurchaseLogistics:guardedSetPurchaseLogistics,inventoryLots,lotKardex,fefoProductIds,registerOpeningLot,activateFefo,adjustInventoryLot,hrEmployees,setHrEmployees:guardedSetHrEmployees,hrAttendance,setHrAttendance:guardedSetHrAttendance,hrLeaveRequests,setHrLeaveRequests:guardedSetHrLeaveRequests,accountingAccounts,setAccountingAccounts:guardedSetAccountingAccounts,accountingEntries,setAccountingEntries:guardedSetAccountingEntries,orders,saveOrder,saveConfirmedOrder,saveWebOrder,updateOrder,updateConfirmedOrder,deleteOrder,customers,setCustomers:guardedSetCustomers,quotes,setQuotes:guardedSetQuotes,saveQuote,suppliers,createSupplier,setSuppliers:guardedSetSuppliers,products,setProducts:guardedSetProducts,monthlyGoal,setMonthlyGoal:guardedSetMonthlyGoal,saveDashboardGoals,fixedExpenses,setFixedExpenses:guardedSetFixedExpenses,settings,setSettings:guardedSetSettings,showForm,setShowForm,editing,setEditing,cart,setCart,saleType,setSaleType,payment,setPayment,saleSearch,setSaleSearch,purchaseCart,setPurchaseCart,purchaseSearch,setPurchaseSearch,purchaseSupplier,setPurchaseSupplier,sales,setSales:guardedSetSales,purchases,purchaseCostHistory,receivePurchaseLogistics,expenses,setExpenses:guardedSetExpenses,receivables,setReceivables:guardedSetReceivables,payables,setPayables:guardedSetPayables,inventoryMovements,cashClosures,setCashClosures:guardedSetCashClosures,cashMovements,setCashMovements:guardedSetCashMovements,cashOpenings,setCashOpenings:guardedSetCashOpenings,paymentTransactions,setPaymentTransactions:guardedSetPaymentTransactions,missingProductRequests,setMissingProductRequests:guardedSetMissingProductRequests,supplierReturns,setSupplierReturns:guardedSetSupplierReturns,saleAdjustments,setSaleAdjustments:guardedSetSaleAdjustments,recordSupplierDispatch,resolveSupplierReturn,recordSaleAdjustment,recordMissingProduct,recordSale,updateStandardInvoice,saveProduct,importProducts,deleteProduct,restoreProduct,deactivateProduct,reactivateProduct,receivePurchase,syncStatus,syncError,remoteReady,retrySync,canRetrySync,recoveryChecking};
 }
