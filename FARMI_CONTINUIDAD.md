@@ -1,3 +1,8 @@
+# Revalidación QA issue #81 — 13 diciembre
+- Rama aislada `feat/qa-farmi-81-revalidation` basada en `76dc42a`. Evidencia previa: Browser smoke 48900427516, 95 aprobadas, 11 fallidas, 18 omitidas; build 49068346089, 594 unitarias aprobadas en base. No corresponde al reporte original de 43 casos, aún no localizado.
+- Cambios candidatos: código de cliente en borrador web desde su creación y evitar escrituras cuando el editor no cambia datos; mantener aserción de una sola escritura. Alinear acciones documentales, nombre accesible de encabezados filtrables y secciones 360, limitar altura inicial de devolución con scroll interno. Ajustar pruebas para abrir menú móvil real y seleccionar la factura concreta por número, sin omitir aserciones. Habilitar Browser smoke en rama de diseño. No se declaran resueltos los fallos sin nueva ejecución; quedan por diagnosticar geometría de inventario, tipografía de listados y cualquier fallo residual de Inteligencia 360/editores móviles.
+- CI sintético y PostgreSQL desechable; no tocar producción, migraciones reales, correlativos ni datos comerciales. Sin promoción ni merge. Pendiente conciliación del Preview original y pruebas autenticadas en Farmi-testing.
+
 ## 12 diciembre — rendimiento de inventario y tablas
 - Búsqueda local de productos independiente de vencimientos y etiquetas. Admite tildes omitidas, botón de limpieza y Esc. Filtros de columnas con selección de coincidencias y orden natural con comparador reutilizable.
 - Node, 10 000 filas simuladas, orden por nombre 553 ms antes y 22 ms después, mismos resultados en cinco casos. Pendiente comprobar interfaz con sesión y suite completa.

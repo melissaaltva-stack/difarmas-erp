@@ -135,7 +135,7 @@ function OrdersEditor({settings,orders,onDelete,onInvoice,onInvoiceBatch,userId,
  };
 
  const newDrafts=workspace.value.drafts;
- const setNewDrafts=(next:SetStateAction<OrderDraft[]>)=>workspace.setValue(current=>({...current,drafts:typeof next==='function'?next(current.drafts):next}));
+ const setNewDrafts=(next:SetStateAction<OrderDraft[]>)=>workspace.setValue(current=>{const drafts=typeof next==='function'?next(current.drafts):next;return drafts.length===current.drafts.length&&drafts.every((draft,index)=>draft===current.drafts[index])?current:{...current,drafts};});
  const [editingIds,setEditingIds]=useState<number[]>([]);
  const savedTabTitles=workspace.value.titles;
  const setSavedTabTitles=(next:SetStateAction<Record<string,string>>)=>workspace.setValue(current=>({...current,titles:typeof next==='function'?next(current.titles):next}));
@@ -182,7 +182,7 @@ function OrdersEditor({settings,orders,onDelete,onInvoice,onInvoiceBatch,userId,
     <button type="button" className="orders-tab-add" onClick={addDraft} disabled={!remoteReady}><Plus size={15}/> Nuevo</button>
    </div>
    <div className="orders-tab-content">
-    {newDrafts.map(draft=><div key={'new:'+draft.id} className="orders-tab-panel" hidden={activeTab!=='new:'+draft.id}><OrderEditor settings={settings} products={products} customers={customers} initialItems={draft.items} initialCustomer={draft.customer} initialRtn={draft.customerRtn} initialCode={draft.customerCode} initialPriceList={draft.priceList} onDraftChange={(items,customer,customerRtn,priceList,customerCode)=>setNewDrafts(current=>current.map(item=>item.id===draft.id?{...item,items,customer,customerRtn,priceList,customerCode}:item))} onCreateCustomer={onCreateCustomer} onCancel={()=>{if(window.confirm('¿Cancelar y descartar este borrador de pedido?'))closeTab('new:'+draft.id);}} onSave={async(items,customer,rtn,total,details,print)=>{
+    {newDrafts.map(draft=><div key={'new:'+draft.id} className="orders-tab-panel" hidden={activeTab!=='new:'+draft.id}><OrderEditor settings={settings} products={products} customers={customers} initialItems={draft.items} initialCustomer={draft.customer} initialRtn={draft.customerRtn} initialCode={draft.customerCode} initialPriceList={draft.priceList} onDraftChange={(items,customer,customerRtn,priceList,customerCode)=>setNewDrafts(current=>current.map(item=>item.id!==draft.id|| (item.customer===customer&&item.customerRtn===customerRtn&&(item.priceList??'Precio de venta 1')===priceList&&(item.customerCode??'')===customerCode&&JSON.stringify(item.items)===JSON.stringify(items))?item:{...item,items,customer,customerRtn,priceList,customerCode}))} onCreateCustomer={onCreateCustomer} onCancel={()=>{if(window.confirm('¿Cancelar y descartar este borrador de pedido?'))closeTab('new:'+draft.id);}} onSave={async(items,customer,rtn,total,details,print)=>{
       const saved=draft.id.startsWith('web-')?await onSaveWebOrder(items,customer,rtn,total,details,draft.id.slice(4)):await onSaveOrder(items,customer,rtn,total,details);
       if(!saved)return false;
       if(print)printSavedOrder(saved);

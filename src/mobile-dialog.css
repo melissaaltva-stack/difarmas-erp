@@ -298,3 +298,9 @@
     white-space: normal;
   }
 }
+
+/* Keep the initial returns dialog compact without clipping its scrollable content. */
+@media screen and (min-width:761px) and (min-height:501px) {
+ #root .app.app .modal.returns-modal-shell[role="dialog"]:not(:has(.sales-return-detail)) {max-height:min(400px,calc(100dvh - 16px))!important;overflow:hidden!important;}
+ #root .app.app .modal.returns-modal-shell[role="dialog"]:not(:has(.sales-return-detail)) > .sales-return-panel {min-height:0;overflow-y:auto!important;}
+}

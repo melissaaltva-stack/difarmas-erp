@@ -1,7 +1,7 @@
 name: Browser smoke
 on:
   push:
-    branches: ['feat/**','security/**']
+    branches: ['feat/**','security/**','design/farmi-visual-preview']
   pull_request:
     branches: [main]
 permissions:

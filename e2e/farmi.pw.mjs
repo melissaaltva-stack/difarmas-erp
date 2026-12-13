@@ -146,7 +146,9 @@ async function openPos(page){
  const response=await page.goto('/');
  expect(response?.status()).toBe(200);
  try{await expect(page.locator('.topbar')).toBeVisible({timeout:15000});}catch(error){console.log('Startup diagnostics:',JSON.stringify({url:page.url(),errors,body:(await page.locator('body').innerText()).slice(0,1200)}));throw error;}
- await page.getByRole('button',{name:'Ventas / POS',exact:true}).click();
+ const mobileToggle=page.getByRole('button',{name:'Abrir menú',exact:true});
+ if(await mobileToggle.isVisible()&&!(await page.locator('.app').evaluate(el=>el.classList.contains('mobile-menu-open'))))await mobileToggle.click();
+ await page.locator('.sidebar').getByRole('button',{name:'Ventas / POS',exact:true}).click();
  await expect(page.getByRole('textbox',{name:'Buscar o escanear código de producto'})).toBeVisible();
 }
 async function checkout(page,{beforeConfirm=()=>{}}={}){
@@ -345,7 +347,8 @@ async function visualNavigate(page, parent, child, expected, mobile){
   });
   window.__farmiLoadingObserver.observe(document.querySelector('.main'),{childList:true,subtree:true,characterData:true});
  });
- if(mobile)await page.getByRole('button',{name:'Abrir menú',exact:true}).click();
+ const mobileToggle=page.getByRole('button',{name:'Abrir menú',exact:true});
+ if((mobile||await mobileToggle.isVisible())&&!(await page.locator('.app').evaluate(el=>el.classList.contains('mobile-menu-open'))))await mobileToggle.click();
  const nav=page.locator('.sidebar');
  const groupIds={'Facturación':'billing-subnav','Clientes':'customers-subnav','Compras':'purchases-subnav','Finanzas':'finance-subnav','Asistentes IA':'ai-subnav'};
  const parentButton=child?nav.locator('button[aria-controls="'+groupIds[parent]+'"]'):nav.getByRole('button',{name:parent,exact:true});
@@ -1726,10 +1729,12 @@ test('the base invoice, purchase order, delivery order and quote use their saved
  await page.getByRole('button',{name:/Historial de documentos/}).click();
  await page.getByLabel('Tipo de documento').selectOption('standard');
  await page.getByRole('button',{name:'Todo el historial',exact:true}).click();
- await page.getByRole('button',{name:'Reimprimir',exact:true}).click();
+ const invoiceRow=page.getByRole('dialog',{name:'Historial de documentos'}).getByRole('row').filter({hasText:'EST-FORMATO-41'});
+ await expect(invoiceRow).toHaveCount(1);
+ await invoiceRow.getByRole('button',{name:'Reimprimir',exact:true}).click();
  await assertPrint(2,'Factura estándar personalizada','EST-FORMATO-41','@page{size:letter landscape;margin:13mm}');
 
- await page.getByRole('button',{name:'Ver detalle',exact:true}).click();
+ await invoiceRow.getByRole('button',{name:'Ver detalle',exact:true}).click();
  await page.getByRole('button',{name:'Imprimir con plantilla base',exact:true}).click();
  await assertPrint(3,'Plantilla base personalizada','EST-FORMATO-41','@page{size:A5 landscape;margin:13mm}');
  await page.getByRole('button',{name:'Volver al historial',exact:true}).click();

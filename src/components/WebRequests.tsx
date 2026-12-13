@@ -27,7 +27,7 @@ export function WebRequests({products,customers,workspace,remoteReady,onOpenOrde
  lock.current=true;setBusy(true);setHandoffError('');
  const id='web-'+selected.id;
  try{const {data,error}=await requireSupabase().rpc('farmi_web_prepare_draft',{p_id:selected.id,p_customer_id:String(customer.id)});if(error)throw error;if(data!==id)throw Error('Respuesta inesperada');
- const draft:OrderDraft={id,tabTitle:'Tienda · '+selected.id.slice(0,8),customer:customer.name,customerRtn:customer.rtn??'',items:plan.items,priceList:'Precio de venta 1'};
+ const draft:OrderDraft={id,tabTitle:'Tienda · '+selected.id.slice(0,8),customer:customer.name,customerRtn:customer.rtn??'',customerCode:customer.code??'',items:plan.items,priceList:'Precio de venta 1'};
  setSelected(r=>r?{...r,draft_prepared_at:new Date().toISOString(),draft_customer_id:String(customer.id)}:r);
  setHandoff(id);workspace.setValue(current=>current.drafts.some(d=>d.id===id)?current:{...current,drafts:[draft,...current.drafts]});
  }catch(e){setHandoffError((e as Error).message||'No se confirmó la preparación. Actualiza la bandeja y revisa Pedidos antes de repetir.');}
