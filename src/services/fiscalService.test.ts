@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FiscalBillingInfo } from '../domain/types';
-import { normalizeFiscalCode, validateFiscalAuthorization } from './fiscalService';
+import { normalizeFiscalCode, validateFiscalAuthorization, fiscalConfigurationStatus } from './fiscalService';
 
 const validFiscal: FiscalBillingInfo = {
   cai: 'ABCDEF-123456-ABCDEF-123456-ABCDEF-12',
@@ -57,5 +57,26 @@ describe('validateFiscalAuthorization', () => {
     expect(validate({ ...validFiscal, authorizedRangeStart: 'bad' }, 2156)).toMatch(/exactamente 8 dígitos/);
     expect(validate(validFiscal, 3001)).toMatch(/fuera del rango/);
     expect(validate({ ...validFiscal, authorizedRangeStart: '00003001' }, 3001)).toMatch(/inicio no puede ser mayor/);
+  });
+});
+
+describe('fiscalConfigurationStatus', () => {
+  const rtn='00000000000000';
+  it('distinguishes missing and invalid authorization data', () => {
+    expect(fiscalConfigurationStatus(undefined,rtn,'2026-12-01').state).toBe('missing');
+    expect(fiscalConfigurationStatus({...validFiscal,cai:'TEST'},rtn,'2026-12-01').state).toBe('invalid');
+    expect(fiscalConfigurationStatus(validFiscal,rtn,'2027-01-01').state).toBe('invalid');
+  });
+  it('reports the inclusive range capacity, not remaining numbers', () => {
+    expect(fiscalConfigurationStatus(validFiscal,rtn,'2026-11-30')).toMatchObject({state:'configured',daysUntilExpiry:31,rangeCapacity:845});
+  });
+  it('warns at 30 days and on the final permitted day', () => {
+    expect(fiscalConfigurationStatus(validFiscal,rtn,'2026-12-01')).toMatchObject({state:'expiring',daysUntilExpiry:30});
+    expect(fiscalConfigurationStatus(validFiscal,rtn,'2026-12-31')).toMatchObject({state:'expiring',daysUntilExpiry:0});
+  });
+  it('does not imply authorization for invalid dates, range or RTN', () => {
+    expect(fiscalConfigurationStatus(validFiscal,'123','2026-12-01').state).toBe('invalid');
+    expect(fiscalConfigurationStatus(validFiscal,rtn,'2026-02-31').state).toBe('invalid');
+    expect(fiscalConfigurationStatus({...validFiscal,authorizedRangeEnd:'00000001'},rtn,'2026-12-01').state).toBe('invalid');
   });
 });

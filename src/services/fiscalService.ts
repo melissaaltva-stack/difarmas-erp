@@ -52,3 +52,18 @@ export function validateFiscalAuthorization(
 
   return null;
 }
+
+/** Local readiness check, never proof of SAR authorization or of the central next number. */
+export function fiscalConfigurationStatus(
+  fiscal: FiscalBillingInfo | undefined,
+  issuerRtn: string,
+  businessDay: string = businessDateKey(new Date()),
+): { state: 'missing' | 'invalid' | 'expiring' | 'configured'; message: string; daysUntilExpiry?: number; rangeCapacity?: number } {
+  if (!fiscal?.cai?.trim()) return {state:'missing',message:'Sin CAI registrado. Solo documentos internos.'};
+  const first = Number(normalizeFiscalCode(fiscal.authorizedRangeStart));
+  const error = validateFiscalAuthorization(fiscal, first, issuerRtn, businessDay);
+  if (error) return {state:'invalid',message:error};
+  const daysUntilExpiry = Math.round((Date.parse(fiscal.authorizationExpiry!+'T00:00:00Z')-Date.parse(businessDay+'T00:00:00Z'))/86400000);
+  const rangeCapacity = Number(normalizeFiscalCode(fiscal.authorizedRangeEnd))-first+1;
+  return {state:daysUntilExpiry<=30?'expiring':'configured',message:daysUntilExpiry<=30?'La fecha límite registrada está próxima. Revisa la renovación.':'Datos con formato válido. Verifica la autorización con el SAR.',daysUntilExpiry,rangeCapacity};
+}
