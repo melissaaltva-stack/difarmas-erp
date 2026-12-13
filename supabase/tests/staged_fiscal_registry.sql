@@ -33,3 +33,29 @@ end $test$;
 rollback to savepoint fiscal_registry_fixtures;
 release savepoint fiscal_registry_fixtures;
 select 'Staged fiscal registry checks passed' as result;
+
+savepoint fiscal_admin_fixtures;
+do $test$
+declare a uuid:='11111111-1111-4111-8111-111111111111'; seller uuid:='22222222-2222-4222-8222-222222222222'; v uuid; v2 uuid; deadline text:=to_char((clock_timestamp() at time zone 'America/Tegucigalpa')::date+30,'YYYY-MM-DD'); result jsonb;
+begin
+ update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Administrador"}' where id=a;
+ update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Ventas","farmi_permissions":["ventas"]}' where id=seller;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',seller)::text,true);
+ begin perform private.farmi_register_fiscal_version('00000000000000','ABCDEF-123456-ABCDEF-123456-ABCDEF-12','777-888-01','00000001','00000100',deadline);raise exception 'Seller registered CAI';exception when insufficient_privilege then null;end;
+ begin perform private.farmi_list_fiscal_versions();raise exception 'Seller read CAI';exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',a)::text,true);
+ v:=private.farmi_register_fiscal_version('00000000000000','abcdef-123456-abcdef-123456-abcdef-12','777-888-01','00000001','00000100',deadline);
+ v2:=private.farmi_register_fiscal_version('00000000000000','ABCDEF-123456-ABCDEF-123456-ABCDEF-12','777-888-01','00000001','00000100',deadline);
+ if v is distinct from v2 then raise exception 'Registration retry duplicated';end if;
+ result:=private.farmi_list_fiscal_versions(1,0);
+ if jsonb_array_length(result)<>1 or result->0->>'id' is distinct from v::text or result->0->>'recorded_by' is distinct from a::text or result->0->>'range_start' is distinct from '00000001' or result->0->>'status' is distinct from 'unverified' then raise exception 'Invalid list or audit attribution';end if;
+ begin perform private.farmi_register_fiscal_version('00000000000000','111111-222222-333333-444444-555555-66','777-888-01','00000100','00000200',deadline);raise exception 'Overlap accepted';exception when exclusion_violation then null;end;
+ begin perform private.farmi_register_fiscal_version('00000000000000','ABCDEF-123456-ABCDEF-123456-ABCDEF-12','777-888-01','1','00000100',deadline);raise exception 'Malformed range accepted';exception when invalid_parameter_value then null;end;
+ begin perform private.farmi_list_fiscal_versions(101,0);raise exception 'Invalid page accepted';exception when invalid_parameter_value then null;end;
+ update auth.users set raw_app_meta_data='{"farmi_active":false,"farmi_role":"Administrador"}' where id=a;
+ begin perform private.farmi_list_fiscal_versions();raise exception 'Inactive admin read CAI';exception when insufficient_privilege then null;end;
+ if exists(select 1 from unnest(array['anon','authenticated','service_role']) r cross join unnest(array['private.farmi_register_fiscal_version(text,text,text,text,text,text)','private.farmi_list_fiscal_versions(integer,integer)','private.farmi_require_fiscal_admin()']) f where has_function_privilege(r,f,'EXECUTE')) then raise exception 'Private fiscal contract exposed';end if;
+end $test$;
+rollback to savepoint fiscal_admin_fixtures;
+release savepoint fiscal_admin_fixtures;
+select 'Private fiscal administration tests passed' as result;

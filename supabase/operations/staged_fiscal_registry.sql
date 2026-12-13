@@ -57,3 +57,59 @@ begin
 end $$;
 revoke all on function private.farmi_validate_internal_fiscal_snapshot() from public,anon,authenticated,service_role;
 create trigger fiscal_snapshot_validate before insert on private.farmi_internal_fiscal_snapshots for each row execute function private.farmi_validate_internal_fiscal_snapshot();
+
+-- Private administrative contract, not exposed to PostgREST.
+alter table private.farmi_fiscal_authorization_versions
+ add column recorded_by uuid;
+create function private.farmi_require_fiscal_admin() returns uuid
+language plpgsql stable security definer set search_path='' as $$
+declare meta jsonb;
+begin
+ meta:=private.farmi_current_erp_access();
+ if meta->>'farmi_role' is distinct from 'Administrador' then
+  raise exception 'Fiscal administrator required' using errcode='42501';
+ end if;
+ return auth.uid();
+end $$;
+revoke all on function private.farmi_require_fiscal_admin() from public,anon,authenticated,service_role;
+
+create function private.farmi_register_fiscal_version(p_rtn text,p_cai text,p_series text,p_start text,p_end text,p_expiry text)
+returns uuid language plpgsql security definer set search_path='' as $$
+declare actor uuid; day date; expiry_day date; v uuid; lo bigint; hi bigint; rtn text; cai_value text; series_value text;
+begin
+ actor:=private.farmi_require_fiscal_admin();
+ day:=(clock_timestamp() at time zone 'America/Tegucigalpa')::date;
+ rtn:=btrim(p_rtn);cai_value:=upper(btrim(p_cai));series_value:=btrim(p_series);
+ if coalesce(rtn,'') !~ '^[0-9]{14}$' or coalesce(cai_value,'') !~ '^[A-Z0-9]{6}(-[A-Z0-9]{6}){4}-[A-Z0-9]{2}$'
+ or coalesce(series_value,'') !~ '^[0-9]{3}-[0-9]{3}-01$' or coalesce(p_start,'') !~ '^[0-9]{8}$' or coalesce(p_end,'') !~ '^[0-9]{8}$'
+ or coalesce(p_expiry,'') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
+  raise exception 'Invalid fiscal authorization format' using errcode='22023';
+ end if;
+ lo:=p_start::bigint;hi:=p_end::bigint;
+ expiry_day:=private.farmi_audit_day(p_expiry);
+ if expiry_day is null or expiry_day<day or lo<1 or lo>hi then raise exception 'Invalid fiscal range or deadline' using errcode='22023';end if;
+ -- Serialize only registrations (not commercial transactions). Exact retries
+ -- return the original immutable record; other overlap fails via exclusion.
+ lock table private.farmi_fiscal_authorization_versions in share row exclusive mode;
+ select id into v from private.farmi_fiscal_authorization_versions a
+ where a.issuer_rtn=rtn and a.cai=cai_value and a.series=series_value
+ and a.range_start=lo and a.range_end=hi and a.expiry=expiry_day;
+ if found then return v;end if;
+ insert into private.farmi_fiscal_authorization_versions(issuer_rtn,cai,series,range_start,range_end,recorded_day,expiry,recorded_by)
+ values(rtn,cai_value,series_value,lo,hi,day,expiry_day,actor) returning id into v;
+ return v;
+end $$;
+revoke all on function private.farmi_register_fiscal_version(text,text,text,text,text,text) from public,anon,authenticated,service_role;
+
+create function private.farmi_list_fiscal_versions(p_limit integer default 50,p_offset integer default 0)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare result jsonb;
+begin
+ perform private.farmi_require_fiscal_admin();
+ if p_limit is null or p_limit<1 or p_limit>100 or p_offset is null or p_offset<0 or p_offset>100000 then raise exception 'Invalid pagination' using errcode='22023';end if;
+ select coalesce(jsonb_agg(to_jsonb(a) order by a.recorded_day desc,a.id),'[]'::jsonb) into result from
+ (select id,issuer_rtn,cai,series,lpad(range_start::text,8,'0') as range_start,lpad(range_end::text,8,'0') as range_end,recorded_day,expiry,status,recorded_by
+ from private.farmi_fiscal_authorization_versions order by recorded_day desc,id limit p_limit offset p_offset) a;
+ return result;
+end $$;
+revoke all on function private.farmi_list_fiscal_versions(integer,integer) from public,anon,authenticated,service_role;

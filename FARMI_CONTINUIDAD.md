@@ -1,3 +1,8 @@
+## Desarrollo — administración privada SAR (13 diciembre 2026)
+
+- Base ca8f9c0a11a52cfbbc5a54c5c1e866d6f6def250; rama feat/qa-farmi-81-revalidation. Build fase 4 (49141331961) y seguridad SQL aislada (49141331925) aprobados; navegador aún en ejecución al consultar. Se amplía contrato SQL de preparación con registro/listado privados, administrador activo, actor y fecha de servidor, idempotencia, paginación y pruebas de acceso. Sin RPC público ni interfaz conectada, sin migración activa; no se modificaron proyectos Supabase, main ni producción. CI nuevo pendiente. Siguiente paso: verificar SQL, preparar migración formal y transporte administrativo autorizado, conectar interfaz y luego vincular emisión transaccional. No promover.
+
+---
 ## Desarrollo — esquema privado SAR (13 diciembre 2026)
 
 - Base 98da4b60758a154b3c987adc0cfa937f21d0f95c; rama feat/qa-farmi-81-revalidation. Build fase 3 aprobado (49141148120); seguridad y navegador en ejecución al consultar. Se agrega SQL de preparación fuera de migrations, CI PostgreSQL desechable y fingerprint de restauración. Protege versiones no verificadas y vínculo inmutable a registro interno, sin RPC ni modificación de proyectos Supabase. CLI local no disponible, migración formal y validación SQL/advisors pendientes. CI nuevo pendiente; no promover ni activar emisión. Próximo paso: verificar pruebas, crear migración formal en entorno aislado, diseñar acceso administrativo y transacción fiscal. Archivos: supabase/operations/staged_fiscal_registry.sql, supabase/tests/staged_fiscal_registry.sql, workflow database-security y restore_fingerprint.
