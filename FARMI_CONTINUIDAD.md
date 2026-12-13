@@ -1,3 +1,9 @@
+## Desarrollo — control central SAR (13 diciembre 2026)
+
+- Base dfe59e38ad8a4fc6ffb65953334c0d805eec24aa; rama feat/qa-farmi-81-revalidation. Build de fase anterior aprobado (Actions 49140229623); navegador y seguridad en ejecución al consultar. Verificado en código registro global y RPC de candidato POS/estándar existentes; se reutiliza RPC para consulta de solo lectura en Configuración > Empresa, con coincidencia de datos guardados, flag compartido y validación de serie/rango/fecha; muestra capacidad desde candidato y alerta de 50 o menos. Se añaden tres casos unitarios; CI pendiente. No reserva números, no modifica bases, configuración real, registros históricos ni main. El candidato sigue sujeto a confirmación transaccional; falta autorización empresarial versionada y snapshot fiscal inmutable antes de emisión oficial. Coordinar con QA #81. No promover.
+
+---
+
 ## Desarrollo — facturación SAR (13 diciembre 2026)
 
 - Base ed537cd6b042d347d358bb2444157cfe6f69f897; rama feat/qa-farmi-81-revalidation. Se reutilizan los controles existentes de CAI, RTN, fecha y rango de POS; facturación estándar conserva serie comercial. Se agrega diagnóstico de configuración y vencimiento, pruebas unitarias, y requisitos de transición CAEE (Acuerdo 739-2026, 7 diciembre). No se crea un correlativo fiscal, no se conecta al SAR ni se altera numeración, impuestos, inventario o datos históricos. Continúan bloqueadas la emisión oficial y promoción a producción. CI de este cambio pendiente; pruebas operativas y autorización real pendientes. Archivos: src/services/fiscalService.ts, src/services/fiscalService.test.ts, src/components/Settings.tsx, docs/FISCAL_READINESS_HN.md. Siguiente paso: modelo empresarial de autorizaciones, registro fiscal atómico y snapshot histórico, después integración de formatos y notas; coordinar QA #81.

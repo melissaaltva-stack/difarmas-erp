@@ -67,3 +67,21 @@ export function fiscalConfigurationStatus(
   const rangeCapacity = Number(normalizeFiscalCode(fiscal.authorizedRangeEnd))-first+1;
   return {state:daysUntilExpiry<=30?'expiring':'configured',message:daysUntilExpiry<=30?'La fecha límite registrada está próxima. Revisa la renovación.':'Datos con formato válido. Verifica la autorización con el SAR.',daysUntilExpiry,rangeCapacity};
 }
+
+/** Checks a read-only central POS candidate against the saved fiscal range.
+ * A candidate is not a reservation and must be revalidated during sale commit.
+ */
+export function inspectFiscalCandidate(
+  fiscal: FiscalBillingInfo | undefined,
+  issuerRtn: string,
+  candidate: { number: string; sequence: number },
+  businessDay: string = businessDateKey(new Date()),
+): { nextNumber: string; remaining: number; lowStock: boolean } {
+  if (!fiscal?.cai?.trim()) throw new Error('No hay CAI configurado.');
+  const error = validateFiscalAuthorization(fiscal,candidate.sequence,issuerRtn,businessDay);
+  if (error) throw new Error(error);
+  const expected = fiscal.invoiceSeries.trim() + '-' + String(candidate.sequence).padStart(8,'0');
+  if (candidate.number !== expected) throw new Error('El correlativo central no coincide con la serie guardada.');
+  const remaining = Number(normalizeFiscalCode(fiscal.authorizedRangeEnd))-candidate.sequence+1;
+  return {nextNumber:expected,remaining,lowStock:remaining<=50};
+}
