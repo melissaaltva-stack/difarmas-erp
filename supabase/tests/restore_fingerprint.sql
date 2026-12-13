@@ -16,6 +16,8 @@ select md5(jsonb_build_object(
  'fiscal_snapshots',(select coalesce(jsonb_agg(to_jsonb(t) order by invoice_number),'[]') from private.farmi_internal_fiscal_snapshots t),
  'fiscal_credit_drafts',(select coalesce(jsonb_agg(to_jsonb(t) order by id),'[]') from private.farmi_internal_credit_note_drafts t),
  'fiscal_credit_drafts_access',has_table_privilege('authenticated','private.farmi_internal_credit_note_drafts','SELECT'),
+ 'fiscal_debit_drafts',(select coalesce(jsonb_agg(to_jsonb(t) order by id),'[]') from private.farmi_internal_debit_note_drafts t),
+ 'fiscal_debit_drafts_access',has_table_privilege('authenticated','private.farmi_internal_debit_note_drafts','SELECT'),
  'fiscal_access',has_table_privilege('authenticated','private.farmi_internal_fiscal_snapshots','SELECT'),
  'registry',(select coalesce(jsonb_agg(to_jsonb(t) order by invoice_number),'[]') from private.farmi_invoice_registry t),
  'lock',(select coalesce(jsonb_agg(to_jsonb(t)),'[]') from private.admin_management_lock t),

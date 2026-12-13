@@ -1,3 +1,8 @@
+## Desarrollo — registro de simulación de débito SAR (13 diciembre 2026)
+
+- Base 37cc433381069fd51c83b2e278abdfe6a26b4c98; rama feat/qa-farmi-81-revalidation. Corrección previa build 49156151231 aprobado y job 151214057719 completó SQL y restauración; concurrencia aún en ejecución. Se agrega SQL privado para simulación de débito con serie 07, evidencia referenciada no verificada, ISV servidor, correlativo SIM e idempotencia. Pruebas de límites, permisos, inmutabilidad, cancelación y ausencia de cambios contables; CI nuevo pendiente. No migra ni habilita entorno real. Siguiente: revalidar y preparar reporte tributario diagnóstico, revisar brechas para Testing. No promover ni activar emisión.
+
+---
 ## Auditoría — protección de historial y notas SAR (13 diciembre 2026)
 
 - Base b4feb5467e1f6c10a1153892561f79ffeaf0e65c; rama feat/qa-farmi-81-revalidation. Fases 16 y 17 build aprobados (49155864846,49155986383), seguridad fallida (49155864858,49155986353). Log job 151213513979: TRUNCATE de snapshots rechazado por FK de nueva tabla de borradores, antes del trigger. Se separan comprobaciones de rechazo por FK y por trigger append-only (TRUNCATE conjunto e individual de borradores). Se mantienen restricciones y lógica de negocio intactas. Nuevo CI pendiente; restauración/concurrencia omitidas en intento fallido. No avanzar registro débito hasta revalidación. No se toca Supabase, main ni producción.
