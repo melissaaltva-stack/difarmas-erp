@@ -1,3 +1,8 @@
+# Revalidación QA — tercera ronda (13 diciembre)
+- Ejecución be985fc: 108 pruebas de navegador aprobadas, 2 fallidas, 18 omitidas; 595 unitarias, compilación, seguridad, integración y rendimiento aprobados. Evidencia Actions 49125635810.
+- Ambos fallos corresponden al buscador de clientes/CRM: 48,296875 px medidos, frente a los tokens de 36 px escritorio y 44 px móvil. Ajustar el buscador compartido de directorios (clientes y proveedores) al token existente, preservar el grid y evitar desbordamiento del input; no cambiar tolerancias ni eliminar pruebas.
+- CI: ejecutar los dos casos visuales afectados primero en la rama QA; solamente si aprueban, repetir la suite completa. Las pruebas omitidas y la validación real en Farmi-testing siguen pendientes. Sin promoción a producción.
+
 # Revalidación QA — segunda ronda (13 diciembre)
 - Ejecución 84f572a: 94 aprobadas, 16 fallidas, 18 omitidas; 594 unitarias, compilación, seguridad, integración y rendimiento aprobados. Evidencia: Actions 49124734018.
 - Navegación: la auditoría debe cerrar explícitamente una pestaña inactiva al alcanzar el límite configurado, sin alterar el límite ni descartar borradores reales. Selectores de prioridad, geometría, impresión y tablas deben operar en el panel o diálogo activo. Conservar todas las verificaciones y añadir diagnóstico de estilos.

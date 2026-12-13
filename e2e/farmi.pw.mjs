@@ -482,7 +482,7 @@ for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name
      const controls=[...el.querySelectorAll('select,button.secondary')].filter(n=>n.getClientRects().length).map(n=>({height:n.getBoundingClientRect().height,radius:getComputedStyle(n).borderTopLeftRadius}));
      return {expected,search:rect.height,inputInside:input.top>=rect.top-1&&input.bottom<=rect.bottom+1&&input.left>=rect.left-1&&input.right<=rect.right+1,controls};
     });
-    expect(geometry.search,title+' search height').toBeCloseTo(geometry.expected,0);
+    expect(geometry.search,title+' search height '+JSON.stringify(geometry)).toBeCloseTo(geometry.expected,0);
     expect(geometry.inputInside,title+' compound search overflow').toBeTruthy();
     for(const control of geometry.controls)expect(control.height,title+' filter height').toBeCloseTo(geometry.expected,0);
     if(title==='CRM comercial'){
