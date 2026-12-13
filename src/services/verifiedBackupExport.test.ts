@@ -12,5 +12,6 @@ describe('verified backup download',()=>{
 describe('current backup export',()=>{
  const current={...value,id:'11111111-1111-4111-8111-111111111111',payloadFormat:'farmi-logical-backup-v1',createdAt:'2026-12-13T20:45:00Z',invoiceCount:24};
  it('verifies a new independently exported copy',async()=>{expect((await verifyCurrentBackup(current,async()=>checksum)).invoiceCount).toBe(24);});
- it('rejects invalid metadata and unsupported fiscal format',async()=>{for(const r of [{...current,invoiceCount:-1},{...current,createdAt:'invalid'},{...current,payloadFormat:'farmi-logical-backup-v2'},{...current,id:'x'}])await expect(verifyCurrentBackup(r,async()=>checksum)).rejects.toThrow();});
+ it('accepts verified direct V2 without reserializing payload',async()=>{const result=await verifyCurrentBackup({...current,payloadFormat:'farmi-logical-backup-v2'},async()=>checksum);expect(result.payloadText).toBe(payloadText);expect(result.payloadFormat).toBe('farmi-logical-backup-v2');});
+ it('rejects invalid metadata and unsupported fiscal format',async()=>{for(const r of [{...current,invoiceCount:-1},{...current,createdAt:'invalid'},{...current,payloadFormat:'unknown'},{...current,id:'x'}])await expect(verifyCurrentBackup(r,async()=>checksum)).rejects.toThrow();});
 });

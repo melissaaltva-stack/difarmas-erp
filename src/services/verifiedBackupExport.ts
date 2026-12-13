@@ -33,7 +33,7 @@ export type CurrentBackupExport=VerifiedBackupExport&{createdAt:string;invoiceCo
 export async function verifyCurrentBackup(value:unknown,digest=sha256Text):Promise<CurrentBackupExport>{
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Respuesta de respaldo actual inválida.');
  const r=value as Record<string,unknown>;
- if(typeof r.id!=='string'||!/^[a-f0-9-]{36}$/.test(r.id)||typeof r.checksum!=='string'||typeof r.createdAt!=='string'||!Number.isFinite(Date.parse(r.createdAt))||typeof r.invoiceCount!=='number'||!Number.isSafeInteger(r.invoiceCount)||r.invoiceCount<0||r.payloadFormat!=='farmi-logical-backup-v1')throw Error('No se confirmó el respaldo actual.');
+ if(typeof r.id!=='string'||!/^[a-f0-9-]{36}$/.test(r.id)||typeof r.checksum!=='string'||typeof r.createdAt!=='string'||!Number.isFinite(Date.parse(r.createdAt))||typeof r.invoiceCount!=='number'||!Number.isSafeInteger(r.invoiceCount)||r.invoiceCount<0||(r.payloadFormat!=='farmi-logical-backup-v1'&&r.payloadFormat!=='farmi-logical-backup-v2'))throw Error('No se confirmó el respaldo actual.');
  const result=await verifyBackupExport(r,{id:r.id,checksum:r.checksum},digest);
  return {...result,createdAt:r.createdAt,invoiceCount:r.invoiceCount};
 }

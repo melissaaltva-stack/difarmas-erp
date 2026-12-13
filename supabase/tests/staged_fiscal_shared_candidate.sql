@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 savepoint fiscal_shared_candidate_fixture;
 do $test$
-declare a uuid:='11111111-1111-4111-8111-111111111111'; b uuid:='22222222-2222-4222-8222-222222222222'; r jsonb; c jsonb; s jsonb; m jsonb; p jsonb; cfg jsonb; next_products jsonb; patch jsonb; day date:=(clock_timestamp() at time zone 'America/Tegucigalpa')::date; stamp timestamptz:=clock_timestamp(); v uuid; n text; old_standard jsonb; adj jsonb; cash jsonb; credit_auth uuid; debit_auth uuid; draft jsonb; before_draft jsonb; debit_draft jsonb; before_debit jsonb; monitor jsonb; monitor_row jsonb; gap_auth uuid; backup_id uuid; backup_data jsonb; backup_hash text;
+declare a uuid:='11111111-1111-4111-8111-111111111111'; b uuid:='22222222-2222-4222-8222-222222222222'; r jsonb; c jsonb; s jsonb; m jsonb; p jsonb; cfg jsonb; next_products jsonb; patch jsonb; day date:=(clock_timestamp() at time zone 'America/Tegucigalpa')::date; stamp timestamptz:=clock_timestamp(); v uuid; n text; old_standard jsonb; adj jsonb; cash jsonb; credit_auth uuid; debit_auth uuid; draft jsonb; before_draft jsonb; debit_draft jsonb; before_debit jsonb; monitor jsonb; monitor_row jsonb; gap_auth uuid; backup_id uuid; backup_data jsonb; backup_hash text; export_data jsonb; direct_payload jsonb; export_count bigint; stored_count bigint;
 begin
  if private.farmi_fiscal_runtime_enabled() then raise exception 'Runtime must remain disabled outside fixtures';end if;
  update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Administrador"}' where id=a;
@@ -132,7 +132,20 @@ begin
  if backup_data->'fiscal_runtime' is distinct from (select jsonb_agg(to_jsonb(x) order by singleton) from private.farmi_fiscal_runtime x) or backup_data->'fiscal_versions' is distinct from (select jsonb_agg(to_jsonb(x) order by id) from private.farmi_fiscal_authorization_versions x) or backup_data->'fiscal_snapshots' is distinct from (select jsonb_agg(to_jsonb(x) order by invoice_number) from private.farmi_internal_fiscal_snapshots x) or backup_data->'fiscal_credit_drafts' is distinct from (select jsonb_agg(to_jsonb(x) order by id) from private.farmi_internal_credit_note_drafts x) or backup_data->'fiscal_debit_drafts' is distinct from (select jsonb_agg(to_jsonb(x) order by id) from private.farmi_internal_debit_note_drafts x) then raise exception 'Fiscal backup omitted populated records';end if;
  if not (backup_data ?& array['erp_state','shared_inventory','account_workspaces','invoice_registry','inventory_audit','commercial_audit','collection_receipts','hr_employees','hr_attendance','hr_leave_requests','account_roles']) then raise exception 'Legacy backup fields missing';end if;
  if has_function_privilege('authenticated','private.farmi_make_backup(text,uuid)','EXECUTE') or has_function_privilege('anon','private.farmi_make_backup(text,uuid)','EXECUTE') or has_function_privilege('service_role','private.farmi_make_backup(text,uuid)','EXECUTE') then raise exception 'Backup private function exposed';end if;
+ -- Verify a fresh independent V2 export, even with fiscal records populated.
+ -- Do not persist a second copy or modify existing stored backups.
+ select count(*) into stored_count from private.farmi_backups;
+ select count(*) into export_count from private.farmi_current_backup_exports;
+ execute 'set local role authenticated';
+ export_data:=public.farmi_export_current_backup_verified();
+ execute 'reset role';
+ direct_payload:=(export_data->>'payloadText')::jsonb;
+ if export_data->>'payloadFormat' is distinct from 'farmi-logical-backup-v2' or direct_payload->>'format' is distinct from 'farmi-logical-backup-v2' or export_data->>'checksum' is distinct from encode(extensions.digest(convert_to(export_data->>'payloadText','UTF8'),'sha256'),'hex') then raise exception 'Direct V2 export format or hash mismatch';end if;
+ if exists(select 1 from unnest(array['invoice_registry','fiscal_runtime','fiscal_versions','fiscal_snapshots','fiscal_credit_drafts','fiscal_debit_drafts']) k(key) where direct_payload->k.key is distinct from backup_data->k.key) then raise exception 'Direct V2 fiscal sections do not match stored backup';end if;
+ if not (direct_payload ?& array['erp_state','shared_inventory','account_workspaces','invoice_registry','inventory_audit','commercial_audit','collection_receipts','hr_employees','hr_attendance','hr_leave_requests','account_roles']) then raise exception 'Direct V2 legacy section missing';end if;
+ if (select count(*) from private.farmi_backups)<>stored_count or (select count(*) from private.farmi_current_backup_exports)<>export_count+1 or not exists(select 1 from private.farmi_current_backup_exports where id=(export_data->>'id')::uuid and format='farmi-logical-backup-v2' and checksum=export_data->>'checksum' and invoice_count=jsonb_array_length(direct_payload->'invoice_registry') and bytes=octet_length(convert_to(export_data->>'payloadText','UTF8'))) then raise exception 'Direct V2 export audit mismatch';end if;
  perform set_config('request.jwt.claims',jsonb_build_object('sub',b)::text,true);
+ begin perform public.farmi_export_current_backup_verified();raise exception 'Nonadmin direct V2 export accepted';exception when insufficient_privilege then null;end;
  begin perform public.farmi_fiscal_monitor_unverified(100,0);raise exception 'Nonadmin monitor accepted';exception when insufficient_privilege then null;end;
  begin perform private.farmi_prepare_internal_credit_note('99709814',credit_auth);raise exception 'Nonadmin credit draft accepted';exception when insufficient_privilege then null;end;
 
