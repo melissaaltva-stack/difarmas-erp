@@ -21,6 +21,16 @@ Este archivo es el punto de entrada técnico; consultar primero el bloque vigent
 
 ---
 
+## Rendimiento — punto de reanudación (13 diciembre 2026)
+
+- Rama vigente `feat/qa-farmi-81-revalidation`; issue [#81](https://github.com/melissaaltva-stack/difarmas-erp/issues/81) coordinado con Auditoría. La comparación contra a913354b11c8b24f94a98efc111b40722e5d3d7f mostró un commit adicional exclusivamente documental. No abrir rama paralela.
+- Verificado directamente: [rendimiento 49126743238](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49126743238), tres variantes baseline, optimized y optimized-incremental completadas con éxito, y [integración selectiva 49126743068](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49126743068) aprobada; corresponden al commit de aplicación 8a6a0dc según registro previo. [Build y unitarias 49131125850](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49131125850) aprobados; navegador 49131125814 y seguridad 49131125805 seguían en ejecución al consultar. No repetir estas pruebas sin un cambio o una hipótesis nueva.
+- No duplicar lectura selectiva, paginación indexada, caché de catálogo/logo, compra incremental, montaje diferido y optimización de ordenamiento. Referencias históricas controladas: compra con historial grande 1953→149 ms; cargas posteriores 931→236 ms; ordenamiento de 10000 filas 553→22 ms. No son mediciones de operación real; no está demostrada una mejora uniforme de cobros.
+- Siguiente paso: medir carga fría/caliente, navegación, cobro POS/facturación estándar, guardado de producto y recepción de compra con sesión autorizada de Farmi-testing y datos de ensayo aislados, registrando mediana, p95, bytes, solicitudes y tiempo hasta confirmación visible. Priorizar cuellos de botella comprobados; conservar integridad de inventario, FEFO, correlativos, permisos y confirmación remota. Coordinar con Base de datos la configuración del inventario compartido y con Auditoría las pruebas concurrentes, sin duplicarlas.
+- Revisión exclusivamente documental: no se ejecutaron nuevas pruebas ni se modificó código de aplicación, bases de datos, main o despliegues. CI puede activarse automáticamente. Falta validar tiempos en una sesión real de Testing; no se ha verificado un nuevo preview en esta intervención.
+
+---
+
 ## Auditoría — punto de reanudación (13 diciembre 2026)
 
 - Área responsable de regresiones, corrección de fallos y revalidación; issue [#81](https://github.com/melissaaltva-stack/difarmas-erp/issues/81) abierto. Rama vigente `feat/qa-farmi-81-revalidation`; HEAD consultado `a913354b11c8b24f94a98efc111b40722e5d3d7f` (solo FARMI_CONTINUIDAD.md). No abrir rama paralela ni duplicar tareas de Diseño/Desarrollo.
