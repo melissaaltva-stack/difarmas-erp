@@ -1,3 +1,8 @@
+## Desarrollo — autorizaciones separadas de notas SAR (13 diciembre 2026)
+
+- Base 05a8986bc08d06c3019ea556ad6564b8cc5c3623; rama feat/qa-farmi-81-revalidation. Fase 13 build y SQL aprobados (49155203376/400); fase 14 build aprobado (49155429977), otras pruebas en ejecución al consultar. Se revisó texto consolidado SAR arts. 25/27 (06 crédito, 07 débito). Se amplía registro privado, manteniendo RPC de facturas limitado a 01, incorpora registro/listado privados por clase de nota y rechaza snapshot de factura con autorización de nota. Pruebas SQL sintéticas añadidas. No se asignan correlativos ni se emiten notas, no se modifica contabilidad ni se aplica migración. CI nuevo pendiente. Siguiente: registro transaccional de notas, conciliación de devoluciones y débitos, reportes. No promover ni activar emisión.
+
+---
 ## Desarrollo — preparación de notas fiscales SAR (13 diciembre 2026)
 
 - Base fe6c075f02899cebbb883534425cf9db17422158; rama feat/qa-farmi-81-revalidation. Fase 12 seguridad 49155005627 aprobada, fase 13 build 49155203376 aprobado, seguridad/navegador en ejecución al consultar. Se añade borrador puro de crédito derivado de devolución/anulación confirmada con vínculo original y conciliación de ISV e importes; se identifican claramente las notas CxC impresas como internas. Siete casos de prueba agregados. No se asigna correlativo fiscal, no se modifica guardado, saldos ni Supabase. Débito fiscal, registro transaccional de notas y autorización propia pendientes; CI nuevo pendiente. No promover ni activar emisión.

@@ -4,7 +4,7 @@ create table private.farmi_fiscal_authorization_versions (
  id uuid primary key default gen_random_uuid(),
  issuer_rtn text not null check (issuer_rtn ~ '^[0-9]{14}$'),
  cai text not null check (cai ~ '^[A-Z0-9]{6}(-[A-Z0-9]{6}){4}-[A-Z0-9]{2}$'),
- series text not null check (series ~ '^[0-9]{3}-[0-9]{3}-01$'),
+ series text not null check (series ~ '^[0-9]{3}-[0-9]{3}-(01|06|07)$'),
  range_start bigint not null check (range_start between 1 and 99999999),
  range_end bigint not null check (range_end between 1 and 99999999),
  recorded_day date not null check (isfinite(recorded_day)),
@@ -48,7 +48,7 @@ begin
  if not found or new.business_day is distinct from (registered at time zone 'America/Tegucigalpa')::date then
   raise exception 'Snapshot must match existing registry date' using errcode='22023';
  end if;
- if new.business_day < v.recorded_day or new.business_day > v.expiry
+ if right(v.series,2)<>'01' or new.business_day < v.recorded_day or new.business_day > v.expiry
  or new.sequence < v.range_start or new.sequence > v.range_end
  or new.invoice_number <> v.series||lpad(new.sequence::text,8,'0') then
   raise exception 'Snapshot does not match internal authorization' using errcode='22023';
@@ -73,7 +73,7 @@ begin
 end $$;
 revoke all on function private.farmi_require_fiscal_admin() from public,anon,authenticated,service_role;
 
-create function private.farmi_register_fiscal_version(p_rtn text,p_cai text,p_series text,p_start text,p_end text,p_expiry text)
+create function private.farmi_register_document_authorization(p_document_type text,p_rtn text,p_cai text,p_series text,p_start text,p_end text,p_expiry text)
 returns uuid language plpgsql security definer set search_path='' as $$
 declare actor uuid; day date; expiry_day date; v uuid; lo bigint; hi bigint; rtn text; cai_value text; series_value text;
 begin
@@ -81,7 +81,7 @@ begin
  day:=(clock_timestamp() at time zone 'America/Tegucigalpa')::date;
  rtn:=btrim(p_rtn);cai_value:=upper(btrim(p_cai));series_value:=btrim(p_series);
  if coalesce(rtn,'') !~ '^[0-9]{14}$' or coalesce(cai_value,'') !~ '^[A-Z0-9]{6}(-[A-Z0-9]{6}){4}-[A-Z0-9]{2}$'
- or coalesce(series_value,'') !~ '^[0-9]{3}-[0-9]{3}-01$' or coalesce(p_start,'') !~ '^[0-9]{8}$' or coalesce(p_end,'') !~ '^[0-9]{8}$'
+ or p_document_type is null or p_document_type not in ('01','06','07') or coalesce(series_value,'') !~ '^[0-9]{3}-[0-9]{3}-(01|06|07)$' or right(series_value,2) is distinct from p_document_type or coalesce(p_start,'') !~ '^[0-9]{8}$' or coalesce(p_end,'') !~ '^[0-9]{8}$'
  or coalesce(p_expiry,'') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
   raise exception 'Invalid fiscal authorization format' using errcode='22023';
  end if;
@@ -99,7 +99,23 @@ begin
  values(rtn,cai_value,series_value,lo,hi,day,expiry_day,actor) returning id into v;
  return v;
 end $$;
+revoke all on function private.farmi_register_document_authorization(text,text,text,text,text,text,text) from public,anon,authenticated,service_role;
+-- Existing invoice RPC stays invoice-only. Notes remain private until their
+-- separately authorized accounting and issuance transactions are implemented.
+create function private.farmi_register_fiscal_version(p_rtn text,p_cai text,p_series text,p_start text,p_end text,p_expiry text)
+returns uuid language sql set search_path='' as $invoice_auth$
+ select private.farmi_register_document_authorization('01',p_rtn,p_cai,p_series,p_start,p_end,p_expiry)
+$invoice_auth$;
 revoke all on function private.farmi_register_fiscal_version(text,text,text,text,text,text) from public,anon,authenticated,service_role;
+create function private.farmi_register_note_authorization(p_kind text,p_rtn text,p_cai text,p_series text,p_start text,p_end text,p_expiry text)
+returns uuid language plpgsql set search_path='' as $note_auth$
+begin
+ perform private.farmi_require_fiscal_admin();
+ if p_kind is null or p_kind not in ('credit','debit') then raise exception 'Invalid note kind' using errcode='22023';end if;
+ return private.farmi_register_document_authorization(case p_kind when 'credit' then '06' else '07' end,p_rtn,p_cai,p_series,p_start,p_end,p_expiry);
+end $note_auth$;
+revoke all on function private.farmi_register_note_authorization(text,text,text,text,text,text,text) from public,anon,authenticated,service_role;
+
 
 create function private.farmi_list_fiscal_versions(p_limit integer default 50,p_offset integer default 0)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
@@ -109,7 +125,7 @@ begin
  if p_limit is null or p_limit<1 or p_limit>100 or p_offset is null or p_offset<0 or p_offset>100000 then raise exception 'Invalid pagination' using errcode='22023';end if;
  select coalesce(jsonb_agg(to_jsonb(a) order by a.recorded_day desc,a.id),'[]'::jsonb) into result from
  (select id,issuer_rtn,cai,series,lpad(range_start::text,8,'0') as range_start,lpad(range_end::text,8,'0') as range_end,recorded_day,expiry,status,recorded_by
- from private.farmi_fiscal_authorization_versions order by recorded_day desc,id limit p_limit offset p_offset) a;
+ from private.farmi_fiscal_authorization_versions where right(series,2)='01' order by recorded_day desc,id limit p_limit offset p_offset) a;
  return result;
 end $$;
 revoke all on function private.farmi_list_fiscal_versions(integer,integer) from public,anon,authenticated,service_role;
@@ -200,3 +216,18 @@ returns jsonb language sql stable security definer set search_path='' as $read$
 $read$;
 revoke all on function public.farmi_read_internal_fiscal_snapshot(text,text) from public,anon,authenticated,service_role;
 grant execute on function public.farmi_read_internal_fiscal_snapshot(text,text) to authenticated;
+
+-- Read-only administrative inventory of note authorizations; no number reservation.
+create function private.farmi_list_note_authorizations(p_kind text,p_limit integer,p_offset integer)
+returns jsonb language plpgsql stable security definer set search_path='' as $note_list$
+declare result jsonb; code text;
+begin
+ perform private.farmi_require_fiscal_admin();
+ if p_kind is null or p_kind not in ('credit','debit') or p_limit is null or p_limit not between 1 and 100 or p_offset is null or p_offset not between 0 and 100000 then raise exception 'Invalid note query' using errcode='22023';end if;
+ code:=case p_kind when 'credit' then '06' else '07' end;
+ select coalesce(jsonb_agg(to_jsonb(a) order by a.recorded_day desc,a.id),'[]'::jsonb) into result from
+ (select id,issuer_rtn,cai,series,lpad(range_start::text,8,'0') as range_start,lpad(range_end::text,8,'0') as range_end,recorded_day,expiry,status,recorded_by
+ from private.farmi_fiscal_authorization_versions where right(series,2)=code order by recorded_day desc,id limit p_limit offset p_offset) a;
+ return result;
+end $note_list$;
+revoke all on function private.farmi_list_note_authorizations(text,integer,integer) from public,anon,authenticated,service_role;

@@ -115,3 +115,39 @@ end $test$;
 rollback to savepoint fiscal_attachment_fixtures;
 release savepoint fiscal_attachment_fixtures;
 select 'Staged fiscal attachment and rollback checks passed' as result;
+
+savepoint note_authorization_fixtures;
+do $note_test$
+declare a uuid:='11111111-1111-4111-8111-111111111111'; seller uuid:='22222222-2222-4222-8222-222222222222'; inv uuid; credit uuid; debit uuid; d date:=(clock_timestamp() at time zone 'America/Tegucigalpa')::date; deadline text:=to_char(d+30,'YYYY-MM-DD'); result jsonb; n text:='777-886-0600000001';
+begin
+ update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Administrador"}' where id=a;
+ update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Ventas","farmi_permissions":["ventas"]}' where id=seller;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',a)::text,true);
+ inv:=private.farmi_register_fiscal_version('00000000000000','ABCDEF-123456-ABCDEF-123456-ABCDEF-12','777-886-01','00000001','00000100',deadline);
+ credit:=private.farmi_register_note_authorization('credit','00000000000000','111111-222222-333333-444444-555555-66','777-886-06','00000001','00000100',deadline);
+ debit:=private.farmi_register_note_authorization('debit','00000000000000','222222-333333-444444-555555-666666-77','777-886-07','00000001','00000100',deadline);
+ if inv=credit or inv=debit or credit=debit then raise exception 'Document authorization types conflated';end if;
+ if private.farmi_register_note_authorization('credit','00000000000000','111111-222222-333333-444444-555555-66','777-886-06','00000001','00000100',deadline) is distinct from credit then raise exception 'Note registration retry duplicated';end if;
+ result:=public.farmi_fiscal_list_unverified(50,0);
+ if jsonb_array_length(result)<>1 or result->0->>'id' is distinct from inv::text then raise exception 'Invoice list mixed with notes';end if;
+ result:=private.farmi_list_note_authorizations('credit',50,0);
+ if jsonb_array_length(result)<>1 or result->0->>'id' is distinct from credit::text then raise exception 'Credit list mixed';end if;
+ result:=private.farmi_list_note_authorizations('debit',50,0);
+ if jsonb_array_length(result)<>1 or result->0->>'id' is distinct from debit::text then raise exception 'Debit list mixed';end if;
+ begin perform public.farmi_fiscal_register_unverified('00000000000000','111111-222222-333333-444444-555555-66','777-886-06','00000001','00000100',deadline);raise exception 'Invoice RPC accepted note type';exception when invalid_parameter_value then null;end;
+ begin perform private.farmi_register_note_authorization('credit','00000000000000','ABCDEF-123456-ABCDEF-123456-ABCDEF-12','777-886-01','00000001','00000100',deadline);raise exception 'Credit accepted invoice series';exception when invalid_parameter_value then null;end;
+ begin perform private.farmi_register_note_authorization('debit','00000000000000','ABCDEF-123456-ABCDEF-123456-ABCDEF-12','777-886-06','00000001','00000100',deadline);raise exception 'Debit accepted credit series';exception when invalid_parameter_value then null;end;
+ begin perform private.farmi_register_note_authorization('credit','00000000000000','ABCDEF-123456-ABCDEF-123456-ABCDEF-12','777-886-06','00000100','00000200',deadline);raise exception 'Overlapping note range accepted';exception when exclusion_violation then null;end;
+ begin
+  insert into private.farmi_invoice_registry(invoice_number,owner_id,sale_id) values(n,a,'staged-note-not-invoice');
+  insert into private.farmi_internal_fiscal_snapshots(invoice_number,authorization_id,sequence,business_day) values(n,credit,1,(transaction_timestamp() at time zone 'America/Tegucigalpa')::date);
+  raise exception 'Note authorization attached to invoice';
+ exception when invalid_parameter_value then null;end;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',seller)::text,true);
+ begin perform private.farmi_register_note_authorization('credit','00000000000000','111111-222222-333333-444444-555555-66','777-886-06','00000001','00000100',deadline);raise exception 'Seller registered note';exception when insufficient_privilege then null;end;
+ begin perform private.farmi_list_note_authorizations('credit',50,0);raise exception 'Seller read note';exception when insufficient_privilege then null;end;
+ if exists(select 1 from unnest(array['anon','authenticated','service_role']) as roles(role_name) cross join unnest(array['private.farmi_register_document_authorization(text,text,text,text,text,text,text)','private.farmi_register_note_authorization(text,text,text,text,text,text,text)','private.farmi_list_note_authorizations(text,integer,integer)']) as funcs(function_name) where has_function_privilege(roles.role_name,funcs.function_name,'EXECUTE')) then raise exception 'Private note API exposed';end if;
+end $note_test$;
+rollback to savepoint note_authorization_fixtures;
+release savepoint note_authorization_fixtures;
+select 'Staged note authorization type isolation checks passed' as result;
