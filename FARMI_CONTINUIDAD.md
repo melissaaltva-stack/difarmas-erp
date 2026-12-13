@@ -1,3 +1,8 @@
+## Desarrollo — borrador de nota de débito SAR (13 diciembre 2026)
+
+- Base d2f6d14b182f1b4a133d36346c40ebbd1021abe7; rama feat/qa-farmi-81-revalidation. Fase 15 build y seguridad aprobados (49155631898/49155631964); fase 16 seguridad 49155864858 aún en ejecución al consultar. Se prepara modelo puro de débito con cargo explícito, soporte y referencia de revisión tributaria, autorización propia 07, ISV en centavos y rechazo de facturas anuladas/devueltas totalmente. Seis casos de prueba añadidos. No se acredita procedencia legal, no se registra saldo ni nota oficial; falta verificación servidor y transacción de cargo. No se toca Supabase, main ni producción. CI nuevo pendiente. No promover.
+
+---
 ## Desarrollo — borrador transaccional de nota de crédito SAR (13 diciembre 2026)
 
 - Base d623ce3970930b3600f8f2794760f93f25a27d33; rama feat/qa-farmi-81-revalidation. Fase 14 build/SQL/integración selectiva aprobados (49155429977/30072/29968); fase 15 build 49155631898 aprobado y job SQL 151212384675 superó migraciones, pruebas y restauración; concurrencia en ejecución. Se añade registro privado inmutable de simulación SIM- para nota de crédito ligada a ajuste confirmado y autorización propia 06, reintento idempotente y conciliación. Prueba vía RPC de anulación y ausencia de cambios contables adicionales. Nuevo CI pendiente. Sin exposición pública, migración activa, cambios reales de base ni emisión oficial. Próximo: validar, pruebas de concurrencia específicas y flujo de débito/cargos. No promover.
