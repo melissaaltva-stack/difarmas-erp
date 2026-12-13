@@ -1,6 +1,6 @@
 import { requireSupabase } from './supabaseClient';
-import type { FiscalBillingInfo } from '../domain/types';
-import { appendFiscalAuthorization } from './fiscalAuthorizationRegistry';
+import type { FiscalBillingInfo,SaleRecord } from '../domain/types';
+import { appendFiscalAuthorization,createInternalFiscalSnapshot,type InternalFiscalSnapshot } from './fiscalAuthorizationRegistry';
 import { businessDateKey } from './reportingService';
 import { isValidDateOnly } from '../utils/dates';
 
@@ -24,4 +24,21 @@ export async function registerFiscalHistory(info:FiscalBillingInfo,rtn:string):P
  const v=appendFiscalAuthorization([],'draft',info,rtn,businessDateKey(new Date()))[0];
  const {data,error}=await requireSupabase().rpc('farmi_fiscal_register_unverified',{p_rtn:v.issuerRtn,p_cai:v.cai,p_series:v.series,p_start:v.rangeStart,p_end:v.rangeEnd,p_expiry:v.expiry});
  if(error||typeof data!=='string'||!data)throw new Error('No se confirmó el registro. Revisa permisos, rango y disponibilidad antes de reintentar.');
+}
+
+export function parseInternalFiscalSnapshot(value:unknown,invoiceNumber:string):InternalFiscalSnapshot|null{
+ if(value===null)return null;
+ if(!value||typeof value!=='object')throw new Error('Respuesta histórica inválida.');
+ const r=value as Record<string,unknown>;
+ if(r.status!=='internal-unverified'||r.invoice_number!==invoiceNumber||typeof r.sequence!=='number'||typeof r.business_day!=='string')throw new Error('Respuesta histórica inválida.');
+ const [a]=parseFiscalHistory([r.authorization]);
+ const [establishment,emissionPoint]=a.series.split('-');
+ return createInternalFiscalSnapshot({id:a.id,issuerRtn:a.issuer_rtn,cai:a.cai,series:a.series,establishment,emissionPoint,documentType:'01',rangeStart:a.range_start,rangeEnd:a.range_end,expiry:a.expiry,recordedDay:a.recorded_day,status:'unverified'},invoiceNumber,r.sequence,r.business_day);
+}
+export async function readInternalFiscalSnapshot(sale:SaleRecord):Promise<InternalFiscalSnapshot|null>{
+ if(!fiscalRegistryEnabled())throw new Error('Registro fiscal no habilitado.');
+ if(!sale.invoiceNumber||!Number.isSafeInteger(sale.id)||sale.id<1)throw new Error('Identidad de factura inválida.');
+ const {data,error}=await requireSupabase().rpc('farmi_read_internal_fiscal_snapshot',{p_invoice:sale.invoiceNumber,p_sale_id:String(sale.id)});
+ if(error)throw new Error('No se pudo confirmar la autorización histórica. No se imprimió el documento; verifica permisos y conexión.');
+ return parseInternalFiscalSnapshot(data,sale.invoiceNumber);
 }

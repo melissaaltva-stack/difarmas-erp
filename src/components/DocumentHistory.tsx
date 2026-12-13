@@ -10,7 +10,8 @@ import {type PosHistoryReader,type PosHistoryPage} from '../services/posHistoryP
 import {recoveryRevision,sharedInventoryEnabled} from '../services/remoteErpState';
 import {localDateKey} from '../utils/dates';
 import {buildDocumentHistory,invoiceHistoryRow,type HistoryFilter,type DocumentHistoryRow} from '../services/documentHistory';
-import {posReceiptData,standardData,standardInvoiceLayout,printInvoiceDocument,savedOrderPrintData,type LayoutData} from '../services/printLayout';
+import {posReceiptData,standardData,withHistoricalFiscalData,standardInvoiceLayout,printInvoiceDocument,savedOrderPrintData,type LayoutData} from '../services/printLayout';
+import {fiscalRegistryEnabled,readInternalFiscalSnapshot} from '../services/fiscalRegistryClient';
 import {publishFloatingFeedback} from '../services/floatingAlerts';
 
 const money=(n:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'}).format(n);
@@ -64,7 +65,14 @@ export function DocumentHistory({historicalAccess=false,sales,orders,settings,pr
   if(!chosen&&!base){select(row);return;}
   busy.current=true;setPrinting(true);
   try{
-   const result=row.standard?await printInvoiceDocument(settings,base?'factura':'standard',standardData(row.sale,settings,products),base?undefined:chosen||standardPaper):await printInvoiceDocument(settings,chosen==='ticket'?'pos-ticket':'pos-letter',posReceiptData(row.sale,settings,products));
+   let data=row.standard?standardData(row.sale,settings,products):posReceiptData(row.sale,settings,products);
+   if(fiscalRegistryEnabled()){
+    if(!remote)throw new Error('Conecta y sincroniza Farmi para confirmar los datos históricos antes de reimprimir.');
+    const snapshot=await readInternalFiscalSnapshot(row.sale);
+    if(snapshot)data=withHistoricalFiscalData(data,row.sale,snapshot);
+    else data={...data,values:{...data.values,legend:''}};
+   }
+   const result=row.standard?await printInvoiceDocument(settings,base?'factura':'standard',data,base?undefined:chosen||standardPaper):await printInvoiceDocument(settings,chosen==='ticket'?'pos-ticket':'pos-letter',data);
    publishFloatingFeedback('info','Impresión enviada',result?'Factura enviada a '+result.printer+'.':'Impresión abierta.');
   }catch(cause){setError(cause instanceof Error?cause.message:'No se pudo imprimir la factura.');}
   finally{busy.current=false;setPrinting(false);}

@@ -1,3 +1,8 @@
+## Desarrollo — lectura histórica y reimpresión SAR (13 diciembre 2026)
+
+- Base f23bcd305e98ca65c22f3330e6c5b2ceb69ee039; rama feat/qa-farmi-81-revalidation. Fases 10 y 11 build, SQL y navegador aprobados (49153009601/745/661 y 49153209319/280/346). Se añade RPC de lectura para dueño de venta con permiso del módulo, parser y reimpresión en historial unificado detrás del flag; sin conexión se bloquea, no sustituye CAI actual. Pruebas SQL de lectura propia y ajena, identidad y parser. CI nuevo pendiente, impresión inmediata pendiente, migración formal/advisors y pruebas físicas pendientes. Sin modificación de Supabase, main o producción. No promover ni activar emisión.
+
+---
 ## Desarrollo — preparación de impresión histórica SAR (13 diciembre 2026)
 
 - Base d3f89c8b41a87fc995c8be6436dfbabedbbc6769; rama feat/qa-farmi-81-revalidation. Corrección fase 10: build 49153009601 aprobado; job SQL 151203989610, migraciones/pruebas SQL, preflight y restauración aprobados, concurrencia en ejecución. Se añade adaptador de renderizado histórico interno para ticket/carta/estándar y cinco casos de prueba; sin conectar a impresión real ni usar CAI actual en documentos previos. CI nuevo pendiente. Falta lectura remota autorizada, datos completos del emisor al emitir, validación física y migración formal. Sin cambios en Supabase ni main. No promover ni activar emisión.

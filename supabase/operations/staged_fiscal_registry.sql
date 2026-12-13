@@ -175,3 +175,28 @@ returns uuid language sql set search_path='' as $pos_attachment$
  select private.farmi_attach_internal_fiscal('pos',p_sale_id,p_invoice,p_locked_config)
 $pos_attachment$;
 revoke all on function private.farmi_attach_internal_pos_fiscal(text,text,jsonb) from public,anon,authenticated,service_role;
+
+-- Historical read for the owning account only; not a fiscal certification.
+create function private.farmi_read_internal_fiscal_snapshot(p_invoice text,p_sale_id text)
+returns jsonb language plpgsql stable security definer set search_path='' as $snapshot$
+declare meta jsonb; actor uuid; kind text; result jsonb;
+begin
+ meta:=private.farmi_current_erp_access();actor:=auth.uid();
+ if p_invoice is null or length(p_invoice)>64 or p_sale_id is null or p_sale_id!~'^[0-9]{1,16}$' then raise exception 'Invalid document identity' using errcode='22023';end if;
+ select x->>'type' into kind from public.erp_state e cross join lateral jsonb_array_elements(coalesce(e.state->'sales','[]')) x
+ where e.user_id=actor and x->>'id'=p_sale_id and lower(btrim(x->>'invoiceNumber'))=lower(btrim(p_invoice));
+ if not found or kind is null or kind not in ('factura_estandar','minorista','mayorista') or not private.farmi_has_module(meta,case when kind='factura_estandar' then array['facturacion_estandar'] else array['ventas'] end) then raise exception 'Document access denied' using errcode='42501';end if;
+ select jsonb_build_object('invoice_number',g.invoice_number,'sequence',f.sequence,'business_day',f.business_day,'status',f.status,
+ 'authorization',jsonb_build_object('id',a.id,'issuer_rtn',a.issuer_rtn,'cai',a.cai,'series',a.series,'range_start',lpad(a.range_start::text,8,'0'),'range_end',lpad(a.range_end::text,8,'0'),'recorded_day',a.recorded_day,'expiry',a.expiry,'status',a.status,'recorded_by',a.recorded_by))
+ into result from private.farmi_invoice_registry g join private.farmi_internal_fiscal_snapshots f on f.invoice_number=g.invoice_number
+ join private.farmi_fiscal_authorization_versions a on a.id=f.authorization_id
+ where g.owner_id=actor and g.sale_id=p_sale_id and g.invoice_number=lower(btrim(p_invoice));
+ return result;
+end $snapshot$;
+revoke all on function private.farmi_read_internal_fiscal_snapshot(text,text) from public,anon,authenticated,service_role;
+create function public.farmi_read_internal_fiscal_snapshot(p_invoice text,p_sale_id text)
+returns jsonb language sql stable security definer set search_path='' as $read$
+ select private.farmi_read_internal_fiscal_snapshot(p_invoice,p_sale_id)
+$read$;
+revoke all on function public.farmi_read_internal_fiscal_snapshot(text,text) from public,anon,authenticated,service_role;
+grant execute on function public.farmi_read_internal_fiscal_snapshot(text,text) to authenticated;
