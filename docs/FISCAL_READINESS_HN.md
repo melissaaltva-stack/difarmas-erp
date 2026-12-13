@@ -61,3 +61,6 @@ Se prepara candidato común en el registro comercial existente cuando CAI está 
 
 ### Revalidación de fase 10
 Build y navegador aprobados. SQL 49143340296 falló en delimitador de la función de compatibilidad POS. Se corrige delimitador con etiqueta explícita, y se reconstruye el candidato central desde la migración original corrigiendo patrón de serie y bloque duplicado detectados durante la inspección. Verificación estática realizada; validación PostgreSQL, restauración y concurrencia pendientes en el nuevo CI. Ninguna migración aplicada a proyectos reales.
+
+## Fase 11: preparación de impresión histórica interna
+Se incorpora un adaptador de renderizado para ticket/carta y estándar que recibe explícitamente snapshot histórico, valida identidad y rango, conserva CAI, RTN, serie, fecha y rango del registro y elimina leyenda fiscal actual. El bloque no depende del diseñador; mantiene advertencia fija de documento interno. Sin snapshot no se añade CAI actual. Pruebas unitarias de formatos y rechazo de snapshot ajeno. No se conecta a impresión normal ni a lectura remota todavía; no afirma reimpresión idéntica integral (logo, dirección y otros datos aún dependen de configuración actual). Pendiente acceso de lectura autorizado desde servidor, pruebas físicas, CI nuevo, migración y aprobación SAR.

@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {receiptHeightMm,thermalPageHtml,thermalBrowserPageHtml} from './thermalPage';
 import type {CartItem,ErpSettings,PrintDesignKey,SaleRecord} from '../domain/types';
-import {layoutFor,saveLayout,renderLayoutHtml,exampleData,standardData,orderData,paperDimensions,standardInvoiceLayout,invoicePrinterFor} from './printLayout';
+import {layoutFor,saveLayout,renderLayoutHtml,exampleData,standardData,withHistoricalFiscalData,orderData,paperDimensions,standardInvoiceLayout,invoicePrinterFor} from './printLayout';
 const settings:ErpSettings={businessName:'Prueba',businessSubtitle:'',rtn:'',phone:'',email:'',address:'',primaryColor:'#168568',currency:'HNL',templates:[],users:[]};
 describe('Editable print layout',()=>{
  it('allows a standard credit invoice to use either paper without changing its saved design',()=>{
@@ -144,5 +144,27 @@ describe('Browser thermal media',()=>{
   expect(browser).toContain('min-height:0!important');
   expect(browser).toContain('main.receipt{display:block!important;position:static!important;margin:0 auto!important;padding:0!important');
   expect(thermalPageHtml(html,48)).toContain('@page{size:80mm 48mm;margin:0}');
+ });
+});
+
+describe('Historical fiscal print preparation',()=>{
+ const sale:SaleRecord={id:1,date:'2026-12-02',invoiceNumber:'001-001-0100000001',payment:'Efectivo',total:100,cost:60,profit:40,type:'factura_estandar',items:[]};
+ const snapshot:import('./fiscalAuthorizationRegistry').InternalFiscalSnapshot={schemaVersion:1,status:'internal-unverified',internalInvoiceNumber:sale.invoiceNumber!,sequence:1,businessDay:'2026-12-02',authorization:{id:'version-1',issuerRtn:'00000000000000',cai:'ABCDEF-123456-ABCDEF-123456-ABCDEF-12',series:'001-001-01',establishment:'001',emissionPoint:'001',documentType:'01',rangeStart:'00000001',rangeEnd:'00000100',recordedDay:'2026-12-01',expiry:'2026-12-31',status:'unverified'}};
+ const renewed={...settings,rtn:'11111111111111',billingInfo:{cai:'111111-222222-333333-444444-555555-66',authorizationExpiry:'2027-01-31',invoiceSeries:'002-001-01',authorizedRangeStart:'00000101',authorizedRangeEnd:'00000200',isvRate:15,fiscalLegend:'Nueva leyenda fiscal'}};
+ it.each(['standard','pos-ticket','pos-letter'] satisfies PrintDesignKey[])('renders original data and non-fiscal disclaimer on %s',key=>{
+  const data=withHistoricalFiscalData(standardData(sale,renewed),sale,snapshot);
+  const layout=layoutFor(renewed,key);layout.fields=layout.fields.filter(f=>f.binding!=='rtn');
+  const html=renderLayoutHtml(layout,data);
+  expect(html).toContain(snapshot.authorization.cai);expect(html).toContain('00000001 a 00000100');expect(html).toContain('2026-12-31');expect(html).toContain('00000000000000');
+  expect(html).not.toContain(renewed.billingInfo.cai);expect(html).not.toContain(renewed.rtn);expect(html).not.toContain('Nueva leyenda fiscal');expect(html).toContain('No constituye una factura fiscal');expect(html).toContain('CAI no verificado');
+ });
+ it('never assigns the current CAI to a document without snapshot',()=>{
+  const html=renderLayoutHtml(layoutFor(renewed,'standard'),standardData(sale,renewed));
+  expect(html).not.toContain(renewed.billingInfo.cai);expect(html).not.toContain('Datos históricos');
+ });
+ it('rejects a snapshot from another invoice or inconsistent sequence',()=>{
+  const data=standardData(sale,renewed);
+  expect(()=>withHistoricalFiscalData(data,sale,{...snapshot,internalInvoiceNumber:'other'})).toThrow();
+  expect(()=>withHistoricalFiscalData(data,sale,{...snapshot,sequence:2})).toThrow();
  });
 });

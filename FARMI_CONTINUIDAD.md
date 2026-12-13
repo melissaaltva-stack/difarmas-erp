@@ -1,3 +1,8 @@
+## Desarrollo — preparación de impresión histórica SAR (13 diciembre 2026)
+
+- Base d3f89c8b41a87fc995c8be6436dfbabedbbc6769; rama feat/qa-farmi-81-revalidation. Corrección fase 10: build 49153009601 aprobado; job SQL 151203989610, migraciones/pruebas SQL, preflight y restauración aprobados, concurrencia en ejecución. Se añade adaptador de renderizado histórico interno para ticket/carta/estándar y cinco casos de prueba; sin conectar a impresión real ni usar CAI actual en documentos previos. CI nuevo pendiente. Falta lectura remota autorizada, datos completos del emisor al emitir, validación física y migración formal. Sin cambios en Supabase ni main. No promover ni activar emisión.
+
+---
 ## Auditoría — corrección SQL correlativos compartidos (13 diciembre 2026)
 
 - Base 46fa1d954b6f08909c9d95b0326ff24f345a3f85; rama feat/qa-farmi-81-revalidation. Fase 9 build, seguridad y navegador aprobados (49143168673, 49143168652, 49143168672). Fase 10 build y navegador aprobados (49143340236, 49143340175), seguridad fallida (49143340296, job 151173124012: psql línea 176, delimitador SQL $ incorrecto). Inspección adicional detectó patrón de serie mal cerrado y segmento duplicado en candidato, causado por sustitución de texto. Se reconstruye desde candidato original y se utiliza delimitador explícito en wrapper POS. Se comprueba estáticamente definición única y patrón completo. Nuevo CI pendiente; no avanzar emisión/impresión hasta revalidación. No se toca Supabase, main ni producción.

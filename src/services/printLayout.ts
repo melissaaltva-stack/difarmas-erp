@@ -4,7 +4,8 @@ import {designMargins,designStyle,standardDefaults,invoiceDefaults,quoteDefaults
 import {salePaymentLabel} from './mixedPaymentService';
 import {printThermalReceipt,printLetterInvoice,prepareThermalPrinter} from './thermalPrinter';
 import {thermalBrowserPageHtml} from './thermalPage';
-export type LayoutData={values:Record<string,string>;rows:Record<string,string>[];logo?:string;fiscal:boolean;title:string};
+import {createInternalFiscalSnapshot,type InternalFiscalSnapshot} from './fiscalAuthorizationRegistry';
+export type LayoutData={values:Record<string,string>;rows:Record<string,string>[];logo?:string;fiscal:boolean;title:string;historicalFiscal?:Readonly<{cai:string;issuerRtn:string;series:string;rangeStart:string;rangeEnd:string;expiry:string;businessDay:string}>};
 const clamp=(v:unknown,min:number,max:number,fallback:number)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):fallback;
 const string=(v:unknown,max=500)=>typeof v==='string'?v.slice(0,max):'';
 const esc=(v:unknown)=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]??ch));
@@ -111,6 +112,17 @@ export function posReceiptData(invoice:SaleRecord,settings:ErpSettings,products:
  data.rows.forEach((row,index)=>{const ingredients=receipt?.ingredients?.[index];if(ingredients)row.name+='\n'+ingredients;});
  return data;
 }
+/** Preparation only: caller must obtain the immutable snapshot from the authorized server.
+ * Never infer a historical authorization from current settings. All output remains internal.
+ */
+export function withHistoricalFiscalData(data:LayoutData,invoice:SaleRecord,snapshot:InternalFiscalSnapshot):LayoutData{
+ const v=snapshot.authorization;
+ if(!data.fiscal||snapshot.schemaVersion!==1||snapshot.status!=='internal-unverified'||v.status!=='unverified'||!invoice.invoiceNumber||snapshot.internalInvoiceNumber!==invoice.invoiceNumber||data.values.number!==invoice.invoiceNumber)throw new Error('El registro histórico no corresponde al documento interno.');
+ if(!/^\d{14}$/.test(v.issuerRtn)||!/^[A-Z0-9]{6}(?:-[A-Z0-9]{6}){4}-[A-Z0-9]{2}$/.test(v.cai)||!/^\d{3}-\d{3}-01$/.test(v.series)||!/^\d{8}$/.test(v.rangeStart)||!/^\d{8}$/.test(v.rangeEnd))throw new Error('Registro fiscal histórico inválido.');
+ createInternalFiscalSnapshot(v,snapshot.internalInvoiceNumber,snapshot.sequence,snapshot.businessDay);
+ return {...data,values:{...data.values,rtn:v.issuerRtn,legend:''},historicalFiscal:Object.freeze({cai:v.cai,issuerRtn:v.issuerRtn,series:v.series,rangeStart:v.rangeStart,rangeEnd:v.rangeEnd,expiry:v.expiry,businessDay:snapshot.businessDay})};
+}
+
 export type OrderPrintInput = Pick<OrderRecord,'number'|'date'|'customer'|'customerRtn'|'items'|'total'> & {
  subtotal: number;
  taxTotal: number;
@@ -243,7 +255,9 @@ function renderLayoutBody(layout:DocumentLayout,data:LayoutData,selectedId?:stri
  }
  if(summaryOpen)contents+='</div>';
  const disclaimer=data.fiscal?'<div class="fl-disclaimer">Documento comercial interno. No constituye una factura fiscal autorizada por el SAR.</div>':'';
- return '<main class="receipt fl-paper">'+contents+disclaimer+'</main>';
+ const h=data.fiscal?data.historicalFiscal:undefined;
+ const history=h?'<div class="fl-disclaimer" style="overflow-wrap:anywhere;white-space:normal"><strong>Datos históricos · CAI no verificado</strong><br>RTN emisor: '+esc(h.issuerRtn)+'<br>CAI: '+esc(h.cai)+'<br>Serie: '+esc(h.series)+'<br>Rango: '+esc(h.rangeStart)+' a '+esc(h.rangeEnd)+'<br>Fecha límite: '+esc(h.expiry)+'<br>Fecha de registro del documento: '+esc(h.businessDay)+'</div>':'';
+ return '<main class="receipt fl-paper">'+contents+history+disclaimer+'</main>';
 }
 function layoutCss(layout:DocumentLayout){
  return '.fl-paper{box-sizing:border-box;background:#fff;color:#111;font-family:'+layout.font+',sans-serif;line-height:1.3;overflow-wrap:anywhere}.fl-row{display:flex;break-inside:avoid;page-break-inside:avoid}.fl-row-single{display:block}.fl-row-table{break-inside:auto;page-break-inside:auto}.fl-summary,.fl-disclaimer{break-inside:avoid;page-break-inside:avoid}.fl-field{box-sizing:border-box;min-width:0;max-width:100%;white-space:pre-wrap;break-inside:avoid;page-break-inside:avoid}.fl-items{break-inside:auto;page-break-inside:auto}.fl-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:inherit}.fl-table th,.fl-table td{border-bottom:1px solid #aaa;padding:1mm .5mm;vertical-align:top;overflow-wrap:anywhere;font-size:inherit;white-space:normal}.fl-table td{white-space:pre-line}.fl-table thead{display:table-header-group}.fl-table tr{break-inside:avoid}.fl-disclaimer{width:100%;font-size:7pt;text-align:center;margin-top:3mm;border-top:1px dashed #555;padding-top:2mm}.fl-field hr{border:0;border-top:1px solid #777}';
