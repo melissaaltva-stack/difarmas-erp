@@ -1,3 +1,8 @@
+## Auditoría — protección de historial y notas SAR (13 diciembre 2026)
+
+- Base b4feb5467e1f6c10a1153892561f79ffeaf0e65c; rama feat/qa-farmi-81-revalidation. Fases 16 y 17 build aprobados (49155864846,49155986383), seguridad fallida (49155864858,49155986353). Log job 151213513979: TRUNCATE de snapshots rechazado por FK de nueva tabla de borradores, antes del trigger. Se separan comprobaciones de rechazo por FK y por trigger append-only (TRUNCATE conjunto e individual de borradores). Se mantienen restricciones y lógica de negocio intactas. Nuevo CI pendiente; restauración/concurrencia omitidas en intento fallido. No avanzar registro débito hasta revalidación. No se toca Supabase, main ni producción.
+
+---
 ## Desarrollo — borrador de nota de débito SAR (13 diciembre 2026)
 
 - Base d2f6d14b182f1b4a133d36346c40ebbd1021abe7; rama feat/qa-farmi-81-revalidation. Fase 15 build y seguridad aprobados (49155631898/49155631964); fase 16 seguridad 49155864858 aún en ejecución al consultar. Se prepara modelo puro de débito con cargo explícito, soporte y referencia de revisión tributaria, autorización propia 07, ISV en centavos y rechazo de facturas anuladas/devueltas totalmente. Seis casos de prueba añadidos. No se acredita procedencia legal, no se registra saldo ni nota oficial; falta verificación servidor y transacción de cargo. No se toca Supabase, main ni producción. CI nuevo pendiente. No promover.
