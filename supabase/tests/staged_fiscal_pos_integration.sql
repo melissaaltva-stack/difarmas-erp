@@ -21,6 +21,9 @@ begin
    -- Fail AFTER original commercial validation, when CAI version is missing.
    begin perform public.farmi_save_pos_sale_delta((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,s,jsonb_build_array(m));raise exception 'Unregistered CAI accepted';exception when invalid_parameter_value then if SQLERRM not like '%Matching unverified authorization%' then raise;end if;end;
    if public.farmi_shared_inventory_read() is distinct from r then raise exception 'Failed fiscal association changed stock or sale state';end if;
+   execute 'reset role';
+   if exists(select 1 from private.farmi_invoice_registry g where g.invoice_number=n) or exists(select 1 from private.farmi_internal_fiscal_snapshots f where f.invoice_number=n) then raise exception 'Failed fiscal association left registry rows';end if;
+   execute 'set local role authenticated';
    v:=public.farmi_fiscal_register_unverified('00000000000000','ABCDEF-123456-ABCDEF-123456-ABCDEF-12','777-889-01','00000001','99999999',to_char(day+30,'YYYY-MM-DD'));
    perform public.farmi_save_pos_sale_delta((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,s,jsonb_build_array(m));
   else
@@ -33,7 +36,7 @@ begin
   execute 'set local role authenticated';
  end loop;
  execute 'reset role';
- if exists(select 1 from unnest(array['anon','authenticated','service_role']) r cross join unnest(array['private.farmi_pre_fiscal_shared_commit(uuid,timestamptz,jsonb)','private.farmi_pre_fiscal_pos_delta(uuid,timestamptz,jsonb,jsonb)']) f where has_function_privilege(r,f,'EXECUTE')) then raise exception 'Commercial core exposed';end if;
+ if exists(select 1 from unnest(array['anon','authenticated','service_role']) as roles(role_name) cross join unnest(array['private.farmi_pre_fiscal_shared_commit(uuid,timestamptz,jsonb)','private.farmi_pre_fiscal_pos_delta(uuid,timestamptz,jsonb,jsonb)']) as funcs(function_name) where has_function_privilege(roles.role_name,funcs.function_name,'EXECUTE')) then raise exception 'Commercial core exposed';end if;
 end $test$;
 rollback to savepoint fiscal_pos_integration_fixture;
 release savepoint fiscal_pos_integration_fixture;

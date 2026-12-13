@@ -1,3 +1,8 @@
+## Auditoría — corrección de prueba POS SAR (13 diciembre 2026)
+
+- Base fa835a4abb2617648e52ebe8991a43f88c8900c8; rama feat/qa-farmi-81-revalidation. Fase 7 build y seguridad aprobados (49142542060). Fase 8 build aprobado (49142751313), seguridad fallida (49142751373, job 151171234850): psql línea 37, referencia ambigua r en has_function_privilege. Se corrige con alias calificados y se añade verificación de rollback de registro/snapshot. Restauración y concurrencia no ejecutadas en el intento fallido. Nuevo CI pendiente; no avanzar emisión estándar hasta revalidación. No se toca Supabase, main ni producción.
+
+---
 ## Desarrollo — integración POS SAR aislada (13 diciembre 2026)
 
 - Base 1b4cfb557386a39ac5e29fbb6018ce3eac2f08d8; rama feat/qa-farmi-81-revalidation. Build fase 7 (49142542107) aprobado, seguridad 49142542060 y navegador en ejecución al consultar. Se agrega integración de las rutas POS completa/delta en SQL de preparación y prueba transaccional sintética (rollback ante CAI ausente, venta/stock y snapshot); incorpora delta existente en CI. No se modifica migración existente ni se aplica en Supabase. CI pendiente, no se presume aprobación. Pendiente factura estándar, crédito/mixto/FEFO, concurrencia, impresión y migración formal. No promover ni activar emisión.

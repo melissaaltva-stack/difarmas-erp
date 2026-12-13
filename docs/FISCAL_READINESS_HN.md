@@ -49,3 +49,6 @@ Se prepara helper privado que requiere actor activo con permiso POS, identidad d
 
 ## Fase 8: integración POS aislada
 Se preparan envoltorios de las dos rutas comerciales existentes (commit completo y delta POS) únicamente en CI, conservando sus validaciones y bloqueos. Leen configuración previa bajo los bloqueos de inventario y cuenta, ejecutan la operación comercial y asocian el snapshot dentro de la misma transacción; si falla, se revierte. No exponen los núcleos privados. La prueba sintética usa dos ventas de un producto no gravado y comprueba rollback de delta ante CAI no registrado, venta/stock y snapshot de ambas rutas. No acredita pagos mixtos, crédito, FEFO ni factura estándar, ni clasificación tributaria. Las pruebas nuevas están pendientes; no es una migración activa, ni cambia el entorno Testing o producción.
+
+### Revalidación de fase 8
+CI 49142751373: falló en la última comprobación de permisos por ambigüedad entre variable PL/pgSQL r y alias SQL r. Se califican explícitamente ambos alias y se agrega comprobación de ausencia de filas de registro y snapshot tras rechazo de CAI. La ejecución previa no acredita restauración ni concurrencia: ambas etapas quedaron omitidas por el fallo. Revalidación nueva pendiente. Sin cambios de lógica comercial ni base activa.
