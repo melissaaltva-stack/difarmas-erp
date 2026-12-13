@@ -1,3 +1,9 @@
+# Revalidación QA — pruebas omitidas (13 diciembre)
+- Commit b9a1b2f: 110 pruebas generales de navegador aprobadas, 0 fallidas, 18 omitidas; los dos casos visuales focalizados también aprobaron. Actions 49126882970.
+- 9 pruebas selectivas aprobadas en Actions 49126743068 y 6 casos de rendimiento (30 ejecuciones incremental, 25 baseline y 25 optimized) en Actions 49126743238 del commit de aplicación 8a6a0dc. Las diferencias del commit b9a1b2f solo son CI y documentación.
+- Las otras tres omisiones corresponden a la interfaz de compras retirada. Se reemplazan por tres pruebas activas en Nueva compra y su historial: comparación de dos proveedores, alta en inventario con stock cero, vinculación y recepción parcial/final de una sola factura, y dos pruebas visuales claro/oscuro de escritorio/móvil con filtros, conservación de borrador, geometría de diálogos y cero escrituras. No reactivar módulo retirado. Pendiente ejecución focalizada y general.
+- La validación directa con usuarios de Farmi-testing, impresoras físicas y respaldo/restauración real permanece pendiente. No se modifica producción.
+
 # Revalidación QA — corrección de CI (13 diciembre)
 - Ejecución 49126743078 del commit 8a6a0dc: compilación aprobada, pero el paso focalizado no ejecutó Playwright debido a una comilla incompleta en el comando grep y bloques duplicados en el YAML. No constituye evidencia de fallo de la interfaz.
 - Restaurar workflow a partir de la versión anterior válida y agregar el paso focalizado mediante reemplazo literal; conservar toda la suite general y los artefactos. Sin cambios adicionales a la aplicación. Pendiente resultado de ambas pruebas y suite completa. Producción intacta.

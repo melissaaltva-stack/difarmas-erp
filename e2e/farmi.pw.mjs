@@ -2850,201 +2850,152 @@ test('Nueva compra saves an order without stock or debt and receives it once fro
  await expect(history.getByRole('button',{name:'Recibir mercancía',exact:true})).toBeDisabled();
 });
 
-test.skip('purchase requests quote an unknown product, compare suppliers and receive a confirmed order without duplicate stock (módulo retirado de la interfaz)',async({page})=>{
+test('integrated procurement compares suppliers and receives a linked new product in two batches without duplication',async({page})=>{
+ test.setTimeout(90000);
  const supplier=(id,name)=>({id,name,contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true});
- const fixture={...empty,products:[{...product}],suppliers:[supplier(11,'Proveedor A'),supplier(12,'Proveedor B')]};
+ const fixture={...empty,products:[{...product}],suppliers:[supplier(11,'Proveedor A'),supplier(12,'Proveedor B')],purchaseLogistics:[]};
  const backend=await setup(page,{fixture,persistFixture:true});backend.release();
  await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
- await page.getByRole('button',{name:/^Compras(?:\s|$)/}).click();
- await page.getByRole('button',{name:'Órdenes de compra',exact:true}).click();
- await expect(page.getByRole('heading',{name:'Solicitud de cotización',exact:true})).toBeVisible();
- await expect(page.getByRole('button',{name:'Guardar',exact:true})).toBeDisabled();
- expect(backend.commits()).toBe(0);
- const search=page.getByRole('textbox',{name:'Buscar producto para cotizar'});
- await search.fill('Producto de auditoría');
- await page.getByRole('button',{name:/Producto de auditoría.*Stock:/}).click();
+ await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
+ await page.getByRole('combobox',{name:'Tipo de documento'}).selectOption('orden');
+ const search=page.getByPlaceholder('Buscar producto para agregar...');
+ await search.fill(product.name);
+ await page.getByRole('button',{name:'Agregar '+product.name+' a la compra'}).click();
  await search.fill('Medicamento sin registrar');
- await expect(page.getByText('Sin coincidencias en el catálogo.')).toBeVisible();
  await page.getByRole('button',{name:'Agregar producto no registrado',exact:true}).click();
  const manual=page.getByRole('dialog',{name:'Producto no registrado'});
- await expect(manual.getByLabel('Nombre del producto *')).toHaveValue('Medicamento sin registrar');
  await manual.getByLabel('Concentración',{exact:true}).fill('500 mg');
  await manual.getByLabel('Cantidad *').fill('2');
  await manual.getByRole('button',{name:'Agregar a la solicitud'}).click();
- await page.getByRole('button',{name:'Guardar',exact:true}).click();
- await expect(page.getByRole('status').filter({hasText:'Registro guardado.'})).toBeVisible();
- expect(backend.commits()).toBe(1);
- expect(backend.patches[0].purchaseLogistics[0].items).toEqual([]);
- expect(backend.patches[0].purchaseLogistics[0].procurement.lines[1].productId).toBeUndefined();
- expect(backend.patches[0].products).toBeUndefined();expect(backend.patches[0].purchases).toBeUndefined();expect(backend.patches[0].payables).toBeUndefined();
- await page.getByRole('button',{name:'Ofertas de proveedores',exact:true}).click();
- await expect(page.getByRole('dialog',{name:'Ofertas de proveedores',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Guardar solicitud de cotización',exact:true}).click();
+ await expect.poll(backend.commits).toBe(1);
+ expect(fixture.purchaseLogistics[0].items).toEqual([]);
+ expect(fixture.purchaseLogistics[0].procurement.lines.find(l=>l.name==='Medicamento sin registrar').productId).toBeUndefined();
+ expect(fixture.products).toHaveLength(1);expect(fixture.products[0].stock).toBe(5);
+ expect(fixture.purchases).toHaveLength(0);expect(fixture.payables).toHaveLength(0);
+ const history=page.getByRole('dialog',{name:'Historial de órdenes de compra',exact:true});
+ const openHistory=async()=>{await page.getByRole('button',{name:'Historial de órdenes',exact:true}).click();await expect(history).toBeVisible();};
+ const openRecord=async()=>{const d=fixture.purchaseLogistics[0].procurement;await history.getByRole('button',{name:'Ver '+(d.orderNumber||d.requestNumber),exact:true}).click();};
+ await openHistory();await openRecord();
+ await history.getByRole('button',{name:'Ofertas de proveedores',exact:true}).click();
+ const offers=page.getByRole('dialog',{name:'Ofertas de proveedores',exact:true});
+ await expect(offers).toBeVisible();
  for(const [id,name,cost] of [[11,'Proveedor A',12],[12,'Proveedor B',9]]){
-  await page.getByLabel('Proveedor para cotizar').selectOption(String(id));
-  await page.getByRole('button',{name:'Agregar proveedor'}).click();
+  await offers.getByLabel('Proveedor para cotizar').selectOption(String(id));
+  await offers.getByRole('button',{name:'Agregar proveedor'}).click();
   for(const [nameProduct,quantity] of [[product.name,1],['Medicamento sin registrar',2]]){
-   await page.getByLabel('Precio '+nameProduct+' '+name,{exact:true}).fill(String(cost));
-   await page.getByLabel('Disponibilidad '+nameProduct+' '+name,{exact:true}).fill(String(quantity));
-   await page.getByLabel('Cotizado '+nameProduct+' '+name,{exact:true}).check();
+   await offers.getByLabel('Precio '+nameProduct+' '+name,{exact:true}).fill(String(cost));
+   await offers.getByLabel('Disponibilidad '+nameProduct+' '+name,{exact:true}).fill(String(quantity));
+   await offers.getByLabel('Cotizado '+nameProduct+' '+name,{exact:true}).check();
   }
  }
- await page.locator('.procurement-offer').filter({hasText:'Proveedor B'}).getByRole('button',{name:'Crear orden con este proveedor'}).click();
- await expect(page.getByRole('dialog',{name:'Ofertas de proveedores',exact:true})).toHaveCount(0);
- await expect(page.getByRole('status').filter({hasText:'Orden de compra creada.'})).toBeVisible();
- expect(backend.commits()).toBe(2);
- expect(backend.patches[1].purchaseLogistics[0].supplier).toBe('Proveedor B');
- expect(backend.patches[1].purchaseLogistics[0].total).toBe(27);
- expect(backend.patches[1].products).toBeUndefined();
- await expect(page.getByRole('button',{name:'Recibir mercancía',exact:true})).toBeDisabled();
- await page.getByRole('button',{name:'Registrar producto',exact:true}).click();
+ await offers.locator('.procurement-offer').filter({hasText:'Proveedor B'}).getByRole('button',{name:'Crear orden con este proveedor'}).click();
+ await expect(offers).toHaveCount(0);await expect.poll(backend.commits).toBe(2);
+ expect(fixture.purchaseLogistics[0]).toMatchObject({supplier:'Proveedor B',total:27,status:'Confirmada'});
+ expect(fixture.products[0].stock).toBe(5);expect(fixture.purchases).toHaveLength(0);expect(fixture.payables).toHaveLength(0);
+ await expect(history.getByRole('button',{name:'Recibir mercancía',exact:true})).toBeDisabled();
+ // The integrated history intentionally sends registration to Inventario;
+ // do not revive the removed standalone procurement page.
+ await history.getByRole('button',{name:'Cerrar historial de órdenes'}).click();
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ await page.getByRole('button',{name:'Nuevo producto',exact:true}).click();
  const modal=page.locator('.product-edit-modal');
- await expect(modal.getByRole('textbox',{name:'Nombre del producto',exact:true})).toHaveValue('Medicamento sin registrar 500 mg');
+ await modal.getByRole('textbox',{name:'Nombre del producto',exact:true}).fill('Medicamento sin registrar 500 mg');
  await modal.getByRole('button',{name:'Guardar producto',exact:true}).click();
  await expect(modal).toHaveCount(0);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
- expect(fixture.products.find(p=>p.name==='Medicamento sin registrar 500 mg')?.stock).toBe(0);
- await page.getByRole('button',{name:'Vincular',exact:true}).click();
- await search.fill('Medicamento sin registrar');
- await page.getByRole('button',{name:/Medicamento sin registrar 500 mg.*Stock:/}).click();
- await page.getByLabel('N.º de factura del proveedor',{exact:true}).fill('AUDIT-OC-001');
- await page.getByLabel('Fecha de factura',{exact:true}).fill('2026-12-08');
- await page.getByRole('button',{name:'Guardar',exact:true}).click();
- await expect(page.getByRole('status').filter({hasText:'Registro guardado.'})).toBeVisible();
- expect(fixture.purchases).toHaveLength(0);
- await page.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
- await page.getByLabel('qty '+product.name,{exact:true}).fill('0');
- await page.getByLabel('qty Medicamento sin registrar 500 mg',{exact:true}).fill('1');
- await page.getByRole('button',{name:'Confirmar recepción',exact:true}).click();
- await expect(page.getByRole('status').filter({hasText:'Recepción confirmada por el servidor.'})).toBeVisible();
- expect(fixture.purchaseLogistics[0].status).toBe('Recepción parcial');
+ await expect.poll(()=>fixture.products.find(p=>p.name==='Medicamento sin registrar 500 mg')?.stock).toBe(0);
+ await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
+ await openHistory();await openRecord();
+ await history.getByRole('button',{name:'Vincular',exact:true}).click();
+ await history.getByRole('textbox',{name:'Buscar producto para cotizar'}).fill('Medicamento sin registrar');
+ await history.getByRole('button',{name:/Medicamento sin registrar 500 mg.*Stock:/}).click();
+ await history.getByLabel('N.º de factura del proveedor',{exact:true}).fill('AUDIT-OC-001');
+ await history.getByLabel('Fecha de factura',{exact:true}).fill('2026-12-08');
+ await history.getByRole('button',{name:'Guardar',exact:true}).click();
+ await expect(history.getByRole('button',{name:'Guardar',exact:true})).toBeDisabled();
+ expect(fixture.purchases).toHaveLength(0);expect(fixture.payables).toHaveLength(0);
+ await history.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
+ await history.getByLabel('qty '+product.name,{exact:true}).fill('0');
+ await history.getByLabel('qty Medicamento sin registrar 500 mg',{exact:true}).fill('1');
+ await history.getByRole('button',{name:'Confirmar recepción',exact:true}).click();
+ await expect.poll(()=>fixture.purchaseLogistics[0].status).toBe('Recepción parcial');
  expect(fixture.purchases).toHaveLength(1);
  expect(fixture.products.find(p=>p.name==='Medicamento sin registrar 500 mg').stock).toBe(1);
  expect(fixture.products.find(p=>p.id===1).stock).toBe(5);
- const ref=fixture.purchaseLogistics[0].procurement.orderNumber;
- await page.getByRole('button',{name:'Ver '+ref,exact:true}).click();
- await page.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
- await page.getByRole('button',{name:'Confirmar recepción',exact:true}).click();
- await expect(page.getByRole('status').filter({hasText:'Recepción confirmada por el servidor.'})).toBeVisible();
- expect(fixture.purchaseLogistics[0].status).toBe('Recibida');
+ await openRecord();
+ await history.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
+ await history.getByRole('button',{name:'Confirmar recepción',exact:true}).click();
+ await expect.poll(()=>fixture.purchaseLogistics[0].status).toBe('Recibida');
  expect(fixture.purchases).toHaveLength(1);
  expect(fixture.products.find(p=>p.name==='Medicamento sin registrar 500 mg').stock).toBe(2);
  expect(fixture.products.find(p=>p.id===1).stock).toBe(6);
- console.log('FARMI_PROCUREMENT_BROWSER '+JSON.stringify({unknownQuote:true,supplierComparison:true,zeroOpeningStock:true,partial:true,final:true,purchaseDocuments:fixture.purchases.length}));
+ await openRecord();await expect(history.getByRole('button',{name:'Recibir mercancía',exact:true})).toBeDisabled();
 });
 
-/* Procurement visual regression: synthetic documents only. Shared controls and
-   contained table scrolling are checked in both themes and on narrow screens. */
 for(const dark of [false,true]){
- test.skip('procurement visual '+(dark?'dark':'light')+' (módulo retirado de la interfaz)',async({page},testInfo)=>{
-  test.setTimeout(60000);
+ test('integrated procurement visual '+(dark?'dark':'light'),async({page},testInfo)=>{
+  test.setTimeout(90000);
   const supplier={id:71,name:'Distribuidora farmacéutica de auditoría con nombre extenso',contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true};
   const line={id:'line-visual',productId:product.id,name:product.name,strength:'500 mg',presentation:'Caja de 30 tabletas',laboratory:'Laboratorio de auditoría',quantity:24,unit:'Unidad',estimatedCost:10,notes:''};
   const offer={id:'offer-visual',supplierId:supplier.id,supplier:supplier.name,date:'2026-12-08',notes:'',lines:[{lineId:line.id,quoted:true,unitCost:9,availableQty:24}]};
-  const ref='OC-20261208-ABCDEF123456';
+  const ref='OC-20261208-ABCDEF123456',requestRef='SC-20261208-FEDCBA654321';
   const base={id:'visual-order',supplier:supplier.name,createdAt:'2026-12-08T14:00:00Z',expectedDate:'2026-12-10',carrier:'',trackingNumber:'',status:'Confirmada',items:[{...product,purchaseLineId:line.id,qty:24,unitCost:9,purchaseUnit:'Unidad',baseUnitsPerPurchase:1}],paymentMethod:'Efectivo',dueDate:'',invoiceNumber:'',invoiceDate:'',notes:'Entrega de prueba',total:216,paymentTerms:'Contado - Efectivo',incident:'',procurement:{kind:'orden',requestNumber:'SC-20261208-ABCDEF123456',orderNumber:ref,selectedOfferId:offer.id,lines:[line],offers:[offer]}};
-  const request={...base,id:'visual-request',supplier:'',status:'Solicitada',items:[],total:0,procurement:{kind:'solicitud',requestNumber:'SC-20261208-FEDCBA654321',lines:[line],offers:[offer]}};
+  const request={...base,id:'visual-request',supplier:'',status:'Solicitada',items:[],total:0,procurement:{kind:'solicitud',requestNumber:requestRef,lines:[line],offers:[]}};
   const backend=await setup(page,{fixture:{...empty,products:[{...product}],suppliers:[supplier],purchaseLogistics:[base,request]}});backend.release();
   await page.setViewportSize({width:1440,height:900});await page.goto('/');
   await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
   if(dark){await page.getByRole('switch').click();await expect(page.locator('html')).toHaveAttribute('data-theme','dark');}
-  const styleOf=locator=>locator.evaluate(el=>{const s=getComputedStyle(el);return {font:s.fontSize,radius:s.borderTopLeftRadius,bg:s.backgroundColor};});
-  await visualNavigate(page,'Inventario',null,'Inventario',false);
-  const primaryStyle=await styleOf(page.getByRole('button',{name:'Nuevo producto',exact:true}));
-  await visualNavigate(page,'Compras','Órdenes de compra','Órdenes de compra',false);
-  await expect(page.getByRole('heading',{name:'Solicitud de cotización',exact:true})).toBeVisible();
-  await expect(page.getByRole('textbox',{name:'Buscar producto para cotizar'})).toBeVisible();
-  await expect(page.getByRole('button',{name:'Guardar',exact:true})).toBeDisabled();
-  expect(backend.commits()).toBe(0);
-  const tools=page.locator('.procurement-top-tools.standard-invoice-shortcuts');
-  await expect(tools.locator('.orders-pending-shortcut')).toHaveCount(2);
-  await expect(page.locator('.procurement-footer-tools')).toHaveCount(0);
-  const position=await tools.evaluate(el=>({bottom:el.getBoundingClientRect().bottom,formTop:el.parentElement.querySelector('.procurement-purchase-grid').getBoundingClientRect().top,left:el.getBoundingClientRect().left,first:el.querySelector('button').getBoundingClientRect().left}));
-  expect(position.bottom).toBeLessThanOrEqual(position.formTop+1);
-  expect(Math.abs(position.left-position.first)).toBeLessThanOrEqual(1);
-  await expect(tools.getByRole('button',{name:'Historial de órdenes',exact:true})).toBeVisible();
-  await expect(tools.getByRole('button',{name:'Ofertas de proveedores',exact:true})).toBeVisible();
-  await expect(page.locator('.procurement-supplier-row')).toHaveCount(0);
-  await page.getByLabel('Observaciones',{exact:true}).fill('Borrador conservado');
-  await tools.getByRole('button',{name:'Historial de órdenes',exact:true}).click();
-  await expect(page.getByRole('dialog',{name:'Historial de órdenes',exact:true})).toBeVisible();
-  await page.getByRole('dialog',{name:'Historial de órdenes',exact:true}).getByRole('button',{name:'Cerrar',exact:true}).click();
-  await expect(page.getByLabel('Observaciones',{exact:true})).toHaveValue('Borrador conservado');
-  await page.getByLabel('Observaciones',{exact:true}).fill('');
-  await tools.getByRole('button',{name:'Historial de órdenes',exact:true}).click();
-  await expect(page.locator('.procurement-list-table tbody tr')).toHaveCount(2);
-  expect(await styleOf(page.getByRole('button',{name:'Nueva solicitud',exact:true}))).toEqual(primaryStyle);
-  const indicators=page.locator('.procurement-shortcuts>.metric');
-  await expect(indicators).toHaveCount(4);
-  for(const indicator of await indicators.all()){
-   await expect(indicator).toHaveCSS('min-height','64px');
-   await expect(indicator.locator('svg')).toHaveCSS('width','18px');
-  }
-  await indicators.filter({hasText:'Por cotizar'}).click();
-  await expect(page.locator('.procurement-list-table tbody tr')).toHaveCount(1);
-  await indicators.filter({hasText:'Por cotizar'}).click();
-  await expect(page.locator('.procurement-list-table tbody tr')).toHaveCount(2);
-  const verifyLayout=async(slug,emit=false)=>{
-   const panel=page.locator('#procurement-panel');
-   await expect(panel).toBeVisible();
-   const metrics=await panel.evaluate(el=>{
-    const root=el.querySelector('dialog[open] .procurement-panel-body')||el;
-    const r=root.getBoundingClientRect();
-    const outside=[...root.querySelectorAll('.procurement-toolbar,.procurement-shortcuts,.procurement-editor-header,.procurement-section,.table-wrap,.procurement-offer')].filter(n=>{const b=n.getBoundingClientRect();return b.width>0&&(b.left<r.left-2||b.right>r.right+2);}).map(n=>n.className);
-    const badActions=[...root.querySelectorAll('.procurement-toolbar,.procurement-actions,.procurement-search-toolbar')].flatMap(g=>{const r=g.getBoundingClientRect();return [...g.querySelectorAll('button')].filter(b=>{const s=b.getBoundingClientRect();return s.width>0&&(s.left<r.left-2||s.right>r.right+2);}).map(b=>b.textContent.trim());});
-    return {outside,badActions,width:document.documentElement.scrollWidth,viewport:innerWidth};
+  await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
+  await page.getByRole('combobox',{name:'Tipo de documento'}).selectOption('orden');
+  const notes=page.getByPlaceholder('Observaciones opcionales...');
+  await notes.fill('Borrador conservado');
+  const history=page.getByRole('dialog',{name:'Historial de órdenes de compra',exact:true});
+  const verifyLayout=async(dialog,slug)=>{
+   await expect(dialog).toBeVisible();
+   const metrics=await dialog.evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    const outside=[...el.querySelectorAll('.procurement-toolbar,.procurement-shortcuts,.procurement-data-card,.procurement-section,.table-wrap,.procurement-offer,.procurement-summary')].filter(n=>{const b=n.getBoundingClientRect();return b.width>0&&(b.left<r.left-2||b.right>r.right+2);}).map(n=>n.className);
+    return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,outside,width:document.documentElement.scrollWidth,viewport:innerWidth,height:innerHeight};
    });
-   expect(metrics.outside,slug).toEqual([]);expect(metrics.badActions,slug).toEqual([]);expect(metrics.width).toBeLessThanOrEqual(metrics.viewport+4);
-   await visualCapture(page,testInfo,slug,{emit});
+   expect(metrics.left,slug).toBeGreaterThanOrEqual(-1);expect(metrics.right,slug).toBeLessThanOrEqual(metrics.viewport+1);
+   expect(metrics.top,slug).toBeGreaterThanOrEqual(-1);expect(metrics.bottom,slug).toBeLessThanOrEqual(metrics.height+1);
+   expect(metrics.outside,slug).toEqual([]);expect(metrics.width).toBeLessThanOrEqual(metrics.viewport+4);
+   await visualCapture(page,testInfo,slug,{emit:!dark});
   };
   const theme=dark?'dark':'light';
-  await verifyLayout('procurement-'+theme+'-desktop-list',!dark);
-  await page.getByRole('button',{name:'Ver '+ref,exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Recepción de mercancía',exact:true})).toBeVisible();
-  await expect(page.locator('.procurement-header-actions')).toHaveCSS('justify-content','flex-start');
-  await expect(page.locator('.procurement-data-card')).toBeVisible();
-  await expect(page.locator('#procurement-detail')).toBeVisible();
-  await expect(page.locator('.procurement-summary')).toBeVisible();
-  await verifyLayout('procurement-'+theme+'-desktop-editor',dark);
-  await page.getByRole('button',{name:'Historial de órdenes',exact:true}).click();
-  await page.setViewportSize({width:390,height:844});
-  await verifyLayout('procurement-'+theme+'-mobile-list',false);
-  await page.getByRole('button',{name:ref,exact:true}).click();
-  await verifyLayout('procurement-'+theme+'-mobile-editor',false);
-  await page.getByRole('button',{name:'Historial de órdenes',exact:true}).click();
-  await page.getByRole('button',{name:'Nueva solicitud',exact:true}).click();
-  // Check precisely the uneven controls seen in the user's desktop screenshot.
-  await page.setViewportSize({width:1440,height:900});
-  await page.getByRole('button',{name:'Ofertas de proveedores',exact:true}).click();
-  const offerPanel=page.getByRole('dialog',{name:'Ofertas de proveedores',exact:true});await expect(offerPanel).toBeVisible();
-  const measures=await page.locator('#procurement-panel').evaluate(panel=>{
-   const rect=selector=>{const el=panel.querySelector(selector);const r=el.getBoundingClientRect();return {height:r.height,top:r.top,bottom:r.bottom,textAlign:getComputedStyle(el).textAlign};};
-   return {supplier:rect('.procurement-supplier-row select'),add:rect('.procurement-supplier-row button')};
-  });
-  expect(measures.supplier.height).toBeGreaterThanOrEqual(34);
-  expect(Math.abs(measures.supplier.height-measures.add.height)).toBeLessThanOrEqual(1);
-  expect(Math.abs(measures.supplier.bottom-measures.add.bottom)).toBeLessThanOrEqual(1);
-  await offerPanel.getByRole('button',{name:'Cerrar',exact:true}).click();
-  const geometry=await page.locator('#procurement-panel').evaluate(panel=>{
-   const rect=s=>panel.querySelector(s).getBoundingClientRect().toJSON();
-   return {data:rect('.procurement-data-card'),search:rect('.procurement-data-card .search'),detail:rect('#procurement-detail'),empty:rect('#procurement-detail .purchase-detail-empty'),summary:rect('.procurement-summary'),add:rect('#procurement-detail .purchase-add-product')};
-  });
-  expect(geometry.search.top).toBeGreaterThan(geometry.data.top);
-  expect(geometry.search.bottom).toBeLessThanOrEqual(geometry.data.bottom);
-  expect(geometry.data.bottom).toBeLessThanOrEqual(geometry.detail.top);
-  expect(geometry.detail.bottom).toBeLessThanOrEqual(geometry.summary.top);
-  expect(Math.abs(geometry.data.left-geometry.detail.left)).toBeLessThanOrEqual(1);
-  expect(Math.abs(geometry.detail.left-geometry.summary.left)).toBeLessThanOrEqual(1);
-  expect(geometry.empty.height).toBeGreaterThanOrEqual(72);
-  await verifyLayout('procurement-'+theme+'-desktop-new-compact',!dark);
-  await page.setViewportSize({width:390,height:844});
-  await page.getByRole('textbox',{name:'Buscar producto para cotizar'}).fill('Producto no registrado de auditoría');
+  for(const width of [1440,390]){
+   await page.setViewportSize({width,height:width===1440?900:844});
+   const size=width===1440?'desktop':'mobile';
+   await page.getByRole('button',{name:'Historial de órdenes',exact:true}).click();
+   await expect(history.locator('.procurement-list-table tbody tr')).toHaveCount(2);
+   await history.getByLabel('Filtrar órdenes por estado').selectOption('Confirmada');
+   await expect(history.locator('.procurement-list-table tbody tr')).toHaveCount(1);
+   await history.getByLabel('Filtrar órdenes por estado').selectOption('');
+   await expect(history.locator('.procurement-list-table tbody tr')).toHaveCount(2);
+   await verifyLayout(history,'integrated-procurement-'+theme+'-'+size+'-list');
+   await history.getByRole('button',{name:'Ver '+ref,exact:true}).click();
+   await expect(history.getByRole('heading',{name:'Orden de compra',exact:true})).toBeVisible();
+   await expect(history.getByRole('button',{name:'Recibir mercancía',exact:true})).toBeDisabled();
+   await verifyLayout(history,'integrated-procurement-'+theme+'-'+size+'-order');
+   await history.getByRole('button',{name:'Historial de órdenes',exact:true}).click();
+   await history.getByRole('button',{name:'Ver '+requestRef,exact:true}).click();
+   await history.getByRole('button',{name:'Ofertas de proveedores',exact:true}).click();
+   const offers=page.getByRole('dialog',{name:'Ofertas de proveedores',exact:true});
+   await verifyLayout(offers,'integrated-procurement-'+theme+'-'+size+'-offers');
+   if(width===1440){
+    const geometry=await offers.locator('.procurement-supplier-row').evaluate(el=>{const s=el.querySelector('select').getBoundingClientRect(),b=el.querySelector('button').getBoundingClientRect();return {sh:s.height,bh:b.height,sb:s.bottom,bb:b.bottom};});
+    expect(geometry.sh).toBeGreaterThanOrEqual(34);expect(Math.abs(geometry.sh-geometry.bh)).toBeLessThanOrEqual(1);expect(Math.abs(geometry.sb-geometry.bb)).toBeLessThanOrEqual(1);
+   }
+   await offers.getByRole('button',{name:'Cerrar',exact:true}).click();
+   await history.getByRole('button',{name:'Cerrar historial de órdenes'}).click();
+   await expect(notes).toHaveValue('Borrador conservado');
+  }
+  await page.getByPlaceholder('Buscar producto para agregar...').fill('Producto no registrado de auditoría');
   await page.getByRole('button',{name:'Agregar producto no registrado',exact:true}).click();
-  const dialog=page.getByRole('dialog',{name:'Producto no registrado'});
-  await expect(dialog).toBeVisible();
-  const d=await dialog.boundingBox();expect(d.x).toBeGreaterThanOrEqual(-1);expect(d.x+d.width).toBeLessThanOrEqual(391);
-  await visualCapture(page,testInfo,'procurement-'+theme+'-mobile-dialog',{emit:!dark});
-  await dialog.getByRole('button',{name:'Cerrar',exact:true}).click();
+  const manual=page.getByRole('dialog',{name:'Producto no registrado',exact:true});
+  await verifyLayout(manual,'integrated-procurement-'+theme+'-mobile-manual');
+  await manual.getByRole('button',{name:'Cancelar',exact:true}).click();
   expect(backend.commits()).toBe(0);
-  console.log('FARMI_PROCUREMENT_VISUAL '+theme+' desktop and mobile passed; no writes');
  });
 }
 

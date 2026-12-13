@@ -25,9 +25,9 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_fixture
           VITE_FARMI_SHARED_INVENTORY: 'true'
           VITE_FARMI_CLOUD_WORKSPACES: 'true'
-      - name: Revalidate the two remaining visual cases (#81)
+      - name: Revalidate integrated procurement cases (#81)
         if: github.ref == 'refs/heads/feat/qa-farmi-81-revalidation'
-        run: npm run test:browser -- --grep 'visual system (desktop-light|mobile-dark)$'
+        run: npm run test:browser -- --grep 'integrated procurement'
         env:
           VERCEL: '1'
       - run: npm run test:browser
