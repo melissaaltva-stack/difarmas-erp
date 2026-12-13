@@ -1,3 +1,8 @@
+## Desarrollo — control de rangos y vigencia SAR (13 diciembre 2026)
+
+- Base 7fb201c476b4a35e17ffd755a369528c2d0a6891; rama feat/qa-farmi-81-revalidation. Fase 21 build 49156990822 aprobado, job SQL 151216738966 aprobó pruebas y restauración, concurrencia en ejecución. Se prepara consulta administrativa paginada de rangos 01 internos y 06/07 simulados, máximo central, huecos, no vinculados, vigencia y alertas. Pruebas SQL integradas, CI pendiente. Remanente orientativo no oficial; no reserva ni emite. UI y conciliación con datos reales pendientes. Sin migración, flag, cambios de Supabase ni main. No promover.
+
+---
 ## Desarrollo — corrección SQL y pantalla ISV empresarial (13 diciembre 2026)
 
 - Base 6a71368794d47b2f253272b699682dc2b9fbea51; rama feat/qa-farmi-81-revalidation. Fase 19 build, SQL e integración selectiva aprobados (49156518471/486/515). Fase 20 build aprobado, SQL 49156735433 falló: alias a ambiguo (job 151215954427), restauración/concurrencia omitidas. Se corrige alias y agrega pantalla detrás del flag fiscal, admin activo sincronizado, parser y controles de sesión, totales parciales explícitos y exportación. Seis pruebas unitarias. CI nuevo, pruebas visuales y rendimiento pendientes; no aplicar migración ni habilitar flag. Siguiente: revalidación SQL y control de vigencia/consumo CAI. No promover ni activar emisión.

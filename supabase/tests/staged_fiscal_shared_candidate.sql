@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 savepoint fiscal_shared_candidate_fixture;
 do $test$
-declare a uuid:='11111111-1111-4111-8111-111111111111'; b uuid:='22222222-2222-4222-8222-222222222222'; r jsonb; c jsonb; s jsonb; m jsonb; p jsonb; cfg jsonb; next_products jsonb; patch jsonb; day date:=(clock_timestamp() at time zone 'America/Tegucigalpa')::date; stamp timestamptz:=clock_timestamp(); v uuid; n text; old_standard jsonb; adj jsonb; cash jsonb; credit_auth uuid; debit_auth uuid; draft jsonb; before_draft jsonb; debit_draft jsonb; before_debit jsonb;
+declare a uuid:='11111111-1111-4111-8111-111111111111'; b uuid:='22222222-2222-4222-8222-222222222222'; r jsonb; c jsonb; s jsonb; m jsonb; p jsonb; cfg jsonb; next_products jsonb; patch jsonb; day date:=(clock_timestamp() at time zone 'America/Tegucigalpa')::date; stamp timestamptz:=clock_timestamp(); v uuid; n text; old_standard jsonb; adj jsonb; cash jsonb; credit_auth uuid; debit_auth uuid; draft jsonb; before_draft jsonb; debit_draft jsonb; before_debit jsonb; monitor jsonb; monitor_row jsonb; gap_auth uuid;
 begin
  update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Administrador"}' where id=a;
  update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Ventas","farmi_permissions":["facturacion_estandar"]}' where id=b;
@@ -85,7 +85,25 @@ begin
  execute 'set local role authenticated';
  if public.farmi_shared_inventory_read() is distinct from before_draft then raise exception 'Preparing a credit note changed commercial state';end if;
  execute 'reset role';
+ -- All three document counters use separate sources; invoices use the global series high-water mark.
+ gap_auth:=private.farmi_register_fiscal_version('00000000000000','ABCDEF-123456-ABCDEF-123456-ABCDEF-34','777-890-01','00000003','00000006',to_char(day+30,'YYYY-MM-DD'));
+ insert into private.farmi_invoice_registry(invoice_number,owner_id,sale_id) values('777-890-0100000005',a,'monitor-gap-ci-only');
+ execute 'set local role authenticated';
+ monitor:=public.farmi_fiscal_monitor_unverified(100,0);
+ select x into monitor_row from jsonb_array_elements(monitor->'rows') x where x->>'id'=v::text;
+ if monitor_row->'registered' is distinct from '2'::jsonb or monitor_row->'linked' is distinct from '2'::jsonb or monitor_row->'remainingAfterHighWater' is distinct from '0'::jsonb or monitor_row->'requiresReconciliation' is distinct from 'false'::jsonb then raise exception 'Invoice monitor mismatch';end if;
+ select x into monitor_row from jsonb_array_elements(monitor->'rows') x where x->>'id'=gap_auth::text;
+ if monitor_row->'registered' is distinct from '1'::jsonb or monitor_row->'unlinked' is distinct from '1'::jsonb or monitor_row->'gaps' is distinct from '2'::jsonb or monitor_row->'remainingAfterHighWater' is distinct from '1'::jsonb or monitor_row->'requiresReconciliation' is distinct from 'true'::jsonb then raise exception 'Gap monitor mismatch';end if;
+ select x into monitor_row from jsonb_array_elements(monitor->'rows') x where x->>'id'=credit_auth::text;
+ if monitor_row->>'counterKind' is distinct from 'simulation' or monitor_row->'registered' is distinct from '1'::jsonb or monitor_row->'remainingAfterHighWater' is distinct from '0'::jsonb then raise exception 'Credit monitor mismatch';end if;
+ select x into monitor_row from jsonb_array_elements(monitor->'rows') x where x->>'id'=debit_auth::text;
+ if monitor_row->>'counterKind' is distinct from 'simulation' or monitor_row->'registered' is distinct from '1'::jsonb then raise exception 'Debit monitor mismatch';end if;
+ if jsonb_array_length(public.farmi_fiscal_monitor_unverified(1,0)->'rows')<>1 then raise exception 'Monitor pagination mismatch';end if;
+ begin perform public.farmi_fiscal_monitor_unverified(101,0);raise exception 'Monitor limit accepted';exception when invalid_parameter_value then null;end;
+ execute 'reset role';
+ if has_function_privilege('anon','public.farmi_fiscal_monitor_unverified(integer,integer)','EXECUTE') or has_function_privilege('service_role','public.farmi_fiscal_monitor_unverified(integer,integer)','EXECUTE') or has_function_privilege('authenticated','private.farmi_fiscal_monitor(integer,integer)','EXECUTE') then raise exception 'Monitor privilege leak';end if;
  perform set_config('request.jwt.claims',jsonb_build_object('sub',b)::text,true);
+ begin perform public.farmi_fiscal_monitor_unverified(100,0);raise exception 'Nonadmin monitor accepted';exception when insufficient_privilege then null;end;
  begin perform private.farmi_prepare_internal_credit_note('99709814',credit_auth);raise exception 'Nonadmin credit draft accepted';exception when insufficient_privilege then null;end;
 
 end $test$;
