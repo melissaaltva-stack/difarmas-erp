@@ -1,6 +1,7 @@
 import {HistoricalDemandSimulation} from './HistoricalDemandSimulation';
 import {FarmiFilterBar,FarmiFilterField} from './FarmiFilters';
 import {FarmiTable} from './FarmiTable';
+import {publishFloatingFeedback} from '../services/floatingAlerts';
 import {buildCatalogSearchIndex,searchCatalog} from '../services/catalogSearch';
 import {businessValues,printDocument,printDate} from '../services/printLayout';
 import { purchasePriceMargins, purchasePriceProposals } from '../services/inventoryService';
@@ -187,6 +188,7 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
       if(!await onSaveOrder(order)){setError('No se confirmó la orden. Conserva el carrito y verifica el historial antes de repetir.');return;}
       setCart([]);setManualLines([]);setSupplier('');setSearch('');setExpectedDelivery('');setInvoiceNumber('');setInvoiceDate(localDateKey());setPurchaseNotes('');setPaymentMethod('Efectivo');setPaymentTerms('Contado - Efectivo');setDocumentType('directa');
       setOrderNotice('');
+      publishFloatingFeedback('success',hasManual?'Solicitud de cotización guardada':'Orden de compra guardada','Documento confirmado. Consulta el historial de órdenes.');
     }catch(e){setError(e instanceof Error?e.message:'No se confirmó la orden. Verifica el historial antes de repetir.');}
     finally{receivingRef.current=false;setReceiving(false);}
   };

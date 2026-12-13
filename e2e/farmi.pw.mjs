@@ -338,6 +338,7 @@ const visualSubpages=[
 ];
 async function visualNavigate(page, parent, child, expected, mobile){
  const started=Date.now();
+ await expect(page.locator('.main')).toBeVisible();
  await page.evaluate(()=>{
   window.__farmiLoadingTexts=[];
   window.__farmiLoadingObserver?.disconnect();
@@ -356,11 +357,10 @@ async function visualNavigate(page, parent, child, expected, mobile){
   if(await parentButton.getAttribute('aria-expanded')!=='true')await parentButton.click();
   const submenuId=await parentButton.getAttribute('aria-controls');
   await page.locator('#'+submenuId).getByRole('button',{name:child==='CRM comercial'?'Registros de clientes':child,exact:true}).click();
-  if(child==='CRM comercial')await page.getByRole('navigation',{name:'Secciones de Clientes'}).getByRole('button',{name:'CRM comercial',exact:true}).click();
  }else await parentButton.click();
- await expect(page.locator('.topbar h1')).toHaveText(expected==='CRM comercial'?'Clientes':expected);
+ await expect(page.locator('.topbar h1')).toHaveText(parent==='Clientes'?'Registros de clientes':expected);
  await expect(page.getByText('Cargando módulo…',{exact:true})).toHaveCount(0);
- await expect(page.locator('.main .content').first()).toBeVisible();
+ await expect(page.locator('.main .farmi-module-panel:not([data-workspace-inactive="true"]) .content:visible').first()).toBeVisible();
  await expect(page.getByText('Espacio de trabajo sincronizado con Supabase.',{exact:true})).toHaveCount(0);
  await page.evaluate(()=>window.scrollTo(0,0));
  await page.waitForTimeout(100);
@@ -408,7 +408,7 @@ async function expectSharedPageLayout(page,title){
  const layout=await page.locator('.farmi-page').evaluate(frame=>{
   const main=frame.parentElement.getBoundingClientRect();
   const style=getComputedStyle(frame);
-  const roots=[...frame.querySelectorAll(':scope > .content')].filter(node=>node.getClientRects().length);
+  const roots=[...frame.querySelectorAll(':scope > .farmi-module-panel:not([data-workspace-inactive="true"]) > .content, :scope > .content')].filter(node=>node.getClientRects().length);
   return {gutter:parseFloat(style.paddingInlineStart),pages:roots.map(node=>{
    const box=node.getBoundingClientRect();
    return {left:box.left-main.left,right:main.right-box.right,padding:getComputedStyle(node).paddingInline};
@@ -434,7 +434,7 @@ async function expectSharedDirectoryStyle(page,title){
   probe.remove();
   return result;
  });
- const list=page.locator('.farmi-page');
+ const list=page.locator('.farmi-page .farmi-module-panel:not([data-workspace-inactive="true"])');
  const search=list.locator('.inventory-toolbar .search:visible').first();
  await expect(search).toHaveCSS('background-color',tokens.field);
  await expect(search.locator('input')).toHaveCSS('border-top-width','0px');
@@ -461,12 +461,12 @@ for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name
    await expectSharedPageLayout(page,title);
    if(['Inventario','Clientes','Proveedores'].includes(title))await expectSharedDirectoryStyle(page,title);
    if(title==='CRM comercial'||title==='Lista de compras'){
-    const filters=page.getByRole('group',{name:title==='CRM comercial'?'Filtros de CRM':'Filtros de compras',exact:true});
+    const filters=page.getByRole('group',{name:title==='CRM comercial'?'Filtros de clientes':'Filtros de compras',exact:true});
     const geometry=await filters.evaluate(el=>{
      const root=document.querySelector('.farmi-page');
      const probe=document.createElement('span');probe.style.height='var(--farmi-page-control-height)';root.append(probe);
      const expected=parseFloat(getComputedStyle(probe).height);probe.remove();
-     const wrapper=el.nextElementSibling.querySelector('.purchase-list-filter-search');
+     const wrapper=el.nextElementSibling.querySelector('.purchase-list-filter-search,.search');
      const rect=wrapper.getBoundingClientRect(),input=wrapper.querySelector('input').getBoundingClientRect();
      const controls=[...el.querySelectorAll('select,button.secondary')].filter(n=>n.getClientRects().length).map(n=>({height:n.getBoundingClientRect().height,radius:getComputedStyle(n).borderTopLeftRadius}));
      return {expected,search:rect.height,inputInside:input.top>=rect.top-1&&input.bottom<=rect.bottom+1&&input.left>=rect.left-1&&input.right<=rect.right+1,controls};
@@ -475,9 +475,9 @@ for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name
     expect(geometry.inputInside,title+' compound search overflow').toBeTruthy();
     for(const control of geometry.controls)expect(control.height,title+' filter height').toBeCloseTo(geometry.expected,0);
     if(title==='CRM comercial'){
-     await expect(page.locator('.commercial-crm .page-intro')).toHaveCount(0);
-     const search=page.getByPlaceholder('Nombre, código, RTN o teléfono');
-     await search.fill('filtro sintético');await filters.getByRole('button',{name:'Limpiar',exact:true}).click();
+     await expect(page.getByRole('combobox',{name:'Segmento comercial',exact:true})).toBeVisible();
+     const search=page.getByPlaceholder('Buscar por código, nombre, RTN, teléfono o correo...');
+     await search.fill('filtro sintético');await filters.getByRole('button',{name:'Limpiar filtros',exact:true}).click();
      await expect(search).toHaveValue('');
     }
    }
@@ -2787,7 +2787,7 @@ test('Nueva compra quotes an unregistered product without creating an inventory 
  await expect(page.locator('#purchase-detail')).toContainText('No registrado');
  await expect(page.locator('#purchase-reception')).toContainText('Pendiente');
  await page.getByRole('button',{name:'Guardar solicitud de cotización',exact:true}).click();
- await expect(page.getByRole('status').filter({hasText:/Solicitud de cotización.*guardada/})).toBeVisible();
+ await expect(page.locator('.farmi-toast--success').getByRole('status').filter({hasText:/Solicitud de cotización.*guardada/})).toBeVisible();
  expect(fixture.purchaseLogistics).toHaveLength(1);
  expect(fixture.purchaseLogistics[0].procurement.kind).toBe('solicitud');
  expect(fixture.purchaseLogistics[0].procurement.lines[0]).toMatchObject({name:'Medicamento sin registrar',quantity:2,estimatedCost:null});
@@ -3225,8 +3225,8 @@ test('Intelligence 360 shows one compact section at a time and preserves commiss
  await overview.getByRole('button',{name:/productos sin venta neta/}).click();
  await expect(nav.getByRole('button',{name:'Rotación',exact:true})).toHaveAttribute('aria-pressed','true');
  for(const name of ['Rentabilidad','Rotación','Vencimientos','Márgenes','Clientes inactivos']){
-  await nav.getByRole('button',{name,exact:true}).click();await expect(overview).toHaveCount(0);
-  const detail=page.locator('.intelligence360-detail');
+  const tab=nav.getByRole('button',{name,exact:true});await tab.click();await expect(tab).toHaveAttribute('aria-pressed','true');await expect(overview).toHaveCount(0);
+  const detail=page.locator('.farmi-module-panel:not([data-workspace-inactive="true"]) .intelligence360-detail');
   await expect(detail).toBeVisible();
   await expect(detail.getByRole('heading',{name:name==='Márgenes'?'Márgenes de precios':name,exact:true})).toBeVisible();
   await expect(detail).toHaveAttribute('aria-labelledby','intelligence360-detail-title');
@@ -3304,7 +3304,8 @@ test('seller creation displays validation and keeps successful Auth result when 
  await create.getByRole('button',{name:'Crear vendedor',exact:true}).click();await expect(create.getByRole('alert')).toBeVisible();expect(creates).toBe(0);
  await create.getByPlaceholder('Nombre del vendedor').fill(seller.name);await create.getByPlaceholder('Ej. vendedor01').fill(seller.username);await create.getByPlaceholder('Mínimo 12 caracteres').fill('Test-only-Secret-123!');
  await create.getByRole('button',{name:'Crear vendedor',exact:true}).click();
- await expect(create.getByRole('status')).toContainText('Vendedor creado correctamente');
+ await expect(page.locator('.farmi-toast--success').getByRole('status').filter({hasText:'Vendedor creado correctamente'})).toBeVisible();
+ await expect(create.getByRole('alert')).toContainText('No se pudo actualizar la lista completa');
  await expect(page.getByText('Usuario de acceso: '+seller.username,{exact:true})).toBeVisible();expect(creates).toBe(1);
 });
 
@@ -3391,7 +3392,7 @@ test('Summary indicators share Customers card styling across primary modules',as
  ];
  for(const [parent,child,title,selector] of cases){
   await visualNavigate(page,parent,child,title,false);
-  const card=page.locator('.farmi-page '+selector).first();
+  const card=page.locator('.farmi-page .farmi-module-panel:not([data-workspace-inactive="true"]) '+selector).filter({visible:true}).first();
   await expect(card).toBeVisible();
   await expect(card).toHaveCSS('min-height','64px');
   await expect(card).toHaveCSS('padding-top','10px');
@@ -3403,7 +3404,7 @@ test('Summary indicators share Customers card styling across primary modules',as
  }
  await visualNavigate(page,'Clientes','Registros de clientes','Clientes',false);
  await page.setViewportSize({width:390,height:844});
- const card=page.locator('.farmi-page .directory-metrics>.alert-card').first();
+ const card=page.locator('.farmi-page .directory-metrics>.alert-card:visible').first();
  await expect(card).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
  expect(backend.commits()).toBe(0);
@@ -3429,30 +3430,30 @@ test('Customers and CRM share one entry and open the same client commercial prof
  await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  await visualNavigate(page,'Clientes','Registros de clientes','Clientes',false);
  await expect(page.locator('.sidebar').getByRole('button',{name:'CRM comercial',exact:true})).toHaveCount(0);
- const nav=page.getByRole('navigation',{name:'Secciones de Clientes'});
- await expect(nav.getByRole('button',{name:'Registros de clientes',exact:true})).toHaveAttribute('aria-pressed','true');
+ const directory=page.locator('.customers-page:visible');
+ await expect(directory.getByRole('combobox',{name:'Segmento comercial',exact:true})).toBeVisible();
  const customer=visualFixture.customers[0];
  await page.getByRole('button',{name:'Ver información de '+customer.name+'. Doble clic para editar.',exact:true}).click();
  const profile=page.getByRole('dialog',{name:'Información de '+customer.name});
  await profile.getByRole('button',{name:'Seguimiento comercial',exact:true}).click();
- await expect(page.locator('.topbar h1')).toHaveText('Clientes');
- await expect(nav.getByRole('button',{name:'CRM comercial',exact:true})).toHaveAttribute('aria-pressed','true');
+ await expect(page.locator('.topbar h1')).toHaveText('Registros de clientes');
+ await expect(profile).toHaveCount(0);
  const detail=page.locator('.crm-detail-modal');await expect(detail).toBeVisible();
  await expect(detail.getByRole('heading',{name:customer.name,exact:true})).toBeVisible();
  await detail.getByRole('button',{name:'Cerrar',exact:true}).click();
- await nav.getByRole('button',{name:'Registros de clientes',exact:true}).click();
- await expect(page.locator('.customers-page')).toBeVisible();
+ await expect(directory).toBeVisible();
+ await expect(directory.getByRole('button',{name:'Seguimiento de '+customer.name,exact:true})).toBeVisible();
  await expect(page.locator('.commercial-crm')).toHaveCount(0);
  expect(backend.commits()).toBe(0);
 });
 
-test('CRM uses only the segment dropdown for segmentation',async({page})=>{
+test('Integrated customer CRM uses segment filter and resets it with shared controls',async({page})=>{
  const backend=await setup(page,{fixture:visualFixture});backend.release();
  await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  await visualNavigate(page,'Clientes','CRM comercial','CRM comercial',false);
- const crm=page.locator('.commercial-crm');
+ const crm=page.locator('.customers-page:visible');
  await expect(crm.locator('.crm-metrics,.crm-metric')).toHaveCount(0);
- const segment=crm.getByRole('combobox',{name:'Segmento',exact:true});
+ const segment=crm.getByRole('combobox',{name:'Segmento comercial',exact:true});
  await expect(segment).toBeVisible();
  await expect(segment.locator('option')).toHaveCount(6);
  const options=await segment.locator('option').evaluateAll(nodes=>nodes.map(el=>el.value));
@@ -3461,7 +3462,7 @@ test('CRM uses only the segment dropdown for segmentation',async({page})=>{
  await expect(crm.getByText(name,{exact:true})).toBeVisible();
  await segment.selectOption('wholesale');
  await expect(crm.getByText(name,{exact:true})).toHaveCount(0);
- await crm.getByRole('button',{name:'Limpiar',exact:true}).click();
+ await crm.getByRole('button',{name:'Limpiar filtros',exact:true}).click();
  await expect(segment).toHaveValue('all');
  await expect(crm.getByText(name,{exact:true})).toBeVisible();
  await expect(crm.getByRole('button',{name:'Seguimiento de '+name,exact:true})).toBeVisible();
@@ -4173,6 +4174,7 @@ test('POS and standard invoice share the unified history and reprint an existing
 
 test('Farmi calendar preserves native date values, bounds and form handlers',async({page})=>{
  const backend=await setup(page,{fixture:empty});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',false);
  const date=page.locator('#standard-invoice-date');
  const due=page.locator('#standard-invoice-max-date');
