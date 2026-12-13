@@ -1,3 +1,7 @@
+# Revalidación QA — corrección de CI (13 diciembre)
+- Ejecución 49126743078 del commit 8a6a0dc: compilación aprobada, pero el paso focalizado no ejecutó Playwright debido a una comilla incompleta en el comando grep y bloques duplicados en el YAML. No constituye evidencia de fallo de la interfaz.
+- Restaurar workflow a partir de la versión anterior válida y agregar el paso focalizado mediante reemplazo literal; conservar toda la suite general y los artefactos. Sin cambios adicionales a la aplicación. Pendiente resultado de ambas pruebas y suite completa. Producción intacta.
+
 # Revalidación QA — tercera ronda (13 diciembre)
 - Ejecución be985fc: 108 pruebas de navegador aprobadas, 2 fallidas, 18 omitidas; 595 unitarias, compilación, seguridad, integración y rendimiento aprobados. Evidencia Actions 49125635810.
 - Ambos fallos corresponden al buscador de clientes/CRM: 48,296875 px medidos, frente a los tokens de 36 px escritorio y 44 px móvil. Ajustar el buscador compartido de directorios (clientes y proveedores) al token existente, preservar el grid y evitar desbordamiento del input; no cambiar tolerancias ni eliminar pruebas.
