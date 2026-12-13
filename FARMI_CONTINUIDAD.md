@@ -21,6 +21,15 @@ Este archivo es el punto de entrada técnico; consultar primero el bloque vigent
 
 ---
 
+## Desarrollo — punto de reanudación (13 diciembre 2026)
+
+- Chat dedicado a funcionalidades y reglas de negocio. Base revisada: `15f8183521e4f241c35df4fc132a8a48f6640cc0` (protocolo documental); rama `feat/qa-farmi-81-revalidation`. Issue #81 sigue abierto y se gestiona desde Auditoría.
+- No duplicar: CRM integrado en Clientes, historial unificado de documentos, correlativo confirmado de pedidos, demanda agrupada, desactivación/reactivación de productos y compras inteligentes con demanda histórica ya están registrados como implementados; no implica validación operativa completa.
+- Próximo candidato de desarrollo, sujeto a comprobar código y pruebas vigentes: completar reglas de demanda operativa y conciliación de fuentes históricas, conservando separación fiscal de documentos y sin sumar colisiones ni asignar identidades ambiguas. Priorizar necesidades nuevas del usuario y no reactivar la interfaz retirada de órdenes de compra.
+- Evidencia consultada al inicio: [build aprobado](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49130570279), [seguridad aprobada](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49130570286), [Browser smoke en ejecución](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49130570278); estado Vercel success. No se ejecutaron pruebas nuevas en esta revisión documental ni se modificó código, base de datos o producción.
+
+---
+
 # Revalidación QA — pruebas omitidas (13 diciembre)
 - Commit b9a1b2f: 110 pruebas generales de navegador aprobadas, 0 fallidas, 18 omitidas; los dos casos visuales focalizados también aprobaron. Actions 49126882970.
 - 9 pruebas selectivas aprobadas en Actions 49126743068 y 6 casos de rendimiento (30 ejecuciones incremental, 25 baseline y 25 optimized) en Actions 49126743238 del commit de aplicación 8a6a0dc. Las diferencias del commit b9a1b2f solo son CI y documentación.
