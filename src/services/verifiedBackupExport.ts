@@ -1,5 +1,6 @@
 import {requireSupabase} from './supabaseClient';
 import {fiscalRegistryEnabled} from './fiscalRegistryClient';
+export const verifiedBackupExportEnabled=()=>fiscalRegistryEnabled()||import.meta.env.VITE_FARMI_VERIFIED_BACKUPS==='true';
 export type VerifiedBackupExport={format:'farmi-verified-export-v1';id:string;checksum:string;payloadText:string;payloadFormat:'farmi-logical-backup-v1'|'farmi-logical-backup-v2'};
 type Expected={id:string;checksum:string};
 export async function sha256Text(text:string):Promise<string>{
@@ -15,7 +16,7 @@ export async function verifyBackupExport(value:unknown,expected:Expected,digest=
  return {format:r.format,id:expected.id,checksum:r.checksum,payloadText:r.payloadText,payloadFormat:r.payloadFormat};
 }
 export async function readVerifiedBackup(expected:Expected,userId:string):Promise<VerifiedBackupExport>{
- if(!fiscalRegistryEnabled()||!userId)throw Error('Descarga verificable no habilitada.');
+ if(!verifiedBackupExportEnabled()||!userId)throw Error('Descarga verificable no habilitada.');
  const client=requireSupabase();
  const verifySession=async()=>{const {data,error}=await client.auth.getSession();if(error||data.session?.user.id!==userId)throw Error('La sesión cambió. Vuelve a abrir Copias de seguridad.');};
  await verifySession();

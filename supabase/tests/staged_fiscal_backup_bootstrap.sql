@@ -62,3 +62,12 @@ begin
 end $$;
 revoke all on function private.farmi_make_backup(text,uuid) from public,anon,authenticated;
 
+
+create function private.farmi_require_backup_admin() returns void
+language plpgsql security definer set search_path='' as $$
+begin
+ if auth.uid() is null or (private.farmi_current_erp_access()->>'farmi_role') is distinct from 'Administrador' then
+ raise exception 'Solo un administrador activo puede gestionar respaldos' using errcode='42501';
+ end if;
+end $$;
+revoke all on function private.farmi_require_backup_admin() from public,anon,authenticated;

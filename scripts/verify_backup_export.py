@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify a Farmi exact-text export locally. No network, no payload output."""
+"""Verify Farmi exact-text export locally, including decrypted stdin. No network."""
 import argparse
 import hashlib
 import hmac
@@ -9,12 +9,15 @@ import sys
 from decimal import Decimal
 from pathlib import Path
 
-def verify(path, expected_checksum):
+MAX_BYTES = 512 * 1024 * 1024
+
+def verify_stream(stream, expected_checksum):
     if not re.fullmatch(r"[a-f0-9]{64}", expected_checksum):
         raise ValueError("Checksum esperado inválido.")
-    if path.stat().st_size > 512 * 1024 * 1024:
+    raw = stream.read(MAX_BYTES + 1)
+    if len(raw) > MAX_BYTES:
         raise ValueError("Archivo excede el límite de verificación local.")
-    envelope = json.loads(path.read_text(encoding="utf-8"))
+    envelope = json.loads(raw.decode("utf-8"))
     if not isinstance(envelope, dict) or envelope.get("format") != "farmi-verified-export-v1":
         raise ValueError("Formato de exportación no compatible.")
     checksum = envelope.get("checksum")
@@ -28,13 +31,17 @@ def verify(path, expected_checksum):
         raise ValueError("Formato de respaldo no coincide.")
     return payload["format"]
 
+def verify(path, expected_checksum):
+    with path.open("rb") as stream:
+        return verify_stream(stream, expected_checksum)
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("file", type=Path)
+    parser.add_argument("file", help="Archivo JSON o '-' para leer desde stdin")
     parser.add_argument("--expected-checksum", required=True, help="SHA-256 obtenido por canal confiable del historial, no del archivo a verificar")
     args = parser.parse_args()
     try:
-        version = verify(args.file, args.expected_checksum)
+        version = verify_stream(sys.stdin.buffer, args.expected_checksum) if args.file == "-" else verify(Path(args.file), args.expected_checksum)
     except (OSError, ValueError, UnicodeError, RecursionError):
         print("FALLO: archivo, formato o checksum no válido. No restaurar.", file=sys.stderr)
         return 1

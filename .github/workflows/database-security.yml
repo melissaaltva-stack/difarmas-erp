@@ -22,6 +22,10 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Verify offline encrypted backup recovery on synthetic data
+        run: |
+          command -v gpg
+          python3 -m unittest discover -s scripts -p test_verify_backup_export.py
       - name: Apply migrations and test access boundaries in isolated PostgreSQL
         shell: bash
         run: |

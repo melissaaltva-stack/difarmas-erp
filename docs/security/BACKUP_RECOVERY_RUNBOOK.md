@@ -43,3 +43,16 @@ Para custodia independiente: utilizar descarga de copia existente solo con admin
 
 ## Fase 29 — descarga exacta y verificación independiente
 La descarga anterior reconstruye JSON en JavaScript y no conserva necesariamente el texto canónico PostgreSQL usado en el SHA-256 (precisión de números y representación). Se añade RPC administrativo staged que valida hash original, registra descarga y retorna el texto exacto como cadena, compatible con respaldos V1/V2. Cliente detrás del flag verifica identidad de sesión y SHA-256 antes de guardar, sin fallback silencioso si falla. Se agrega script local `python scripts/verify_backup_export.py archivo.json --expected-checksum HASH` para comparar una copia con el hash obtenido por canal confiable. No imprime contenido, no conecta a red y no cifra ni restaura. Pruebas SQL de precisión, integridad, auditoría y roles; cuatro pruebas unitarias. CI pendiente. El archivo debe custodiarse cifrado fuera del proyecto; nunca adjuntarlo al chat o GitHub. No se ha descargado ningún respaldo real ni configurado destino externo. Testing 13 diciembre 20:20 UTC sigue con 27 copias, último 12 diciembre 14:55 UTC y cron último fallido 13 diciembre 18:00 UTC. No cambiar retención ni activar fiscal hasta restauración real y solución de capacidad.
+
+## Fase 30 — custodia cifrada independiente sin activar fiscal
+Se desacopla descarga exacta de la activación fiscal: RPC usa la guarda administrativa de respaldos ya existente y frontend acepta flag exclusivo VITE_FARMI_VERIFIED_BACKUPS, independiente del flag fiscal. Permite una liberación aditiva de respaldo antes del resto de migraciones. Se amplía verificador Python para leer texto descifrado por stdin, sin escribir otra copia en claro. Pruebas sintéticas de archivo/stream, alteración y recuperación GPG con llave desechable. El operador debe confirmar la huella completa de su llave pública por canal independiente, conservar clave privada y frase fuera del chat, y usar una ubicación cifrada fuera del proyecto. Ejemplo en una terminal Bash confiable:
+
+```bash
+# HASH y FINGERPRINT deben obtenerse de fuentes confiables, no del archivo.
+python3 scripts/verify_backup_export.py copia.json --expected-checksum "$HASH"
+gpg --output /ruta/privada/copia.json.gpg --encrypt --recipient "$FINGERPRINT" copia.json
+set -o pipefail
+gpg --decrypt /ruta/privada/copia.json.gpg | python3 scripts/verify_backup_export.py - --expected-checksum "$HASH"
+```
+
+No sobrescribir archivos existentes; verificar salida exitosa de ambos comandos de la tubería. No enviar archivo, contraseña ni clave privada por chat o GitHub. Este procedimiento prueba integridad del contenido cifrado recuperado, no restauración completa ni autenticación. La copia JSON original debe permanecer bajo custodia segura conforme política del operador. No habilitar flag fiscal ni transferir datos automáticamente. La liberación independiente requiere CI aprobado, confirmación de entorno Testing y control de permisos; se conserva endpoint de descarga anterior. No se toca producción.

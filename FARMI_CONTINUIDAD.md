@@ -1,3 +1,8 @@
+## Desarrollo — custodia cifrada y desacople del respaldo fiscal (13 diciembre 2026)
+
+- Base fb00ae59cd3fdf10759317ab12acb631af103026; rama feat/qa-farmi-81-revalidation. Fase 28 seguridad 49158816103 aprobada; fase 29 build 49159020300 aprobado, job 151223246852 completó pruebas SQL y recuperación V2, concurrencia en curso. SELECT Testing confirma guarda administrativa de respaldos existente y exportación verificable/registro fiscal ausentes. Se desacopla RPC y flag de descarga del sistema fiscal, prepara verificación local por stdin para descifrado GPG y pruebas sintéticas. Nuevo CI pendiente. No se ha descargado copia real, creado almacenamiento externo ni restaurado datos reales. Siguiente: revalidar y liberar solo descarga verificable en Testing para que operador pueda custodiar y restaurar copia. Fiscal y producción deshabilitados/intactos.
+
+---
 ## Desarrollo — exportación verificable de respaldo (13 diciembre 2026)
 
 - Base 3f2608ef379f16f0c5656cdc8fb7407bf84f844b; rama feat/qa-farmi-81-revalidation. Fase 28 build 49158816027 aprobado; job SQL 151222608272 pasó pruebas y recuperación V2, concurrencia en curso. Testing SELECT sin nuevo respaldo: 27 copias, último 12 diciembre 14:55 UTC, cron fallido 13 diciembre 18:00 UTC. Se prepara descarga exacta de texto PostgreSQL, SHA-256 servidor/navegador, auditoría y verificador local independiente; SQL y cuatro pruebas unitarias; CI pendiente. No se transfiere información ni se configura almacenamiento externo. La exportación verificable requiere migración y flag; copia real cifrada/restaurada sigue pendiente. No borrar, no alterar retención, no activar fiscal ni producción.

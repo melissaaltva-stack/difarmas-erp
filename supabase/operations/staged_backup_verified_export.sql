@@ -4,7 +4,9 @@ create function public.farmi_download_backup_verified(p_id uuid)
 returns jsonb language plpgsql security definer set search_path='' set statement_timeout='120s' as $export$
 declare b private.farmi_backups%rowtype; canonical text; actor uuid;
 begin
- actor:=private.farmi_require_fiscal_admin();
+ -- Use the existing backup authorization guard; no fiscal schema required.
+ perform private.farmi_require_backup_admin();
+ actor:=auth.uid();
  if actor is null then raise exception 'Administrator required' using errcode='42501';end if;
  select * into b from private.farmi_backups where id=p_id;
  if not found then raise exception 'Backup not found' using errcode='22023';end if;
