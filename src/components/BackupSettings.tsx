@@ -1,3 +1,4 @@
+import {readVerifiedBackup} from '../services/verifiedBackupExport';
 import {readBackupCapacity,localBackupWarning,type BackupCapacity} from '../services/backupCapacity';
 import {fiscalRegistryEnabled} from '../services/fiscalRegistryClient';
 import {publishFloatingFeedback} from '../services/floatingAlerts';
@@ -60,12 +61,18 @@ export function BackupSettings({userId=''}:{userId?:string}){
  const download=(row:BackupRow)=>{
   if(!window.confirm('Este archivo contiene datos comerciales y personales. Guárdalo en un lugar seguro y no lo compartas sin autorización. ¿Descargar respaldo?'))return;
   void run(row.id,async()=>{
-   const {data,error}=await requireSupabase().rpc('farmi_download_backup',{p_id:row.id});
-   if(error)throw error;
-   if(!data||data.id!==row.id||data.checksum!==row.checksum||!data.payload)throw new Error('No se confirmó la integridad del respaldo.');
-   const blob=new Blob([JSON.stringify(data)],{type:'application/json'});
+   let exportValue:unknown;
+   if(enabled)exportValue=await readVerifiedBackup(row,userId);
+   else{
+    const {data,error}=await requireSupabase().rpc('farmi_download_backup',{p_id:row.id});
+    if(error)throw error;
+    if(!data||data.id!==row.id||data.checksum!==row.checksum||!data.payload)throw new Error('No se confirmó la integridad del respaldo.');
+    exportValue=data;
+   }
+   if(!mounted.current)return;
+   const blob=new Blob([JSON.stringify(exportValue)],{type:'application/json'});
    const url=URL.createObjectURL(blob);
-   const anchor=document.createElement('a');anchor.href=url;anchor.download='Farmi-respaldo-'+row.created_at.slice(0,10)+'-'+row.id+'.json';
+   const anchor=document.createElement('a');anchor.href=url;anchor.download=(enabled?'Farmi-respaldo-verificado-':'Farmi-respaldo-')+row.created_at.slice(0,10)+'-'+row.id+'.json';
    document.body.appendChild(anchor);anchor.click();anchor.remove();window.setTimeout(()=>URL.revokeObjectURL(url),60000);
    if(mounted.current)publishFloatingFeedback('info','Respaldo preparado','El respaldo está preparado para descargar.');
   });
@@ -98,6 +105,7 @@ export function BackupSettings({userId=''}:{userId?:string}){
   </div>}
   <div className="backup-filters"><label>Tipo<select value={kind} onChange={e=>setKind(e.target.value)}><option value="all">Todos</option><option value="automatic">Automático</option><option value="manual">Manual</option></select></label><label>Desde<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>Hasta<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label><button type="button" className="secondary" onClick={()=>{setKind('all');setFrom('');setTo('');}}>Limpiar</button></div>
   <div className="table-wrap"><table><thead><tr><th>Fecha y hora</th><th>Tipo</th><th>Tamaño</th><th>Disponible hasta</th><th>Acciones</th></tr></thead><tbody>{pagination.rows.map(row=><tr key={row.id}><td>{formatDate(row.created_at)}</td><td>{row.kind==='automatic'?'Automático':'Manual'}</td><td>{formatSize(row.bytes)}</td><td>{formatDate(row.expires_at)}</td><td><button type="button" className="icon-btn" title="Descargar respaldo" aria-label="Descargar respaldo" disabled={!!busy} onClick={()=>download(row)}><Download size={16}/></button>{busy===row.id&&<small>Preparando…</small>}</td></tr>)}{!rows.length&&<tr><td colSpan={5}>No hay respaldos para los filtros seleccionados.</td></tr>}</tbody></table></div><ListPagination {...pagination}/></>}
+  {enabled&&<p className="settings-hint">La descarga verificable conserva el texto exacto del respaldo y comprueba su SHA-256 antes de guardar. El archivo no está cifrado: custódialo de forma segura fuera del proyecto. La descarga no confirma restauración.</p>}
   <p className="settings-hint"><ShieldCheck size={16}/> Copia lógica en la misma base de datos. Retención automática: 7 días; manual: 30 días. Descarga una copia y almacénala de forma independiente y cifrada. La restauración no está habilitada desde esta pantalla.</p>
  </section>;
 }

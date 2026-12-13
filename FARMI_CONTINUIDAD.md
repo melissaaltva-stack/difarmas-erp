@@ -1,3 +1,8 @@
+## Desarrollo — exportación verificable de respaldo (13 diciembre 2026)
+
+- Base 3f2608ef379f16f0c5656cdc8fb7407bf84f844b; rama feat/qa-farmi-81-revalidation. Fase 28 build 49158816027 aprobado; job SQL 151222608272 pasó pruebas y recuperación V2, concurrencia en curso. Testing SELECT sin nuevo respaldo: 27 copias, último 12 diciembre 14:55 UTC, cron fallido 13 diciembre 18:00 UTC. Se prepara descarga exacta de texto PostgreSQL, SHA-256 servidor/navegador, auditoría y verificador local independiente; SQL y cuatro pruebas unitarias; CI pendiente. No se transfiere información ni se configura almacenamiento externo. La exportación verificable requiere migración y flag; copia real cifrada/restaurada sigue pendiente. No borrar, no alterar retención, no activar fiscal ni producción.
+
+---
 ## Desarrollo — panel preventivo de respaldos (13 diciembre 2026)
 
 - Base e8d1c2a012a2f607a0a117f4221df3b76fb002ef; rama feat/qa-farmi-81-revalidation. Fase 27 build 49158567133 y seguridad 49158567136 aprobados, incluida recuperación V2 sintética. Se integra aviso en historial existente y diagnóstico avanzado de capacidad tras flag, con parser, sesión, cancelación y cinco pruebas. UI nueva pendiente CI/visual. Se documenta custodia externa; no hay destino externo verificado ni copia real restaurada, no se aprovisiona servicio ni se transfiere datos. Sin escrituras Supabase, borrado o cambios de retención. Migración fiscal sigue bloqueada; producción intacta. Siguiente: validar CI y obtener copia independiente real con operador autorizado.
