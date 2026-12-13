@@ -165,3 +165,9 @@ No sobrescribir archivos existentes; verificar salida exitosa de ambos comandos 
 - Base acf598d5929a25ce3c1c430d65be3c5710314428; rama feat/qa-farmi-81-revalidation. Fase 40 job SQL 151249509819 completó pruebas de seguridad (incluidos cobros vinculados) y restauración sintética; concurrencia aún en curso. Testing SELECT: 0 exportaciones actuales, 27 respaldos históricos, 24 correlativos y fiscal ausente; último automático fallido. Se añade fixture de emisión POS interna a crédito con deuda y pago mixto inmediato, por commit completo; rechazo de delta restringido y deuda incongruente, comprobación de correlativo, inventario, cuenta por cobrar y snapshot. No valida toda la semántica de pagos mixtos de servidor ni autorización SAR; CI nuevo pendiente. Sin migración, activación ni escrituras en datos reales. Sigue necesario descargar copia actual y recuperar de forma independiente.
 
 ---
+
+## Auditoría — corrección de fixture de emisión POS fiscal (13 diciembre 2026)
+
+- Base e018f801c85a946e28ecbff85de763efaead8014; rama feat/qa-farmi-81-revalidation. Build 49167401261 y navegador 49167401243 aprobados; seguridad 49167401284 falló en fixture nuevo: POS sequence must advance with the sale (job 151250033553). El commit completo exige settings.documentNumbering.factura.nextNumber igual al candidato + 1; la prueba omitía settings. Se corrige el fixture, no el motor: añade avance atómico, verifica rechazo explícito si falta, rollback y persistencia de correlativo, y exige error exacto de deuda incongruente (evita falsos positivos). Nuevo CI pendiente; no se acredita la emisión crédito/mixta ni recuperación en ejecución fallida. No se toca Testing ni producción. Sigue pendiente copia actual independiente y restauración real.
+
+---

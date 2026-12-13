@@ -29,23 +29,29 @@ begin
   end if;
   m:=jsonb_build_object('id',sid+100,'productId',99719401,'productName','Synthetic fiscal payment','type','Venta','quantity',1,'stockBefore',stock_before,'stockAfter',stock_before-1,'unitCost',10,'referenceId',sid,'date',stamp);
   select jsonb_agg(case when x->'id'=p->'id' then jsonb_set(x,'{stock}',to_jsonb(stock_before-1)) else x end order by ord) into next_products from jsonb_array_elements(r->'state'->'products') with ordinality z(x,ord);
-  patch:=jsonb_build_object('sales',coalesce(r->'state'->'sales','[]')||jsonb_build_array(s),'products',next_products,'inventoryMovements',coalesce(r->'state'->'inventoryMovements','[]')||jsonb_build_array(m));
+  patch:=jsonb_build_object('sales',coalesce(r->'state'->'sales','[]')||jsonb_build_array(s),'products',next_products,'inventoryMovements',coalesce(r->'state'->'inventoryMovements','[]')||jsonb_build_array(m),'settings',jsonb_set(r->'state'->'settings','{documentNumbering,factura,nextNumber}',to_jsonb((c->>'sequence')::bigint+1)));
   if i=1 then patch:=patch||jsonb_build_object('receivables',coalesce(r->'state'->'receivables','[]')||jsonb_build_array(d));end if;
   begin
    perform public.farmi_save_pos_sale_delta((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,s,jsonb_build_array(m));
    raise exception 'Restricted delta accepted credit or mixed sale';
   exception when invalid_parameter_value then null;end;
   if public.farmi_shared_inventory_read() is distinct from r then raise exception 'Rejected delta changed sale or stock';end if;
+  begin
+   perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,patch-'settings');
+   raise exception 'Missing sequence advancement accepted';
+  exception when invalid_parameter_value then if SQLERRM is distinct from 'POS sequence must advance with the sale' then raise;end if;end;
+  if public.farmi_shared_inventory_read() is distinct from r then raise exception 'Rejected sequence changed sale or stock';end if;
   if i=1 then
    begin
     perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,patch||jsonb_build_object('receivables',coalesce(r->'state'->'receivables','[]')||jsonb_build_array(d||'{"total":21}')));
     raise exception 'Inconsistent credit debt accepted';
-   exception when invalid_parameter_value then null;end;
+   exception when invalid_parameter_value then if SQLERRM is distinct from 'Debt document mismatch' then raise;end if;end;
    if public.farmi_shared_inventory_read() is distinct from r then raise exception 'Rejected credit changed sale or stock';end if;
   end if;
   perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,patch);
   r:=public.farmi_shared_inventory_read();
   if not (r->'state'->'sales' @> jsonb_build_array(s)) or not exists(select 1 from jsonb_array_elements(r->'state'->'products') x where x->'id'=p->'id' and (x->>'stock')::int=stock_before-1) then raise exception 'Fiscal credit or mixed sale missing';end if;
+  if (r->'state'->'settings'->'documentNumbering'->'factura'->>'nextNumber')::bigint is distinct from (c->>'sequence')::bigint+1 then raise exception 'POS sequence did not advance';end if;
   if not (r->'state'->'receivables' @> jsonb_build_array(d)) then raise exception 'Linked credit receivable missing';end if;
   if i=2 and exists(select 1 from jsonb_array_elements(r->'state'->'receivables') x where x->'saleId'=to_jsonb(sid)) then raise exception 'Immediate mixed sale created a receivable';end if;
   execute 'reset role';
