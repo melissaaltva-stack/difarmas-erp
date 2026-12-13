@@ -51,6 +51,46 @@ begin
 end $$;
 revoke all on function private.farmi_invoice_candidate(text) from public,anon,authenticated,service_role;
 
+-- Match the existing client allocation contract on the server for new
+-- documents that will be linked to a fiscal authorization. All values are
+-- exact cents; change may only be deducted from cash, in the supplied order.
+create function private.farmi_validate_fiscal_payment_split(p_sale jsonb,p_cfg jsonb)
+returns void language plpgsql set search_path='' as $split$
+declare rows jsonb:=p_sale->'payments'; methods jsonb; row_data jsonb; method_data jsonb; seen text[]:=array[]::text[];
+ total numeric; received_total numeric:=0; allocated numeric:=0; received numeric; amount numeric; change_left numeric; deduction numeric; method_name text; ref text; count_methods integer;
+begin
+ if nullif(btrim(p_cfg->'billingInfo'->>'cai'),'') is null then return;end if;
+ if not(p_sale?'payments') and p_sale->>'payment' is distinct from 'Mixto' then return;end if;
+ if jsonb_typeof(rows) is distinct from 'array' or jsonb_typeof(p_sale->'total') is distinct from 'number' then raise exception 'Invalid fiscal payment allocation' using errcode='22023';end if;
+ if jsonb_array_length(rows)<1 then raise exception 'Invalid fiscal payment allocation' using errcode='22023';end if;
+ if (jsonb_array_length(rows)>1 and p_sale->>'payment' is distinct from 'Mixto') or (jsonb_array_length(rows)=1 and (p_sale->>'payment' is distinct from rows->0->>'method' or p_sale->>'payment'='Mixto')) then raise exception 'Invalid fiscal payment allocation' using errcode='22023';end if;
+ methods:=coalesce(p_cfg->'paymentMethods','[{"name":"Efectivo","kind":"cash","active":true,"requiresReference":false},{"name":"Transferencia","kind":"other","active":true,"requiresReference":true},{"name":"Crédito","kind":"credit","active":true,"requiresReference":false}]'::jsonb);
+ if jsonb_typeof(methods) is distinct from 'array' then raise exception 'Invalid fiscal payment allocation' using errcode='22023';end if;
+ total:=(p_sale->>'total')::numeric;
+ if total<=0 or total<>round(total,2) or total*100>9007199254740991 then raise exception 'Invalid fiscal payment allocation' using errcode='22023';end if;
+ for row_data in select value from jsonb_array_elements(rows) loop
+  method_name:=row_data->>'method';ref:=btrim(coalesce(row_data->>'reference',''));
+  if jsonb_typeof(row_data->'method') is distinct from 'string' or nullif(btrim(method_name),'') is null or method_name=any(seen) or row_data->>'kind' not in ('cash','other') or jsonb_typeof(row_data->'amount') is distinct from 'number' or jsonb_typeof(row_data->'received') is distinct from 'number' or (row_data?'reference' and jsonb_typeof(row_data->'reference') is distinct from 'string') or length(ref)>150 then raise exception 'Invalid fiscal payment allocation' using errcode='22023';end if;
+  select count(*) into count_methods from jsonb_array_elements(methods) m where m->>'name'=method_name and m->'active'='true'::jsonb and m->>'kind'=row_data->>'kind' and m->>'kind' in ('cash','other');
+  if count_methods<>1 then raise exception 'Invalid fiscal payment allocation' using errcode='22023';end if;
+  select m into method_data from jsonb_array_elements(methods) m where m->>'name'=method_name and m->'active'='true'::jsonb and m->>'kind'=row_data->>'kind';
+  if method_data->'requiresReference'='true'::jsonb and ref='' then raise exception 'Invalid fiscal payment allocation' using errcode='22023';end if;
+  amount:=(row_data->>'amount')::numeric;received:=(row_data->>'received')::numeric;
+  if amount<=0 or received<amount or amount<>round(amount,2) or received<>round(received,2) or received*100>9007199254740991 then raise exception 'Invalid fiscal payment allocation' using errcode='22023';end if;
+  seen:=array_append(seen,method_name);allocated:=allocated+amount;received_total:=received_total+received;
+ end loop;
+ if allocated<>total or received_total<total or received_total*100>9007199254740991 then raise exception 'Invalid fiscal payment allocation' using errcode='22023';end if;
+ change_left:=received_total-total;
+ for row_data in select value from jsonb_array_elements(rows) loop
+  received:=(row_data->>'received')::numeric;amount:=(row_data->>'amount')::numeric;
+  deduction:=case when row_data->>'kind'='cash' then least(received-0.01,change_left) else 0 end;
+  if amount is distinct from received-deduction then raise exception 'Invalid fiscal payment allocation' using errcode='22023';end if;
+  change_left:=change_left-deduction;
+ end loop;
+ if change_left<>0 then raise exception 'Invalid fiscal payment allocation' using errcode='22023';end if;
+end $split$;
+revoke all on function private.farmi_validate_fiscal_payment_split(jsonb,jsonb) from public,anon,authenticated,service_role;
+
 create or replace function public.farmi_shared_inventory_commit(p_inventory_revision uuid,p_personal_revision timestamptz,p_patch jsonb)
 returns jsonb language plpgsql security definer set search_path='' set statement_timeout='25s' set work_mem='16MB' as $$
 declare rev uuid; own public.erp_state%rowtype; sale jsonb; result jsonb;
@@ -70,6 +110,7 @@ begin
    and not exists(select 1 from jsonb_array_elements(coalesce(own.state->'sales','[]')) o where o->'id'=n->'id');
   end if;
  end if;
+ if sale is not null then perform private.farmi_validate_fiscal_payment_split(sale,own.state->'settings');end if;
  result:=private.farmi_pre_fiscal_shared_commit(p_inventory_revision,p_personal_revision,p_patch);
  if sale is not null then
   perform private.farmi_attach_internal_fiscal(case when sale->>'type'='factura_estandar' then 'standard' else 'pos' end,sale->>'id',sale->>'invoiceNumber',own.state->'settings');

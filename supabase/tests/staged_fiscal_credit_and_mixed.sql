@@ -3,7 +3,7 @@
 -- not the intentionally restricted immediate POS delta endpoint.
 savepoint fiscal_credit_mixed_fixture;
 do $test$
-declare a uuid:='11111111-1111-4111-8111-111111111111'; r jsonb; c jsonb; s jsonb; m jsonb; p jsonb; cfg jsonb; patch jsonb; next_products jsonb; d jsonb; payments jsonb; day date:=(clock_timestamp() at time zone 'America/Tegucigalpa')::date; stamp timestamptz:=clock_timestamp(); v uuid; i integer; sid bigint; stock_before int; n text;
+declare a uuid:='11111111-1111-4111-8111-111111111111'; r jsonb; c jsonb; s jsonb; m jsonb; p jsonb; cfg jsonb; patch jsonb; next_products jsonb; d jsonb; payments jsonb; bad jsonb; bad_sales jsonb; day date:=(clock_timestamp() at time zone 'America/Tegucigalpa')::date; stamp timestamptz:=clock_timestamp(); v uuid; i integer; sid bigint; stock_before int; n text;
 begin
  if private.farmi_fiscal_runtime_enabled() then raise exception 'Fixture requires disabled runtime';end if;
  update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Administrador"}' where id=a;
@@ -47,6 +47,24 @@ begin
     raise exception 'Inconsistent credit debt accepted';
    exception when invalid_parameter_value then if SQLERRM is distinct from 'Debt document mismatch' then raise;end if;end;
    if public.farmi_shared_inventory_read() is distinct from r then raise exception 'Rejected credit changed sale or stock';end if;
+  end if;
+  if i=2 then
+   for bad in select value from jsonb_array_elements(jsonb_build_array(
+    s-'payments',
+    s||'{"payments":[]}'::jsonb,
+    jsonb_set(s,'{payments,1,amount}','11'),
+    jsonb_set(s,'{payments,0,amount}','8.001'),
+    jsonb_set(s,'{payments,1,reference}','""'),
+    jsonb_set(s,'{payments,1,method}','"Efectivo"'),
+    jsonb_set(s,'{payments,1,kind}','"cash"'),
+    jsonb_set(s,'{payments,1,received}','14'),
+    jsonb_set(s,'{payment}','"Crédito"')
+   )) loop
+    bad_sales:=coalesce(r->'state'->'sales','[]')||jsonb_build_array(bad);
+    begin perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,patch||jsonb_build_object('sales',bad_sales));raise exception 'Invalid split accepted';
+    exception when invalid_parameter_value then if SQLERRM is distinct from 'Invalid fiscal payment allocation' then raise;end if;end;
+    if public.farmi_shared_inventory_read() is distinct from r then raise exception 'Rejected payment changed state';end if;
+   end loop;
   end if;
   perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,patch);
   r:=public.farmi_shared_inventory_read();

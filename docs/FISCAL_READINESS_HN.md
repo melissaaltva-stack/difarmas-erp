@@ -171,3 +171,9 @@ No sobrescribir archivos existentes; verificar salida exitosa de ambos comandos 
 - Base e018f801c85a946e28ecbff85de763efaead8014; rama feat/qa-farmi-81-revalidation. Build 49167401261 y navegador 49167401243 aprobados; seguridad 49167401284 falló en fixture nuevo: POS sequence must advance with the sale (job 151250033553). El commit completo exige settings.documentNumbering.factura.nextNumber igual al candidato + 1; la prueba omitía settings. Se corrige el fixture, no el motor: añade avance atómico, verifica rechazo explícito si falta, rollback y persistencia de correlativo, y exige error exacto de deuda incongruente (evita falsos positivos). Nuevo CI pendiente; no se acredita la emisión crédito/mixta ni recuperación en ejecución fallida. No se toca Testing ni producción. Sigue pendiente copia actual independiente y restauración real.
 
 ---
+
+## Auditoría — validación de distribución de pagos fiscales en servidor (13 diciembre 2026)
+
+- Base b16d6a0a1c4dd887568feaf23d71ab0126c03ed3; rama feat/qa-farmi-81-revalidation. Build 49168745020 aprobado; SQL job 151254320903 aprobó etapa de migraciones/pruebas (crédito y mixto incluidos) y restauración sintética; concurrencia aún en curso al consultar. Se incorpora validación privada de pagos desglosados para documentos nuevos con CAI y runtime activo: centavos exactos, métodos activos y únicos, referencia exigida, tipo y rótulo, suma igual al total, cambio únicamente desde efectivo y en orden del cliente. Nueve casos negativos con rollback en fixture; CI nuevo pendiente. No cambia ruta histórica ni documentos sin CAI ni emisión electrónica; no se instala módulo en Testing/producción. Sigue pendiente copia actual independiente y restauración real.
+
+---
