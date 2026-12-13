@@ -1,3 +1,8 @@
+## Desarrollo — panel y notificaciones fiscales (13 diciembre 2026)
+
+- Base 7bc491d082676b14e530e3dbcb43abfd0fa9110a; rama feat/qa-farmi-81-revalidation. Fase 21 seguridad 49156990663 e integración selectiva 49156990711 aprobadas; fase 22 build 49157163047 y seguridad 49157163171 aprobados. Se integra panel Configuración y alertas Sistema en Notificaciones, parser, sesión y paginación, cobertura de alertas primera página hasta 100 con aviso parcial/error; expiradas visibles en panel. Cinco pruebas nuevas; CI nuevo y revisión visual pendientes. Flag deshabilitado, sin migración aplicada ni emisión. Siguiente: cerrar brechas y preparar plan de migración/validación integral Testing, conciliación fiscal real. No promover.
+
+---
 ## Desarrollo — control de rangos y vigencia SAR (13 diciembre 2026)
 
 - Base 7fb201c476b4a35e17ffd755a369528c2d0a6891; rama feat/qa-farmi-81-revalidation. Fase 21 build 49156990822 aprobado, job SQL 151216738966 aprobó pruebas y restauración, concurrencia en ejecución. Se prepara consulta administrativa paginada de rangos 01 internos y 06/07 simulados, máximo central, huecos, no vinculados, vigencia y alertas. Pruebas SQL integradas, CI pendiente. Remanente orientativo no oficial; no reserva ni emite. UI y conciliación con datos reales pendientes. Sin migración, flag, cambios de Supabase ni main. No promover.

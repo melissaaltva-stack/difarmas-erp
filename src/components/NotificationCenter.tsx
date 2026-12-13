@@ -5,12 +5,13 @@ import {AlertTriangle,Bell,Check,CheckCheck,ChevronRight,X} from 'lucide-react';
 import type {Module,Product,SaleRecord,SaleAdjustmentRecord,PurchaseLogisticsRecord} from '../domain/types';
 import {businessDateKey} from '../services/reportingService';
 import {buildNotifications,buildRotationStockAlerts,pruneResolvedStockReads,isRead,pruneRead,parseStoreAlerts,type AlertInput,type BackupHealth,type FarmiAlert} from '../services/notificationService';
+import {readFiscalMonitor,fiscalMonitorAlerts} from '../services/fiscalMonitorClient';
 import {requireSupabase} from '../services/supabaseClient';
 import {ListPagination,useListPagination} from './ListPagination';
 const keyFor=(id:string)=>'farmi-notification-read:'+id;
 function loadRead(id:string):Record<string,string>{try{const data=JSON.parse(localStorage.getItem(keyFor(id))||'{}');return data&&typeof data==='object'&&!Array.isArray(data)?Object.fromEntries(Object.entries(data).filter(([,v])=>typeof v==='string')) as Record<string,string>:{};}catch{return {};}}
-export function useFarmiNotifications(input:Omit<AlertInput,'today'|'backupHealth'|'rotationAlerts'>&{userId:string;ready:boolean;checkBackups:boolean;checkStore:boolean;rotationProducts?:Product[];rotationSales?:SaleRecord[];rotationAdjustments?:SaleAdjustmentRecord[];rotationOrders?:PurchaseLogisticsRecord[];rotationTarget?:'inventario'|'compras'}){
- const {userId,ready,checkBackups,checkStore,products,lots,fefoIds,orders,receivables,payables,checkMargins,syncError,rotationProducts,rotationSales,rotationAdjustments,rotationOrders,rotationTarget}=input;
+export function useFarmiNotifications(input:Omit<AlertInput,'today'|'backupHealth'|'rotationAlerts'>&{userId:string;ready:boolean;checkBackups:boolean;checkStore:boolean;checkFiscal?:boolean;rotationProducts?:Product[];rotationSales?:SaleRecord[];rotationAdjustments?:SaleAdjustmentRecord[];rotationOrders?:PurchaseLogisticsRecord[];rotationTarget?:'inventario'|'compras'}){
+ const {userId,ready,checkBackups,checkStore,checkFiscal,products,lots,fefoIds,orders,receivables,payables,checkMargins,syncError,rotationProducts,rotationSales,rotationAdjustments,rotationOrders,rotationTarget}=input;
  const [today,setToday]=useState(()=>businessDateKey(new Date()));
  const [readState,setReadState]=useState(()=>({userId,read:loadRead(userId)}));
  const read=readState.userId===userId?readState.read:{};
@@ -46,8 +47,21 @@ export function useFarmiNotifications(input:Omit<AlertInput,'today'|'backupHealt
   void check();const timer=window.setInterval(check,60000);window.addEventListener('focus',check);document.addEventListener('visibilitychange',check);
   return()=>{cancelled=true;controller?.abort();window.clearInterval(timer);window.removeEventListener('focus',check);document.removeEventListener('visibilitychange',check);};
  },[userId,checkStore]);
+ const [fiscal,setFiscal]=useState<{userId:string;rows:FarmiAlert[]}>({userId,rows:[]});
+ const fiscalAlerts=checkFiscal&&fiscal.userId===userId?fiscal.rows:undefined;
+ useEffect(()=>{
+  if(!checkFiscal){setFiscal({userId,rows:[]});return;}
+  let cancelled=false,running=false;let controller:AbortController|undefined;
+  setFiscal({userId,rows:[]});
+  async function check(){if(cancelled||running||document.visibilityState==='hidden')return;running=true;const c=new AbortController();controller=c;const timer=window.setTimeout(()=>c.abort(),15000);
+   try{const p=await readFiscalMonitor(userId,100,0,c.signal);if(!cancelled)setFiscal({userId,rows:fiscalMonitorAlerts(p)});}
+   catch{if(!cancelled)setFiscal({userId,rows:[{id:'fiscal:unavailable',version:'unavailable',title:'Control fiscal no disponible',description:'No se confirmó el estado de las autorizaciones. Consulta Configuración.',priority:'Media',category:'Sistema',target:'configuracion'}]});}
+   finally{window.clearTimeout(timer);running=false;}}
+  void check();const timer=window.setInterval(check,300000);window.addEventListener('focus',check);document.addEventListener('visibilitychange',check);
+  return()=>{cancelled=true;controller?.abort();window.clearInterval(timer);window.removeEventListener('focus',check);document.removeEventListener('visibilitychange',check);};
+ },[userId,checkFiscal]);
  const rotationAlerts=useMemo(()=>ready&&!syncError&&rotationProducts&&rotationSales&&rotationTarget?buildRotationStockAlerts({products:rotationProducts,sales:rotationSales,adjustments:rotationAdjustments,lots,purchaseOrders:rotationOrders,target:rotationTarget}):[],[ready,syncError,rotationProducts,rotationSales,rotationAdjustments,lots,rotationOrders,rotationTarget,today]);
- const rows=useMemo(()=>buildNotifications({products:ready?products:[],lots:ready?lots:[],fefoIds,orders:ready?orders:[],receivables:ready?receivables:[],payables:ready?payables:[],checkMargins,syncError,today,backupHealth,storeAlerts,rotationAlerts}),[ready,products,lots,fefoIds,orders,receivables,payables,checkMargins,syncError,today,backupHealth,storeAlerts,rotationAlerts]);
+ const rows=useMemo(()=>buildNotifications({products:ready?products:[],lots:ready?lots:[],fefoIds,orders:ready?orders:[],receivables:ready?receivables:[],payables:ready?payables:[],checkMargins,syncError,today,backupHealth,storeAlerts,fiscalAlerts,rotationAlerts}),[ready,products,lots,fefoIds,orders,receivables,payables,checkMargins,syncError,today,backupHealth,storeAlerts,fiscalAlerts,rotationAlerts]);
  const write=(next:Record<string,string>)=>{setReadState({userId,read:next});try{localStorage.setItem(keyFor(userId),JSON.stringify(next));}catch{/* session state remains available */}};
  useEffect(()=>{if(!ready||syncError||readState.userId!==userId)return;const next=pruneResolvedStockReads(rows,readState.read);if(next===readState.read)return;setReadState({userId,read:next});try{localStorage.setItem(keyFor(userId),JSON.stringify(next));}catch{/* session state remains available */}},[rows,ready,syncError,userId,readState]);
  const retainedStoreReads=storeStatus==='loading'||storeStatus==='error'?Object.fromEntries(Object.entries(read).filter(([id])=>id.startsWith('store:'))):{};
