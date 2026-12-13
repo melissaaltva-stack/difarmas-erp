@@ -470,6 +470,15 @@ for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name
    const [parent,child,title]=routes[i];
    await visualNavigate(page,parent,child,title,mobile);
    await expectSharedPageLayout(page,title);
+   // Shared document actions have a consistent touch height, without enlarging row icons.
+   if(mode.width<=650&&[2,3,4].includes(i)){
+    const actions=page.locator('.farmi-module-panel:not([data-workspace-inactive="true"]) .sales-document-page .invoice-cart .invoice-actions button:visible');
+    expect(await actions.count(),title+' document actions').toBeGreaterThan(0);
+    for(const action of await actions.all()){
+     const box=await action.boundingBox();
+     expect(box?.height,title+' touch action height').toBeGreaterThanOrEqual(44);
+    }
+   }
    if(['Inventario','Clientes','Proveedores'].includes(title))await expectSharedDirectoryStyle(page,title);
    if(title==='CRM comercial'||title==='Lista de compras'){
     const filters=page.getByRole('group',{name:title==='CRM comercial'?'Filtros de clientes':'Filtros de compras',exact:true});
