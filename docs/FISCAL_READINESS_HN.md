@@ -177,3 +177,9 @@ No sobrescribir archivos existentes; verificar salida exitosa de ambos comandos 
 - Base b16d6a0a1c4dd887568feaf23d71ab0126c03ed3; rama feat/qa-farmi-81-revalidation. Build 49168745020 aprobado; SQL job 151254320903 aprobó etapa de migraciones/pruebas (crédito y mixto incluidos) y restauración sintética; concurrencia aún en curso al consultar. Se incorpora validación privada de pagos desglosados para documentos nuevos con CAI y runtime activo: centavos exactos, métodos activos y únicos, referencia exigida, tipo y rótulo, suma igual al total, cambio únicamente desde efectivo y en orden del cliente. Nueve casos negativos con rollback en fixture; CI nuevo pendiente. No cambia ruta histórica ni documentos sin CAI ni emisión electrónica; no se instala módulo en Testing/producción. Sigue pendiente copia actual independiente y restauración real.
 
 ---
+
+## Auditoría — devoluciones gravadas y notas de crédito internas (13 diciembre 2026)
+
+- Base 21918874d0a9c15b962cb96ed3ee05446ba77d80; rama feat/qa-farmi-81-revalidation. Fase 43 build 49168908696, seguridad 49168908702 y navegador 49168908747 aprobados, incluidos nueve casos de distribución de pagos. Testing: 0 exportaciones actuales, 27 respaldos históricos, 24 correlativos, fiscal ausente; último automático fallido. Se añade fixture de factura estándar a crédito gravada 15%, dos devoluciones parciales sin reintegro de inventario ni salida de caja, reducción de CxC, rechazo de impuesto manipulado y devolución excesiva, notas de crédito simuladas con base/ISV/total y reintento idempotente, conservación de factura y snapshot. Nuevo CI pendiente. No prueba emisión oficial ni devoluciones físicas; no altera Testing ni producción. Continúa bloqueo por recuperación independiente real y capacidad.
+
+---
