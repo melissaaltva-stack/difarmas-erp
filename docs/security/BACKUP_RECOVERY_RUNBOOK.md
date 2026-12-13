@@ -31,3 +31,8 @@ Fecha de revisión: 2026-12-02. Alcance: rama feat/orders-page-multidrafts y Far
 - [ ] Aprobación de producción independiente.
 
 Referencia de proveedor: https://supabase.com/docs/guides/platform/backups
+
+## Incidente de capacidad — Farmi Testing, 13 diciembre 2026
+Consultas de solo lectura: 26 copias automáticas y una manual, dos automáticas vencidas (18,786,012 bytes), 312,213,854 bytes almacenados de 314,572,800 permitidos; último respaldo 12 diciembre 14:55 UTC. Cron activo, cuatro ejecuciones fallidas. El cálculo puntual del payload V1 sin guardar arrojó 16,035,568 bytes; después de aplicar la retención actual el remanente estimado sería 5,109,390 bytes del límite de copias, y 46,316,125 bytes del límite preventivo de base. No se eliminó ni creó ninguna copia. La expiración no equivale a copia externa verificada. El siguiente respaldo puede variar; no se garantiza éxito.
+
+Plan de cierre: descargar y custodiar fuera de la base al menos una copia completa reciente y los puntos de recuperación que deban conservarse; comprobar checksum y restaurar en entorno independiente, incluyendo Auth/Storage conforme alcance; confirmar capacidad/retención con operador; comprobar ejecución automática siguiente. No reducir retención ni aumentar límites ni borrar copias manualmente para forzar la migración. La prueba V2 de subconjunto fiscal en dos bases desechables aprobó (49158251989, job 151220783326, paso de recuperación); no equivale a restauración real. Se añade RPC diagnóstico de capacidad en código staged, usa tamaño de última copia como estimación de bajo costo (no el tamaño puntual del payload actual), distingue vencidas, margen de ambos límites y antigüedad, sin leer payload ni modificar copias; CI pendiente. Interfaz y solución externa pendientes.
