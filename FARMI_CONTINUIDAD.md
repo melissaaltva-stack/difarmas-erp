@@ -21,6 +21,16 @@ Este archivo es el punto de entrada técnico; consultar primero el bloque vigent
 
 ---
 
+## Despliegues — punto de reanudación (13 diciembre 2026)
+
+- Rama vigente `feat/qa-farmi-81-revalidation`, referencia desplegada `e51ecf7876bda215a3ea113631e722ee2d3c8435`. [Preview READY](https://difarmas-kn13hdj5c-melissaaltva-2389.vercel.app), [Vercel](https://vercel.com/melissaaltva-2389/difarmas-erp/sYhZakevqwTFoT3ymB6AWYHxoreb). Comparación con `2359e0689ad153cd6892ac55834ea66e4d8b1365`: seis commits, únicamente FARMI_CONTINUIDAD.md; no repetir despliegues manualmente por cambios documentales.
+- CI comprobado para 2359e06: [build](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49128324903), [navegador](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49128324893), [seguridad](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49128324912), [integración selectiva](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49128324927) y [rendimiento](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49128325999) exitosos. Para e51ecf7: [build](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49131452549) aprobado, [seguridad](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49131452566) y [navegador](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49131452644) en ejecución al consultar; Vercel success. READY no equivale a aprobación operativa.
+- Producción comprobada en Vercel: [dpl_4J1QDxCTPdYD2F5GjJSVDaiGFt1a](https://vercel.com/melissaaltva-2389/difarmas-erp/4J1QDxCTPdYD2F5GjJSVDaiGFt1a), main `0b74b46c5634a6d47c3b815d7bf5bb0d494e2342`, READY, coincide con referencia histórica. No promover ni modificar producción.
+- Próximo paso: confirmar CI del HEAD y destino/flags del preview con Base de datos, validar acceso y operación con usuarios de ensayo autorizados en Farmi-testing. Coordinar con Auditoría #81 las pruebas omitidas, ventas concurrentes e impresión física, y con Base de datos la restauración independiente. No declarar aprobadas pruebas no ejecutadas; exigir evidencia antes de recomendar promoción, que requiere autorización expresa.
+- Intervención de consulta y registro únicamente: sin cambios de código de aplicación, bases de datos, main, configuración Vercel ni despliegue manual. El commit documental puede activar CI y Preview automáticos. No se validó sesión interactiva ni destino efectivo de la base del preview.
+
+---
+
 ## Base de datos — punto de reanudación (13 diciembre 2026)
 
 - Rama vigente `feat/qa-farmi-81-revalidation`; referencia consultada `3311e23c0b24528379d3db3fca805c64ce983c5f` (solo documentación); issue [#81](https://github.com/melissaaltva-stack/difarmas-erp/issues/81) abierto, coordinado con Auditoría. No abrir rama paralela ni duplicar pruebas de rendimiento.
