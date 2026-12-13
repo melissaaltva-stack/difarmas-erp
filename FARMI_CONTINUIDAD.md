@@ -1,3 +1,8 @@
+## Desarrollo — impresión inmediata SAR (13 diciembre 2026)
+
+- Base a94a2786121bc7fa0f0b86b8224ca57c19954063; rama feat/qa-farmi-81-revalidation. Fase 12 build 49155005713 aprobado; job SQL 151210381538 confirmó pruebas y restauración, concurrencia en ejecución. Se comparte preparación de impresión tras venta confirmada entre POS, estándar e historial, con controles de sesión y snapshot esperado, reintento de impresión POS sin repetir cobro. Cinco pruebas unitarias agregadas. CI nuevo pendiente, no se habilita flag, no se aplica SQL a Supabase ni main. Siguiente: revalidar, notas fiscales y anulaciones, conciliación y validación física. No promover ni activar emisión.
+
+---
 ## Desarrollo — lectura histórica y reimpresión SAR (13 diciembre 2026)
 
 - Base f23bcd305e98ca65c22f3330e6c5b2ceb69ee039; rama feat/qa-farmi-81-revalidation. Fases 10 y 11 build, SQL y navegador aprobados (49153009601/745/661 y 49153209319/280/346). Se añade RPC de lectura para dueño de venta con permiso del módulo, parser y reimpresión en historial unificado detrás del flag; sin conexión se bloquea, no sustituye CAI actual. Pruebas SQL de lectura propia y ajena, identidad y parser. CI nuevo pendiente, impresión inmediata pendiente, migración formal/advisors y pruebas físicas pendientes. Sin modificación de Supabase, main o producción. No promover ni activar emisión.

@@ -20,6 +20,8 @@ import type { CartItem, Customer, ErpSettings, Product, SaleRecord, StandardInvo
 import { RegisterCustomerModal } from './Customers';
 import { CustomerSearchInput } from './CustomerSearchInput';
 import { PharmacyAssistant } from './PharmacyAssistant';
+import {fiscalRegistryEnabled} from '../services/fiscalRegistryClient';
+import {prepareFiscalInvoicePrint} from '../services/fiscalPrintPreparation';
 import { summarizeFiscalTax } from '../services/fiscalTaxSummary';
 import {layoutFor,standardData,renderLayoutHtml,printInvoiceDocument,standardInvoiceLayout,type StandardInvoicePaper} from '../services/printLayout';
 
@@ -89,7 +91,11 @@ export function StandardInvoice({historicalAccess=false,userId, demoMode=false,o
  const reservedForCurrentEdit=(productId:number)=>orderEditId!==null?(orderToEdit?.items??[]).filter(item=>item.id===productId).reduce((sum,item)=>sum+item.qty*(item.baseUnitsPerSale??1),0):editingInvoice?(editingInvoice.items??[]).filter(item=>item.productId===productId).reduce((sum,item)=>sum+item.qty*(item.baseUnitsPerSale??1),0):0;
  const printInvoice=(invoice:SaleRecord,key:'standard'|'factura'='standard',paper?:StandardInvoicePaper)=>{
   setError('');setNotice('');
-  void printInvoiceDocument(settings,key,standardData(invoice,settings,products),paper).then(result=>{
+  const data=standardData(invoice,settings,products);
+  const operation=fiscalRegistryEnabled()
+   ?prepareFiscalInvoicePrint(data,invoice,{remote:!demoMode&&remoteReady&&sharedInventoryEnabled(),userId,requireSnapshot:Boolean(settings.billingInfo?.cai?.trim())}).then(prepared=>printInvoiceDocument(settings,key,prepared,paper))
+   :printInvoiceDocument(settings,key,data,paper);
+  void operation.then(result=>{
    if(result)publishFloatingFeedback('info','Impresión enviada',`Factura ${invoice.invoiceNumber||''} enviada a ${result.printer}.${result.signed?'':' QZ Tray puede solicitar autorización.'}`);
   }).catch(cause=>{
    const detail=cause instanceof Error?cause.message:'Error de conexión con QZ Tray.';

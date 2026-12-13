@@ -7,6 +7,8 @@ import {productLocationLabel} from '../services/productLocations';
 import {ProductPhoto} from './ProductPhoto';
 import {buildCatalogSearchIndex,searchCatalog} from '../services/catalogSearch';
 import {printDocument,posReceiptData,prepareInvoicePrinter,savedOrderPrintData,type LayoutData} from '../services/printLayout';
+import {fiscalRegistryEnabled} from '../services/fiscalRegistryClient';
+import {prepareFiscalInvoicePrint} from '../services/fiscalPrintPreparation';
 import {createPosHistoryReader} from '../services/posHistoryPage';
 const preloadPosHistory=()=>import('./DocumentHistory');
 const POSInvoiceHistory=lazy(()=>preloadPosHistory().then(m=>({default:m.DocumentHistory})));
@@ -133,7 +135,7 @@ export function POS({historicalAccess=false,orders,products,fefoProductIds=[],cu
   const startMixed=()=>{setError('');setMixedMode(true);setPaymentDrafts(immediateMethods.slice(0,2).map(m=>({method:m.name,amount:'',reference:''})));};
   const updateMixed=(index:number,patch:Partial<PaymentDraft>)=>{setError('');setPaymentDrafts(rows=>rows.map((row,i)=>i===index?{...row,...patch}:row));};
   const [printFormat,setPrintFormat]=useState<'ticket'|'carta'>('ticket');
-  const [invoice,setInvoice]=useState<{data:LayoutData;format:'ticket'|'carta'}|null>(null);
+  const [invoice,setInvoice]=useState<{data:LayoutData;format:'ticket'|'carta';sale:SaleRecord;owner:string;requireSnapshot:boolean}|null>(null);
   const [showCamera,setShowCamera]=useState(false);
   const [drugProduct,setDrugProduct]=useState<Product|null>(null);
   const [showPaymentModal,setShowPaymentModal]=useState(false);
@@ -323,16 +325,19 @@ export function POS({historicalAccess=false,orders,products,fefoProductIds=[],cu
   useEffect(()=>{
     if(cart.length)void prepareInvoicePrinter(settings,printFormat==='ticket'?'pos-ticket':'pos-letter').catch(()=>{/* Printing retries preparation after a confirmed sale. */});
   },[showPaymentModal,printFormat,settings,cart.length]);
-  const printSavedInvoice=async(data:LayoutData,format:'ticket'|'carta')=>{
+  const printSavedInvoice=async(data:LayoutData,format:'ticket'|'carta',sale:SaleRecord,owner:string,requireSnapshot:boolean)=>{
     if(printingRef.current)return;
     printingRef.current=true;setPrintingInvoice(true);setError('');
     const started=performance.now();
     let dispatchedAt:number|undefined;let route:'directa'|'navegador'|undefined;
-    try{await printDocument(settings,format==='ticket'?'pos-ticket':'pos-letter',data,mode=>{dispatchedAt=performance.now();route=mode;});}
+    try{
+      if(owner!==userId)throw new Error('La sesión cambió. Abre el historial de la cuenta actual.');
+      const prepared=fiscalRegistryEnabled()?await prepareFiscalInvoicePrint(data,sale,{remote:!demoMode&&remoteReady,userId:owner,requireSnapshot}):data;
+      await printDocument(settings,format==='ticket'?'pos-ticket':'pos-letter',prepared,mode=>{dispatchedAt=performance.now();route=mode;});}
     catch(cause){setError('La factura está guardada, pero no se pudo imprimir. '+(cause instanceof Error?cause.message:'Revisa QZ Tray y la impresora seleccionada.'));}
     finally{const printMs=performance.now()-started;setCheckoutTiming(previous=>previous?{...previous,printMs,prepareMs:dispatchedAt===undefined?undefined:dispatchedAt-started,route}:previous);printingRef.current=false;setPrintingInvoice(false);}
   };
-  const printCurrentInvoice=()=>{if(invoice)void printSavedInvoice(invoice.data,invoice.format);};
+  const printCurrentInvoice=()=>{if(invoice)void printSavedInvoice(invoice.data,invoice.format,invoice.sale,invoice.owner,invoice.requireSnapshot);};
   const checkoutBusy=useRef(false);
   const [confirmingCheckout,setConfirmingCheckout]=useState(false);
   const completeCheckout=async()=>{
@@ -369,9 +374,9 @@ export function POS({historicalAccess=false,orders,products,fefoProductIds=[],cu
     if(saved){
       setCheckoutTiming({saveMs:performance.now()-saveStarted});
       const data=posReceiptData({...saved,posReceipt:saved.posReceipt??receipt},settings,products);
-      setInvoice({data,format:printFormat});
+      setInvoice({data,format:printFormat,sale:saved,owner:userId,requireSnapshot:fiscalConfigured});
       clearActivePosDraft();
-      void printSavedInvoice(data,printFormat);
+      void printSavedInvoice(data,printFormat,saved,userId,fiscalConfigured);
     }else{setError('No se confirmó la venta. Conserva el carrito; verifica sincronización e historial antes de repetir.');}
     }catch{setError('No se confirmó la venta. Verifica el historial antes de repetir.');}finally{checkoutBusy.current=false;setConfirmingCheckout(false);}
   };
