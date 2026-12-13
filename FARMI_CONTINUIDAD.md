@@ -1,3 +1,8 @@
+## Desarrollo — consolidado empresarial ISV (13 diciembre 2026)
+
+- Base ab72b43c823c98dbe0a8c5faa25ac3588bc65ac2; rama feat/qa-farmi-81-revalidation. Fase 18 seguridad 49156331695 aprobada; fase 19 build 49156518471 aprobado, job SQL 151215255577 completó pruebas y restauración, concurrencia en ejecución. Se prepara reporte agregado de todas las cuentas de la instalación, solo administrador activo, sin datos personales ni SIM/CxC. Conciliación estricta a centavos, deduplicación, control de devoluciones y faltantes; SQL y pruebas de dos cuentas solo CI. CI nuevo pendiente; interfaz, rendimiento y validación real pendientes. No migrar, no promover, no emitir.
+
+---
 ## Desarrollo — control interno de ISV SAR (13 diciembre 2026)
 
 - Base 6617635162e25825a0c2d9daaca9d49e356ed8eb; rama feat/qa-farmi-81-revalidation. Corrección 49156151217 aprobada; fase 18 build 49156331734 aprobado, job SQL 151214644072 completó pruebas y restauración, concurrencia en ejecución. Se agrega reporte de cuenta cargada por fecha/cliente/factura, bases 0/15/18, devoluciones y anulaciones, alertas, totales conciliados y descarga existente; cinco pruebas. No es declaración ni consolidado, no incluye notas SIM o CxC, faltantes no se tratan como tasa cero. CI nuevo y revisión visual pendientes; pendiente reporte empresarial autorizado, control CAI, conciliación y validación Testing. Sin cambios en Supabase ni main. No promover ni activar emisión.
