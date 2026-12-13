@@ -21,6 +21,15 @@ Este archivo es el punto de entrada técnico; consultar primero el bloque vigent
 
 ---
 
+## Auditoría — punto de reanudación (13 diciembre 2026)
+
+- Área responsable de regresiones, corrección de fallos y revalidación; issue [#81](https://github.com/melissaaltva-stack/difarmas-erp/issues/81) abierto. Rama vigente `feat/qa-farmi-81-revalidation`; HEAD consultado `a913354b11c8b24f94a98efc111b40722e5d3d7f` (solo FARMI_CONTINUIDAD.md). No abrir rama paralela ni duplicar tareas de Diseño/Desarrollo.
+- Último resultado general documentado: b9a1b2f, 110 aprobadas, 0 fallidas, 18 omitidas; [ejecución 49126882970](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49126882970) comprobada: suite y dos casos visuales focalizados con éxito. No equivale al reporte histórico de 43 casos ni a comprobación operativa. Para ecadb163: [build](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49131009421) y [seguridad](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49131009430) exitosos; [navegador](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49131009451) en ejecución. En HEAD consultado, [build](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49131125850), [seguridad](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49131125805) y [navegador](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49131125814) aún en ejecución.
+- Próximo paso: confirmar los resultados vigentes antes de repetir; reconciliar las 18 omisiones con las 15 pendientes operativas y las tres pruebas sustitutas de la interfaz retirada, sin reactivar dicho módulo ni declarar aprobaciones sin evidencia. Priorizar cobros, compras, inventario y facturación. Coordinar con Base de datos la configuración del inventario compartido, y comprobar ventas concurrentes desde dos dispositivos, impresión física y restauración en entorno independiente con datos de ensayo autorizados.
+- Actualización exclusivamente documental: no se ejecutaron nuevas pruebas deliberadamente ni se corrigió código de aplicación, no se modificaron bases de datos ni main, ni se promovieron despliegues. CI puede activarse automáticamente por el commit documental. No cerrar #81 hasta recuperar/reconciliar evidencia histórica y validar pendientes.
+
+---
+
 ## Diseño — punto de reanudación (13 diciembre 2026)
 
 - Chat dedicado a componentes compartidos, accesibilidad y experiencia visual. Rama vigente `feat/qa-farmi-81-revalidation`; revisión de referencia `ecadb16351f061f59be00b40e454c2fa220820ca`. No abrir una rama paralela ni cambiar lógica comercial. Issue #81 se gestiona desde Auditoría.
