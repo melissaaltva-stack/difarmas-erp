@@ -130,13 +130,14 @@ grant execute on function public.farmi_fiscal_register_unverified(text,text,text
 -- Internal POS snapshot attachment contract. Future sale transaction must call
 -- this after the existing registry insertion, using locked SERVER settings.
 -- Never pass a browser-supplied configuration to this helper. No public grants.
-create function private.farmi_attach_internal_pos_fiscal(p_sale_id text,p_invoice text,p_locked_config jsonb)
+create function private.farmi_attach_internal_fiscal(p_kind text,p_sale_id text,p_invoice text,p_locked_config jsonb)
 returns uuid language plpgsql security definer set search_path='' as $$
 declare meta jsonb; actor uuid; f jsonb; reg private.farmi_invoice_registry%rowtype;
  v private.farmi_fiscal_authorization_versions%rowtype; seq bigint; day date; existing uuid;
 begin
  meta:=private.farmi_current_erp_access();actor:=auth.uid();
- if not private.farmi_has_module(meta,array['ventas']) then raise exception 'POS permission required' using errcode='42501';end if;
+ if p_kind is null or p_kind not in ('standard','pos') then raise exception 'Invalid document kind' using errcode='22023';end if;
+ if not private.farmi_has_module(meta,case when p_kind='standard' then array['facturacion_estandar'] else array['ventas'] end) then raise exception 'Invoice permission required' using errcode='42501';end if;
  if nullif(btrim(p_sale_id),'') is null or nullif(btrim(p_invoice),'') is null then raise exception 'Invoice identity required' using errcode='22023';end if;
  select * into reg from private.farmi_invoice_registry
  where invoice_number=lower(btrim(p_invoice)) and owner_id=actor and sale_id=p_sale_id for update;
@@ -168,4 +169,9 @@ begin
  values(reg.invoice_number,v.id,seq,day);
  return v.id;
 end $$;
+revoke all on function private.farmi_attach_internal_fiscal(text,text,text,jsonb) from public,anon,authenticated,service_role;
+create function private.farmi_attach_internal_pos_fiscal(p_sale_id text,p_invoice text,p_locked_config jsonb)
+returns uuid language sql set search_path='' as $
+ select private.farmi_attach_internal_fiscal('pos',p_sale_id,p_invoice,p_locked_config)
+$;
 revoke all on function private.farmi_attach_internal_pos_fiscal(text,text,jsonb) from public,anon,authenticated,service_role;

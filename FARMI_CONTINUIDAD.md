@@ -1,3 +1,8 @@
+## Desarrollo — correlativos compartidos SAR (13 diciembre 2026)
+
+- Base a15b4f9cde7d38bccf80d5801dd7b55e2874b9dd; rama feat/qa-farmi-81-revalidation. Revalidación POS 49142978369 aprobada; build desglose ISV 49143168673 aprobado; seguridad del último commit en ejecución al consultar. Se prepara candidato común POS/estándar con CAI y asociación de estándar en SQL exclusivo CI; conserva documentos sin CAI y bloquea edición de documentos vinculados. Prueba sintética de dos cuentas, rango compartido y agotamiento añadida. CI pendiente, sin migración formal ni datos reales. Pendiente revalidar, comprobar crédito/FEFO/mixto, conciliación de numeración y formato SAR, impresión histórica. No promover ni activar emisión.
+
+---
 ## Desarrollo — desglose ISV de factura estándar (13 diciembre 2026)
 
 - Base 5bad7d16a27419d24869f8cc8b3b4818b4dcad1b; rama feat/qa-farmi-81-revalidation. Build de corrección POS aprobado (49142978344); seguridad 49142978369 y navegador en ejecución al consultar. Se avanza en una función independiente sin activar emisión: desglose ISV interno en factura estándar con base neta 0/15/18, ISV separado, tasas no clasificadas e inconsistencias; cuatro pruebas unitarias. No cambia cálculos comerciales ni impresión. CI nuevo pendiente; revalidación de POS sigue bloqueante para integrar emisión estándar. Sin cambios en Supabase ni main. No promover.
