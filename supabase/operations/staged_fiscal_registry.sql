@@ -126,3 +126,46 @@ returns jsonb language sql stable security definer set search_path='' as $$
 $$;
 revoke all on function public.farmi_fiscal_register_unverified(text,text,text,text,text,text),public.farmi_fiscal_list_unverified(integer,integer) from public,anon,authenticated,service_role;
 grant execute on function public.farmi_fiscal_register_unverified(text,text,text,text,text,text),public.farmi_fiscal_list_unverified(integer,integer) to authenticated;
+
+-- Internal POS snapshot attachment contract. Future sale transaction must call
+-- this after the existing registry insertion, using locked SERVER settings.
+-- Never pass a browser-supplied configuration to this helper. No public grants.
+create function private.farmi_attach_internal_pos_fiscal(p_sale_id text,p_invoice text,p_locked_config jsonb)
+returns uuid language plpgsql security definer set search_path='' as $$
+declare meta jsonb; actor uuid; f jsonb; reg private.farmi_invoice_registry%rowtype;
+ v private.farmi_fiscal_authorization_versions%rowtype; seq bigint; day date; existing uuid;
+begin
+ meta:=private.farmi_current_erp_access();actor:=auth.uid();
+ if not private.farmi_has_module(meta,array['ventas']) then raise exception 'POS permission required' using errcode='42501';end if;
+ if nullif(btrim(p_sale_id),'') is null or nullif(btrim(p_invoice),'') is null then raise exception 'Invoice identity required' using errcode='22023';end if;
+ select * into reg from private.farmi_invoice_registry
+ where invoice_number=lower(btrim(p_invoice)) and owner_id=actor and sale_id=p_sale_id for update;
+ if not found then raise exception 'Matching registered sale required' using errcode='22023';end if;
+ f:=p_locked_config->'billingInfo';
+ if nullif(btrim(f->>'cai'),'') is null then return null;end if;
+ day:=(reg.registered_at at time zone 'America/Tegucigalpa')::date;
+ perform private.farmi_validate_fiscal_config(p_locked_config,day);
+ if coalesce(f->>'invoiceSeries','') !~ '^[0-9]{3}-[0-9]{3}-01$'
+ or coalesce(f->>'authorizedRangeStart','') !~ '^[0-9]{8}$' or coalesce(f->>'authorizedRangeEnd','') !~ '^[0-9]{8}$'
+ or reg.invoice_number !~ '^[0-9]{3}-[0-9]{3}-01[0-9]{8}$'
+ or left(reg.invoice_number,10) is distinct from f->>'invoiceSeries' then raise exception 'Internal fiscal numbering mismatch' using errcode='22023';end if;
+ seq:=right(reg.invoice_number,8)::bigint;
+ select * into v from private.farmi_fiscal_authorization_versions a
+ where a.issuer_rtn=btrim(p_locked_config->>'rtn') and a.cai=upper(btrim(f->>'cai')) and a.series=f->>'invoiceSeries'
+ and a.range_start=(f->>'authorizedRangeStart')::bigint and a.range_end=(f->>'authorizedRangeEnd')::bigint
+ and a.expiry=private.farmi_audit_day(f->>'authorizationExpiry') and day between a.recorded_day and a.expiry
+ and seq between a.range_start and a.range_end;
+ if not found then raise exception 'Matching unverified authorization required' using errcode='22023';end if;
+ select authorization_id into existing from private.farmi_internal_fiscal_snapshots where invoice_number=reg.invoice_number;
+ if found then
+  if existing is distinct from v.id then raise exception 'Historical authorization is immutable' using errcode='42501';end if;
+  return existing;
+ end if;
+ -- New snapshots only during the registry insertion transaction, not retroactive
+ -- assignment of a CAI to documents already recorded in earlier transactions.
+ if reg.registered_at < transaction_timestamp() or reg.registered_at > clock_timestamp() then raise exception 'Historical registry entry cannot be assigned a CAI' using errcode='22023';end if;
+ insert into private.farmi_internal_fiscal_snapshots(invoice_number,authorization_id,sequence,business_day)
+ values(reg.invoice_number,v.id,seq,day);
+ return v.id;
+end $$;
+revoke all on function private.farmi_attach_internal_pos_fiscal(text,text,jsonb) from public,anon,authenticated,service_role;

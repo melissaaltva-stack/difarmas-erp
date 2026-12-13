@@ -1,3 +1,8 @@
+## Desarrollo — asociación fiscal POS (13 diciembre 2026)
+
+- Base 42b652c25a34b13212e4ebafccef8b367c65dce3; rama feat/qa-farmi-81-revalidation. Fase 6: build 49142037629 y seguridad 49142037690 aprobados, Vercel success; navegador 49142037666 en ejecución al consultar. Se añade helper privado de asociación al registro global y pruebas sintéticas de coincidencia, reintento, aislamiento de cuenta, fecha y rollback. No se enlaza aún a las rutas de guardado comercial ni se cambia numeración estándar; CI pendiente. Sin migración activa ni cambios a Supabase, main o producción. Siguiente paso: verificar SQL y conectar en entorno aislado las rutas POS delta y completa, y diseñar numeración fiscal para factura estándar sin alterar históricos. No promover.
+
+---
 ## Desarrollo — interfaz de autorizaciones SAR (13 diciembre 2026)
 
 - Base b87ef9aee2166ee102de39c5e482762856199d01; rama feat/qa-farmi-81-revalidation. Build fase 5 (49141745841) y seguridad aislada (49141745748) aprobados, navegador en ejecución. Se agrega interfaz de registro/historial no verificado en Configuración > Empresa, parser, flag desactivado por defecto y fachada RPC únicamente en SQL de preparación; pruebas de roles y parser. CI nuevo pendiente. No se aplicó migración, no se configuró flag, no se modificó Supabase ni main. Próximo: validar CI, generar migración formal y probar en entorno aislado con advisors y permisos reales; no promover ni habilitar emisión. 

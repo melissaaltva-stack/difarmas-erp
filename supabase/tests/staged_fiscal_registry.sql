@@ -82,3 +82,36 @@ end $$;
 rollback to savepoint fiscal_rpc_fixtures;
 release savepoint fiscal_rpc_fixtures;
 select 'Staged fiscal RPC access tests passed' as result;
+
+savepoint fiscal_attachment_fixtures;
+do $test$
+declare a uuid:='11111111-1111-4111-8111-111111111111'; seller uuid:='22222222-2222-4222-8222-222222222222'; v uuid; day date:=(transaction_timestamp() at time zone 'America/Tegucigalpa')::date;
+ n text:='777-888-0100000001'; n2 text:='777-888-0100000002'; n3 text:='777-888-0100000003'; cfg jsonb;
+begin
+ update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Administrador"}' where id=a;
+ update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Ventas","farmi_permissions":["ventas"]}' where id=seller;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',a)::text,true);
+ v:=private.farmi_register_fiscal_version('00000000000000','ABCDEF-123456-ABCDEF-123456-ABCDEF-12','777-888-01','00000001','00000100',to_char(day+30,'YYYY-MM-DD'));
+ cfg:=jsonb_build_object('rtn','00000000000000','billingInfo',jsonb_build_object('cai','ABCDEF-123456-ABCDEF-123456-ABCDEF-12','invoiceSeries','777-888-01','authorizedRangeStart','00000001','authorizedRangeEnd','00000100','authorizationExpiry',to_char(day+30,'YYYY-MM-DD')));
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',seller)::text,true);
+ insert into private.farmi_invoice_registry(invoice_number,owner_id,sale_id) values(n,seller,'staged-fiscal-attach');
+ if private.farmi_attach_internal_pos_fiscal('staged-fiscal-attach',n,cfg) is distinct from v then raise exception 'Snapshot not attached';end if;
+ if private.farmi_attach_internal_pos_fiscal('staged-fiscal-attach',n,cfg) is distinct from v then raise exception 'Attachment retry not idempotent';end if;
+ begin perform private.farmi_attach_internal_pos_fiscal('wrong-sale',n,cfg);raise exception 'Wrong sale accepted';exception when invalid_parameter_value then null;end;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',a)::text,true);
+ begin perform private.farmi_attach_internal_pos_fiscal('staged-fiscal-attach',n,cfg);raise exception 'Cross-account attachment accepted';exception when invalid_parameter_value then null;end;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',seller)::text,true);
+ begin
+  insert into private.farmi_invoice_registry(invoice_number,owner_id,sale_id) values(n2,seller,'staged-fiscal-rollback');
+  perform private.farmi_attach_internal_pos_fiscal('staged-fiscal-rollback',n2,jsonb_set(cfg,'{billingInfo,cai}','"111111-222222-333333-444444-555555-66"'));
+  raise exception 'Unregistered CAI accepted';
+ exception when invalid_parameter_value then null;end;
+ if exists(select 1 from private.farmi_invoice_registry where invoice_number=n2) or exists(select 1 from private.farmi_internal_fiscal_snapshots where invoice_number=n2) then raise exception 'Failed attachment left partial rows';end if;
+ insert into private.farmi_invoice_registry(invoice_number,owner_id,sale_id,registered_at) values(n3,seller,'staged-fiscal-history',transaction_timestamp()-interval '1 second');
+ begin perform private.farmi_attach_internal_pos_fiscal('staged-fiscal-history',n3,cfg);raise exception 'Retroactive attachment accepted';exception when invalid_parameter_value then null;end;
+ if private.farmi_attach_internal_pos_fiscal('staged-fiscal-history',n3,'{}') is not null then raise exception 'Internal sale acquired fiscal authorization';end if;
+ if exists(select 1 from unnest(array['anon','authenticated','service_role']) r where has_function_privilege(r,'private.farmi_attach_internal_pos_fiscal(text,text,jsonb)','EXECUTE')) then raise exception 'Private attachment exposed';end if;
+end $test$;
+rollback to savepoint fiscal_attachment_fixtures;
+release savepoint fiscal_attachment_fixtures;
+select 'Staged fiscal attachment and rollback checks passed' as result;
