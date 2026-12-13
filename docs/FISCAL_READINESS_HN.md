@@ -58,3 +58,6 @@ Mientras se revalida integración POS se incorpora diagnóstico no bloqueante en
 
 ## Fase 10: correlativo compartido POS y estándar (solo CI)
 Se prepara candidato común en el registro comercial existente cuando CAI está configurado; no se asigna número oficial. Se mantiene numeración anterior para documentos sin CAI. Se bloquea contador local adelantado para conciliación, se respetan permisos de cada módulo y se asocia versión no verificada en venta estándar dentro del commit. Se bloquea edición posterior de documentos asociados. Pruebas sintéticas: estándar desde cuenta con permiso estándar únicamente, POS desde administrador, continuidad de rango de dos números y agotamiento. No modifica históricos, no aplica migración ni habilita Testing; pendiente CI y conciliación real de números y emisión. El formato interno no es certificación SAR.
+
+### Revalidación de fase 10
+Build y navegador aprobados. SQL 49143340296 falló en delimitador de la función de compatibilidad POS. Se corrige delimitador con etiqueta explícita, y se reconstruye el candidato central desde la migración original corrigiendo patrón de serie y bloque duplicado detectados durante la inspección. Verificación estática realizada; validación PostgreSQL, restauración y concurrencia pendientes en el nuevo CI. Ninguna migración aplicada a proyectos reales.

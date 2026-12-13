@@ -26,7 +26,7 @@ begin
    prefix:=btrim(fiscal->>'invoiceSeries');
    lo:=regexp_replace(coalesce(fiscal->>'authorizedRangeStart',''),'[^0-9]','','g');
    hi:=regexp_replace(coalesce(fiscal->>'authorizedRangeEnd',''),'[^0-9]','','g');
-   if prefix is null or prefix!~'^[0-9]{3}-[0-9]{3}-01 or lo!~'^[0-9]{8}$' or hi!~'^[0-9]{8}$' or lo::bigint<1 or lo::bigint>hi::bigint then
+   if prefix is null or prefix!~'^[0-9]{3}-[0-9]{3}-01$' or lo!~'^[0-9]{8}$' or hi!~'^[0-9]{8}$' or lo::bigint<1 or lo::bigint>hi::bigint then
     raise exception 'Invalid fiscal series or range' using errcode='22023';
    end if;
    floor_number:=greatest(floor_number,lo::bigint);max_number:=hi::bigint;
@@ -46,25 +46,6 @@ begin
  return jsonb_build_object('number',prefix||lpad(next_number::text,digits,'0'),'sequence',next_number,'kind',p_kind);
 end $$;
 revoke all on function private.farmi_invoice_candidate(text) from public,anon,authenticated,service_role;
- or lo!~'^[0-9]{8}$' or hi!~'^[0-9]{8}$' or lo::bigint<1 or lo::bigint>hi::bigint then
-    raise exception 'Invalid fiscal series or range' using errcode='22023';
-   end if;
-   floor_number:=greatest(floor_number,lo::bigint);max_number:=hi::bigint;
-  else
-   prefix:=coalesce(nullif(btrim(cfg->'documentNumbering'->'factura'->>'prefix'),''),'FAC-');
-   if length(prefix)>32 or prefix!~'^[A-Za-z0-9-]+$' then raise exception 'Invalid invoice prefix' using errcode='22023';end if;
-  end if;
- end if;
- select max(right(invoice_number,digits)::bigint) into last_number
- from private.farmi_invoice_registry
- where length(invoice_number)=length(prefix)+digits
- and left(invoice_number,length(prefix))=lower(prefix)
- and right(invoice_number,digits)~'^[0-9]+$';
- next_number:=greatest(floor_number,coalesce(last_number+1,floor_number));
- if next_number>max_number then raise exception 'Invoice range exhausted' using errcode='22023';end if;
- return jsonb_build_object('number',prefix||lpad(next_number::text,digits,'0'),'sequence',next_number,'kind',p_kind);
-end $$;
-revoke all on function private.farmi_invoice_candidate(text) from public,anon,authenticated;
 
 create or replace function public.farmi_shared_inventory_commit(p_inventory_revision uuid,p_personal_revision timestamptz,p_patch jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$

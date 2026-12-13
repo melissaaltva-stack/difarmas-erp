@@ -171,7 +171,7 @@ begin
 end $$;
 revoke all on function private.farmi_attach_internal_fiscal(text,text,text,jsonb) from public,anon,authenticated,service_role;
 create function private.farmi_attach_internal_pos_fiscal(p_sale_id text,p_invoice text,p_locked_config jsonb)
-returns uuid language sql set search_path='' as $
+returns uuid language sql set search_path='' as $pos_attachment$
  select private.farmi_attach_internal_fiscal('pos',p_sale_id,p_invoice,p_locked_config)
-$;
+$pos_attachment$;
 revoke all on function private.farmi_attach_internal_pos_fiscal(text,text,jsonb) from public,anon,authenticated,service_role;

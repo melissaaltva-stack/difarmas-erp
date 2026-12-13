@@ -1,3 +1,8 @@
+## Auditoría — corrección SQL correlativos compartidos (13 diciembre 2026)
+
+- Base 46fa1d954b6f08909c9d95b0326ff24f345a3f85; rama feat/qa-farmi-81-revalidation. Fase 9 build, seguridad y navegador aprobados (49143168673, 49143168652, 49143168672). Fase 10 build y navegador aprobados (49143340236, 49143340175), seguridad fallida (49143340296, job 151173124012: psql línea 176, delimitador SQL $ incorrecto). Inspección adicional detectó patrón de serie mal cerrado y segmento duplicado en candidato, causado por sustitución de texto. Se reconstruye desde candidato original y se utiliza delimitador explícito en wrapper POS. Se comprueba estáticamente definición única y patrón completo. Nuevo CI pendiente; no avanzar emisión/impresión hasta revalidación. No se toca Supabase, main ni producción.
+
+---
 ## Desarrollo — correlativos compartidos SAR (13 diciembre 2026)
 
 - Base a15b4f9cde7d38bccf80d5801dd7b55e2874b9dd; rama feat/qa-farmi-81-revalidation. Revalidación POS 49142978369 aprobada; build desglose ISV 49143168673 aprobado; seguridad del último commit en ejecución al consultar. Se prepara candidato común POS/estándar con CAI y asociación de estándar en SQL exclusivo CI; conserva documentos sin CAI y bloquea edición de documentos vinculados. Prueba sintética de dos cuentas, rango compartido y agotamiento añadida. CI pendiente, sin migración formal ni datos reales. Pendiente revalidar, comprobar crédito/FEFO/mixto, conciliación de numeración y formato SAR, impresión histórica. No promover ni activar emisión.
