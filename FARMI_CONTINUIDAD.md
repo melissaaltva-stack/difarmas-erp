@@ -1,3 +1,8 @@
+## Desarrollo — esquema privado SAR (13 diciembre 2026)
+
+- Base 98da4b60758a154b3c987adc0cfa937f21d0f95c; rama feat/qa-farmi-81-revalidation. Build fase 3 aprobado (49141148120); seguridad y navegador en ejecución al consultar. Se agrega SQL de preparación fuera de migrations, CI PostgreSQL desechable y fingerprint de restauración. Protege versiones no verificadas y vínculo inmutable a registro interno, sin RPC ni modificación de proyectos Supabase. CLI local no disponible, migración formal y validación SQL/advisors pendientes. CI nuevo pendiente; no promover ni activar emisión. Próximo paso: verificar pruebas, crear migración formal en entorno aislado, diseñar acceso administrativo y transacción fiscal. Archivos: supabase/operations/staged_fiscal_registry.sql, supabase/tests/staged_fiscal_registry.sql, workflow database-security y restore_fingerprint.
+
+---
 ## Desarrollo — versiones de autorización SAR (13 diciembre 2026)
 
 - Base 7ae14f43e6bd5718e96afafafdddaa053b6d5043; rama feat/qa-farmi-81-revalidation. Build fase 2 (49140406298) y seguridad (49140406312) aprobados, navegador en ejecución al consultar. Se detectó discrepancia: el RPC y POS concatenan serie y número sin guion adicional. Se corrige la comprobación y pruebas, sin renumerar. Se añade modelo puro de autorizaciones no verificadas y snapshot de documento interno, cuatro casos unitarios; no se persiste ni se conecta a emisión. Pendiente CI, modelo empresarial privado y confirmación transaccional, impresión histórica y conciliación con formato oficial. Sin cambios en base de datos, main ni promoción.
