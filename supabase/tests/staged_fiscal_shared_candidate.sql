@@ -3,6 +3,7 @@ savepoint fiscal_shared_candidate_fixture;
 do $test$
 declare a uuid:='11111111-1111-4111-8111-111111111111'; b uuid:='22222222-2222-4222-8222-222222222222'; r jsonb; c jsonb; s jsonb; m jsonb; p jsonb; cfg jsonb; next_products jsonb; patch jsonb; day date:=(clock_timestamp() at time zone 'America/Tegucigalpa')::date; stamp timestamptz:=clock_timestamp(); v uuid; n text; old_standard jsonb; adj jsonb; cash jsonb; credit_auth uuid; debit_auth uuid; draft jsonb; before_draft jsonb; debit_draft jsonb; before_debit jsonb; monitor jsonb; monitor_row jsonb; gap_auth uuid;
 begin
+ if private.farmi_fiscal_runtime_enabled() then raise exception 'Runtime must remain disabled outside fixtures';end if;
  update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Administrador"}' where id=a;
  update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Ventas","farmi_permissions":["facturacion_estandar"]}' where id=b;
  execute 'set local role authenticated';perform set_config('request.jwt.claims',jsonb_build_object('sub',a)::text,true);
@@ -15,6 +16,11 @@ begin
  execute 'reset role';
  update public.erp_state set state=jsonb_set(state,'{settings}',cfg) where user_id=b;
  execute 'set local role authenticated';perform set_config('request.jwt.claims',jsonb_build_object('sub',b)::text,true);
+ c:=public.farmi_next_invoice_number('standard');
+ execute 'reset role';
+ if c is distinct from private.farmi_pre_fiscal_invoice_candidate('standard') or c->>'number' like '777-890-%' then raise exception 'Disabled standard candidate changed';end if;
+ update private.farmi_fiscal_runtime set enabled=true where singleton;
+ execute 'set local role authenticated';
  c:=public.farmi_next_invoice_number('standard');n:=c->>'number';
  if n is distinct from '777-890-0100000001' then raise exception 'Standard shared candidate wrong';end if;
  begin perform public.farmi_next_invoice_number('pos');raise exception 'Standard-only role obtained POS candidate';exception when insufficient_privilege then null;end;

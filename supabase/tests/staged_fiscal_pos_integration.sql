@@ -3,6 +3,8 @@ savepoint fiscal_pos_integration_fixture;
 do $test$
 declare a uuid:='11111111-1111-4111-8111-111111111111'; r jsonb; c jsonb; s jsonb; m jsonb; p jsonb; cfg jsonb; next_cfg jsonb; next_products jsonb; patch jsonb; day date:=(clock_timestamp() at time zone 'America/Tegucigalpa')::date; stamp timestamptz:=clock_timestamp(); v uuid; i integer; sid bigint; stock_before int; n text;
 begin
+ if private.farmi_fiscal_runtime_enabled() then raise exception 'Runtime must install disabled';end if;
+ if exists(select 1 from unnest(array['anon','authenticated','service_role']) x(role_name) where has_table_privilege(x.role_name,'private.farmi_fiscal_runtime','SELECT') or has_table_privilege(x.role_name,'private.farmi_fiscal_runtime','UPDATE') or has_function_privilege(x.role_name,'private.farmi_fiscal_runtime_enabled()','EXECUTE')) then raise exception 'Runtime control exposed';end if;
  update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Administrador"}' where id=a;
  execute 'set local role authenticated';perform set_config('request.jwt.claims',jsonb_build_object('sub',a)::text,true);
  r:=public.farmi_shared_inventory_read();
@@ -18,6 +20,29 @@ begin
   select jsonb_agg(case when x->'id'=p->'id' then jsonb_set(x,'{stock}',to_jsonb(stock_before-1)) else x end order by ord) into next_products from jsonb_array_elements(r->'state'->'products') with ordinality z(x,ord);
   patch:=jsonb_build_object('sales',coalesce(r->'state'->'sales','[]')||jsonb_build_array(s),'products',next_products,'inventoryMovements',coalesce(r->'state'->'inventoryMovements','[]')||jsonb_build_array(m),'settings',next_cfg);
   if i=1 then
+   -- Verify both legacy paths remain available without a registered CAI
+   -- when the server barrier is disabled. Roll back each synthetic sale.
+   begin
+    perform public.farmi_save_pos_sale_delta((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,s,jsonb_build_array(m));
+    if not (public.farmi_shared_inventory_read()->'state'->'sales' @> jsonb_build_array(s)) then raise exception 'Disabled delta sale missing';end if;
+    execute 'reset role';
+    if exists(select 1 from private.farmi_internal_fiscal_snapshots f where f.invoice_number=n) then raise exception 'Disabled delta linked fiscal snapshot';end if;
+    raise exception using errcode='P7781',message='Rollback disabled delta fixture';
+   exception when sqlstate 'P7781' then null;end;
+   execute 'set local role authenticated';
+   if public.farmi_shared_inventory_read() is distinct from r then raise exception 'Disabled delta rollback changed state';end if;
+   begin
+    perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,patch);
+    if not (public.farmi_shared_inventory_read()->'state'->'sales' @> jsonb_build_array(s)) then raise exception 'Disabled full sale missing';end if;
+    execute 'reset role';
+    if exists(select 1 from private.farmi_internal_fiscal_snapshots f where f.invoice_number=n) then raise exception 'Disabled full linked fiscal snapshot';end if;
+    raise exception using errcode='P7781',message='Rollback disabled full fixture';
+   exception when sqlstate 'P7781' then null;end;
+   execute 'reset role';
+   update private.farmi_fiscal_runtime set enabled=true where singleton;
+   if not private.farmi_fiscal_runtime_enabled() then raise exception 'Runtime activation failed';end if;
+   begin update private.farmi_fiscal_runtime set enabled=false where singleton;raise exception 'Unsafe toggle accepted';exception when insufficient_privilege then null;end;
+   execute 'set local role authenticated';
    -- Fail AFTER original commercial validation, when CAI version is missing.
    begin perform public.farmi_save_pos_sale_delta((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,s,jsonb_build_array(m));raise exception 'Unregistered CAI accepted';exception when invalid_parameter_value then if SQLERRM not like '%Matching unverified authorization%' then raise;end if;end;
    if public.farmi_shared_inventory_read() is distinct from r then raise exception 'Failed fiscal association changed stock or sale state';end if;

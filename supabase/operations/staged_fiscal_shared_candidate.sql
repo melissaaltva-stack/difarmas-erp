@@ -1,9 +1,13 @@
 -- STAGED: isolated CI only. No official fiscal number or change to historical rows.
 -- Both modules use the same existing central registry when a CAI is configured.
-create or replace function private.farmi_invoice_candidate(p_kind text)
+-- Preserve the exact installed legacy function, rather than copying an older migration.
+alter function private.farmi_invoice_candidate(text) rename to farmi_pre_fiscal_invoice_candidate;
+revoke all on function private.farmi_pre_fiscal_invoice_candidate(text) from public,anon,authenticated,service_role;
+create function private.farmi_invoice_candidate(p_kind text)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare meta jsonb; cfg jsonb; fiscal jsonb; prefix text; digits int; floor_number bigint; last_number bigint; next_number bigint; max_number bigint; lo text; hi text; stored text;
 begin
+ if not private.farmi_fiscal_runtime_enabled() then return private.farmi_pre_fiscal_invoice_candidate(p_kind);end if;
  meta:=private.farmi_current_erp_access();
  if p_kind not in ('standard','pos') or p_kind is null then raise exception 'Invalid invoice kind' using errcode='22023';end if;
  if not private.farmi_has_module(meta,case when p_kind='standard' then array['facturacion_estandar'] else array['ventas'] end) then
@@ -48,9 +52,10 @@ end $$;
 revoke all on function private.farmi_invoice_candidate(text) from public,anon,authenticated,service_role;
 
 create or replace function public.farmi_shared_inventory_commit(p_inventory_revision uuid,p_personal_revision timestamptz,p_patch jsonb)
-returns jsonb language plpgsql security definer set search_path='' as $$
+returns jsonb language plpgsql security definer set search_path='' set statement_timeout='25s' set work_mem='16MB' as $$
 declare rev uuid; own public.erp_state%rowtype; sale jsonb; result jsonb;
 begin
+ if not private.farmi_fiscal_runtime_enabled() then return private.farmi_pre_fiscal_shared_commit(p_inventory_revision,p_personal_revision,p_patch);end if;
  perform private.farmi_current_erp_access();
  if p_patch?'sales' then
   select revision into rev from private.farmi_shared_inventory where singleton for update;
