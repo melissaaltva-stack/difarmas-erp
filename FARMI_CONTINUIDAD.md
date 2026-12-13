@@ -21,6 +21,16 @@ Este archivo es el punto de entrada técnico; consultar primero el bloque vigent
 
 ---
 
+## Base de datos — punto de reanudación (13 diciembre 2026)
+
+- Rama vigente `feat/qa-farmi-81-revalidation`; referencia consultada `3311e23c0b24528379d3db3fca805c64ce983c5f` (solo documentación); issue [#81](https://github.com/melissaaltva-stack/difarmas-erp/issues/81) abierto, coordinado con Auditoría. No abrir rama paralela ni duplicar pruebas de rendimiento.
+- Evidencia directa: [seguridad SQL 49131125805](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49131125805) exitosa, incluidos límites de acceso, preflight comercial, restauración en base desechable y concurrencia con sesiones PostgreSQL independientes. Para la referencia consultada, [build 49131301667](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49131301667) aprobado; [seguridad 49131301534](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49131301534) y [navegador 49131301461](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49131301461) en ejecución al consultar.
+- Farmi-testing activo y saludable: consultas SELECT confirman RLS habilitado en las cinco tablas públicas, políticas autenticadas de lectura/inserción/actualización en erp_state y farmi_account_workspaces, existencia de RPC de inventario compartido, registro central inicializado y respaldos vigentes. No equivale a comprobar permisos efectivos por rol, correcta configuración del preview ni restauración real. No se extrajeron contenidos de respaldos ni datos comerciales.
+- Prioridad: comprobar flags de inventario compartido y destino del preview vigente, contrastar permisos efectivos y sincronización de dos sesiones autorizadas con datos sintéticos aislados; verificar conflictos, reintentos y ausencia de ventas duplicadas o pérdida de existencias. Después, comprobar integridad y restauración de un respaldo en entorno independiente, sin sobrescribir Testing ni producción. Coordinar con Auditoría las pruebas concurrentes; conservar evidencias y no repetir SQL ya aprobado sin cambios.
+- Esta intervención es documental y de lectura: no se modificaron datos, esquema, código de aplicación, main, ni se promovieron despliegues. CI puede activarse automáticamente. No se dispone de una validación interactiva de dos dispositivos ni de restauración real autorizada; ambas siguen pendientes.
+
+---
+
 ## Rendimiento — punto de reanudación (13 diciembre 2026)
 
 - Rama vigente `feat/qa-farmi-81-revalidation`; issue [#81](https://github.com/melissaaltva-stack/difarmas-erp/issues/81) coordinado con Auditoría. La comparación contra a913354b11c8b24f94a98efc111b40722e5d3d7f mostró un commit adicional exclusivamente documental. No abrir rama paralela.
