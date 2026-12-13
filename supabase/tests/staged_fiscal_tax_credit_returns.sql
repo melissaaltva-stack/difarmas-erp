@@ -9,7 +9,7 @@ begin
  update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Administrador"}' where id=a;
  execute 'set local role authenticated';perform set_config('request.jwt.claims',jsonb_build_object('sub',a)::text,true);
  r:=public.farmi_shared_inventory_read();
- cfg:=coalesce(r->'state'->'settings','{}')||jsonb_build_object('rtn','00000000000000','billingInfo',jsonb_build_object('cai','ABCDEF-123456-ABCDEF-123456-ABCDEF-93','invoiceSeries','777-895-01','authorizedRangeStart','00000001','00000010','authorizationExpiry',to_char(day+30,'YYYY-MM-DD')));
+ cfg:=coalesce(r->'state'->'settings','{}')||jsonb_build_object('rtn','00000000000000','billingInfo',jsonb_build_object('cai','ABCDEF-123456-ABCDEF-123456-ABCDEF-93','invoiceSeries','777-895-01','authorizedRangeStart','00000001','authorizedRangeEnd','00000010','authorizationExpiry',to_char(day+30,'YYYY-MM-DD')));
  cfg:=cfg||jsonb_build_object('documentNumbering',coalesce(cfg->'documentNumbering','{}')||jsonb_build_object('factura',jsonb_build_object('prefix','FAC-','nextNumber',1)));
  p:='{"id":99719501,"code":"AUDIT-FISCAL-TAX-RETURN","name":"Synthetic taxed credit","stock":4,"cost":60,"retail":100,"wholesale":85,"taxEnabled":true,"taxRate":15}';
  perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,jsonb_build_object('settings',cfg,'products',coalesce(r->'state'->'products','[]')||jsonb_build_array(p)));

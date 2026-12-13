@@ -183,3 +183,9 @@ No sobrescribir archivos existentes; verificar salida exitosa de ambos comandos 
 - Base 21918874d0a9c15b962cb96ed3ee05446ba77d80; rama feat/qa-farmi-81-revalidation. Fase 43 build 49168908696, seguridad 49168908702 y navegador 49168908747 aprobados, incluidos nueve casos de distribución de pagos. Testing: 0 exportaciones actuales, 27 respaldos históricos, 24 correlativos, fiscal ausente; último automático fallido. Se añade fixture de factura estándar a crédito gravada 15%, dos devoluciones parciales sin reintegro de inventario ni salida de caja, reducción de CxC, rechazo de impuesto manipulado y devolución excesiva, notas de crédito simuladas con base/ISV/total y reintento idempotente, conservación de factura y snapshot. Nuevo CI pendiente. No prueba emisión oficial ni devoluciones físicas; no altera Testing ni producción. Continúa bloqueo por recuperación independiente real y capacidad.
 
 ---
+
+## Auditoría — corrección de datos sintéticos de devolución fiscal (13 diciembre 2026)
+
+- Base f12b439d7778a358dde78de4a1a463256c51dd9f; rama feat/qa-farmi-81-revalidation. Build 49180778429 aprobado. Seguridad 49180778514, job 151292842154: se confirman pruebas anteriores de correlativos, cobros y pagos mixtos aprobadas; fixture nuevo falló antes de emitir por jsonb_build_object con número impar de argumentos (faltaba clave authorizedRangeEnd). Se corrige exclusivamente el dato sintético, sin debilitar ningún control. Nuevo CI pendiente; devoluciones gravadas y notas de crédito todavía no acreditadas. Testing: 0 exportaciones actuales, 27 respaldos, 24 correlativos, fiscal ausente; último automático fallido. Sin instalación fiscal ni cambios en datos reales; pendiente recuperación independiente y capacidad.
+
+---
