@@ -1997,3 +1997,26 @@
    height:44px !important;
  }
 }
+
+/* Backup history: keep actions visible on narrow screens without horizontal scrolling. */
+@media screen {
+ #root .app .farmi-backup-settings .backup-latest {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:12px;border:1px solid var(--farmi-ui-line);border-radius:8px;margin:12px 0;min-width:0}
+ #root .app .farmi-backup-settings .backup-latest small,#root .app .farmi-backup-settings .backup-mobile-row small {display:block;color:var(--farmi-ui-caption);margin-top:4px;overflow-wrap:anywhere}
+ #root .app .farmi-backup-settings .backup-checksum {flex:1 1 100%;min-width:0;font-size:12px}
+ #root .app .farmi-backup-settings .backup-checksum code {display:block;white-space:normal;overflow-wrap:anywhere;margin-top:8px;user-select:all}
+ #root .app .farmi-backup-settings .backup-mobile-list {display:none}
+}
+@media screen and (max-width:640px) {
+ #root .app .farmi-backup-settings {min-width:0;max-width:100%;box-sizing:border-box}
+ #root .app .farmi-backup-settings .backup-filters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end}
+ #root .app .farmi-backup-settings .backup-filters label {min-width:0;max-width:100%;width:100%;box-sizing:border-box}
+ #root .app .farmi-backup-settings .backup-filters input,#root .app .farmi-backup-settings .backup-filters select {width:100%;max-width:100%;min-width:0;box-sizing:border-box;text-align:start}
+ #root .app .farmi-backup-settings .backup-filters input[type=date]::-webkit-date-and-time-value {text-align:start;min-width:0}
+ #root .app .farmi-backup-settings .backup-filters button {width:100%;min-width:0}
+ #root .app .farmi-backup-settings .backup-desktop-table {display:none!important}
+ #root .app .farmi-backup-settings .backup-mobile-list {display:grid;gap:8px;min-width:0}
+ #root .app .farmi-backup-settings .backup-mobile-row {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px;border:1px solid var(--farmi-ui-line);border-radius:8px;min-width:0}
+ #root .app .farmi-backup-settings .backup-mobile-row>div {flex:1 1 130px;min-width:0}
+ #root .app .farmi-backup-settings .backup-mobile-row button {flex:0 0 auto;min-height:40px}
+ #root .app .farmi-backup-settings .backup-latest>button {flex:1 1 100%;min-height:40px;white-space:normal}
+}

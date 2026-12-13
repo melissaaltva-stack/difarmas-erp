@@ -1,3 +1,8 @@
+## Diseño — descarga de respaldo accesible en móvil (13 diciembre 2026)
+
+- Base ad25d7206366ac97fa5805dc1886b8f279381ba8; rama feat/qa-farmi-81-revalidation. Captura de Testing del usuario confirma texto de descarga verificable habilitado, filtro Desde 13/12 sin copias, último respaldo 12/12 y aviso de fallo automático. Consulta agregada Testing: 27 copias, 312213854 bytes, ninguna descarga registrada, fiscal ausente. Se agrega acción directa del último respaldo independiente de filtros, checksum visible y filas móviles sin desplazamiento horizontal; controles acotados, acceso a mostrar todas las copias. Nuevo CI y validación visual pendientes. No se ha descargado ni restaurado copia real, ni eliminado o modificado datos/retención. Producción sin promoción. Migración fiscal bloqueada por recuperación real.
+
+---
 ## Despliegues — habilitación exclusiva de respaldo verificable en Testing (13 diciembre 2026)
 
 - Base 751b44ceef5a0ffb0575b546b6a6a700d9b45bd8; rama feat/qa-farmi-81-revalidation. Fase 30 build 49159298587 y seguridad 49159298685 aprobados. Migración Testing 20261213202546 instalada y permisos comprobados, sin registro fiscal, 27 respaldos conservados. Flag VITE_FARMI_VERIFIED_BACKUPS creado solo preview de rama y comprobado; fiscal ausente. Producción dpl_4J1QDxCTPdYD2F5GjJSVDaiGFt1a/main 0b74b46c sin cambios. Se actualiza documentación para disparar preview; comprobar READY y prueba autenticada real. Advertencia advisor por RPC SECURITY DEFINER autenticado con guarda de administrador; revisar en contexto de auditoría. Pendiente copia independiente cifrada, restauración real, capacidad y migración fiscal. Sin promoción, eliminación ni transferencia de datos comerciales.
