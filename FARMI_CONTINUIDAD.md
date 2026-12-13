@@ -1,3 +1,8 @@
+## Despliegues — habilitación exclusiva de respaldo verificable en Testing (13 diciembre 2026)
+
+- Base 751b44ceef5a0ffb0575b546b6a6a700d9b45bd8; rama feat/qa-farmi-81-revalidation. Fase 30 build 49159298587 y seguridad 49159298685 aprobados. Migración Testing 20261213202546 instalada y permisos comprobados, sin registro fiscal, 27 respaldos conservados. Flag VITE_FARMI_VERIFIED_BACKUPS creado solo preview de rama y comprobado; fiscal ausente. Producción dpl_4J1QDxCTPdYD2F5GjJSVDaiGFt1a/main 0b74b46c sin cambios. Se actualiza documentación para disparar preview; comprobar READY y prueba autenticada real. Advertencia advisor por RPC SECURITY DEFINER autenticado con guarda de administrador; revisar en contexto de auditoría. Pendiente copia independiente cifrada, restauración real, capacidad y migración fiscal. Sin promoción, eliminación ni transferencia de datos comerciales.
+
+---
 ## Desarrollo — custodia cifrada y desacople del respaldo fiscal (13 diciembre 2026)
 
 - Base fb00ae59cd3fdf10759317ab12acb631af103026; rama feat/qa-farmi-81-revalidation. Fase 28 seguridad 49158816103 aprobada; fase 29 build 49159020300 aprobado, job 151223246852 completó pruebas SQL y recuperación V2, concurrencia en curso. SELECT Testing confirma guarda administrativa de respaldos existente y exportación verificable/registro fiscal ausentes. Se desacopla RPC y flag de descarga del sistema fiscal, prepara verificación local por stdin para descifrado GPG y pruebas sintéticas. Nuevo CI pendiente. No se ha descargado copia real, creado almacenamiento externo ni restaurado datos reales. Siguiente: revalidar y liberar solo descarga verificable en Testing para que operador pueda custodiar y restaurar copia. Fiscal y producción deshabilitados/intactos.
