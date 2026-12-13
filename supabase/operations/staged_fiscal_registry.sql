@@ -231,3 +231,73 @@ begin
  return result;
 end $note_list$;
 revoke all on function private.farmi_list_note_authorizations(text,integer,integer) from public,anon,authenticated,service_role;
+
+-- SIMULATION ONLY: independent credit note record from a previously confirmed return.
+-- This does not reserve an actual SAR number, issue a note or post a second refund.
+create table private.farmi_internal_credit_note_drafts (
+ id uuid primary key default gen_random_uuid(),
+ owner_id uuid not null,
+ source_invoice text not null references private.farmi_internal_fiscal_snapshots(invoice_number),
+ source_adjustment_id text not null check(source_adjustment_id ~ '^[0-9]{1,16}$'),
+ authorization_id uuid not null references private.farmi_fiscal_authorization_versions(id),
+ issuer_rtn text not null check(issuer_rtn ~ '^[0-9]{14}$'),
+ series text not null check(series ~ '^[0-9]{3}-[0-9]{3}-06$'),
+ sequence bigint not null check(sequence between 1 and 99999999),
+ business_day date not null check(isfinite(business_day)),
+ reason text not null check(length(btrim(reason))>0),
+ net_amount numeric not null check(net_amount>=0 and net_amount=round(net_amount,2)),
+ tax_amount numeric not null check(tax_amount>=0 and tax_amount=round(tax_amount,2)),
+ total numeric not null check(total>0 and total=net_amount+tax_amount),
+ status text not null default 'internal-unverified' check(status='internal-unverified'),
+ unique(owner_id,source_adjustment_id),
+ unique(issuer_rtn,series,sequence)
+);
+alter table private.farmi_internal_credit_note_drafts enable row level security;
+revoke all on private.farmi_internal_credit_note_drafts from public,anon,authenticated,service_role;
+create trigger fiscal_credit_drafts_append_only before update or delete or truncate on private.farmi_internal_credit_note_drafts for each statement execute function private.farmi_fiscal_append_only();
+
+create function private.farmi_prepare_internal_credit_note(p_adjustment_id text,p_authorization_id uuid)
+returns jsonb language plpgsql security definer set search_path='' as $credit_draft$
+declare actor uuid; personal jsonb; adj jsonb; sale jsonb; original private.farmi_fiscal_authorization_versions%rowtype;
+ note_auth private.farmi_fiscal_authorization_versions%rowtype; entry private.farmi_internal_credit_note_drafts%rowtype;
+ day date; source_day date; source_number text; seq bigint; net numeric; tax numeric; gross numeric; prior_gross numeric; prior_tax numeric;
+begin
+ actor:=private.farmi_require_fiscal_admin();
+ if actor is null or p_adjustment_id is null or p_adjustment_id!~'^[0-9]{1,16}$' or p_authorization_id is null then raise exception 'Invalid draft identity' using errcode='22023';end if;
+ -- Read the locked, committed source record, never caller-provided amounts.
+ select state into personal from public.erp_state where user_id=actor for update;
+ if not found then raise exception 'Source account not found' using errcode='42501';end if;
+ select x into adj from jsonb_array_elements(coalesce(personal->'saleAdjustments','[]')) x where x->>'id'=p_adjustment_id;
+ if not found then raise exception 'Confirmed adjustment required' using errcode='22023';end if;
+ select x into sale from jsonb_array_elements(coalesce(personal->'sales','[]')) x where x->'id'=adj->'saleId';
+ if not found or adj->>'invoiceNumber' is distinct from sale->>'invoiceNumber' or coalesce(adj->>'type','') not in ('Devolución parcial','Devolución total','Anulación') or nullif(btrim(adj->>'reason'),'') is null then raise exception 'Invalid source adjustment' using errcode='22023';end if;
+ source_number:=lower(btrim(sale->>'invoiceNumber'));
+ select a.* into original from private.farmi_invoice_registry g join private.farmi_internal_fiscal_snapshots f on f.invoice_number=g.invoice_number join private.farmi_fiscal_authorization_versions a on a.id=f.authorization_id where g.owner_id=actor and g.sale_id=sale->>'id' and g.invoice_number=source_number;
+ if not found or right(original.series,2)<>'01' then raise exception 'Historical invoice authorization required' using errcode='22023';end if;
+ select business_day into source_day from private.farmi_internal_fiscal_snapshots where invoice_number=source_number;
+ select * into note_auth from private.farmi_fiscal_authorization_versions where id=p_authorization_id;
+ if not found or right(note_auth.series,2)<>'06' or note_auth.issuer_rtn is distinct from original.issuer_rtn then raise exception 'Matching credit note authorization required' using errcode='22023';end if;
+ -- All simulated allocations are serialized, including across successive CAIs.
+ lock table private.farmi_internal_credit_note_drafts in share row exclusive mode;
+ select * into entry from private.farmi_internal_credit_note_drafts where owner_id=actor and source_adjustment_id=p_adjustment_id;
+ if found then
+  if entry.authorization_id is distinct from p_authorization_id or entry.source_invoice is distinct from source_number then raise exception 'Credit note draft is immutable' using errcode='42501';end if;
+  return to_jsonb(entry)||jsonb_build_object('simulation_number','SIM-'||entry.series||'-'||lpad(entry.sequence::text,8,'0'));
+ end if;
+ day:=(clock_timestamp() at time zone 'America/Tegucigalpa')::date;
+ if day<source_day or day not between note_auth.recorded_day and note_auth.expiry then raise exception 'Credit note authorization outside validity' using errcode='22023';end if;
+ if jsonb_typeof(adj->'netAmount') is distinct from 'number' or jsonb_typeof(adj->'taxAmount') is distinct from 'number' or jsonb_typeof(adj->'amount') is distinct from 'number' or jsonb_typeof(adj->'items') is distinct from 'array' then raise exception 'Reconciled adjustment amounts required' using errcode='22023';end if;
+ net:=(adj->>'netAmount')::numeric;tax:=(adj->>'taxAmount')::numeric;gross:=(adj->>'amount')::numeric;
+ if net<0 or tax<0 or gross<=0 or net<>round(net,2) or tax<>round(tax,2) or gross<>net+tax or jsonb_array_length(adj->'items')=0 then raise exception 'Invalid credit amounts' using errcode='22023';end if;
+ if exists(select 1 from jsonb_array_elements(adj->'items') x where jsonb_typeof(x->'netAmount') is distinct from 'number' or jsonb_typeof(x->'taxAmount') is distinct from 'number' or (x->>'netAmount')::numeric<0 or (x->>'taxAmount')::numeric<0) then raise exception 'Missing credit line amounts' using errcode='22023';end if;
+ if (select sum((x->>'netAmount')::numeric) from jsonb_array_elements(adj->'items') x) is distinct from net or (select sum((x->>'taxAmount')::numeric) from jsonb_array_elements(adj->'items') x) is distinct from tax then raise exception 'Credit line amounts do not reconcile' using errcode='22023';end if;
+ if exists(select 1 from jsonb_array_elements(coalesce(personal->'saleAdjustments','[]')) x where x->'saleId'=sale->'id' and (x->>'invoiceNumber' is distinct from sale->>'invoiceNumber' or jsonb_typeof(x->'amount') is distinct from 'number' or jsonb_typeof(x->'taxAmount') is distinct from 'number' or jsonb_typeof(x->'netAmount') is distinct from 'number' or (x->>'netAmount')::numeric+(x->>'taxAmount')::numeric<>(x->>'amount')::numeric)) then raise exception 'Adjustment history requires reconciliation' using errcode='22023';end if;
+ select sum((x->>'amount')::numeric),sum((x->>'taxAmount')::numeric) into prior_gross,prior_tax from jsonb_array_elements(personal->'saleAdjustments') x where x->'saleId'=sale->'id';
+ if prior_gross>(sale->>'total')::numeric or prior_tax>coalesce((sale->>'taxTotal')::numeric,0) then raise exception 'Credit amounts exceed original invoice' using errcode='22023';end if;
+ select greatest(note_auth.range_start,coalesce(max(sequence)+1,note_auth.range_start)) into seq from private.farmi_internal_credit_note_drafts where issuer_rtn=note_auth.issuer_rtn and series=note_auth.series;
+ if seq>note_auth.range_end then raise exception 'Simulated credit note range exhausted' using errcode='22023';end if;
+ insert into private.farmi_internal_credit_note_drafts(owner_id,source_invoice,source_adjustment_id,authorization_id,issuer_rtn,series,sequence,business_day,reason,net_amount,tax_amount,total)
+ values(actor,source_number,p_adjustment_id,note_auth.id,note_auth.issuer_rtn,note_auth.series,seq,day,btrim(adj->>'reason'),net,tax,gross) returning * into entry;
+ return to_jsonb(entry)||jsonb_build_object('simulation_number','SIM-'||entry.series||'-'||lpad(entry.sequence::text,8,'0'));
+end $credit_draft$;
+revoke all on function private.farmi_prepare_internal_credit_note(text,uuid) from public,anon,authenticated,service_role;

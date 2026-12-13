@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 savepoint fiscal_shared_candidate_fixture;
 do $test$
-declare a uuid:='11111111-1111-4111-8111-111111111111'; b uuid:='22222222-2222-4222-8222-222222222222'; r jsonb; c jsonb; s jsonb; m jsonb; p jsonb; cfg jsonb; next_products jsonb; patch jsonb; day date:=(clock_timestamp() at time zone 'America/Tegucigalpa')::date; stamp timestamptz:=clock_timestamp(); v uuid; n text; old_standard jsonb;
+declare a uuid:='11111111-1111-4111-8111-111111111111'; b uuid:='22222222-2222-4222-8222-222222222222'; r jsonb; c jsonb; s jsonb; m jsonb; p jsonb; cfg jsonb; next_products jsonb; patch jsonb; day date:=(clock_timestamp() at time zone 'America/Tegucigalpa')::date; stamp timestamptz:=clock_timestamp(); v uuid; n text; old_standard jsonb; adj jsonb; cash jsonb; credit_auth uuid; debit_auth uuid; draft jsonb; before_draft jsonb;
 begin
  update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Administrador"}' where id=a;
  update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Ventas","farmi_permissions":["facturacion_estandar"]}' where id=b;
@@ -44,6 +44,31 @@ begin
  begin perform public.farmi_next_invoice_number('standard');raise exception 'Exhausted range accepted';exception when invalid_parameter_value then null;end;
  execute 'reset role';
  if not exists(select 1 from private.farmi_internal_fiscal_snapshots f where f.invoice_number=n and f.authorization_id=v) then raise exception 'POS snapshot missing';end if;
+ -- Register synthetic note ranges privately; actual adjustment uses existing commercial RPC.
+ credit_auth:=private.farmi_register_note_authorization('credit','00000000000000','111111-222222-333333-444444-555555-66','777-890-06','00000001','00000001',to_char(day+30,'YYYY-MM-DD'));
+ debit_auth:=private.farmi_register_note_authorization('debit','00000000000000','222222-333333-444444-555555-666666-77','777-890-07','00000001','00000001',to_char(day+30,'YYYY-MM-DD'));
+ begin perform private.farmi_prepare_internal_credit_note('99709814',credit_auth);raise exception 'Unconfirmed adjustment accepted';exception when invalid_parameter_value then null;end;
+ execute 'set local role authenticated';
+ r:=public.farmi_shared_inventory_read();
+ adj:=jsonb_build_object('id',99709814,'saleId',99709812,'invoiceNumber',n,'paymentMethod','Efectivo','type','Anulación','reason','Synthetic refund','date',stamp,'amount',20,'netAmount',20,'taxAmount',0,'items',jsonb_build_array(jsonb_build_object('productId',99709801,'quantity',1,'unitPrice',20,'unitCost',10,'baseUnitsPerSale',1,'returnToStock',false,'netAmount',20,'taxAmount',0)));
+ cash:=jsonb_build_object('id',99709814,'type','Salida','category','Devoluciones de ventas','description','Synthetic refund','amount',20,'date',stamp);
+ perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,jsonb_build_object('saleAdjustments',coalesce(r->'state'->'saleAdjustments','[]')||jsonb_build_array(adj),'cashMovements',coalesce(r->'state'->'cashMovements','[]')||jsonb_build_array(cash)));
+ before_draft:=public.farmi_shared_inventory_read();
+ execute 'reset role';
+ begin perform private.farmi_prepare_internal_credit_note('99709814',debit_auth);raise exception 'Debit authorization accepted for credit';exception when invalid_parameter_value then null;end;
+ begin perform private.farmi_prepare_internal_credit_note('99709814',v);raise exception 'Invoice authorization accepted for credit';exception when invalid_parameter_value then null;end;
+ draft:=private.farmi_prepare_internal_credit_note('99709814',credit_auth);
+ if draft->>'simulation_number' is distinct from 'SIM-777-890-06-00000001' or draft->>'source_invoice' is distinct from n or (draft->>'total')::numeric is distinct from 20::numeric or draft->>'status' is distinct from 'internal-unverified' then raise exception 'Credit draft mismatch';end if;
+ if private.farmi_prepare_internal_credit_note('99709814',credit_auth) is distinct from draft then raise exception 'Credit draft retry duplicated';end if;
+ if (select count(*) from private.farmi_internal_credit_note_drafts where owner_id=a and source_adjustment_id='99709814')<>1 then raise exception 'Credit draft not unique';end if;
+ begin update private.farmi_internal_credit_note_drafts set total=25 where source_adjustment_id='99709814';raise exception 'Draft modified';exception when insufficient_privilege then null;end;
+ if exists(select 1 from unnest(array['anon','authenticated','service_role']) as roles(role_name) where has_table_privilege(roles.role_name,'private.farmi_internal_credit_note_drafts','SELECT') or has_table_privilege(roles.role_name,'private.farmi_internal_credit_note_drafts','INSERT') or has_function_privilege(roles.role_name,'private.farmi_prepare_internal_credit_note(text,uuid)','EXECUTE')) then raise exception 'Private credit draft exposed';end if;
+ execute 'set local role authenticated';
+ if public.farmi_shared_inventory_read() is distinct from before_draft then raise exception 'Preparing a credit note changed commercial state';end if;
+ execute 'reset role';
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',b)::text,true);
+ begin perform private.farmi_prepare_internal_credit_note('99709814',credit_auth);raise exception 'Nonadmin credit draft accepted';exception when insufficient_privilege then null;end;
+
 end $test$;
 rollback to savepoint fiscal_shared_candidate_fixture;
 release savepoint fiscal_shared_candidate_fixture;

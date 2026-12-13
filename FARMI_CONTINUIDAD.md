@@ -1,3 +1,8 @@
+## Desarrollo — borrador transaccional de nota de crédito SAR (13 diciembre 2026)
+
+- Base d623ce3970930b3600f8f2794760f93f25a27d33; rama feat/qa-farmi-81-revalidation. Fase 14 build/SQL/integración selectiva aprobados (49155429977/30072/29968); fase 15 build 49155631898 aprobado y job SQL 151212384675 superó migraciones, pruebas y restauración; concurrencia en ejecución. Se añade registro privado inmutable de simulación SIM- para nota de crédito ligada a ajuste confirmado y autorización propia 06, reintento idempotente y conciliación. Prueba vía RPC de anulación y ausencia de cambios contables adicionales. Nuevo CI pendiente. Sin exposición pública, migración activa, cambios reales de base ni emisión oficial. Próximo: validar, pruebas de concurrencia específicas y flujo de débito/cargos. No promover.
+
+---
 ## Desarrollo — autorizaciones separadas de notas SAR (13 diciembre 2026)
 
 - Base 05a8986bc08d06c3019ea556ad6564b8cc5c3623; rama feat/qa-farmi-81-revalidation. Fase 13 build y SQL aprobados (49155203376/400); fase 14 build aprobado (49155429977), otras pruebas en ejecución al consultar. Se revisó texto consolidado SAR arts. 25/27 (06 crédito, 07 débito). Se amplía registro privado, manteniendo RPC de facturas limitado a 01, incorpora registro/listado privados por clase de nota y rechaza snapshot de factura con autorización de nota. Pruebas SQL sintéticas añadidas. No se asignan correlativos ni se emiten notas, no se modifica contabilidad ni se aplica migración. CI nuevo pendiente. Siguiente: registro transaccional de notas, conciliación de devoluciones y débitos, reportes. No promover ni activar emisión.
