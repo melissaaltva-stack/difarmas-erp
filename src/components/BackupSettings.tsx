@@ -1,4 +1,4 @@
-import {readVerifiedBackup,verifiedBackupExportEnabled} from '../services/verifiedBackupExport';
+import {readVerifiedBackup,verifiedBackupExportEnabled,readCurrentBackup,currentBackupExportEnabled,type CurrentBackupExport} from '../services/verifiedBackupExport';
 import {readBackupCapacity,localBackupWarning,type BackupCapacity} from '../services/backupCapacity';
 import {fiscalRegistryEnabled} from '../services/fiscalRegistryClient';
 import {publishFloatingFeedback} from '../services/floatingAlerts';
@@ -24,6 +24,8 @@ export function BackupSettings({userId=''}:{userId?:string}){
  const [capacityBusy,setCapacityBusy]=useState(false);
  const enabled=fiscalRegistryEnabled()&&Boolean(userId);
  const verifiedEnabled=verifiedBackupExportEnabled()&&Boolean(userId);
+ const currentEnabled=currentBackupExportEnabled()&&Boolean(userId);
+ const [currentExport,setCurrentExport]=useState<Pick<CurrentBackupExport,'checksum'|'createdAt'|'invoiceCount'>|null>(null);
  useEffect(()=>{
   setCapacity(null);setCapacityError('');setCapacityBusy(false);
   if(!enabled||!history)return;
@@ -78,6 +80,20 @@ export function BackupSettings({userId=''}:{userId?:string}){
    if(mounted.current)publishFloatingFeedback('info','Respaldo preparado','El respaldo está preparado para descargar.');
   });
  };
+ const exportCurrent=()=>{
+  if(!window.confirm('Se preparará una copia de los datos actuales sin almacenarla en la base. El archivo no está cifrado. Guárdalo de forma segura fuera del proyecto. ¿Continuar?'))return;
+  void run('current-export',async()=>{
+   setCurrentExport(null);
+   const result=await readCurrentBackup(userId);
+   if(!mounted.current)return;
+   const blob=new Blob([JSON.stringify(result)],{type:'application/json'});
+   const url=URL.createObjectURL(blob);
+   const anchor=document.createElement('a');anchor.href=url;anchor.download='Farmi-respaldo-actual-'+result.createdAt.slice(0,10)+'-'+result.id+'.json';
+   document.body.appendChild(anchor);anchor.click();anchor.remove();window.setTimeout(()=>URL.revokeObjectURL(url),60000);
+   setCurrentExport({checksum:result.checksum,createdAt:result.createdAt,invoiceCount:result.invoiceCount});
+   publishFloatingFeedback('info','Copia actual preparada','Guarda y verifica el archivo fuera de la base de datos.');
+  });
+ };
  const rows=(history?.backups??[]).filter(row=>{
   const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Tegucigalpa',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(row.created_at));
   return (kind==='all'||row.kind===kind)&&(!from||date>=from)&&(!to||date<=to);
@@ -96,6 +112,7 @@ export function BackupSettings({userId=''}:{userId?:string}){
    <div><small>Última ejecución automática</small><strong>{history.lastAutomaticStatus==='succeeded'?'Completada':history.lastAutomaticStatus==='failed'?'Fallida':history.lastAutomaticStatus??'Sin ejecución programada'}</strong></div>
   </div>
   {latest&&<div className="backup-latest"><div><strong>Último respaldo disponible</strong><small>{formatDate(latest.created_at)} · {formatSize(latest.bytes)}</small></div><button type="button" className="secondary" disabled={!!busy} onClick={()=>download(latest)}><Download size={16}/>{busy===latest.id?'Preparando…':'Descargar último respaldo'}</button>{verifiedEnabled&&<details className="backup-checksum"><summary>Checksum SHA-256 del respaldo</summary><code>{latest.checksum}</code></details>}</div>}
+  {currentEnabled&&<div className="backup-latest"><div><strong>Exportar datos actuales</strong><small>Sin ocupar espacio en el historial de respaldos. Incluye los correlativos actuales.</small></div><button type="button" className="secondary" disabled={!!busy} onClick={exportCurrent}><Download size={16}/>{busy==='current-export'?'Preparando…':'Descargar copia actual'}</button>{currentExport&&<details className="backup-checksum" open><summary>Copia preparada · {currentExport.invoiceCount} correlativos</summary><small>{formatDate(currentExport.createdAt)} · Custodia y restauración no verificadas</small><code>{currentExport.checksum}</code></details>}</div>}
   {localBackupWarning(history.storedBytes,history.limitBytes,history.lastAutomaticStatus)&&<p className="settings-hint" role="alert">{localBackupWarning(history.storedBytes,history.limitBytes,history.lastAutomaticStatus)}</p>}
   {enabled&&<div className="settings-editor"><div className="settings-section-head"><div><h3>Capacidad preventiva</h3></div></div>
    {capacityBusy&&<p role="status">Consultando capacidad…</p>}{capacityError&&<p role="alert">{capacityError}</p>}

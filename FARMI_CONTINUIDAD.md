@@ -1,3 +1,8 @@
+## Auditoría — descarga real registrada y copia actual requerida (13 diciembre 2026)
+
+- Base a5921377c04ad5cfb8eaa56a47ff6bd8e6af3e09; rama feat/qa-farmi-81-revalidation. Fase 35 build 49160214458, seguridad 49160214305 y navegador 49160214262 aprobados; preview dpl_2YydQis1xr3xtCs4HHTDXzLSRRe8 READY. Descarga del usuario 13/12 20:41:23 UTC registrada, hash correcto en servidor. Manifiesto V1 histórico: 0 correlativos; Testing actual 24 ventas/24 correlativos. No se autoriza migración con ese punto de recuperación. Se prepara exportación actual sin ocupar historial, metadatos privados, guarda admin, rate limit, SHA-256, flag separado y bloqueo de V1 al existir fiscal. Pruebas/CI pendientes; no migración ni transferencia. Copia independiente cifrada/restaurada y capacidad siguen pendientes. Producción sin promoción.
+
+---
 ## Diseño — descarga de respaldo accesible en móvil (13 diciembre 2026)
 
 - Base ad25d7206366ac97fa5805dc1886b8f279381ba8; rama feat/qa-farmi-81-revalidation. Captura de Testing del usuario confirma texto de descarga verificable habilitado, filtro Desde 13/12 sin copias, último respaldo 12/12 y aviso de fallo automático. Consulta agregada Testing: 27 copias, 312213854 bytes, ninguna descarga registrada, fiscal ausente. Se agrega acción directa del último respaldo independiente de filtros, checksum visible y filas móviles sin desplazamiento horizontal; controles acotados, acceso a mostrar todas las copias. Nuevo CI y validación visual pendientes. No se ha descargado ni restaurado copia real, ni eliminado o modificado datos/retención. Producción sin promoción. Migración fiscal bloqueada por recuperación real.
