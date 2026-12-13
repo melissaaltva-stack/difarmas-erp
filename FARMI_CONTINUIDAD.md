@@ -1,3 +1,8 @@
+## Desarrollo — integración POS SAR aislada (13 diciembre 2026)
+
+- Base 1b4cfb557386a39ac5e29fbb6018ce3eac2f08d8; rama feat/qa-farmi-81-revalidation. Build fase 7 (49142542107) aprobado, seguridad 49142542060 y navegador en ejecución al consultar. Se agrega integración de las rutas POS completa/delta en SQL de preparación y prueba transaccional sintética (rollback ante CAI ausente, venta/stock y snapshot); incorpora delta existente en CI. No se modifica migración existente ni se aplica en Supabase. CI pendiente, no se presume aprobación. Pendiente factura estándar, crédito/mixto/FEFO, concurrencia, impresión y migración formal. No promover ni activar emisión.
+
+---
 ## Desarrollo — asociación fiscal POS (13 diciembre 2026)
 
 - Base 42b652c25a34b13212e4ebafccef8b367c65dce3; rama feat/qa-farmi-81-revalidation. Fase 6: build 49142037629 y seguridad 49142037690 aprobados, Vercel success; navegador 49142037666 en ejecución al consultar. Se añade helper privado de asociación al registro global y pruebas sintéticas de coincidencia, reintento, aislamiento de cuenta, fecha y rollback. No se enlaza aún a las rutas de guardado comercial ni se cambia numeración estándar; CI pendiente. Sin migración activa ni cambios a Supabase, main o producción. Siguiente paso: verificar SQL y conectar en entorno aislado las rutas POS delta y completa, y diseñar numeración fiscal para factura estándar sin alterar históricos. No promover.
