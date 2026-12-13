@@ -80,7 +80,7 @@ export function inspectFiscalCandidate(
   if (!fiscal?.cai?.trim()) throw new Error('No hay CAI configurado.');
   const error = validateFiscalAuthorization(fiscal,candidate.sequence,issuerRtn,businessDay);
   if (error) throw new Error(error);
-  const expected = fiscal.invoiceSeries.trim() + '-' + String(candidate.sequence).padStart(8,'0');
+  const expected = fiscal.invoiceSeries.trim() + String(candidate.sequence).padStart(8,'0');
   if (candidate.number !== expected) throw new Error('El correlativo central no coincide con la serie guardada.');
   const remaining = Number(normalizeFiscalCode(fiscal.authorizedRangeEnd))-candidate.sequence+1;
   return {nextNumber:expected,remaining,lowStock:remaining<=50};

@@ -1,3 +1,9 @@
+## Desarrollo — versiones de autorización SAR (13 diciembre 2026)
+
+- Base 7ae14f43e6bd5718e96afafafdddaa053b6d5043; rama feat/qa-farmi-81-revalidation. Build fase 2 (49140406298) y seguridad (49140406312) aprobados, navegador en ejecución al consultar. Se detectó discrepancia: el RPC y POS concatenan serie y número sin guion adicional. Se corrige la comprobación y pruebas, sin renumerar. Se añade modelo puro de autorizaciones no verificadas y snapshot de documento interno, cuatro casos unitarios; no se persiste ni se conecta a emisión. Pendiente CI, modelo empresarial privado y confirmación transaccional, impresión histórica y conciliación con formato oficial. Sin cambios en base de datos, main ni promoción.
+
+---
+
 ## Desarrollo — control central SAR (13 diciembre 2026)
 
 - Base dfe59e38ad8a4fc6ffb65953334c0d805eec24aa; rama feat/qa-farmi-81-revalidation. Build de fase anterior aprobado (Actions 49140229623); navegador y seguridad en ejecución al consultar. Verificado en código registro global y RPC de candidato POS/estándar existentes; se reutiliza RPC para consulta de solo lectura en Configuración > Empresa, con coincidencia de datos guardados, flag compartido y validación de serie/rango/fecha; muestra capacidad desde candidato y alerta de 50 o menos. Se añaden tres casos unitarios; CI pendiente. No reserva números, no modifica bases, configuración real, registros históricos ni main. El candidato sigue sujeto a confirmación transaccional; falta autorización empresarial versionada y snapshot fiscal inmutable antes de emisión oficial. Coordinar con QA #81. No promover.
