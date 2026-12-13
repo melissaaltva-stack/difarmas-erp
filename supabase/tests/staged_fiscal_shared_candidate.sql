@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 savepoint fiscal_shared_candidate_fixture;
 do $test$
-declare a uuid:='11111111-1111-4111-8111-111111111111'; b uuid:='22222222-2222-4222-8222-222222222222'; r jsonb; c jsonb; s jsonb; m jsonb; p jsonb; cfg jsonb; next_products jsonb; patch jsonb; day date:=(clock_timestamp() at time zone 'America/Tegucigalpa')::date; stamp timestamptz:=clock_timestamp(); v uuid; n text; old_standard jsonb; adj jsonb; cash jsonb; credit_auth uuid; debit_auth uuid; draft jsonb; before_draft jsonb; debit_draft jsonb; before_debit jsonb; monitor jsonb; monitor_row jsonb; gap_auth uuid;
+declare a uuid:='11111111-1111-4111-8111-111111111111'; b uuid:='22222222-2222-4222-8222-222222222222'; r jsonb; c jsonb; s jsonb; m jsonb; p jsonb; cfg jsonb; next_products jsonb; patch jsonb; day date:=(clock_timestamp() at time zone 'America/Tegucigalpa')::date; stamp timestamptz:=clock_timestamp(); v uuid; n text; old_standard jsonb; adj jsonb; cash jsonb; credit_auth uuid; debit_auth uuid; draft jsonb; before_draft jsonb; debit_draft jsonb; before_debit jsonb; monitor jsonb; monitor_row jsonb; gap_auth uuid; backup_id uuid; backup_data jsonb; backup_hash text;
 begin
  if private.farmi_fiscal_runtime_enabled() then raise exception 'Runtime must remain disabled outside fixtures';end if;
  update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Administrador"}' where id=a;
@@ -108,6 +108,13 @@ begin
  begin perform public.farmi_fiscal_monitor_unverified(101,0);raise exception 'Monitor limit accepted';exception when invalid_parameter_value then null;end;
  execute 'reset role';
  if has_function_privilege('anon','public.farmi_fiscal_monitor_unverified(integer,integer)','EXECUTE') or has_function_privilege('service_role','public.farmi_fiscal_monitor_unverified(integer,integer)','EXECUTE') or has_function_privilege('authenticated','private.farmi_fiscal_monitor(integer,integer)','EXECUTE') then raise exception 'Monitor privilege leak';end if;
+ -- Verify the real backup-generation path with populated fiscal records.
+ backup_id:=private.farmi_make_backup('automatic',null);
+ select payload,checksum into backup_data,backup_hash from private.farmi_backups where id=backup_id;
+ if backup_data->>'format' is distinct from 'farmi-logical-backup-v2' or backup_hash is distinct from encode(extensions.digest(convert_to(backup_data::text,'UTF8'),'sha256'),'hex') then raise exception 'Fiscal backup format or checksum mismatch';end if;
+ if backup_data->'fiscal_runtime' is distinct from (select jsonb_agg(to_jsonb(x) order by singleton) from private.farmi_fiscal_runtime x) or backup_data->'fiscal_versions' is distinct from (select jsonb_agg(to_jsonb(x) order by id) from private.farmi_fiscal_authorization_versions x) or backup_data->'fiscal_snapshots' is distinct from (select jsonb_agg(to_jsonb(x) order by invoice_number) from private.farmi_internal_fiscal_snapshots x) or backup_data->'fiscal_credit_drafts' is distinct from (select jsonb_agg(to_jsonb(x) order by id) from private.farmi_internal_credit_note_drafts x) or backup_data->'fiscal_debit_drafts' is distinct from (select jsonb_agg(to_jsonb(x) order by id) from private.farmi_internal_debit_note_drafts x) then raise exception 'Fiscal backup omitted populated records';end if;
+ if not (backup_data ?& array['erp_state','shared_inventory','account_workspaces','invoice_registry','inventory_audit','commercial_audit','collection_receipts','hr_employees','hr_attendance','hr_leave_requests','account_roles']) then raise exception 'Legacy backup fields missing';end if;
+ if has_function_privilege('authenticated','private.farmi_make_backup(text,uuid)','EXECUTE') or has_function_privilege('anon','private.farmi_make_backup(text,uuid)','EXECUTE') or has_function_privilege('service_role','private.farmi_make_backup(text,uuid)','EXECUTE') then raise exception 'Backup private function exposed';end if;
  perform set_config('request.jwt.claims',jsonb_build_object('sub',b)::text,true);
  begin perform public.farmi_fiscal_monitor_unverified(100,0);raise exception 'Nonadmin monitor accepted';exception when insufficient_privilege then null;end;
  begin perform private.farmi_prepare_internal_credit_note('99709814',credit_auth);raise exception 'Nonadmin credit draft accepted';exception when insufficient_privilege then null;end;
