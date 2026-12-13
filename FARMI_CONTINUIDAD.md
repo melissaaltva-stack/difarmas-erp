@@ -1,3 +1,26 @@
+## Protocolo de continuidad entre chats — 13 diciembre 2026
+
+Este archivo es el punto de entrada técnico; consultar primero el bloque vigente y después solo las secciones necesarias. No copiar todo el historial a cada chat. Separar conversaciones por área:
+
+| Área | Alcance |
+| --- | --- |
+| Desarrollo | Funcionalidades y reglas de negocio |
+| Diseño | Componentes compartidos, accesibilidad y experiencia visual |
+| Auditoría | Regresiones, pruebas, evidencias y pendientes |
+| Rendimiento | Medición, navegación, tiempos y optimizaciones |
+| Base de datos | Seguridad, sincronización, inventario compartido y respaldos |
+| Despliegues | CI, previews, Testing y promoción autorizada |
+
+**Al iniciar:** verificar rama y commit vigentes, issue pertinente, estado de CI y entorno; no asumir que el último chat es el más reciente. Leer únicamente los archivos necesarios. Evitar ramas paralelas con cambios incompatibles y consultar los cambios existentes antes de editar.
+
+**Al terminar cada cambio:** registrar fecha, área, rama, commit de aplicación, archivos afectados, pruebas aprobadas/fallidas/omitidas con enlaces de evidencia, estado del despliegue y siguiente acción. Diferenciar pruebas automatizadas de comprobación operativa. Mantener un resumen breve al principio y conservar el historial previo; no duplicar información ni registrar credenciales o datos comerciales.
+
+**Regla de seguridad:** no escribir en main, producción ni bases de datos reales ni promover despliegues sin autorización expresa. Ejecutar validaciones en entornos aislados. No declarar resuelto un fallo sin evidencia. Un cambio exclusivamente documental no constituye una nueva validación de la aplicación.
+
+**Reanudación en otro chat:** «Continúa Farmi desde FARMI_CONTINUIDAD.md en la rama vigente de trabajo; confirma el último commit y las pruebas antes de actuar. Trabaja únicamente en el área indicada, actualiza el registro y mantén producción intacta».
+
+---
+
 # Revalidación QA — pruebas omitidas (13 diciembre)
 - Commit b9a1b2f: 110 pruebas generales de navegador aprobadas, 0 fallidas, 18 omitidas; los dos casos visuales focalizados también aprobaron. Actions 49126882970.
 - 9 pruebas selectivas aprobadas en Actions 49126743068 y 6 casos de rendimiento (30 ejecuciones incremental, 25 baseline y 25 optimized) en Actions 49126743238 del commit de aplicación 8a6a0dc. Las diferencias del commit b9a1b2f solo son CI y documentación.
