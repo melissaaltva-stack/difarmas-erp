@@ -21,6 +21,16 @@ Este archivo es el punto de entrada técnico; consultar primero el bloque vigent
 
 ---
 
+## Diseño — punto de reanudación (13 diciembre 2026)
+
+- Chat dedicado a componentes compartidos, accesibilidad y experiencia visual. Rama vigente `feat/qa-farmi-81-revalidation`; revisión de referencia `ecadb16351f061f59be00b40e454c2fa220820ca`. No abrir una rama paralela ni cambiar lógica comercial. Issue #81 se gestiona desde Auditoría.
+- No duplicar: tablas y tipografía compartidas, calendario, desplegables, ventanas movibles/redimensionables, tarjetas superiores, menú configurable, CRM integrado y corrección de buscadores de directorio. Conservar logotipo original, diseño compacto y tokens existentes (36 px escritorio, 44 px móvil para buscadores). No reactivar interfaz retirada de órdenes de compra.
+- Evidencia registrada: b9a1b2f, 110 pruebas generales de navegador aprobadas, 0 fallidas, 18 omitidas; dos casos visuales focalizados aprobados. No equivale a validación física/operativa. En la revisión de referencia: [build aprobado](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49131009421), [Browser smoke en ejecución](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49131009451), [seguridad en ejecución](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49131009430); estado Vercel success.
+- Próximo paso de Diseño: revisar resultado visual vigente y comparar componentes en escritorio/móvil y claro/oscuro; priorizar inconsistencias demostradas de tablas, filtros, acciones, diálogos y estados de foco. Coordinar con Auditoría para no repetir casos; comprobar vista previa de impresión sin declarar validada impresión física. Solo corregir diferencias reproducibles, sin relajar pruebas.
+- Actualización exclusivamente documental: no se ejecutaron nuevas pruebas, no se modificó código de aplicación, bases de datos ni main, ni se promovieron despliegues.
+
+---
+
 ## Desarrollo — punto de reanudación (13 diciembre 2026)
 
 - Chat dedicado a funcionalidades y reglas de negocio. Base revisada: `15f8183521e4f241c35df4fc132a8a48f6640cc0` (protocolo documental); rama `feat/qa-farmi-81-revalidation`. Issue #81 sigue abierto y se gestiona desde Auditoría.
