@@ -5,7 +5,7 @@ import {salePaymentLabel} from './mixedPaymentService';
 import {printThermalReceipt,printLetterInvoice,prepareThermalPrinter} from './thermalPrinter';
 import {thermalBrowserPageHtml} from './thermalPage';
 import {createInternalFiscalSnapshot,type InternalFiscalSnapshot} from './fiscalAuthorizationRegistry';
-export type LayoutData={values:Record<string,string>;rows:Record<string,string>[];logo?:string;fiscal:boolean;title:string;historicalFiscal?:Readonly<{cai:string;issuerRtn:string;series:string;rangeStart:string;rangeEnd:string;expiry:string;businessDay:string}>};
+export type LayoutData={values:Record<string,string>;rows:Record<string,string>[];logo?:string;fiscal:boolean;title:string;internalAccountNote?:boolean;historicalFiscal?:Readonly<{cai:string;issuerRtn:string;series:string;rangeStart:string;rangeEnd:string;expiry:string;businessDay:string}>};
 const clamp=(v:unknown,min:number,max:number,fallback:number)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):fallback;
 const string=(v:unknown,max=500)=>typeof v==='string'?v.slice(0,max):'';
 const esc=(v:unknown)=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]??ch));
@@ -195,7 +195,7 @@ export function orderData(order:OrderPrintInput,settings:ErpSettings):LayoutData
 }
 
 export function exampleData(settings:ErpSettings,key:PrintDesignKey):LayoutData{
- return {title:'Vista previa',fiscal:['standard','pos-ticket','pos-letter','factura'].includes(key),logo:settings.logoDataUrl,values:{...businessValues(settings),number:key==='order'||key==='order-ticket'||key==='orden_entrega'?'PED-EJEMPLO-001':key==='orden_compra'?'Borrador':'EJEMPLO-001',date:'02/12/2026',customer:'Cliente de ejemplo',customerRtn:'00000000000000',customerPhone:'0000-0000',customerAddress:'Dirección de ejemplo',seller:'Vendedor de ejemplo',due:'15/12/2026',subtotal:'L 130.00',discount:'L 0.00',tax:'L 0.00',total:'L 130.00',payment:'Efectivo',terms:'Contado',received:'L 150.00',change:'L 20.00',notes:'Observaciones de ejemplo',reference:'Factura #1001',balanceBefore:'L 250.00',balanceAfter:key==='nota_debito'?'L 380.00':'L 120.00'},rows:isAccountNote(key)?[]:[{qty:'2',name:'Producto de ejemplo',code:'COD-001',unit:'Unidad',price:'L 50.00',discount:'0%',tax:'0%',total:'L 100.00',lab:'Laboratorio'},{qty:'1',name:'Producto de ejemplo 2',code:'COD-002',unit:'Unidad',price:'L 30.00',discount:'0%',tax:'0%',total:'L 30.00',lab:'Laboratorio'}]};
+ return {title:'Vista previa',internalAccountNote:isAccountNote(key),fiscal:['standard','pos-ticket','pos-letter','factura'].includes(key),logo:settings.logoDataUrl,values:{...businessValues(settings),number:key==='order'||key==='order-ticket'||key==='orden_entrega'?'PED-EJEMPLO-001':key==='orden_compra'?'Borrador':'EJEMPLO-001',date:'02/12/2026',customer:'Cliente de ejemplo',customerRtn:'00000000000000',customerPhone:'0000-0000',customerAddress:'Dirección de ejemplo',seller:'Vendedor de ejemplo',due:'15/12/2026',subtotal:'L 130.00',discount:'L 0.00',tax:'L 0.00',total:'L 130.00',payment:'Efectivo',terms:'Contado',received:'L 150.00',change:'L 20.00',notes:'Observaciones de ejemplo',reference:'Factura #1001',balanceBefore:'L 250.00',balanceAfter:key==='nota_debito'?'L 380.00':'L 120.00'},rows:isAccountNote(key)?[]:[{qty:'2',name:'Producto de ejemplo',code:'COD-001',unit:'Unidad',price:'L 50.00',discount:'0%',tax:'0%',total:'L 100.00',lab:'Laboratorio'},{qty:'1',name:'Producto de ejemplo 2',code:'COD-002',unit:'Unidad',price:'L 30.00',discount:'0%',tax:'0%',total:'L 30.00',lab:'Laboratorio'}]};
 }
 const totalsBindings=new Set(['subtotal','discount','tax','total']);
 
@@ -254,7 +254,7 @@ function renderLayoutBody(layout:DocumentLayout,data:LayoutData,selectedId?:stri
   }).join('')+'</div>';
  }
  if(summaryOpen)contents+='</div>';
- const disclaimer=data.fiscal?'<div class="fl-disclaimer">Documento comercial interno. No constituye una factura fiscal autorizada por el SAR.</div>':'';
+ const disclaimer=data.fiscal?'<div class="fl-disclaimer">Documento comercial interno. No constituye una factura fiscal autorizada por el SAR.</div>':data.internalAccountNote?'<div class="fl-disclaimer">Ajuste de cuenta por cobrar. Documento interno; no constituye una nota fiscal autorizada por el SAR.</div>':'';
  const h=data.fiscal?data.historicalFiscal:undefined;
  const history=h?'<div class="fl-disclaimer" style="overflow-wrap:anywhere;white-space:normal"><strong>Datos históricos · CAI no verificado</strong><br>RTN emisor: '+esc(h.issuerRtn)+'<br>CAI: '+esc(h.cai)+'<br>Serie: '+esc(h.series)+'<br>Rango: '+esc(h.rangeStart)+' a '+esc(h.rangeEnd)+'<br>Fecha límite: '+esc(h.expiry)+'<br>Fecha de registro del documento: '+esc(h.businessDay)+'</div>':'';
  return '<main class="receipt fl-paper">'+contents+history+disclaimer+'</main>';

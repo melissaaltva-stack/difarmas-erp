@@ -1,3 +1,8 @@
+## Desarrollo — preparación de notas fiscales SAR (13 diciembre 2026)
+
+- Base fe6c075f02899cebbb883534425cf9db17422158; rama feat/qa-farmi-81-revalidation. Fase 12 seguridad 49155005627 aprobada, fase 13 build 49155203376 aprobado, seguridad/navegador en ejecución al consultar. Se añade borrador puro de crédito derivado de devolución/anulación confirmada con vínculo original y conciliación de ISV e importes; se identifican claramente las notas CxC impresas como internas. Siete casos de prueba agregados. No se asigna correlativo fiscal, no se modifica guardado, saldos ni Supabase. Débito fiscal, registro transaccional de notas y autorización propia pendientes; CI nuevo pendiente. No promover ni activar emisión.
+
+---
 ## Desarrollo — impresión inmediata SAR (13 diciembre 2026)
 
 - Base a94a2786121bc7fa0f0b86b8224ca57c19954063; rama feat/qa-farmi-81-revalidation. Fase 12 build 49155005713 aprobado; job SQL 151210381538 confirmó pruebas y restauración, concurrencia en ejecución. Se comparte preparación de impresión tras venta confirmada entre POS, estándar e historial, con controles de sesión y snapshot esperado, reintento de impresión POS sin repetir cobro. Cinco pruebas unitarias agregadas. CI nuevo pendiente, no se habilita flag, no se aplica SQL a Supabase ni main. Siguiente: revalidar, notas fiscales y anulaciones, conciliación y validación física. No promover ni activar emisión.

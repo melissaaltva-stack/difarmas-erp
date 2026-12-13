@@ -85,7 +85,7 @@ export function ReceivablesModule({receivables,setReceivables,transactions,setTr
       balanceAfter:money(balanceAfter),
       notes:note.reference||'Ajuste de cuenta por cobrar',
     };
-    void printDocument(settings,layoutKey,{title,values,rows:[],logo:settings.logoDataUrl,fiscal:false})
+    void printDocument(settings,layoutKey,{title,values:{...values,legend:''},rows:[],logo:settings.logoDataUrl,fiscal:false,internalAccountNote:true})
       .catch(()=>setNotice('No se pudo abrir la impresión de la nota.'));
   };
   const printCustomerStatement=(customerName:string)=>{

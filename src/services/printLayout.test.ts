@@ -168,3 +168,12 @@ describe('Historical fiscal print preparation',()=>{
   expect(()=>withHistoricalFiscalData(data,sale,{...snapshot,sequence:2})).toThrow();
  });
 });
+
+describe('Internal account notes are not SAR fiscal notes',()=>{
+ it.each(['nota_credito','nota_debito'] satisfies PrintDesignKey[])('keeps a fixed internal disclaimer for %s even with customized layout',key=>{
+  const layout=layoutFor(settings,key);layout.fields=layout.fields.filter(f=>f.binding!=='legend'&&f.binding!=='footer');
+  const html=renderLayoutHtml(layout,exampleData(settings,key));
+  expect(html).toContain('no constituye una nota fiscal autorizada por el SAR');
+  expect(html).toContain('Ajuste de cuenta por cobrar');
+ });
+});
