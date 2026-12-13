@@ -1,3 +1,8 @@
+## Desarrollo — panel preventivo de respaldos (13 diciembre 2026)
+
+- Base e8d1c2a012a2f607a0a117f4221df3b76fb002ef; rama feat/qa-farmi-81-revalidation. Fase 27 build 49158567133 y seguridad 49158567136 aprobados, incluida recuperación V2 sintética. Se integra aviso en historial existente y diagnóstico avanzado de capacidad tras flag, con parser, sesión, cancelación y cinco pruebas. UI nueva pendiente CI/visual. Se documenta custodia externa; no hay destino externo verificado ni copia real restaurada, no se aprovisiona servicio ni se transfiere datos. Sin escrituras Supabase, borrado o cambios de retención. Migración fiscal sigue bloqueada; producción intacta. Siguiente: validar CI y obtener copia independiente real con operador autorizado.
+
+---
 ## Auditoría — capacidad de respaldos y recuperación V2 (13 diciembre 2026)
 
 - Base 045053602348c36d2bd6b51f88b7c20fc9e30fac; rama feat/qa-farmi-81-revalidation. Fase 26 build 49158251929 aprobado; job SQL 151220783326 completó recuperación lógica V2 poblada en base desechable y restauración pg_dump, concurrencia en ejecución. Testing SELECT: 26 automáticos/1 manual, 2 vencidos 18,786,012 bytes. Payload V1 puntual estimado 16,035,568 bytes; margen tras retención 5,109,390 bytes y límite base 46,316,125 bytes. Se agrega diagnóstico administrativo de capacidad sin payload ni escritura, estima según última copia, estados desconocido/bloqueado/bajo/ajuste estimado, antigüedad y permisos; prueba SQL nueva. Actualiza runbook. No se ha solucionado almacenamiento externo ni restauración real, no se borran copias ni aumenta límite; migración bloqueada. CI nuevo pendiente, interfaz pendiente. Sin escrituras Supabase ni producción. No promover ni activar emisión.

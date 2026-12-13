@@ -1,3 +1,5 @@
+import {readBackupCapacity,localBackupWarning,type BackupCapacity} from '../services/backupCapacity';
+import {fiscalRegistryEnabled} from '../services/fiscalRegistryClient';
 import {publishFloatingFeedback} from '../services/floatingAlerts';
 import { useEffect, useRef, useState } from 'react';
 import { DatabaseBackup, Download, RefreshCw, ShieldCheck } from 'lucide-react';
@@ -14,8 +16,21 @@ const errorText=(error:unknown)=>{
  if(details?.code==='42501')return 'No tienes autorización para gestionar respaldos.';
  return details?.message||'No se pudo completar la operación de respaldo.';
 };
-export function BackupSettings(){
+export function BackupSettings({userId=''}:{userId?:string}){
  const [history,setHistory]=useState<BackupHistory|null>(null);
+ const [capacity,setCapacity]=useState<BackupCapacity|null>(null);
+ const [capacityError,setCapacityError]=useState('');
+ const [capacityBusy,setCapacityBusy]=useState(false);
+ const enabled=fiscalRegistryEnabled()&&Boolean(userId);
+ useEffect(()=>{
+  setCapacity(null);setCapacityError('');setCapacityBusy(false);
+  if(!enabled||!history)return;
+  let cancelled=false;const controller=new AbortController();
+  const timeout=window.setTimeout(()=>controller.abort(),10000);
+  setCapacityBusy(true);
+  void readBackupCapacity(userId,controller.signal).then(result=>{if(!cancelled)setCapacity(result);}).catch(()=>{if(!cancelled)setCapacityError('No se pudo consultar la capacidad avanzada. Revisa la versión de Testing.');}).finally(()=>{window.clearTimeout(timeout);if(!cancelled)setCapacityBusy(false);});
+  return()=>{cancelled=true;controller.abort();window.clearTimeout(timeout);};
+ },[userId,enabled,history]);
  const [busy,setBusy]=useState('');
  const [error,setError]=useState('');
  const [kind,setKind]=useState('all');
@@ -69,7 +84,19 @@ export function BackupSettings(){
    <div><small>Último respaldo</small><strong>{history.backups[0]?formatDate(history.backups[0].created_at):'Sin respaldos'}</strong></div>
    <div><small>Almacenamiento</small><strong>{formatSize(history.storedBytes)} / {formatSize(history.limitBytes)}</strong></div>
    <div><small>Última ejecución automática</small><strong>{history.lastAutomaticStatus==='succeeded'?'Completada':history.lastAutomaticStatus==='failed'?'Fallida':history.lastAutomaticStatus??'Sin ejecución programada'}</strong></div>
-  </div><div className="backup-filters"><label>Tipo<select value={kind} onChange={e=>setKind(e.target.value)}><option value="all">Todos</option><option value="automatic">Automático</option><option value="manual">Manual</option></select></label><label>Desde<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>Hasta<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label><button type="button" className="secondary" onClick={()=>{setKind('all');setFrom('');setTo('');}}>Limpiar</button></div>
+  </div>
+  {localBackupWarning(history.storedBytes,history.limitBytes,history.lastAutomaticStatus)&&<p className="settings-hint" role="alert">{localBackupWarning(history.storedBytes,history.limitBytes,history.lastAutomaticStatus)}</p>}
+  {enabled&&<div className="settings-editor"><div className="settings-section-head"><div><h3>Capacidad preventiva</h3></div></div>
+   {capacityBusy&&<p role="status">Consultando capacidad…</p>}{capacityError&&<p role="alert">{capacityError}</p>}
+   {capacity&&<><p>Consulta del {formatDate(capacity.asOf)} · estimación basada en el tamaño del último respaldo.</p><div className="backup-summary">
+   <div><small>Copias vencidas (aún almacenadas)</small><strong>{formatSize(capacity.expiredBytes)}</strong></div>
+   <div><small>Próxima copia estimada</small><strong>{capacity.estimatedNextBytes===null?'Sin estimación':formatSize(capacity.estimatedNextBytes)}</strong></div>
+   <div><small>Margen tras retención y nueva copia</small><strong>{capacity.backupHeadroomAfterExpiryBytes===null?'Sin estimación':formatSize(capacity.backupHeadroomAfterExpiryBytes)}</strong></div>
+   <div><small>Margen del límite de base de datos</small><strong>{capacity.databaseHeadroomBytes===null?'Sin estimación':formatSize(capacity.databaseHeadroomBytes)}</strong></div></div>
+   <p role="status">{capacity.status==='blocked'?'Capacidad estimada insuficiente.':capacity.status==='low'?'Capacidad estimada baja.':capacity.status==='unknown'?'Capacidad de próxima copia no confirmada.':'La próxima copia parece caber; no se garantiza éxito.'}{capacity.stale?' No hay respaldo reciente confirmado.':''}</p>
+   <p className="settings-hint">La consulta no elimina copias ni cambia la retención. La copia independiente sigue sin verificar.</p></>}
+  </div>}
+  <div className="backup-filters"><label>Tipo<select value={kind} onChange={e=>setKind(e.target.value)}><option value="all">Todos</option><option value="automatic">Automático</option><option value="manual">Manual</option></select></label><label>Desde<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>Hasta<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label><button type="button" className="secondary" onClick={()=>{setKind('all');setFrom('');setTo('');}}>Limpiar</button></div>
   <div className="table-wrap"><table><thead><tr><th>Fecha y hora</th><th>Tipo</th><th>Tamaño</th><th>Disponible hasta</th><th>Acciones</th></tr></thead><tbody>{pagination.rows.map(row=><tr key={row.id}><td>{formatDate(row.created_at)}</td><td>{row.kind==='automatic'?'Automático':'Manual'}</td><td>{formatSize(row.bytes)}</td><td>{formatDate(row.expires_at)}</td><td><button type="button" className="icon-btn" title="Descargar respaldo" aria-label="Descargar respaldo" disabled={!!busy} onClick={()=>download(row)}><Download size={16}/></button>{busy===row.id&&<small>Preparando…</small>}</td></tr>)}{!rows.length&&<tr><td colSpan={5}>No hay respaldos para los filtros seleccionados.</td></tr>}</tbody></table></div><ListPagination {...pagination}/></>}
   <p className="settings-hint"><ShieldCheck size={16}/> Copia lógica en la misma base de datos. Retención automática: 7 días; manual: 30 días. Descarga una copia y almacénala de forma independiente y cifrada. La restauración no está habilitada desde esta pantalla.</p>
  </section>;
