@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.5a, motor de órdenes de compra (14 diciembre 2026)
+
+- Primera recepción [CI 49337395978](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49337395978) aprobado completo. Base b5c725c06520c8ea11dcfbe9fa2db901a32eb05b, rama desktop/farmi-native-windows. Módulo aditivo SQL/HTTP para crear orden confirmada con proveedor activo y hasta 20 productos distintos, fecha prevista, notas, forma de pago, ISV y total servidor; estructura existente purchaseLogistics/procurement. Consulta, detalle y cancelación de órdenes nativas sin recepción, solo cuenta administrativa y revisión. Commit solo planning, sin stock, compra ni deuda. Fixture sintético 169 L, aislamiento, rechazo y cancelación con rollback. CI pendiente; interfaz y recepción vinculada pendientes, también solicitudes, productos no registrados e impresión. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.4f.2, interfaz primera recepción (14 diciembre 2026)
 
 - Motor primera recepción [CI 49336693343](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49336693343) aprobado completo. Base 7c890a6025b0b0caa6ca72bacc0aefaed80d2a17, rama desktop/farmi-native-windows. Nueva compra acepta producto FEFO activo o elegible nuevo; aviso de activación y ruta receive-initial al incluir cualquier producto nuevo, incluso sin impuesto/descuento. Edge verifica compra mixta L111, stock 5/12 y costos 13/22.50, historia y Kardex Compra único, sin apertura. Pruebas SQL adicionales del validador con candidato válido y alteraciones de referencias de lote/Kardex y cantidad de historial, permisos. CI pendiente, no modifica motores ni manifiestos. Producto debe existir en catálogo y no tener historial. Próximo: órdenes de compra tras revalidación; producción, Testing y piloto Docker intactos.

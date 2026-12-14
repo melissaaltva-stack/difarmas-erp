@@ -35,6 +35,29 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     res.writeHead(200,{'Content-Type':asset.type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",'Referrer-Policy':'no-referrer'});
     res.end(asset.content);return;
    }
+   if(req.method==='POST'&&['/erp/purchase-order/page','/erp/purchase-order/detail','/erp/purchase-order/create','/erp/purchase-order/cancel'].includes(req.url)&&typeof store.purchaseOrderPage==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req,req.url.endsWith('/create')?8192:MAX_BODY);
+    const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
+    const timestamp=x=>typeof x==='string'&&x.length<=64&&Number.isFinite(Date.parse(x));
+    let result;
+    if(req.url.endsWith('/page')){
+     if(typeof input.query!=='string'||[...input.query].length>100||!['all','Confirmada','Cancelada','Recepción parcial','Recibida','En tránsito','Incidencia'].includes(input.status)||!Number.isInteger(input.offset)||input.offset<0||input.offset>1000000||input.offset%50!==0){reply(res,400,{error:'Filtro inválido'});return;}
+     result=await store.purchaseOrderPage(hash,input.query.trim(),input.status,input.offset);
+    }else if(req.url.endsWith('/detail')){
+     if(!uuid(input.id)){reply(res,400,{error:'Orden inválida'});return;}
+     result=await store.purchaseOrderDetail(hash,input.id);
+    }else if(req.url.endsWith('/create')){
+     if(!uuid(input.revision)||!timestamp(input.personalRevision)||!input.fields||typeof input.fields!=='object'||Array.isArray(input.fields)){reply(res,400,{error:'Datos inválidos'});return;}
+     result=await store.purchaseOrderCreate(hash,input.revision,input.personalRevision,input.fields);
+    }else{
+     if(!uuid(input.id)||!timestamp(input.personalRevision)){reply(res,400,{error:'Datos inválidos'});return;}
+     result=await store.purchaseOrderCancel(hash,input.id,input.personalRevision);
+    }
+    if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    for(const [key,status,message] of [['denied',403,'Operación no autorizada'],['missing',404,'Registro no encontrado'],['conflict',409,'Los registros cambiaron. Actualiza la información.'],['supplierMissing',409,'Proveedor no disponible'],['notEligible',409,'Registro no compatible o no cancelable'],['duplicateProduct',400,'Producto repetido'],['invalid',400,'Datos de orden inválidos']])if(result[key]){reply(res,status,{error:message});return;}
+    reply(res,200,result);return;
+   }
    if(req.method==='POST'&&req.url==='/erp/purchase/comparison'&&typeof store.supplierComparison==='function'){
     const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
     const input=await body(req);
