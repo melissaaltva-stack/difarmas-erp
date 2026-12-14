@@ -1811,7 +1811,7 @@ function clearFinanceResults(){
  $('finance-results').hidden=true;for(const id of financeValueIds)$(id).textContent='—';$('finance-status').textContent='';error('finance-error','');
 }
 function resetFinance(){
- resetCashDialog();financeVersion++;if($('finance-dialog').open)$('finance-dialog').close();
+ resetDebt();resetCashDialog();financeVersion++;if($('finance-dialog').open)$('finance-dialog').close();
  financeBusy=false;$('finance-form').reset();clearFinanceResults();financeControls();
 }
 function financePeriod(month=false){
@@ -2148,3 +2148,90 @@ $('cash-receipt-print').addEventListener('click',async()=>{
  }catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('cash-receipt-error',e.message);}}
  finally{if(alive()){cashReceiptBusy=false;$('cash-receipt-close').disabled=false;$('cash-receipt-print').disabled=false;}}
 });
+
+ 
+// N03.10f.2: debt accounts are read-only and scoped to the current native session.
+let debtKind=null,debtBusy=false,debtVersion=0,debtOffset=0,debtTotal=0,debtFilters=null,debtSelected=null,debtHistoryOffset=0,debtHistoryTotal=0;
+const debtLabels={pending:'Pendiente',overdue:'Vencido',settled:'Pagado',undated:'Sin vencimiento',review:'Revisión'};
+function debtControls(){
+ for(const el of $('debt-dialog').querySelectorAll('button,input,select'))el.disabled=debtBusy;
+ for(const id of ['debt-prev','debt-prev-top'])$(id).disabled=debtBusy||debtOffset===0;
+ for(const id of ['debt-next','debt-next-top'])$(id).disabled=debtBusy||debtOffset+50>=debtTotal;
+ $('debt-history-prev').disabled=debtBusy||debtHistoryOffset===0;
+ $('debt-history-next').disabled=debtBusy||debtHistoryOffset+50>=debtHistoryTotal;
+}
+function clearDebtDetail(){
+ debtSelected=null;debtHistoryOffset=0;debtHistoryTotal=0;$('debt-detail').hidden=true;$('debt-detail-title').textContent='Detalle de cuenta';$('debt-values').replaceChildren();$('debt-history-rows').replaceChildren();$('debt-history-page').textContent='';$('debt-history-empty').hidden=true;$('debt-warning').textContent='';$('debt-warning').hidden=true;
+}
+function clearDebtList(){
+ clearDebtDetail();debtOffset=0;debtTotal=0;debtFilters=null;$('debt-results').hidden=true;$('debt-rows').replaceChildren();$('debt-empty').hidden=true;for(const id of ['debt-outstanding','debt-overdue','debt-review'])$(id).textContent='—';for(const id of ['debt-page','debt-page-top','debt-status'])$(id).textContent='';error('debt-error','');
+}
+function resetDebt(){
+ debtVersion++;debtBusy=false;debtKind=null;if($('debt-dialog').open)$('debt-dialog').close();$('debt-form').reset();clearDebtList();debtControls();
+}
+function verifyDebtRecord(a){
+ if(!a||!Number.isSafeInteger(a.id)||a.id<1||typeof a.party!=='string'||!a.party.trim()||!Object.hasOwn(debtLabels,a.status)||typeof a.documentLinked!=='boolean'||![a.total,a.paid,a.creditNotes,a.debitNotes,a.balance,a.excess].every(financeAmountValid))throw Error('Registro de cuenta no verificable.');
+ const cents=n=>Math.round(n*100),raw=cents(a.total)+cents(a.debitNotes)-cents(a.paid)-cents(a.creditNotes);
+ if(cents(a.balance)!==Math.max(0,raw)||cents(a.excess)!==Math.max(0,-raw))throw Error('Saldo de cuenta no conciliado.');
+}
+function verifyDebtResponse(r,kind){
+ if(!r||r.mode!=='recorded-debt-read-only'||r.kind!==kind||r.writesEnabled!==false||typeof r.asOf!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(r.asOf))throw Error('Consulta de cuentas no confirmada.');
+}
+function debtPageLabel(off,n){return 'Página '+(Math.floor(off/50)+1)+' de '+Math.max(1,Math.ceil(n/50));}
+async function loadDebtList(wanted=0,filters=null){
+ if(!token||!canEdit||debtBusy||!debtKind||!$('debt-dialog').open)return;
+ const kind=debtKind,session=generation,version=debtVersion,alive=()=>session===generation&&version===debtVersion&&kind===debtKind&&$('debt-dialog').open;
+ const current=filters||{query:$('debt-query').value.trim(),status:$('debt-status-filter').value};
+ clearDebtList();debtBusy=true;debtControls();$('debt-status').textContent='Consultando cuentas locales…';
+ try{
+  const r=await request('/erp/finance/debts',{method:'POST',body:{kind,...current,offset:wanted,id:null,historyOffset:0}});
+  if(!alive())return;verifyDebtResponse(r,kind);
+  if(r.offset!==wanted||!financeCountValid(r.total)||!Array.isArray(r.records)||r.records.length!==Math.min(50,Math.max(0,r.total-wanted))||!r.summary||![r.summary.outstanding,r.summary.overdue].every(financeAmountValid)||r.summary.overdue>r.summary.outstanding||!financeCountValid(r.summary.reviewCount)||r.summary.reviewCount>r.total)throw Error('Resumen de cuentas no verificable.');
+  r.records.forEach(verifyDebtRecord);
+  for(const a of r.records){
+   const tr=row([a.party,a.documentNumber??(a.documentId?'#'+a.documentId:'—'),a.dueDate,money(a.balance),debtLabels[a.status]+(!a.documentLinked?' · Sin vínculo':'')]),td=document.createElement('td');
+   td.append(orderButton('Ver cuenta',()=>void loadDebtDetail(a.id,0)));tr.append(td);$('debt-rows').append(tr);
+  }
+  debtOffset=wanted;debtTotal=r.total;debtFilters=current;
+  $('debt-outstanding').textContent=money(r.summary.outstanding);$('debt-overdue').textContent=money(r.summary.overdue);$('debt-review').textContent=String(r.summary.reviewCount);
+  $('debt-page').textContent=$('debt-page-top').textContent=debtPageLabel(wanted,r.total);$('debt-empty').hidden=r.records.length!==0;$('debt-status').textContent=r.total+' cuentas · Al '+r.asOf+' · Honduras';$('debt-results').hidden=false;
+ }catch(e){if(alive()){clearDebtList();if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('debt-error',e.message);}}
+ finally{if(alive()){debtBusy=false;debtControls();}}
+}
+async function loadDebtDetail(id,wanted=0){
+ if(!token||!canEdit||debtBusy||!debtKind||!debtFilters||!$('debt-dialog').open)return;
+ const kind=debtKind,session=generation,version=debtVersion,alive=()=>session===generation&&version===debtVersion&&kind===debtKind&&$('debt-dialog').open;
+ clearDebtDetail();error('debt-error','');debtBusy=true;debtControls();
+ try{
+  const r=await request('/erp/finance/debts',{method:'POST',body:{kind,query:'',status:'all',offset:0,id,historyOffset:wanted}});
+  if(!alive())return;verifyDebtResponse(r,kind);verifyDebtRecord(r.account);
+  if(r.account.id!==id||r.historyOffset!==wanted||!financeCountValid(r.historyTotal)||!Array.isArray(r.history)||r.history.length!==Math.min(50,Math.max(0,r.historyTotal-wanted))||!financeAmountValid(r.recordedPayments)||typeof r.paymentHistoryMatches!=='boolean')throw Error('Historial de cuenta no verificable.');
+  const types=kind==='receivable'?['Cobro','Nota de crédito','Nota de débito']:['Pago proveedor'];
+  if(r.history.some(x=>!x||!types.includes(x.type)||!financeAmountValid(x.amount)))throw Error('Movimiento no verificable.');
+  const a=r.account;
+  $('debt-detail-title').textContent=a.party+' · Cuenta #'+a.id;
+  const fields=[['Documento',a.documentNumber??(a.documentId?'#'+a.documentId:'—')],['Vencimiento',a.dueDate??'Sin fecha'],['Estado',debtLabels[a.status]],['Total',money(a.total)],['Pagado',money(a.paid)],...(kind==='receivable'?[['Notas de crédito',money(a.creditNotes)],['Notas de débito',money(a.debitNotes)]]:[]),['Saldo',money(a.balance)],['Pagos con historial',money(r.recordedPayments)]];
+  for(const [label,value] of fields){const div=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;div.append(dt,dd);$('debt-values').append(div);}
+  const warnings=[];if(!a.documentLinked)warnings.push('Documento sin vínculo.');if(a.excess>0)warnings.push('Exceso por revisar: '+money(a.excess)+'.');if(!r.paymentHistoryMatches)warnings.push('El importe pagado no coincide con el historial registrado.');if(r.history.some(x=>x.partyMatches!==true))warnings.push('Hay movimientos en esta página cuyo titular requiere revisión.');
+  $('debt-warning').textContent=warnings.join(' ');$('debt-warning').hidden=warnings.length===0;
+  for(const x of r.history)$('debt-history-rows').append(row([x.date,x.type,x.paymentMethod,x.reference,money(x.amount),x.partyMatches===true?'Coincide':'Revisar']));
+  debtSelected=id;debtHistoryOffset=wanted;debtHistoryTotal=r.historyTotal;$('debt-history-page').textContent=debtPageLabel(wanted,r.historyTotal);$('debt-history-empty').hidden=r.history.length!==0;$('debt-detail').hidden=false;
+ }catch(e){if(alive()){clearDebtDetail();if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('debt-error',e.message);}}
+ finally{if(alive()){debtBusy=false;debtControls();}}
+}
+function openDebt(kind){
+ if(!token||!canEdit||financeBusy||!$('finance-dialog').open||$('debt-dialog').open)return;
+ resetDebt();debtKind=kind;$('debt-heading').textContent=kind==='receivable'?'Cuentas por cobrar':'Cuentas por pagar';$('debt-party-heading').textContent=kind==='receivable'?'Cliente':'Proveedor';$('debt-dialog').showModal();void loadDebtList();
+}
+$('debt-receivable-open').addEventListener('click',()=>openDebt('receivable'));
+$('debt-payable-open').addEventListener('click',()=>openDebt('payable'));
+$('debt-close').addEventListener('click',()=>resetDebt());
+$('debt-dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();resetDebt();});
+$('debt-form').addEventListener('submit',e=>{e.preventDefault();void loadDebtList();});
+$('debt-form').addEventListener('input',()=>{if(!debtBusy){clearDebtList();debtControls();}});
+$('debt-clear').addEventListener('click',()=>{if(!debtBusy){$('debt-form').reset();void loadDebtList();}});
+for(const id of ['debt-prev','debt-prev-top'])$(id).addEventListener('click',()=>{if(debtFilters)void loadDebtList(Math.max(0,debtOffset-50),debtFilters);});
+for(const id of ['debt-next','debt-next-top'])$(id).addEventListener('click',()=>{if(debtFilters)void loadDebtList(debtOffset+50,debtFilters);});
+$('debt-detail-close').addEventListener('click',()=>{clearDebtDetail();debtControls();});
+$('debt-history-prev').addEventListener('click',()=>{if(debtSelected!==null)void loadDebtDetail(debtSelected,Math.max(0,debtHistoryOffset-50));});
+$('debt-history-next').addEventListener('click',()=>{if(debtSelected!==null)void loadDebtDetail(debtSelected,debtHistoryOffset+50);});

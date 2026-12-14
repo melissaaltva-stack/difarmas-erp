@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.10f.2, interfaz de cuentas por cobrar y pagar (14 diciembre 2026)
+
+- CI 49392957175, 49393333575 y 49393623735 confirmadas exitosas; 49394140044 en ejecución al consultar. Finanzas → Cuentas por cobrar / pagar: ventana compacta común, búsqueda y filtros de estado, totales del filtro, paginación superior e inferior, detalle de saldos, notas existentes e historial paginado, avisos de excesos, documento sin vínculo y pagos no conciliados. Solo lectura, administrador, limpieza de datos al cerrar/cambiar sesión y descarte de respuestas tardías. Añadidas verificaciones Edge de CxP, búsqueda, limpieza y apertura de CxC. CI de esta fase pendiente; todavía no permite abonos, pagos ni recibos. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.10f.1, consulta de cuentas por cobrar y pagar (14 diciembre 2026)
 
 - CI 49392957175 completado con éxito (motor cierre); 49393333575 y 49393623735 en ejecución. Nuevo módulo SQL/HTTP de solo lectura por cuenta administrador: CxC (total + notas débito − abonos − notas crédito) y CxP (total − pagado), vencimiento Honduras, búsqueda cliente/proveedor/documento, estado, paginación 50, detalle de historial de pagos y notas existentes por tipo y cuenta. Identifica saldo excesivo, documento sin vínculo y abonos que no coinciden con historial registrado; no inventa pagos históricos. No permite abonos, crédito, notas ni modificaciones. Smoke sintético incluye notas, vencimiento, búsqueda, historial separado por tipo, aislamiento y rollback. CI nueva pendiente; interfaz y posterior motor de abonos piloto pendientes. Producción, Testing y piloto Docker intactos.
