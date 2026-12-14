@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.10f.3, motor de abonos ficticios (14 diciembre 2026)
+
+- CI 49394140044 y 49394855551 en ejecución al consultar. Nuevo módulo SQL/HTTP separado para simular cobros y pagos parciales/totales sobre saldo consultado; libro privado por administrador y tipo de cuenta, sin tocar ERP, caja ni inventario. UUID idempotente por usuario, revisión de saldo, bloqueo de concurrencia, huella de origen, validación de documento y titular/historial, rechazo de excesos y fuentes modificadas. Efectivo y transferencia ficticios; no recibos ni conexión bancaria. Smoke SQL comprueba saldo, repetición, conflicto, aislamiento y rollback. CI pendiente, interfaz, historial visual de simulaciones y eventual integración atómica con caja ficticia siguientes. No habilita cobros reales. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.10f.2, interfaz de cuentas por cobrar y pagar (14 diciembre 2026)
 
 - CI 49392957175, 49393333575 y 49393623735 confirmadas exitosas; 49394140044 en ejecución al consultar. Finanzas → Cuentas por cobrar / pagar: ventana compacta común, búsqueda y filtros de estado, totales del filtro, paginación superior e inferior, detalle de saldos, notas existentes e historial paginado, avisos de excesos, documento sin vínculo y pagos no conciliados. Solo lectura, administrador, limpieza de datos al cerrar/cambiar sesión y descarte de respuestas tardías. Añadidas verificaciones Edge de CxP, búsqueda, limpieza y apertura de CxC. CI de esta fase pendiente; todavía no permite abonos, pagos ni recibos. Producción, Testing y Docker intactos.
