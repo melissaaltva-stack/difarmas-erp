@@ -43,7 +43,9 @@
     "native:purchase-prepare": "node native/launcher.mjs purchase-prepare",
     "native:purchase-smoke": "node native/launcher.mjs purchase-smoke",
     "native:history-prepare": "node native/launcher.mjs history-prepare",
-    "native:history-smoke": "node native/launcher.mjs history-smoke"
+    "native:history-smoke": "node native/launcher.mjs history-smoke",
+    "native:comparison-prepare": "node native/launcher.mjs comparison-prepare",
+    "native:comparison-smoke": "node native/launcher.mjs comparison-smoke"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",

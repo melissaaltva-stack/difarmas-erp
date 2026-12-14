@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.4c.2, comparador de proveedores (14 diciembre 2026)
+
+- N03.4b.1 [CI 49332803201](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49332803201) completo aprobado; historial CI 49333375724 en ejecución al consultar. Base e5e85e9ee1cd211208bc3b9567c81ab9f1c36c83, rama desktop/farmi-native-windows. Comparador aditivo de solo lectura por producto/cuenta, agrupa múltiples lotes por factura, costo ponderado de adquisición, última/anterior compra por proveedor según ID, variación y alerta visual, orden por menor último costo y paginación. API fija y consulta en Nueva compra; SQL sintético con tres facturas/dos proveedores, aislamiento y rollback, Edge. No modifica recepción ni costos, no representa ofertas actuales. CI pendiente. Multiproducto, impuestos/descuentos, alertas globales, órdenes pendientes. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.4c.1, historial de compras y costos (14 diciembre 2026)
 
 - [CI 49332803201](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49332803201): etapas SQL y unitarias aprobadas, Edge pendiente al consultar. Base c5a6ffc3fb8acdcfb6e16c5222b3be14347463a4, rama desktop/farmi-native-windows. Se añade historial independiente de solo lectura por cuenta administrativa, facturas y líneas de costo, filtros proveedor/producto/factura, paginación de 50, proyección limitada, API fija y sección de Compras. Pruebas SQL con dos cuentas, rollback y Edge tras compra. Motor transaccional anterior intacto, nuevo CI pendiente. No se incorporan compras multiproducto, alertas, comparación automática, impuestos, descuentos, pagos ni órdenes. Producción, Testing y piloto Docker intactos.

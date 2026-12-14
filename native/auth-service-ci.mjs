@@ -145,6 +145,11 @@ try{
   await page.locator('#buy-product-search').getByRole('button',{name:'Buscar',exact:true}).click();
   await page.getByRole('button',{name:'EDGE-NATIVE-001 · Producto Edge editado',exact:true}).click();
   await page.locator('#buy-product-selected').filter({hasText:'Existencias: 11'}).waitFor();
+  await page.getByRole('button',{name:'Comparar costos de proveedores',exact:true}).click();
+  await page.locator('#buy-compare-summary').filter({hasText:'1 proveedores'}).waitFor();
+  await page.locator('#buy-compare-rows').getByRole('cell',{name:'EDGE-BUY-001',exact:true}).waitFor();
+  assert.equal(await page.locator('#buy-compare-rows tr').count(),1);
+  await page.getByRole('button',{name:'Cerrar comparación',exact:true}).click();
   await page.getByLabel('Buscar proveedor para compra',{exact:true}).fill('EDGE-SUPPLIER');
   await page.locator('#buy-supplier-search').getByRole('button',{name:'Buscar',exact:true}).click();
   await page.getByRole('button',{name:'EDGE-SUPPLIER · Proveedor Edge ficticio',exact:true}).click();

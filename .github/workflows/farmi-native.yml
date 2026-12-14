@@ -74,6 +74,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node native/launcher.mjs history-smoke --synthetic-ci-diagnostic
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node native/launcher.mjs comparison-prepare
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node native/launcher.mjs comparison-smoke --synthetic-ci-diagnostic
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Install locked browser test dependencies
         run: npm run local:install
       - name: Verify native UI in Windows Edge
