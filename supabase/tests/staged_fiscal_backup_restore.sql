@@ -10,7 +10,7 @@ end $restore$;
 create temp table fiscal_restore_input(payload jsonb not null,checksum text not null);
 \copy fiscal_restore_input(payload,checksum) from '/tmp/farmi-fiscal-v2-fixture.csv' with (format csv)
 do $restore$
-declare p jsonb; digest_value text; linked record; recovered jsonb; owner_count bigint; checked_count bigint:=0;
+declare p jsonb; digest_value text; linked record; recovered jsonb; owner_count bigint; checked_count bigint:=0; workspace record; prior_returns jsonb; target_returns jsonb; return_row jsonb; return_index integer;
 begin
  if (select count(*) from pg_temp.fiscal_restore_input)<>1 then raise exception 'Exactly one backup expected';end if;
  select payload,checksum into p,digest_value from pg_temp.fiscal_restore_input;
@@ -32,8 +32,25 @@ begin
  if jsonb_array_length(p->'shared_inventory')<>1 then raise exception 'Expected one shared inventory';end if;
  select count(*) into owner_count from jsonb_populate_recordset(null::public.erp_state,p->'erp_state') e join auth.users u on u.id=e.user_id;
  if owner_count<>jsonb_array_length(p->'erp_state') or owner_count<>(select count(*) from public.erp_state) then raise exception 'Synthetic owner mapping mismatch';end if;
- update public.erp_state e set state=b.state,updated_at=b.updated_at
- from jsonb_populate_recordset(null::public.erp_state,p->'erp_state') b where e.user_id=b.user_id;
+ -- The return-line trigger deliberately checks OLD.sales and the previous
+ -- adjustment history. Restore original sales first, then append each
+ -- synthetic return in its recorded array order. Never disable a trigger.
+ for workspace in select * from jsonb_populate_recordset(null::public.erp_state,p->'erp_state') loop
+  select coalesce(e.state->'saleAdjustments','[]') into prior_returns from public.erp_state e where e.user_id=workspace.user_id;
+  target_returns:=coalesce(workspace.state->'saleAdjustments','[]');
+  if jsonb_typeof(prior_returns) is distinct from 'array' or jsonb_typeof(target_returns) is distinct from 'array' or jsonb_array_length(prior_returns)>jsonb_array_length(target_returns) then raise exception 'Unexpected synthetic return history';end if;
+  for return_index in 0..jsonb_array_length(prior_returns)-1 loop
+   if prior_returns->return_index is distinct from target_returns->return_index then raise exception 'Synthetic baseline return history differs';end if;
+  end loop;
+  update public.erp_state e set state=jsonb_set(workspace.state,'{saleAdjustments}',prior_returns),updated_at=workspace.updated_at where e.user_id=workspace.user_id;
+  for return_index in jsonb_array_length(prior_returns)..jsonb_array_length(target_returns)-1 loop
+   return_row:=target_returns->return_index;
+   prior_returns:=prior_returns||jsonb_build_array(return_row);
+   update public.erp_state e set state=jsonb_set(e.state,'{saleAdjustments}',prior_returns),updated_at=workspace.updated_at where e.user_id=workspace.user_id;
+  end loop;
+  -- Preserve the exact source representation even for a missing empty key.
+  update public.erp_state e set state=workspace.state,updated_at=workspace.updated_at where e.user_id=workspace.user_id;
+ end loop;
  update private.farmi_shared_inventory i set state=b.state,revision=b.revision,updated_at=b.updated_at
  from jsonb_populate_recordset(null::private.farmi_shared_inventory,p->'shared_inventory') b where i.singleton=b.singleton;
  if (select count(*) from public.erp_state)<>jsonb_array_length(p->'erp_state') or exists(select to_jsonb(e) from public.erp_state e except select x from jsonb_array_elements(p->'erp_state') x) or exists(select x from jsonb_array_elements(p->'erp_state') x except select to_jsonb(e) from public.erp_state e) then raise exception 'Commercial snapshot recovery mismatch';end if;
