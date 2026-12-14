@@ -253,3 +253,7 @@ Ingresos y egresos independientes de ventas, pagos o bancos. El saldo se calcula
 ## N03.10d.2 — Interfaz de movimientos de caja
 
 La ventana Caja piloto presenta saldo calculado, ingresos, egresos e historial. Registrar requiere concepto, importe y confirmación de datos ficticios. Ante resultado incierto confirma el mismo intento sin duplicarlo. No se admiten egresos mayores al saldo. Cierre y arqueo pendientes; caja real no habilitada.
+
+## N03.10e.1 — Arqueo y cierre ficticio
+
+El motor compara saldo esperado del libro con efectivo contado ficticio. Una diferencia exige motivo. Cierre transaccional, idempotente y de solo lectura posterior; se permite nueva apertura. Historial independiente del ERP y sin dinero real. Interfaz pendiente.

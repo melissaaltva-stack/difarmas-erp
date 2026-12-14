@@ -131,6 +131,28 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     if(result.invalid){reply(res,400,{error:'Filtro inválido'});return;}
     reply(res,200,result);return;
    }
+   if(req.method==='POST'&&req.url==='/erp/cash/closures'&&typeof store.cashClosures==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req);
+    if(!Number.isInteger(input.offset)||input.offset<0||input.offset>1000000||input.offset%50!==0){reply(res,400,{error:'Página inválida'});return;}
+    const result=await store.cashClosures(hash,input.offset);
+    if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    if(result.denied){reply(res,403,{error:'Operación no autorizada'});return;}
+    if(result.invalid){reply(res,400,{error:'Página inválida'});return;}
+    reply(res,200,result);return;
+   }
+   if(req.method==='POST'&&req.url==='/erp/cash/close'&&typeof store.cashShiftClose==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req);const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
+    if(input.synthetic!==true||![input.id,input.revision,input.operation].every(uuid)||typeof input.counted!=='number'||!Number.isFinite(input.counted)||input.counted<0||input.counted>1000000||Math.abs(input.counted*100-Math.round(input.counted*100))>0.000001||typeof input.reason!=='string'||input.reason.trim().length>240){reply(res,400,{error:'Arqueo ficticio inválido'});return;}
+    const result=await store.cashShiftClose(hash,input.id,input.revision,input.operation,input.counted,input.reason);
+    if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    if(result.denied){reply(res,403,{error:'Operación no autorizada'});return;}
+    if(result.missing){reply(res,404,{error:'Turno no encontrado'});return;}
+    if(result.invalid||result.reasonRequired){reply(res,400,{error:result.reasonRequired?'Indica el motivo de la diferencia':'Arqueo inválido'});return;}
+    if(result.conflict||result.closed||result.duplicateConflict||result.ledgerMismatch){reply(res,409,{error:result.ledgerMismatch?'Historial de caja no conciliado':result.closed?'Turno cerrado':result.duplicateConflict?'Operación duplicada con otros datos':'La caja cambió. Actualiza antes de continuar.'});return;}
+    reply(res,200,result);return;
+   }
    if(req.method==='POST'&&req.url==='/erp/cash/entries'&&typeof store.cashEntries==='function'){
     const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
     const input=await body(req);const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);

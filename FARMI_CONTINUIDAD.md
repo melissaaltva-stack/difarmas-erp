@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.10e.1, motor de arqueo y cierre de caja ficticia (14 diciembre 2026)
+
+- CI 49391540820 aprobada completa (Finanzas y apertura de caja); CI 49391924551 y 49392322296 superaron SQL de movimientos y siguen en ejecución al consultar. Nuevo motor de arqueo/cierre: saldo esperado calculado en servidor, efectivo contado ficticio, diferencia firmada y motivo si no coincide; verifica balance de cada entrada, revisión y bloqueo del turno, guarda cierre y marca turno cerrado en una transacción. UUID de operación y reintento idempotente; rechaza cambios tras cierre y permite nueva apertura. Historial paginado por cuenta, sin edición/borrado por gateway. Smoke incluye faltante L5, cierre exacto cero, conflictos, aislamiento, rechazo de movimientos posteriores y rollback sin cambios del ERP. HTTP preparado; interfaz y CI nueva pendientes. Sin dinero real. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.10d.2, interfaz de movimientos de caja ficticia (14 diciembre 2026)
 
 - CI 49391540820 superó etapa SQL de Finanzas y apertura, aún pendiente Edge al consultar. CI 49391924551 en SQL. Ventana Caja piloto integra ingreso/egreso, concepto, confirmación ficticia, saldo e historial paginado, valores confirmados y conciliados con PostgreSQL, revisión del turno y UUID idempotente. Ante error incierto conserva payload exacto y bloquea nuevas operaciones hasta confirmar el intento; rechazo explícito exige actualizar. Edge prueba L250.50 + L100 - L50.25 = L300.25, rechazo de egreso L400, persistencia al reabrir, separación de caja real. Nueva CI pendiente, arqueo y cierre siguientes. Producción, Testing y piloto Docker intactos.
