@@ -758,6 +758,25 @@ try{
    await page.locator('#lot-dialog').getByRole('cell',{name:'EDGE-MANUAL-LOT',exact:true}).first().waitFor();
    await page.locator('#lot-close').click();
   }
+  await page.getByRole('button',{name:'Compras',exact:true}).click();
+  await page.getByRole('button',{name:'Compras inteligentes',exact:true}).click();
+  await page.locator('#suggestions-dialog[open]').waitFor();
+  await page.locator('#suggestions-summary').filter({hasText:'Historial 60 días'}).waitFor();
+  const suggestionsRow=page.locator('#suggestions-rows tr').filter({hasText:'EDGE-MANUAL-250'});
+  await suggestionsRow.getByRole('cell',{name:'Sin ventas en el período',exact:true}).waitFor();
+  await suggestionsRow.getByRole('cell',{name:'Sin cálculo',exact:true}).waitFor();
+  assert.equal(await suggestionsRow.locator('td').nth(3).textContent(),'4');
+  assert.equal(await suggestionsRow.locator('td').nth(4).textContent(),'4');
+  await page.locator('#suggestions-query').fill('EDGE-MANUAL-250');
+  await page.locator('#suggestions-days').selectOption('90');
+  await page.locator('#suggestions-cover').fill('45');
+  const suggestionsResponse=page.waitForResponse(response=>response.url()===base+'/erp/purchase/suggestions'&&response.request().method()==='POST');
+  await page.getByRole('button',{name:'Consultar sugerencias',exact:true}).click();
+  const sr=await suggestionsResponse;assert.equal(sr.status(),200);const plan=await sr.json();
+  assert.equal(plan.days,90);assert.equal(plan.coverDays,45);assert.equal(plan.total,1);assert.equal(plan.records[0].suggested,null);
+  await page.locator('#suggestions-summary').filter({hasText:'Cobertura 45 días'}).waitFor();
+  await page.locator('#suggestions-close').click();
+  assert.equal(await page.locator('#suggestions-rows tr').count(),0);
   await page.getByRole('button',{name:'Cerrar sesión'}).click();
   await page.getByRole('heading',{name:'Iniciar sesión'}).waitFor();
   assert.equal(external.length,0,'Unexpected external request');assert.equal(errors.length,0,'Browser errors');

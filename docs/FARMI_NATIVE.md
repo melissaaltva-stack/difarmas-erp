@@ -185,3 +185,7 @@ En Órdenes de compra → Recibir orden, un producto nuevo con stock cero y sin 
 ## N03.7a — impresión comercial de compras
 
 Desde Ver solicitud / Ver orden, Imprimir solicitud / Imprimir orden abre una vista previa carta. Solo documentos guardados; la solicitud no expone costos referenciales ni ofertas. La orden verifica precios, ISV y total guardado. Imprimir documento reconsulta la revisión y abre el diálogo estándar de impresión del sistema; permite seleccionar impresora o PDF según Windows. No es factura fiscal. La impresión física requiere validación operativa.
+
+## N03.8b — Compras inteligentes
+
+Desde Nueva compra, Compras inteligentes abre una ventana independiente de planificación sin guardar compras. Ventana de ventas 30/60/90 días, cobertura objetivo 7–90 días, búsqueda y paginación. Se muestran ventas brutas, promedio diario, stock y stock apto FEFO, mínimos, órdenes pendientes y compra sugerida. Sin ventas o FEFO conciliado no se genera una cantidad. No mide aún devoluciones ni tiempo real de venta de cada lote; la fiabilidad depende del historial de facturación. No sustituye la revisión del comprador.

@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.8b, ventana de compras inteligentes (14 diciembre 2026)
+
+- Edición/historial [CI 49383065065](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49383065065) aprobado. Impresión 49383342660 aún en curso; motor de sugerencias 49383630302 superó etapa SQL, CI integral pendiente. Nueva compra → Compras inteligentes abre consulta independiente: filtros producto/código/laboratorio, 30/60/90 días (60 por defecto), cobertura 7–90 (30 por defecto), paginación, ventas, promedio, stock, apto FEFO, mínimo, pendientes, cobertura y sugerencia. No modifica compras ni inventario. Sin historial indica Sin cálculo, no cero. Edge verifica producto real sintético con 4 unidades y sin ventas, filtros y limpieza al cerrar. CI nuevo pendiente; cálculo neto de devoluciones, rotación real por lote y POS nativo aún pendientes. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.8a, motor de compras inteligentes (14 diciembre 2026)
 
 - CI edición/historial 49383065065 e impresión 49383342660 aún en ejecución al consultar. Módulo SQL/HTTP de solo lectura para administrador, ventas brutas facturadas agregadas de cuentas locales, ventanas 30/60/90 días, cobertura objetivo 7–90 días, stock FEFO no vencido, órdenes confirmadas/parciales pendientes, mínimo y cantidad sugerida redondeada al alza. Sin ventas o FEFO no emite recomendación. Paginación 50, filtros y fixture de cálculo. No mide aún devoluciones netas, tiempo real venta por lote, estacionalidad ni plazo por proveedor; POS nativo pendiente y resultados sin historial son indeterminados. CI e interfaz pendientes. Producción, Testing y piloto Docker intactos.
