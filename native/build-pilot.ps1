@@ -42,7 +42,7 @@ if ($license.PSIsContainer -or ($license.Attributes -band [IO.FileAttributes]::R
 $version=(& $node -p "process.platform+' '+process.arch+' '+process.versions.node" | Out-String).Trim()
 if ($LASTEXITCODE -ne 0 -or $version -notmatch '^win32 x64 22\.') { throw 'Node 22 x64 requerido.' }
 $sdks=(& $dotnet --list-sdks | Out-String)
-if ($LASTEXITCODE -ne 0 -or $sdks -notmatch '(?m)^8\.') { throw 'SDK .NET 8 requerido para construir el lanzador.' }
+if ($LASTEXITCODE -ne 0 -or $sdks -notmatch '(?m)^10\.') { throw 'SDK .NET 10 requerido para construir el lanzador.' }
 $name='Farmi-Native-Pilot-win-x64-'+$actual.Substring(0,12)
 $target=Join-Path $out $name
 if (Test-Path -LiteralPath $target) { throw 'Destino ya existe; no se sobrescribe.' }

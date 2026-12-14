@@ -1,3 +1,5 @@
+> **N03.17a: nuevo candidato .NET 10 LTS en revalidación.** Las aprobaciones de esta matriz corresponden al candidato histórico .NET 8, que no debe instalarse en equipos nuevos. No trasladar aprobaciones al candidato nuevo hasta CI verde.
+
 # Auditoría de aceptación Farmi Native — N03.15a
 
 Fecha de corte: 14 diciembre 2026. Rama desktop/farmi-native-windows. Exclusivamente piloto, sin datos reales. **No autorizado para operación ni distribución final.**
@@ -40,3 +42,7 @@ La revisión aprobada permanece congelada por SHA. Se agrega un workflow indepen
 ## N03.16b — construcción local aprobada
 
 CI [49407212497](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49407212497), job 152072513388, success. Checkout del candidato exacto a992c51735cc0f138c217d1bfe3e4ab2b5e3b710. Logs confirman Preview sin escritura, compilación ZIP, extracción, integridad, recibo con SHA-256 y rechazo de sobrescritura; sin programa instalado, base creada ni publicación de artefactos. El hash del ZIP temporal de CI fue 38d04885773ec98756caa430ccd2eb14fffa3adb22964bee7f7bcc21918e1f02; no usarlo como hash de otro build ni tratarlo como paquete descargable. Se añade guía CONSTRUIR_PILOTO.md; no modifica código ni candidato. Pendientes: construcción en PC/VM de ensayo, firma, autorización y 13 pruebas manuales. Sin acceso a PC física ni a un destino privado para binarios, no se puede afirmar entrega. No se publica ZIP.
+
+## N03.17a — actualización de plataforma
+
+Se migra WinForms a net10.0-windows, SDK 10 y Desktop Runtime 10. CI verifica requisitos; manifiesto incluye dotnetMajor 10 y verifica TFM y frameworks del runtimeconfig; prueba negativa con hash regenerado y TFM 8. No se modifican SQL ni base, no se distribuye paquete. Revalidación integral pendiente. El workflow de construcción congelada anterior conserva evidencia histórica; no se ejecutará de nuevo para instalar .NET 8. Se congelará un SHA nuevo solo tras éxito.

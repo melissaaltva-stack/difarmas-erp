@@ -1,3 +1,5 @@
+> **Migración .NET 10 LTS pendiente de CI:** esta guía documenta exclusivamente el candidato histórico .NET 8, retirado para nuevas instalaciones. No ejecutar sus comandos. La nueva revisión será identificada tras revalidación; no instalar .NET 8 para Farmi.
+
 # Farmi Native — construcción local del piloto
 
 Candidato congelado: a992c51735cc0f138c217d1bfe3e4ab2b5e3b710.

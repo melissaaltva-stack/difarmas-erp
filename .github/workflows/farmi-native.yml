@@ -13,6 +13,12 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
+      - name: Check supported .NET 10 SDK and desktop runtime
+        run: |
+          $sdks = dotnet --list-sdks
+          if ($LASTEXITCODE -ne 0 -or -not ($sdks -match '^10\.')) { throw 'SDK .NET 10 required' }
+          $runtimes = dotnet --list-runtimes
+          if ($LASTEXITCODE -ne 0 -or -not ($runtimes -match '^Microsoft.WindowsDesktop.App 10\.')) { throw 'Desktop Runtime .NET 10 required' }
       - name: Check native JavaScript syntax
         run: |
           node --check native/auth-service-ci.mjs

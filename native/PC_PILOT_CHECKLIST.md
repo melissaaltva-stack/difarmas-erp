@@ -1,3 +1,5 @@
+> **N03.17a:** candidato anterior .NET 8 retirado para instalaciones nuevas. Las pruebas manuales siguen pendientes y la nueva revisión .NET 10 requiere CI completo antes de ejecutarlas.
+
 # Farmi Native — protocolo de aceptación en PC piloto (N03.15c)
 
 **No ejecutar con información real.** Solo después de que CI apruebe el commit candidato y se autorice el ensayo local. Usar una PC o máquina virtual Windows independiente, con una cuenta de Windows exclusiva, sin el clúster Native previo. No copiar datos de DIFARMÁS, producción, Testing o Docker.
@@ -5,7 +7,7 @@
 ## Preparación
 
 - Registrar commit exacto y enlace de CI completada con success.
-- Windows x64, PostgreSQL 17 oficial, .NET 8 Desktop Runtime; SDK .NET 8, Git y Node 22 x64 solo para construir. La instalación no descarga ni instala PostgreSQL/.NET.
+- Windows x64, PostgreSQL 17 oficial, .NET 10 Desktop Runtime; SDK .NET 10, Git y Node 22 x64 solo para construir. La instalación no descarga ni instala PostgreSQL/.NET.
 - Construir localmente desde copia de trabajo independiente y limpia con el script build-pilot.ps1. Verificar SHA-256 del ZIP y conservar recibo. El recibo no acredita CI ni autentica al publicador; no usar paquetes de origen desconocido.
 - No subir el ZIP, credenciales, logs de datos o respaldos al repositorio público.
 
@@ -31,9 +33,9 @@ Registrar por caso: fecha, commit, resultado esperado/obtenido, aprobado/fallido
 
 ## Candidato congelado (N03.16a)
 
-- SHA: `a992c51735cc0f138c217d1bfe3e4ab2b5e3b710`
+- SHA histórico (.NET 8, no instalar): `a992c51735cc0f138c217d1bfe3e4ab2b5e3b710`
 - CI aprobada: https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49405236344
 - El candidato automatizado está aprobado; los 13 casos manuales permanecen pendientes.
-- Para construir, usar un checkout independiente del SHA exacto, no una rama que haya avanzado. Con Git, Node 22 x64 y SDK .NET 8 instalados, crear una carpeta de salida local fuera del repositorio y de cualquier instalación Farmi; identificar la licencia oficial de Node. Ejecutar `native/build-pilot.ps1 -ExpectedCommit <SHA> -OutputDirectory <ruta-absoluta-existente> -NodeLicense <ruta-absoluta-LICENSE> -Preview` y luego el mismo comando sin Preview únicamente si se aprueba la construcción local. No instalar en un equipo operativo ni ejecutar con datos reales. El script no modifica políticas de PowerShell ni distribuye archivos.
+- Para construir, usar un checkout independiente del SHA exacto, no una rama que haya avanzado. Con Git, Node 22 x64 y SDK .NET 10 instalados, crear una carpeta de salida local fuera del repositorio y de cualquier instalación Farmi; identificar la licencia oficial de Node. Ejecutar `native/build-pilot.ps1 -ExpectedCommit <SHA> -OutputDirectory <ruta-absoluta-existente> -NodeLicense <ruta-absoluta-LICENSE> -Preview` y luego el mismo comando sin Preview únicamente si se aprueba la construcción local. No instalar en un equipo operativo ni ejecutar con datos reales. El script no modifica políticas de PowerShell ni distribuye archivos.
 
 Construcción local validada en CI 49407212497 (N03.16b). Consultar `CONSTRUIR_PILOTO.md` para el procedimiento de obtención de código y generación del paquete en una carpeta independiente. Las comprobaciones manuales siguen pendientes.

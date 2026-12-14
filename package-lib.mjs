@@ -44,23 +44,30 @@ export function listPackage(root){
 }
 const digest=data=>createHash('sha256').update(data).digest('hex');
 export function describeFile(root,path){const data=safeFile(join(root,validatePath(path)));return {path,bytes:data.length,sha256:digest(data)};}
+function verifyDesktopRuntime(root){
+ const config=JSON.parse(safeFile(join(root,'Farmi.runtimeconfig.json'),1024*1024).toString('utf8')).runtimeOptions;
+ const frameworks=config?.frameworks;
+ if(config?.tfm!=='net10.0'||!Array.isArray(frameworks)||frameworks.length!==2||!['Microsoft.NETCore.App','Microsoft.WindowsDesktop.App'].every(name=>frameworks.some(f=>f.name===name&&/^10\.\d+\.\d+$/.test(f.version))))throw Error('El lanzador requiere .NET 10 Desktop.');
+}
 export function createPackageManifest(root){
+ verifyDesktopRuntime(root);
  const plan=readSchema(root).hash;
  const actual=listPackage(root);
  if(JSON.stringify(actual)!==JSON.stringify(expectedFiles(root)))throw Error('El paquete contiene archivos no autorizados o faltantes.');
  const files=actual.map(path=>describeFile(root,path));
- const m={kind:'FARMI_NATIVE_WINDOWS_PILOT',format:1,version:'0.1.0-pilot',architecture:'win-x64',nodeMajor:22,postgresMajor:17,plan,files};
+ const m={kind:'FARMI_NATIVE_WINDOWS_PILOT',format:1,version:'0.1.0-pilot',architecture:'win-x64',nodeMajor:22,postgresMajor:17,dotnetMajor:10,plan,files};
  writeFileSync(join(root,MANIFEST),JSON.stringify(m,null,2)+'\n',{flag:'wx',mode:0o600});return m;
 }
 export function verifyPackage(root){
  root=packageDir(root);const m=JSON.parse(safeFile(join(root,MANIFEST),1024*1024).toString('utf8'));
- if(m.kind!=='FARMI_NATIVE_WINDOWS_PILOT'||m.format!==1||m.version!=='0.1.0-pilot'||m.architecture!=='win-x64'||m.nodeMajor!==22||m.postgresMajor!==17||!/^[a-f0-9]{64}$/.test(m.plan)||!Array.isArray(m.files)||m.files.length<10||m.files.length>500)throw Error('Manifiesto de paquete inválido.');
- if(Object.keys(m).sort().join(',')!=='architecture,files,format,kind,nodeMajor,plan,postgresMajor,version'||m.files.some(f=>!f||Object.keys(f).sort().join(',')!=='bytes,path,sha256'||!Number.isSafeInteger(f.bytes)||f.bytes<1||typeof f.sha256!=='string'||!/^[a-f0-9]{64}$/.test(f.sha256)))throw Error('Metadatos de paquete inválidos.');
+ if(m.kind!=='FARMI_NATIVE_WINDOWS_PILOT'||m.format!==1||m.version!=='0.1.0-pilot'||m.architecture!=='win-x64'||m.nodeMajor!==22||m.postgresMajor!==17||m.dotnetMajor!==10||!/^[a-f0-9]{64}$/.test(m.plan)||!Array.isArray(m.files)||m.files.length<10||m.files.length>500)throw Error('Manifiesto de paquete inválido.');
+ if(Object.keys(m).sort().join(',')!=='architecture,dotnetMajor,files,format,kind,nodeMajor,plan,postgresMajor,version'||m.files.some(f=>!f||Object.keys(f).sort().join(',')!=='bytes,path,sha256'||!Number.isSafeInteger(f.bytes)||f.bytes<1||typeof f.sha256!=='string'||!/^[a-f0-9]{64}$/.test(f.sha256)))throw Error('Metadatos de paquete inválidos.');
  const paths=m.files.map(f=>validatePath(f.path));
  if(JSON.stringify([...paths].sort())!==JSON.stringify(expectedFiles(root)))throw Error('El paquete contiene archivos no autorizados o faltantes.');
  if(paths.includes(MANIFEST)||new Set(paths.map(s=>s.toLowerCase())).size!==paths.length||JSON.stringify([...paths,MANIFEST].sort())!==JSON.stringify(listPackage(root)))throw Error('Archivos inesperados o faltantes.');
  for(const required of ['Farmi.exe','Farmi.dll','Farmi.deps.json','Farmi.runtimeconfig.json','runtime/node.exe','runtime/LICENSE','native/launcher.mjs','native/native-lib.mjs','native/ui/index.html','native/ui/ui.css','native/ui/ui.js','local/migration-plan.json','package-lib.mjs','package-install.mjs','INSTALAR_FARMI.cmd','PREPARAR_BASE_NATIVA.cmd','CREAR_ADMIN_NATIVO.cmd'])if(!paths.includes(required))throw Error('Componente requerido ausente: '+required);
  for(const f of m.files){const got=describeFile(root,f.path);if(got.bytes!==f.bytes||got.sha256!==f.sha256)throw Error('Archivo no coincide: '+f.path);}
+ verifyDesktopRuntime(root);
  if(readSchema(root).hash!==m.plan)throw Error('Plan de instalación no coincide.');
  return m;
 }

@@ -1,3 +1,9 @@
+## Farmi Native — N03.17a, migración a .NET 10 LTS (14 diciembre 2026)
+
+- Usuario confirma migración tras aviso fin de soporte de .NET 8; PostgreSQL 17 detectado en PC, Git disponible, Node 26 existente, SDK pendiente. Cambia WinForms a net10.0-windows, SDK y runtime 10, CI comprueba ambos, manifiesto dotnetMajor 10 y runtimeconfig, prueba negativa TFM anterior. Guías del candidato histórico marcadas no instalar. SQL/DB sin cambios. CI nuevo pendiente, no entregar ni usar asistente .NET 8 previo. Tras CI verde congelar nuevo SHA y revalidar build privado, configurar Node 22 portátil sin reemplazar 26. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.16b, construcción local aprobada (14 diciembre 2026)
 
 - CI 49407212497 success sobre candidato congelado a992c51735cc0f138c217d1bfe3e4ab2b5e3b710: Preview, ZIP, extracción, SHA-256/recibo, rechazo sobrescritura, sin base/programa/publicación. Actualiza matriz y guía native/CONSTRUIR_PILOTO.md con comandos de checkout independiente y build local. No se modifica candidato ni código; el ZIP CI no se carga. Próximo: construir en equipo/VM de ensayo con requisitos, autorizar prueba, resolver firma Authenticode y completar 13 casos manuales; no hay acceso a PC física ni canal privado de binarios. No comercial/fiscal. Producción, Testing y Docker intactos.
