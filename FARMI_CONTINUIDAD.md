@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.5e.2, interfaz solicitudes de cotización (14 diciembre 2026)
+
+- Recepciones parciales [CI 49345203485](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49345203485) aprobado completo; motor solicitudes [CI 49345786043](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49345786043) en ejecución al consultar. Base af545b44426ddb545b94c875b8804bef666522a7, rama desktop/farmi-native-windows. Ventana independiente de solicitudes SC al inicio de Compras, selección de catálogo, cantidad/ISV, costo referencial no editable, fecha/notas, historial filtrable, detalle y cancelación. Edge crea/consulta/cancela solicitud de dos líneas, prueba quitar/reagregar, verifica tres órdenes previas y saldos intactos. CI pendiente; no modifica SQL. Ofertas reales, comparación y conversión, productos manuales e impresión pendientes. Sin envío externo. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.5e.1, solicitudes de cotización (14 diciembre 2026)
 
 - Recepción completa [CI 49344738402](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49344738402) aprobada; interfaz parcial [CI 49345203485](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49345203485) SQL aprobado, Edge pendiente al consultar. Base 94531e5016ebb8ee5d7053c2c8944883efd9fd94, rama desktop/farmi-native-windows. Módulo aditivo SQL/HTTP de solicitudes SC, hasta 20 productos distintos de catálogo, cantidad, ISV previsto, costo referencial servidor, fecha y notas; total cero, ningún proveedor ganador, orden, compra, stock o deuda. Consulta, detalle y cancelación, permisos y revisión; pruebas sintéticas con rollback. CI pendiente. UI, ofertas de proveedores, comparación/conversión, productos manuales e impresión pendientes. No se envían solicitudes externas. Producción, Testing y piloto Docker intactos.
