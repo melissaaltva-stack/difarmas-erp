@@ -4,18 +4,18 @@ Fecha de corte: 14 diciembre 2026. Rama desktop/farmi-native-windows. Exclusivam
 
 | Caso | Criterio de aceptación | Evidencia a la fecha | Estado |
 |---|---|---|---|
-| A01 | PostgreSQL 17 local, esquema identificado y controles de permisos | CI 49403288339: pasos SQL y reinicio anteriores al fallo de empaquetado | Aprobado en CI anterior |
-| A02 | Interfaz, autenticación e inventario en Edge sin solicitudes externas | CI 49403288339: paso Verify native UI in Windows Edge aprobado | Aprobado en CI anterior |
-| A03 | Respaldo, cifrado, importación y restauración aislada | CI 49403288339: paso Verify native local logical backup aprobado | Aprobado en CI anterior |
-| A04 | Actualización firmada, reinicio, recuperación y rechazo de contenido alterado | CI 49400827521 completo; 49403288339 Edge aprobado | Aprobado en CI anterior |
-| A05 | Compilar ejecutable, construir ZIP, instalar sin sustituir programa | CI 49402996040 y 49403288339: registros confirman compilación, paquete, copia y rechazo; paso falló por exit 1 esperado | Evidencia parcial; revalidar paso completo |
-| A06 | Inicio con Windows: clave temporal, alta/baja y rechazo de conflicto | CI 49403288339: autoprueba superada antes de la copia duplicada | Aprobación parcial; logon físico pendiente |
-| A07 | Extraer ZIP, verificar integridad y rechazar archivo alterado | Nueva prueba CI del paquete extraído y alteración sintética | Pendiente |
-| A08 | Instalación nueva, administrador único y acceso | Nueva prueba first-run-ci desde ZIP en perfil aislado | Pendiente |
-| A09 | Crear producto, cerrar HTTP y PostgreSQL, reiniciar y conservar registro | Nueva prueba first-run-ci, producto ficticio | Pendiente |
-| A10 | Inicio de sesión en Edge con solicitudes externas bloqueadas | Nueva prueba first-run-ci | Pendiente |
-| A11 | Respaldo desde instalación nueva | Nueva prueba first-run-ci | Pendiente |
-| A12 | Cierre HTTP seguro y arranque con puerto ocupado | Cierre por stdin incorporado; cierre al perder padre/error de bind añadido | Pendiente |
+| A01 | PostgreSQL 17 local, esquema identificado y controles de permisos | CI 49405236344: inicialización, SQL, reinicio y permisos | Aprobado en CI |
+| A02 | Interfaz, autenticación e inventario en Edge sin solicitudes externas | CI 49405236344: HTTP y Edge aprobados | Aprobado en CI |
+| A03 | Respaldo, cifrado, importación y restauración aislada | CI 49405236344: respaldo lógico, cifrado, restauración; pruebas unitarias aprobadas | Aprobado en CI |
+| A04 | Actualización firmada, reinicio, recuperación y rechazo de contenido alterado | CI 49400827521 y 49405236344: actualización y recuperación UI firmada de ensayo | Aprobado en CI (UI piloto) |
+| A05 | Compilar ejecutable, construir ZIP, instalar sin sustituir programa | CI 49405236344: compilación, instalación, rechazo de duplicado y ZIP | Aprobado en CI |
+| A06 | Inicio con Windows: clave temporal, alta/baja y rechazo de conflicto | CI 49405236344: autoprueba temporal HKCU | Aprobado en CI; logon físico pendiente |
+| A07 | Extraer ZIP, verificar integridad y rechazar archivo alterado | CI 49405236344: ZIP extraído, rechazo de alteración, extras y metadatos inesperados | Aprobado en CI |
+| A08 | Instalación nueva, administrador único y acceso | CI 49405236344: first-run-ci, instalación nueva y administrador único | Aprobado en CI |
+| A09 | Crear producto, cerrar HTTP y PostgreSQL, reiniciar y conservar registro | CI 49405236344: producto persistente tras cierre y reinicio | Aprobado en CI |
+| A10 | Inicio de sesión en Edge con solicitudes externas bloqueadas | CI 49405236344: acceso en Edge con solicitudes externas bloqueadas | Aprobado en CI; desconexión física pendiente |
+| A11 | Respaldo desde instalación nueva | CI 49405236344: respaldo de instalación nueva verificado | Aprobado en CI |
+| A12 | Cierre HTTP seguro y arranque con puerto ocupado | CI 49405236344: cierre HTTP y rechazo de puerto ocupado | Aprobado en CI |
 | A13 | Tarea de respaldo Windows realmente registrada, ejecutada y retirada | XML y ejecución manual aprobados; no registra tarea real CI | Pendiente en PC piloto |
 | A14 | Reinicio físico Windows, icono, asistente y apertura/impresión física | Sin evidencia de PC real | Pendiente |
 | A15 | Distribución privada, firma de código, origen verificable | No se publica ZIP ni artefactos en repositorio público | Bloqueado hasta definir canal y firma |
@@ -30,3 +30,9 @@ CI 49404231202 y 49404598706 en curso al consultar; pasos de sintaxis y unitario
 ## N03.15c — preparación reproducible del candidato
 
 CI 49404231202, 49404598706 y 49404928612 en curso al consultar; ninguna concluyó instalación completa. Sin nuevos fallos finales confirmados. Se añade build-pilot.ps1 (build-only, revisión exacta, checkout limpio, destino nuevo separado, ZIP verificado tras extracción y recibo SHA-256 sin afirmar firma/CI), y PC_PILOT_CHECKLIST.md con 13 casos manuales y reglas de aceptación. No se ejecutó el script en Windows ni se distribuyó ZIP. La aprobación exige CI verde y prueba física; no confundir construcción con autorización operativa.
+
+## N03.16a — candidato automatizado aprobado y congelado
+
+Candidato exacto: `a992c51735cc0f138c217d1bfe3e4ab2b5e3b710`. CI [49405236344](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49405236344), éxito, 29/29 unitarias y 21 etapas exitosas (diagnóstico de fallo omitido por condición). CI 49404928612 también exitosa, sobre revisión previa. Logs confirman: puerto ajeno respetado, cierre HTTP conserva PostgreSQL, manifiesto/archivo extra rechazados, instalación nueva, persistencia, acceso local en Edge y respaldo verificado. A01–A12 con evidencia automatizada; A13–A15 conservan bloqueos manuales/de distribución y A16 no operativo. La prueba física y autorización de piloto no se sustituyen por CI.
+
+La revisión aprobada permanece congelada por SHA. Se agrega un workflow independiente de construcción local (sin DB, instalación o publicación), checkout explícito del SHA aprobado y comprobación de recibo y hash del ZIP. Pendiente resultado de esa construcción. Repositorio público: no se cargan artefactos, paquetes ni claves. El ZIP de CI anterior fue temporal, no existe descarga privada. SHA-256 verifica integridad, no firma de autor.

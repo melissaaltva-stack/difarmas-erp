@@ -28,3 +28,10 @@
 | M13 | Cerrar lanzador con operación de preparación/respaldo activa | Cierre bloqueado; normal cierra HTTP y conserva PostgreSQL | Pendiente |
 
 Registrar por caso: fecha, commit, resultado esperado/obtenido, aprobado/fallido, evidencia sin contraseñas ni datos reales. Si un caso falla, conservar los datos, no borrar perfiles ni reinstalar a ciegas. No considerar el piloto autorizado para ventas reales: operación fiscal SAR, pagos y caja son funciones de ensayo, no certificadas. No se realizará distribución final hasta autorización y canal privado.
+
+## Candidato congelado (N03.16a)
+
+- SHA: `a992c51735cc0f138c217d1bfe3e4ab2b5e3b710`
+- CI aprobada: https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49405236344
+- El candidato automatizado está aprobado; los 13 casos manuales permanecen pendientes.
+- Para construir, usar un checkout independiente del SHA exacto, no una rama que haya avanzado. Con Git, Node 22 x64 y SDK .NET 8 instalados, crear una carpeta de salida local fuera del repositorio y de cualquier instalación Farmi; identificar la licencia oficial de Node. Ejecutar `native/build-pilot.ps1 -ExpectedCommit <SHA> -OutputDirectory <ruta-absoluta-existente> -NodeLicense <ruta-absoluta-LICENSE> -Preview` y luego el mismo comando sin Preview únicamente si se aprueba la construcción local. No instalar en un equipo operativo ni ejecutar con datos reales. El script no modifica políticas de PowerShell ni distribuye archivos.

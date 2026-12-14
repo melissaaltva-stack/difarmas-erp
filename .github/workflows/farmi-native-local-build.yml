@@ -1,0 +1,47 @@
+name: Farmi Native private local build validation
+on:
+  push:
+    branches: ['desktop/farmi-native-windows']
+    paths:
+      - '.github/workflows/farmi-native-local-build.yml'
+permissions:
+  contents: read
+jobs:
+  local-build:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    env:
+      FARMI_CANDIDATE: 'a992c51735cc0f138c217d1bfe3e4ab2b5e3b710'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 'a992c51735cc0f138c217d1bfe3e4ab2b5e3b710'
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Validate frozen candidate build privately (no upload)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'farmi-private-build-check'
+          New-Item -ItemType Directory -Path $out -ErrorAction Stop | Out-Null
+          $license = Join-Path (Split-Path (Get-Command node.exe).Source -Parent) 'LICENSE'
+          $data = Join-Path $env:LOCALAPPDATA 'DIFARMAS-FarmiNativePilot-v1'
+          $program = Join-Path $env:LOCALAPPDATA 'DIFARMAS-FarmiNativeProgram-v1'
+          if ((Test-Path -LiteralPath $data) -or (Test-Path -LiteralPath $program)) { throw 'Unexpected installation in runner' }
+          & ./native/build-pilot.ps1 -ExpectedCommit $env:FARMI_CANDIDATE -OutputDirectory $out -NodeLicense $license -Preview
+          if (@(Get-ChildItem -LiteralPath $out -Force).Count -ne 0) { throw 'Preview wrote output' }
+          & ./native/build-pilot.ps1 -ExpectedCommit $env:FARMI_CANDIDATE -OutputDirectory $out -NodeLicense $license
+          $name = 'Farmi-Native-Pilot-win-x64-' + $env:FARMI_CANDIDATE.Substring(0,12)
+          $folder = Join-Path $out $name
+          $zip = Join-Path $folder ($name + '.zip')
+          $receipt = Get-Content -LiteralPath (Join-Path $folder 'build-receipt.json') -Raw | ConvertFrom-Json
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($receipt.commit -ne $env:FARMI_CANDIDATE -or $receipt.sha256 -ne $hash -or $receipt.bytes -ne (Get-Item -LiteralPath $zip).Length -or $receipt.published -ne $false -or $receipt.installed -ne $false -or $receipt.codeSigned -ne $false -or $receipt.ciCertified -ne $false) { throw 'Invalid build receipt' }
+          $blocked = $false
+          try { & ./native/build-pilot.ps1 -ExpectedCommit $env:FARMI_CANDIDATE -OutputDirectory $out -NodeLicense $license -Preview } catch { $blocked = $true }
+          if (-not $blocked -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) { throw 'Overwrite protection failed' }
+          if ((Test-Path -LiteralPath $data) -or (Test-Path -LiteralPath $program)) { throw 'Build created installation' }
+          Write-Output 'Frozen candidate local build and receipt verified. No installed program, data, or artifact publication.'
+          exit 0

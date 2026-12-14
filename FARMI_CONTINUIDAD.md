@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.16a, candidato congelado y construcción privada local (14 diciembre 2026)
+
+- Candidato aprobado exacto a992c51735cc0f138c217d1bfe3e4ab2b5e3b710; CI 49405236344 y 49404928612 success, 29/29 unitarias y 21 etapas exitosas. Actualiza matriz A01–A12 con evidencia, A13–A15 requieren PC físico/canal/firma, A16 no operativo. Nuevo workflow de construcción local sin base/instalación/publicación, checkout del SHA congelado, preview, ZIP, recibo y SHA-256, rechazo de sobrescritura; resultado pendiente. Repositorio público confirmado: no upload ni release. Siguiente verificar construcción y efectuar 13 casos de PC piloto con datos ficticios y autorización; no instalador descargable ni firma Authenticode. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.15c, candidato reproducible y protocolo de PC piloto (14 diciembre 2026)
 
 - CI 49404231202, 49404598706 y 49404928612 en ejecución; todavía no llegaron a instalación completa al consultar. Sin nuevos fallos finales confirmados. Añade native/build-pilot.ps1: SHA esperado, checkout limpio, requisitos SDK/Node, vista previa, construcción local aislada, ZIP extraído verificado, recibo SHA-256, destino nuevo fuera del repo/programa/datos; no instala ni publica. native/PC_PILOT_CHECKLIST.md detalla 13 casos físicos y evidencia. Script no ejecutado en Windows en esta revisión; no hay ZIP descargable, firma ni autorización operativa. Próximo comprobar CI final, corregir fallos y autorizar ensayo privado solo tras evidencia. Producción, Testing y Docker intactos.
