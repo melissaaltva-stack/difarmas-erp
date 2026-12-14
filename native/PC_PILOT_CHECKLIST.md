@@ -35,3 +35,5 @@ Registrar por caso: fecha, commit, resultado esperado/obtenido, aprobado/fallido
 - CI aprobada: https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49405236344
 - El candidato automatizado está aprobado; los 13 casos manuales permanecen pendientes.
 - Para construir, usar un checkout independiente del SHA exacto, no una rama que haya avanzado. Con Git, Node 22 x64 y SDK .NET 8 instalados, crear una carpeta de salida local fuera del repositorio y de cualquier instalación Farmi; identificar la licencia oficial de Node. Ejecutar `native/build-pilot.ps1 -ExpectedCommit <SHA> -OutputDirectory <ruta-absoluta-existente> -NodeLicense <ruta-absoluta-LICENSE> -Preview` y luego el mismo comando sin Preview únicamente si se aprueba la construcción local. No instalar en un equipo operativo ni ejecutar con datos reales. El script no modifica políticas de PowerShell ni distribuye archivos.
+
+Construcción local validada en CI 49407212497 (N03.16b). Consultar `CONSTRUIR_PILOTO.md` para el procedimiento de obtención de código y generación del paquete en una carpeta independiente. Las comprobaciones manuales siguen pendientes.

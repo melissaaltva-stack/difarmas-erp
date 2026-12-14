@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.16b, construcción local aprobada (14 diciembre 2026)
+
+- CI 49407212497 success sobre candidato congelado a992c51735cc0f138c217d1bfe3e4ab2b5e3b710: Preview, ZIP, extracción, SHA-256/recibo, rechazo sobrescritura, sin base/programa/publicación. Actualiza matriz y guía native/CONSTRUIR_PILOTO.md con comandos de checkout independiente y build local. No se modifica candidato ni código; el ZIP CI no se carga. Próximo: construir en equipo/VM de ensayo con requisitos, autorizar prueba, resolver firma Authenticode y completar 13 casos manuales; no hay acceso a PC física ni canal privado de binarios. No comercial/fiscal. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.16a, candidato congelado y construcción privada local (14 diciembre 2026)
 
 - Candidato aprobado exacto a992c51735cc0f138c217d1bfe3e4ab2b5e3b710; CI 49405236344 y 49404928612 success, 29/29 unitarias y 21 etapas exitosas. Actualiza matriz A01–A12 con evidencia, A13–A15 requieren PC físico/canal/firma, A16 no operativo. Nuevo workflow de construcción local sin base/instalación/publicación, checkout del SHA congelado, preview, ZIP, recibo y SHA-256, rechazo de sobrescritura; resultado pendiente. Repositorio público confirmado: no upload ni release. Siguiente verificar construcción y efectuar 13 casos de PC piloto con datos ficticios y autorización; no instalador descargable ni firma Authenticode. Producción, Testing y Docker intactos.
