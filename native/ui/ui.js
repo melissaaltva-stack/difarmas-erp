@@ -2158,6 +2158,7 @@ function debtControls(){
  for(const el of $('debt-dialog').querySelectorAll('button,input,select'))el.disabled=debtBusy;
  for(const id of ['debt-prev','debt-prev-top'])$(id).disabled=debtBusy||debtOffset===0;
  for(const id of ['debt-next','debt-next-top'])$(id).disabled=debtBusy||debtOffset+50>=debtTotal;
+ $('debt-trial-history-open').disabled=debtBusy||debtSelected===null;
  $('debt-trial-open').disabled=debtBusy||!debtTrialEligible||debtSelected===null;
  $('debt-history-prev').disabled=debtBusy||debtHistoryOffset===0;
  $('debt-history-next').disabled=debtBusy||debtHistoryOffset+50>=debtHistoryTotal;
@@ -2169,7 +2170,7 @@ function clearDebtList(){
  clearDebtDetail();debtOffset=0;debtTotal=0;debtFilters=null;$('debt-results').hidden=true;$('debt-rows').replaceChildren();$('debt-empty').hidden=true;for(const id of ['debt-outstanding','debt-overdue','debt-review'])$(id).textContent='—';for(const id of ['debt-page','debt-page-top','debt-status'])$(id).textContent='';error('debt-error','');
 }
 function resetDebt(){
- resetDebtTrial();debtVersion++;debtBusy=false;debtKind=null;if($('debt-dialog').open)$('debt-dialog').close();$('debt-form').reset();clearDebtList();debtControls();
+ resetDebtTrialHistory();resetDebtTrial();debtVersion++;debtBusy=false;debtKind=null;if($('debt-dialog').open)$('debt-dialog').close();$('debt-form').reset();clearDebtList();debtControls();
 }
 function verifyDebtRecord(a){
  if(!a||!Number.isSafeInteger(a.id)||a.id<1||typeof a.party!=='string'||!a.party.trim()||!Object.hasOwn(debtLabels,a.status)||typeof a.documentLinked!=='boolean'||![a.total,a.paid,a.creditNotes,a.debitNotes,a.balance,a.excess].every(financeAmountValid))throw Error('Registro de cuenta no verificable.');
@@ -2327,3 +2328,72 @@ $('debt-trial-form').addEventListener('input',()=>{if(!debtTrialPending&&!debtTr
 $('debt-trial-exact').addEventListener('click',()=>{if(debtTrialView&&!debtTrialBusy&&!debtTrialPending&&debtTrialView.balance<=1000000){$('debt-trial-amount').value=debtTrialView.balance.toFixed(2);$('debt-trial-confirm').checked=false;debtTrialControls();}});
 $('debt-trial-form').addEventListener('submit',e=>{e.preventDefault();void submitDebtTrial();});
 $('debt-trial-retry').addEventListener('click',()=>void submitDebtTrial(true));
+
+ 
+// N03.10f.5: immutable synthetic history.
+let trialHistCtx=null,trialHistBusy=false,trialHistVersion=0,trialHistOffset=0,trialHistTotal=0,trialHistSelected=null;
+const th=id=>$('debt-trial-history-'+id);
+function trialHistControls(){
+ for(const el of th('dialog').querySelectorAll('button'))el.disabled=trialHistBusy;
+ for(const id of ['prev','prev-top'])th(id).disabled=trialHistBusy||trialHistOffset===0;
+ for(const id of ['next','next-top'])th(id).disabled=trialHistBusy||trialHistOffset+50>=trialHistTotal;
+}
+function clearTrialHistDetail(){trialHistSelected=null;th('detail').hidden=true;th('values').replaceChildren();}
+function clearTrialHistList(){
+ clearTrialHistDetail();trialHistOffset=0;trialHistTotal=0;th('results').hidden=true;th('rows').replaceChildren();th('empty').hidden=true;
+ for(const id of ['paid','count'])th(id).textContent='—';
+ for(const id of ['status','page','page-top'])th(id).textContent='';
+ error('debt-trial-history-error','');
+}
+function resetDebtTrialHistory(){
+ trialHistVersion++;trialHistCtx=null;trialHistBusy=false;if(th('dialog').open)th('dialog').close();
+ th('party').textContent='';clearTrialHistList();trialHistControls();
+}
+function verifyTrialHistEnvelope(r,ctx){
+ if(!r||r.mode!=='synthetic-debt-history'||r.realPaymentsEnabled!==false||r.writesEnabled!==false||r.kind!==ctx.kind||r.accountId!==ctx.id)throw Error('Historial ficticio no confirmado.');
+}
+function verifyTrialHistPayment(p,ctx){
+ if(!p||p.synthetic!==true||p.kind!==ctx.kind||p.accountId!==ctx.id||!Number.isSafeInteger(p.id)||p.id<1||typeof p.operation!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(p.operation)||!['Efectivo','Transferencia'].includes(p.method)||typeof p.reference!=='string'||typeof p.occurredAt!=='string'||!Number.isFinite(Date.parse(p.occurredAt))||![p.amount,p.balanceBefore,p.balanceAfter].every(financeAmountValid)||p.amount<=0||debtTrialCents(p.balanceBefore)-debtTrialCents(p.amount)!==debtTrialCents(p.balanceAfter))throw Error('Registro ficticio no conciliado.');
+}
+function trialHistAlive(ctx,version,session){return ctx===trialHistCtx&&version===trialHistVersion&&session===generation&&debtKind===ctx.kind&&debtSelected===ctx.id&&$('debt-dialog').open&&th('dialog').open;}
+async function loadTrialHist(wanted=0){
+ if(!token||!canEdit||!trialHistCtx||trialHistBusy||!th('dialog').open)return;
+ const ctx=trialHistCtx,version=trialHistVersion,session=generation,alive=()=>trialHistAlive(ctx,version,session);
+ clearTrialHistList();trialHistBusy=true;trialHistControls();th('status').textContent='Consultando historial ficticio…';
+ try{
+  const r=await request('/erp/finance/debt-trial-history',{method:'POST',body:{kind:ctx.kind,id:ctx.id,offset:wanted,payment:null}});
+  if(!alive())return;verifyTrialHistEnvelope(r,ctx);
+  if(r.offset!==wanted||!financeCountValid(r.total)||!financeAmountValid(r.simulatedPaid)||!Array.isArray(r.records)||r.records.length!==Math.min(50,Math.max(0,r.total-wanted)))throw Error('Página de historial no confirmada.');
+  r.records.forEach(p=>verifyTrialHistPayment(p,ctx));
+  if(r.records.some((p,i)=>i>0&&p.id>=r.records[i-1].id))throw Error('Orden de historial no verificable.');
+  for(const p of r.records){const tr=row([cashDate(p.occurredAt),p.method,p.reference||'—',money(p.amount),money(p.balanceAfter)]),td=document.createElement('td');td.append(orderButton('Ver abono ficticio',()=>void loadTrialHistDetail(p)));tr.append(td);th('rows').append(tr);}
+  trialHistOffset=wanted;trialHistTotal=r.total;th('paid').textContent=money(r.simulatedPaid);th('count').textContent=String(r.total);
+  th('page').textContent=th('page-top').textContent=debtPageLabel(wanted,r.total);th('empty').hidden=r.records.length!==0;th('status').textContent='Historial ficticio · Solo lectura';th('results').hidden=false;
+ }catch(e){if(alive()){clearTrialHistList();if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('debt-trial-history-error',e.message);}}
+ finally{if(alive()){trialHistBusy=false;trialHistControls();}}
+}
+async function loadTrialHistDetail(expected){
+ if(!token||!canEdit||!trialHistCtx||trialHistBusy||!th('dialog').open)return;
+ const ctx=trialHistCtx,version=trialHistVersion,session=generation,alive=()=>trialHistAlive(ctx,version,session);
+ clearTrialHistDetail();error('debt-trial-history-error','');trialHistBusy=true;trialHistControls();
+ try{
+  const r=await request('/erp/finance/debt-trial-history',{method:'POST',body:{kind:ctx.kind,id:ctx.id,offset:0,payment:expected.id}});
+  if(!alive())return;verifyTrialHistEnvelope(r,ctx);verifyTrialHistPayment(r.payment,ctx);const p=r.payment;
+  if(JSON.stringify(p)!==JSON.stringify(expected))throw Error('El registro no coincide con el historial. Actualiza la consulta.');
+  for(const [label,value] of [['Registro ficticio','#'+p.id],['Operación',p.operation],['Fecha (Honduras)',cashDate(p.occurredAt)],['Método',p.method],['Referencia',p.reference||'—'],['Importe',money(p.amount)],['Saldo anterior',money(p.balanceBefore)],['Saldo posterior',money(p.balanceAfter)]]){
+   const div=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;div.append(dt,dd);th('values').append(div);
+  }
+  trialHistSelected=p;th('detail').hidden=false;
+ }catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('debt-trial-history-error',e.message);}}
+ finally{if(alive()){trialHistBusy=false;trialHistControls();}}
+}
+th('open').addEventListener('click',()=>{
+ if(!token||!canEdit||debtBusy||debtSelected===null||!$('debt-dialog').open)return;
+ resetDebtTrialHistory();trialHistCtx={kind:debtKind,id:debtSelected};th('party').textContent=$('debt-detail-title').textContent;th('dialog').showModal();void loadTrialHist();
+});
+th('close').addEventListener('click',()=>{if(!trialHistBusy)resetDebtTrialHistory();});
+th('dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();if(!trialHistBusy)resetDebtTrialHistory();});
+th('refresh').addEventListener('click',()=>void loadTrialHist());
+for(const id of ['prev','prev-top'])th(id).addEventListener('click',()=>void loadTrialHist(Math.max(0,trialHistOffset-50)));
+for(const id of ['next','next-top'])th(id).addEventListener('click',()=>void loadTrialHist(trialHistOffset+50));
+th('detail-close').addEventListener('click',clearTrialHistDetail);

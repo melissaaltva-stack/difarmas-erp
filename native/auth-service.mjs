@@ -131,6 +131,17 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     if(result.invalid){reply(res,400,{error:'Filtro inválido'});return;}
     reply(res,200,result);return;
    }
+   if(req.method==='POST'&&req.url==='/erp/finance/debt-trial-history'&&typeof store.debtTrialHistory==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req);const id=v=>Number.isSafeInteger(v)&&v>0;
+    if(!['receivable','payable'].includes(input.kind)||!id(input.id)||!Number.isInteger(input.offset)||input.offset<0||input.offset>1000000||input.offset%50!==0||(input.payment!==null&&!id(input.payment))){reply(res,400,{error:'Consulta de historial ficticio inválida'});return;}
+    const result=await store.debtTrialHistory(hash,input.kind,input.id,input.offset,input.payment);
+    if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    if(result.denied){reply(res,403,{error:'Operación no autorizada'});return;}
+    if(result.invalid){reply(res,400,{error:'Consulta inválida'});return;}
+    if(result.missing){reply(res,404,{error:'Abono ficticio no encontrado'});return;}
+    reply(res,200,result);return;
+   }
    if(req.method==='POST'&&req.url==='/erp/finance/debt-trial'&&typeof store.debtTrial==='function'){
     const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
     const input=await body(req);const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);

@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.10f.5, historial de abonos ficticios (14 diciembre 2026)
+
+- CI 49395277620 y 49395745237 en ejecución al consultar. Consulta inmutable por administrador, cuenta y tipo; 50 registros por página, totales, fecha Honduras, método, referencia, saldo anterior/posterior y operación. Ventana separada desde detalle de CxC/CxP, consulta de detalle nuevamente autorizada, limpieza por sesión. Smoke SQL con 51 registros, paginación, aislamiento y rollback; Edge consulta abono ficticio de transferencia. CI pendiente. Siguiente impresión de recibos ficticios; caja aún independiente. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.10f.4, ventana de abonos ficticios (14 diciembre 2026)
 
 - CI 49394140044 aprobada, 49394855551 y 49395277620 en ejecución al consultar. Desde detalle de CxC/CxP abre cobro/pago ficticio con saldo original, abonos simulados, saldo disponible y resultado proyectado, importe exacto, efectivo/transferencia, referencia ficticia y confirmación. Solo administrador y cuentas elegibles; servidor revalida saldo y vínculo. UUID único, reintento exacto ante respuesta incierta, bloqueo de cierre durante intento pendiente, limpieza por sesión. Después del abono muestra registro confirmado y vuelve a consultar saldo piloto. Pruebas Edge añadidas para transferencia parcial, validación y conservación de cuenta original; CI pendiente. Historial de simulaciones e impresión siguientes. No toca caja real ni piloto, ERP o inventario. Producción, Testing y Docker intactos.

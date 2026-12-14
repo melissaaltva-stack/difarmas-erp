@@ -968,6 +968,12 @@ try{
   const trialAfter=await ciApi('/erp/finance/debt-trial',{action:'view',synthetic:true,kind:'payable',id:trialCandidate.id});assert.equal(trialAfter.status,200);const trialState=await trialAfter.json();assert.equal(trialState.paymentCount,1);assert.equal(trialState.simulatedPaid,0.01);assert.equal(Math.round(trialState.balance*100),Math.round(trialInitial.balance*100)-1);
   const originalDebt=await ciApi('/erp/finance/debts',debtQuery);assert.deepEqual(await originalDebt.json(),debtData);
   await page.locator('#debt-trial-close').click();assert.equal(await page.locator('#debt-trial-result-values').textContent(),'');assert.equal(await page.locator('#debt-trial-balance').textContent(),'—');
+  const trialHistoryApi=await ciApi('/erp/finance/debt-trial-history',{kind:'payable',id:trialCandidate.id,offset:0,payment:null});assert.equal(trialHistoryApi.status,200);const trialHistoryData=await trialHistoryApi.json();assert.equal(trialHistoryData.total,1);assert.equal(trialHistoryData.simulatedPaid,0.01);
+  await page.locator('#debt-trial-history-open').click();await page.locator('#debt-trial-history-results').waitFor();
+  assert.equal(await page.locator('#debt-trial-history-paid').textContent(),'L 0.01');assert.equal(await page.locator('#debt-trial-history-rows tr').count(),1);
+  await page.getByRole('button',{name:'Ver abono ficticio',exact:true}).click();await page.locator('#debt-trial-history-detail').waitFor();
+  assert.ok((await page.locator('#debt-trial-history-values').textContent()).includes('EDGE-FICTICIO'));
+  await page.locator('#debt-trial-history-close').click();assert.equal(await page.locator('#debt-trial-history-values').textContent(),'');assert.equal(await page.locator('#debt-trial-history-rows').textContent(),'');
   await page.locator('#debt-query').fill('NO_MATCH_FARMI_7cb3');assert.equal(await page.locator('#debt-results').isHidden(),true);assert.equal(await page.locator('#debt-detail').isHidden(),true);
   await page.locator('#debt-form').getByRole('button',{name:'Consultar',exact:true}).click();await page.locator('#debt-empty').waitFor();
   await page.locator('#debt-clear').click();await page.locator('#debt-results').waitFor();assert.equal(await page.locator('#debt-rows tr').count(),debtData.records.length);
