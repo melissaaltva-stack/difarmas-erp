@@ -3,9 +3,10 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes,randomUUID } from 'node:crypto';
 import {hashPassword,normalizeUsername,tokenDigest} from './auth-core.mjs';
-import {localBackupRoot,createLocalBackup,verifyBackup,backupNames} from './backup-lib.mjs';
+import {localBackupRoot,createLocalBackup,verifyBackup,backupNames,archiveDigest} from './backup-lib.mjs';
+import {RESTORE_PORT,verifyRestoreIdentity,restoreRolesSql,PILOT_TABLES,REQUIRED_TABLES,fingerprintSql,verifyFingerprint} from './restore-lib.mjs';
 import {createAuthService,SERVICE_HOST,SERVICE_PORT} from './auth-service.mjs';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, lstatSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, lstatSync, realpathSync, mkdtempSync, copyFileSync, rmSync, constants } from 'node:fs';
 import { join, dirname, resolve, isAbsolute } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -1015,7 +1016,69 @@ function backupVerify(){
  console.log('Respaldo verificado: '+m.id+' · '+m.bytes+' bytes. Verificación de archivo, no de restauración.');
 }
 
+
+function backupRestoreCheck(){
+ const ctx=backupContext(),name=process.argv[3]&&process.argv[3]!=='--compare-synthetic-source'?process.argv[3]:backupNames(ctx.root)[0];
+ if(!name)throw Error('No hay respaldos locales.');
+ const compare=process.argv.includes('--compare-synthetic-source');
+ if(compare&&!(process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'))throw Error('Comparación con origen permitida solo en CI sintética.');
+ const m=verifyBackup(ctx.root,name,ctx.listArchive);
+ if(m.plan!==ctx.plan)throw Error('El respaldo corresponde a otro plan; requiere restaurador compatible.');
+ // Fresh private directory, no user-supplied target and no existing cluster.
+ const sandbox=mkdtempSync(join(home,'restore-check-')),rd=join(sandbox,'pgdata'),pwdFile=join(sandbox,'restore-password'),archive=join(sandbox,'database.dump');
+ let initialized=false,report=null;
+ const password=randomBytes(32).toString('hex');
+ const conn=['--no-password','-h',HOST,'-p',String(RESTORE_PORT),'-U',OWNER];
+ const authEnv={PGPASSWORD:password,PGCONNECT_TIMEOUT:'5'};
+ const localSql=(db,sql)=>run('psql',['-X',...conn,'-d',db,'-v','ON_ERROR_STOP=1','-qAt','-f','-'],{input:sql,extraEnv:authEnv,timeout:120000}).stdout.trim();
+ const assertRestore=()=>verifyRestoreIdentity(JSON.parse(localSql('postgres',serverIdentitySql)),realpathSync(rd),realpathSync(data));
+ try{
+  copyFileSync(join(ctx.root,name,m.archive),archive,constants.COPYFILE_EXCL);
+  const copied=archiveDigest(archive);if(copied.bytes!==m.bytes||copied.sha256!==m.sha256)throw Error('El respaldo cambió durante la copia.');
+  writeFileSync(pwdFile,password+'\n',{mode:0o600,flag:'wx'});
+  run('initdb',['-D',rd,'--username='+OWNER,'--auth=scram-sha-256','--pwfile='+pwdFile,'--encoding=UTF8','--locale=C']);initialized=true;
+  run('pg_ctl',['start','-D',rd,'-l',join(sandbox,'restore.log'),'-w','-t','60','-o','-h 127.0.0.1 -p '+RESTORE_PORT],{stdio:postgresStartStdio(),timeout:90000});
+  assertRestore();
+  localSql('postgres',restoreRolesSql+'\ncreate database '+DATABASE+';');
+  assertRestore();
+  run('pg_restore',['--exit-on-error','--single-transaction',...conn,'--dbname',DATABASE,archive],{extraEnv:authEnv,timeout:900000});
+  assertRestore();
+  if(localSql(DATABASE,'select plan_sha256 from farmi_native.installation where singleton;')!==m.plan)throw Error('Plan recuperado no coincide.');
+  const guard=localSql(DATABASE,"select case when exists(select 1 from private.farmi_shared_inventory where singleton) and not has_table_privilege('authenticated','public.erp_state','UPDATE') and not exists(select 1 from pg_roles where rolname in ('anon','authenticated','service_role','farmi_native_auth_gateway','farmi_native_auth_service') and rolcanlogin) and exists(select 1 from pg_trigger where tgname='farmi_local_no_cai' and not tgisinternal) then 1 else 0 end;");
+  if(guard!=='1')throw Error('Controles restaurados incompletos.');
+  const fingerprints={};
+  for(const table of PILOT_TABLES){
+   const exists=localSql(DATABASE,"select case when to_regclass('"+table+"') is null then 0 else 1 end;");
+   if(exists!=='1'){if(REQUIRED_TABLES.includes(table))throw Error('Tabla requerida no recuperada.');continue;}
+   fingerprints[table]=verifyFingerprint(JSON.parse(localSql(DATABASE,fingerprintSql(table))));
+  }
+  if(compare){
+   // CI is quiescent after the synthetic browser test; never compare a changing live source.
+   identity();
+   for(const table of PILOT_TABLES){
+    const exists=psql(DATABASE,"select case when to_regclass('"+table+"') is null then 0 else 1 end;")==='1';
+    if(exists!==Object.hasOwn(fingerprints,table))throw Error('Inventario de tablas recuperadas distinto.');
+    if(exists){const src=verifyFingerprint(JSON.parse(psql(DATABASE,fingerprintSql(table))));if(src.count!==fingerprints[table].count||src.sha256!==fingerprints[table].sha256)throw Error('Huella de origen y restauración distinta: '+table);}
+   }
+  }
+  report={kind:'FARMI_NATIVE_RESTORE_CHECK',version:1,backupId:m.id,archiveSha256:m.sha256,verifiedAt:new Date().toISOString(),isolated:true,sourceCompared:compare,applicationLoginVerified:false,operationalReplacement:false,tables:fingerprints};
+ }finally{
+  // Stop exclusively the disposable directory. Never delete a possibly running cluster.
+  if(initialized){
+   const status=run('pg_ctl',['status','-D',rd],{allowed:[0,3]}).status;
+   if(status===0)run('pg_ctl',['stop','-D',rd,'-m','fast','-w','-t','60']);
+   if(run('pg_ctl',['status','-D',rd],{allowed:[0,3]}).status!==3)throw Error('No se confirmó la detención del clúster aislado; directorio conservado.');
+  }
+  rmSync(sandbox,{recursive:true,force:true});
+ }
+ if(!report)throw Error('Restauración no confirmada.');
+ identity();
+ const evidence=join(ctx.root,m.id,'restore-proof-'+randomUUID()+'.json');
+ writeFileSync(evidence,JSON.stringify(report,null,2)+'\n',{mode:0o600,flag:'wx'});
+ console.log('Restauración aislada verificada: '+m.id+' · '+Object.keys(report.tables).length+' tablas comprobadas.'+(compare?' Huellas de origen sintético iguales.':' No se comparó con una base activa.')+' Base original intacta.');
+}
+
 async function main(){
- switch(command){case 'start':start();break;case 'status':status();break;case 'stop':stop();break;case 'smoke':smoke();break;case 'auth-prepare':authPrepare();break;case 'auth-smoke':authSmoke();break;case 'auth-service-prepare':servicePrepare();break;case 'auth-admin':await createAdmin();break;case 'auth-serve':serveAuth();break;case 'ui-prepare':uiPrepare();break;case 'ui-smoke':uiSmoke();break;case 'ui-serve':serveAuth(true);break;case 'inventory-search-prepare':inventorySearchPrepare();break;case 'inventory-search-smoke':inventorySearchSmoke();break;case 'catalog-prepare':catalogPrepare();break;case 'catalog-smoke':catalogSmoke();break;case 'lot-prepare':lotPrepare();break;case 'lot-smoke':lotSmoke();break;case 'adjustment-prepare':adjustmentPrepare();break;case 'adjustment-smoke':adjustmentSmoke();break;case 'directory-prepare':directoryPrepare();break;case 'directory-smoke':directorySmoke();break;case 'purchase-prepare':purchasePrepare();break;case 'purchase-smoke':purchaseSmoke();break;case 'history-prepare':historyPrepare();break;case 'history-smoke':historySmoke();break;case 'comparison-prepare':comparisonPrepare();break;case 'comparison-smoke':comparisonSmoke();break;case 'multi-purchase-prepare':multiPurchasePrepare();break;case 'multi-purchase-smoke':multiPurchaseSmoke();break;case 'priced-purchase-prepare':pricedPurchasePrepare();break;case 'priced-purchase-smoke':pricedPurchaseSmoke();break;case 'initial-purchase-prepare':initialPurchasePrepare();break;case 'initial-purchase-smoke':initialPurchaseSmoke();break;case 'purchase-order-prepare':purchaseOrderPrepare();break;case 'purchase-order-smoke':purchaseOrderSmoke();break;case 'order-receipt-prepare':orderReceiptPrepare();break;case 'order-receipt-smoke':orderReceiptSmoke();break;case 'partial-receipt-prepare':partialReceiptPrepare();break;case 'partial-receipt-smoke':partialReceiptSmoke();break;case 'purchase-request-prepare':purchaseRequestPrepare();break;case 'purchase-request-smoke':purchaseRequestSmoke();break;case 'purchase-offer-prepare':purchaseOfferPrepare();break;case 'purchase-offer-smoke':purchaseOfferSmoke();break;case 'offer-convert-prepare':offerConvertPrepare();break;case 'offer-convert-smoke':offerConvertSmoke();break;case 'manual-request-prepare':manualRequestPrepare();break;case 'manual-request-smoke':manualRequestSmoke();break;case 'request-link-prepare':requestLinkPrepare();break;case 'request-link-smoke':requestLinkSmoke();break;case 'initial-order-prepare':initialOrderPrepare();break;case 'initial-order-smoke':initialOrderSmoke();break;case 'offer-edit-prepare':offerEditPrepare();break;case 'offer-edit-smoke':offerEditSmoke();break;case 'offer-history-prepare':offerHistoryPrepare();break;case 'suggestions-prepare':suggestionsPrepare();break;case 'suggestions-smoke':suggestionsSmoke();break;case 'pos-preview-prepare':posPreviewPrepare();break;case 'pos-preview-smoke':posPreviewSmoke();break;case 'pos-trial-prepare':posTrialPrepare();break;case 'pos-trial-smoke':posTrialSmoke();break;case 'standard-trial-prepare':standardTrialPrepare();break;case 'standard-trial-smoke':standardTrialSmoke();break;case 'trial-rounding-prepare':trialRoundingPrepare();break;case 'trial-rounding-smoke':trialRoundingSmoke();break;case 'sales-history-prepare':salesHistoryPrepare();break;case 'sales-history-smoke':salesHistorySmoke();break;case 'fiscal-draft-prepare':fiscalDraftPrepare();break;case 'fiscal-draft-smoke':fiscalDraftSmoke();break;case 'fiscal-store-prepare':fiscalStorePrepare();break;case 'fiscal-store-smoke':fiscalStoreSmoke();break;case 'fiscal-audit-prepare':fiscalAuditPrepare();break;case 'fiscal-audit-smoke':fiscalAuditSmoke();break;case 'finance-overview-prepare':financeOverviewPrepare();break;case 'finance-overview-smoke':financeOverviewSmoke();break;case 'cash-shift-prepare':cashShiftPrepare();break;case 'cash-shift-smoke':cashShiftSmoke();break;case 'cash-entries-prepare':cashEntriesPrepare();break;case 'cash-entries-smoke':cashEntriesSmoke();break;case 'cash-closing-prepare':cashClosingPrepare();break;case 'cash-closing-smoke':cashClosingSmoke();break;case 'debt-accounts-prepare':debtAccountsPrepare();break;case 'debt-accounts-smoke':debtAccountsSmoke();break;case 'debt-trial-prepare':debtTrialPrepare();break;case 'debt-trial-smoke':debtTrialSmoke();break;case 'debt-trial-history-prepare':debtTrialHistoryPrepare();break;case 'debt-trial-history-smoke':debtTrialHistorySmoke();break;case 'debt-trial-cash-prepare':debtTrialCashPrepare();break;case 'debt-trial-cash-smoke':debtTrialCashSmoke();break;case 'debt-trial-cash-link-prepare':debtTrialCashLinkPrepare();break;case 'backup-create':backupCreate();break;case 'backup-daily':backupCreate(true);break;case 'backup-verify':backupVerify();break;case 'sales-ci-record':salesCiRecord();break;default:throw new Error('Comando de piloto no reconocido.');}
+ switch(command){case 'start':start();break;case 'status':status();break;case 'stop':stop();break;case 'smoke':smoke();break;case 'auth-prepare':authPrepare();break;case 'auth-smoke':authSmoke();break;case 'auth-service-prepare':servicePrepare();break;case 'auth-admin':await createAdmin();break;case 'auth-serve':serveAuth();break;case 'ui-prepare':uiPrepare();break;case 'ui-smoke':uiSmoke();break;case 'ui-serve':serveAuth(true);break;case 'inventory-search-prepare':inventorySearchPrepare();break;case 'inventory-search-smoke':inventorySearchSmoke();break;case 'catalog-prepare':catalogPrepare();break;case 'catalog-smoke':catalogSmoke();break;case 'lot-prepare':lotPrepare();break;case 'lot-smoke':lotSmoke();break;case 'adjustment-prepare':adjustmentPrepare();break;case 'adjustment-smoke':adjustmentSmoke();break;case 'directory-prepare':directoryPrepare();break;case 'directory-smoke':directorySmoke();break;case 'purchase-prepare':purchasePrepare();break;case 'purchase-smoke':purchaseSmoke();break;case 'history-prepare':historyPrepare();break;case 'history-smoke':historySmoke();break;case 'comparison-prepare':comparisonPrepare();break;case 'comparison-smoke':comparisonSmoke();break;case 'multi-purchase-prepare':multiPurchasePrepare();break;case 'multi-purchase-smoke':multiPurchaseSmoke();break;case 'priced-purchase-prepare':pricedPurchasePrepare();break;case 'priced-purchase-smoke':pricedPurchaseSmoke();break;case 'initial-purchase-prepare':initialPurchasePrepare();break;case 'initial-purchase-smoke':initialPurchaseSmoke();break;case 'purchase-order-prepare':purchaseOrderPrepare();break;case 'purchase-order-smoke':purchaseOrderSmoke();break;case 'order-receipt-prepare':orderReceiptPrepare();break;case 'order-receipt-smoke':orderReceiptSmoke();break;case 'partial-receipt-prepare':partialReceiptPrepare();break;case 'partial-receipt-smoke':partialReceiptSmoke();break;case 'purchase-request-prepare':purchaseRequestPrepare();break;case 'purchase-request-smoke':purchaseRequestSmoke();break;case 'purchase-offer-prepare':purchaseOfferPrepare();break;case 'purchase-offer-smoke':purchaseOfferSmoke();break;case 'offer-convert-prepare':offerConvertPrepare();break;case 'offer-convert-smoke':offerConvertSmoke();break;case 'manual-request-prepare':manualRequestPrepare();break;case 'manual-request-smoke':manualRequestSmoke();break;case 'request-link-prepare':requestLinkPrepare();break;case 'request-link-smoke':requestLinkSmoke();break;case 'initial-order-prepare':initialOrderPrepare();break;case 'initial-order-smoke':initialOrderSmoke();break;case 'offer-edit-prepare':offerEditPrepare();break;case 'offer-edit-smoke':offerEditSmoke();break;case 'offer-history-prepare':offerHistoryPrepare();break;case 'suggestions-prepare':suggestionsPrepare();break;case 'suggestions-smoke':suggestionsSmoke();break;case 'pos-preview-prepare':posPreviewPrepare();break;case 'pos-preview-smoke':posPreviewSmoke();break;case 'pos-trial-prepare':posTrialPrepare();break;case 'pos-trial-smoke':posTrialSmoke();break;case 'standard-trial-prepare':standardTrialPrepare();break;case 'standard-trial-smoke':standardTrialSmoke();break;case 'trial-rounding-prepare':trialRoundingPrepare();break;case 'trial-rounding-smoke':trialRoundingSmoke();break;case 'sales-history-prepare':salesHistoryPrepare();break;case 'sales-history-smoke':salesHistorySmoke();break;case 'fiscal-draft-prepare':fiscalDraftPrepare();break;case 'fiscal-draft-smoke':fiscalDraftSmoke();break;case 'fiscal-store-prepare':fiscalStorePrepare();break;case 'fiscal-store-smoke':fiscalStoreSmoke();break;case 'fiscal-audit-prepare':fiscalAuditPrepare();break;case 'fiscal-audit-smoke':fiscalAuditSmoke();break;case 'finance-overview-prepare':financeOverviewPrepare();break;case 'finance-overview-smoke':financeOverviewSmoke();break;case 'cash-shift-prepare':cashShiftPrepare();break;case 'cash-shift-smoke':cashShiftSmoke();break;case 'cash-entries-prepare':cashEntriesPrepare();break;case 'cash-entries-smoke':cashEntriesSmoke();break;case 'cash-closing-prepare':cashClosingPrepare();break;case 'cash-closing-smoke':cashClosingSmoke();break;case 'debt-accounts-prepare':debtAccountsPrepare();break;case 'debt-accounts-smoke':debtAccountsSmoke();break;case 'debt-trial-prepare':debtTrialPrepare();break;case 'debt-trial-smoke':debtTrialSmoke();break;case 'debt-trial-history-prepare':debtTrialHistoryPrepare();break;case 'debt-trial-history-smoke':debtTrialHistorySmoke();break;case 'debt-trial-cash-prepare':debtTrialCashPrepare();break;case 'debt-trial-cash-smoke':debtTrialCashSmoke();break;case 'debt-trial-cash-link-prepare':debtTrialCashLinkPrepare();break;case 'backup-create':backupCreate();break;case 'backup-daily':backupCreate(true);break;case 'backup-verify':backupVerify();break;case 'backup-restore-check':backupRestoreCheck();break;case 'sales-ci-record':salesCiRecord();break;default:throw new Error('Comando de piloto no reconocido.');}
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});

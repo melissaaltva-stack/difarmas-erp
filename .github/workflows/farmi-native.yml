@@ -25,7 +25,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check native/backup-lib.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - run: node --test native/native.test.mjs native/auth.test.mjs native/auth-service.test.mjs native/backup-lib.test.mjs
+          node --check native/restore-lib.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - run: node --test native/native.test.mjs native/auth.test.mjs native/auth-service.test.mjs native/backup-lib.test.mjs native/restore-lib.test.mjs
       - name: Native PostgreSQL 17 initialization and migration
         run: node native/launcher.mjs start
       - name: Verify native SQL access and rollback
@@ -233,6 +235,8 @@ jobs:
           node native/launcher.mjs backup-daily
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node native/launcher.mjs backup-verify
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node native/launcher.mjs backup-restore-check --compare-synthetic-source
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Show safe native startup diagnostics (synthetic runner only)
         if: failure()

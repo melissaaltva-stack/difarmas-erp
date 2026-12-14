@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.11b, restauración aislada de verificación (14 diciembre 2026)
+
+- CI 49397251317, 49397524364, 49397887896 aún en ejecución al consultar. Comando backup-restore-check: valida copia local y huella, copia a directorio temporal privado, initdb PostgreSQL 17 con credencial efímera y puerto 56434, verifica identidad antes de SQL/pg_restore, recrea roles NOLOGIN, restaura en transacción, valida plan y permisos, calcula huellas de tablas principales y registra evidencia separada; detiene y elimina solo clúster temporal. CI sintética compara huellas de origen en reposo y restauración; pruebas unitarias de identidad, roles y nombres permitidos. No es recuperación operativa completa, no habilita login ni sustituye base, no restaura roles globales/credenciales originales. CI pendiente. Próximo N03.11c programación diaria Windows; cifrado, copia externa y restauración operativa aún pendientes. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.11a, núcleo de respaldos locales (14 diciembre 2026)
 
 - CI 49397251317 y 49397524364 en ejecución al consultar; recibos 49396521052 aprobados previamente. Implementa backup-create, backup-daily (una copia por fecha Honduras) y backup-verify: pg_dump custom de base local PostgreSQL 17 identificada, directorio protegido, publicación de paquete temporal, tamaño SHA-256 y catálogo pg_restore, bloqueo entre comandos, sin eliminación de copias completadas. Unit tests de fecha, idempotencia, corrupción, rutas y fallos; CI Windows crea y verifica copia sintética después de Edge, sin subir archivos. No está cifrado; incluye base y datos sensibles, no roles globales, secretos de conexión ni archivos de instalación. No equivale a restauración verificada, programación automática aún pendiente. Siguiente N03.11b restauración aislada y N03.11c programación Windows. Producción, Testing y Docker intactos.
