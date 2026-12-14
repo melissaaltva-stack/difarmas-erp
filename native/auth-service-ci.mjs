@@ -894,6 +894,18 @@ try{
   await page.locator('#pos-receipt-close').click();
   await page.locator('#pos-history-close').click();
   await page.locator('#pos-close').click();
+  await page.getByRole('button',{name:'Finanzas',exact:true}).click();
+  await page.locator('#finance-results').waitFor();
+  assert.equal(await page.locator('#finance-sales-count').textContent(),'1 ventas piloto');
+  assert.equal(await page.locator('#finance-sales-total').textContent(),await page.locator('#finance-sales-transfer').textContent());
+  assert.equal(await page.locator('#finance-sales-cash').textContent(),'L 0.00');
+  assert.equal(await page.locator('#finance-cash-balance').textContent(),'No conciliado');
+  const financeEnd=await page.locator('#finance-end').inputValue(),financeStart=await page.locator('#finance-start').inputValue();
+  const fin=await ciApi('/erp/finance/overview',{start:financeStart,end:financeEnd});assert.equal(fin.status,200);const amounts=await fin.json();assert.equal(amounts.salesTrial.total,ciSale.total);assert.equal(amounts.cashBalance,null);assert.ok(amounts.purchases.total>0);assert.ok(amounts.payables.outstanding>0);
+  await page.locator('#finance-start').fill('1900-01-01');assert.equal(await page.locator('#finance-results').isHidden(),true);
+  await page.locator('#finance-query').click();await page.locator('#finance-error').filter({hasText:'Período inválido'}).waitFor();
+  await page.locator('#finance-today').click();await page.locator('#finance-results').waitFor();
+  await page.locator('#finance-close').click();assert.equal(await page.locator('#finance-sales-total').textContent(),'—');
   await fetch(base+'/auth/logout',{method:'POST',headers:ciHeaders});
   await page.getByRole('button',{name:'Cerrar sesión'}).click();
   await page.getByRole('heading',{name:'Iniciar sesión'}).waitFor();

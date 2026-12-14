@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.10b, interfaz de Finanzas (14 diciembre 2026)
+
+- CI 49389684896 aprobada (interfaz fiscal persistente); CI auditoría 49389964809/49390242192 y resumen 49390622693 en curso al consultar. Ventana Finanzas exclusiva de administrador, período hoy/mes/fechas personalizadas, consulta PostgreSQL, ventas piloto y pagos ficticios, compras por método, cuentas por pagar actuales de todas las fechas y saldo vencido, indicador de sobrepago; caja explícitamente no conciliada. Verifica conciliación de importes proyectados, limpia resultados al cambiar filtros/cerrar, no modifica registros. Edge comprueba venta sintética registrada, transferencia, compras/deudas, período inválido y limpieza. Nueva CI pendiente. Siguiente libro de caja piloto separado y apertura/ingresos/egresos/cierre. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.10a, resumen financiero de solo lectura (14 diciembre 2026)
 
 - Inicia Finanzas: módulo SQL/HTTP por cuenta administrador, período de hasta 366 días y fecha Honduras, ventas exclusivamente nativeTrial separadas de compras registradas por método, ISV de ventas y cuentas por pagar vigentes de todas las fechas (saldo y vencido). No representa caja conciliada, flujo real, utilidad neta ni libro fiscal; cashBalance=null. No altera registros. Excluye estados de cancelación conocidos y valida importes en centavos; datos históricos incompatibles fallan cerrados. Fixture sintético separado de ventas, compras y deudas, período, exclusión de ventas no piloto/anuladas, aislamiento, rollback. CI anteriores aún en curso al consultar; CI nueva pendiente. Siguiente interfaz de Finanzas y posteriormente libro de caja separado, sin usar importes piloto como efectivo real. Producción, Testing y piloto Docker intactos.

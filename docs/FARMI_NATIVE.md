@@ -233,3 +233,7 @@ Desde Configuración fiscal → Historial de cambios fiscales, se consultan even
 ## N03.10a — Finanzas: resumen de registros
 
 El resumen por período y cuenta separa ventas piloto, compras registradas y saldo actual de proveedores (todas las fechas). No es saldo de caja ni estado de resultados. La fecha es local de Honduras y las operaciones de consulta no modifican datos. Interfaz y libro de caja pendientes.
+
+## N03.10b — Interfaz Finanzas
+
+Finanzas presenta ventas piloto y compras registradas del período, métodos de pago y cuentas por pagar actuales (todas las fechas). Permite hoy, mes o rango personalizado. Los importes no son caja conciliada ni dinero real; no modifica registros. El libro de caja será un módulo separado.
