@@ -257,8 +257,28 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify native desktop startup (synthetic database only)
         run: node native/desktop-ci.mjs
-      - name: Build Windows desktop launcher (framework-dependent)
-        run: dotnet build native/desktop/Farmi.csproj -c Release
+      - name: Build and verify Windows offline package (not uploaded)
+        run: |
+          $published = Join-Path $env:RUNNER_TEMP 'farmi-native-publish'
+          $package = Join-Path $env:RUNNER_TEMP 'farmi-native-package'
+          dotnet publish native/desktop/Farmi.csproj -c Release --no-self-contained -o "$published"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $nodeLicense = Join-Path (Split-Path (Get-Command node.exe).Source -Parent) 'LICENSE'
+          node native/package-build.mjs "$published" "$package" "$nodeLicense"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & (Join-Path $package 'runtime\node.exe') (Join-Path $package 'package-install.mjs') --verify
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & (Join-Path $package 'runtime\node.exe') (Join-Path $package 'package-install.mjs') --install
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installed = Join-Path $env:LOCALAPPDATA 'DIFARMAS-FarmiNativeProgram-v1'
+          & (Join-Path $installed 'runtime\node.exe') (Join-Path $installed 'package-install.mjs') --verify
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & (Join-Path $installed 'runtime\node.exe') (Join-Path $installed 'native\launcher.mjs') status
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & (Join-Path $package 'runtime\node.exe') (Join-Path $package 'package-install.mjs') --install
+          if ($LASTEXITCODE -eq 0) { throw 'Existing program was overwritten' }
+          Compress-Archive -Path (Join-Path $package '*') -DestinationPath (Join-Path $env:RUNNER_TEMP 'Farmi-Native-Pilot-win-x64.zip')
+          Write-Output 'Package assembled locally in disposable runner; no artifact uploaded.'
       - name: Show safe native startup diagnostics (synthetic runner only)
         if: failure()
         run: |

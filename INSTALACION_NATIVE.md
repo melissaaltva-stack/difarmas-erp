@@ -1,0 +1,10 @@
+# Instalación piloto Farmi Native para Windows x64
+
+Requisitos previos: Windows x64, PostgreSQL 17 oficial instalado en la ruta predeterminada `C:\Program Files\PostgreSQL\17\bin`, Microsoft .NET 8 Desktop Runtime x64. No requiere Docker. Node 22 x64 se incluye con su licencia. El programa abre la interfaz en el navegador local; no es aún un ERP operativo certificado.
+
+1. Obtén el paquete mediante un canal privado y confiable del responsable de versiones. El manifiesto SHA-256 detecta daños, no autentica al publicador; el ejecutable no tiene firma Authenticode en esta etapa. No ejecutes un paquete de origen desconocido.
+2. Extrae todos los archivos. Ejecuta `INSTALAR_FARMI.cmd`. Instala únicamente los archivos del programa en `%LOCALAPPDATA%\DIFARMAS-FarmiNativeProgram-v1` sin modificar la base. No se sobrescribe una instalación anterior.
+3. Si no existe base Native, abre la carpeta instalada y ejecuta `PREPARAR_BASE_NATIVA.cmd`. Luego ejecuta `CREAR_ADMIN_NATIVO.cmd` una sola vez; conserva la contraseña de forma segura. Para una base existente compatible, omite ambos pasos. No uses estos comandos para una base de producción/Testing/Docker.
+4. Ejecuta `Farmi.exe` en la carpeta instalada. Opcionalmente, desde PowerShell ejecuta `CREAR_ACCESO_DIRECTO.ps1` para crear un acceso directo (no sobrescribe). Si la política de ejecución bloquea el script, consulta a tu administrador; no se modifica la política automáticamente.
+
+La base permanece en `%LOCALAPPDATA%\DIFARMAS-FarmiNativePilot-v1`; el programa y sus datos están separados. No se implementa desinstalación, actualización del binario, instalación automática de PostgreSQL/.NET ni recuperación de instalaciones incompletas. La preparación nueva y la interfaz gráfica deben validarse en Windows real. No se proporciona un instalador firmado ni se publica un paquete en el repositorio público.

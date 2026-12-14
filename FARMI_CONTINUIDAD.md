@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.13b, paquete de instalación Windows por usuario (14 diciembre 2026)
+
+- CI 49401292479 y 49401883259 en ejecución al consultar. Empaquetado Windows x64: dotnet publish framework-dependent, Node 22 + licencia, archivos Native y SQL del plan explícitos, manifiesto SHA-256 y comprobación completa. Instalador por usuario copia a directorio Program separado del clúster Pilot, rechaza sobrescritura, no prepara/modifica DB; comandos independientes para preparar base nueva y crear admin, script de acceso directo opcional. CI arma ZIP local, verifica copia, instala en runner sintético, verifica estado y rechazo de reinstalación. Repositorio público confirmado: no se publica ZIP ni artefactos. Requiere PostgreSQL 17 y .NET 8 Desktop previos; sin firma Authenticode, instalador monolítico, prueba GUI/instalación nueva ni descarga confirmada. Siguiente N03.13c validación y refinamiento de instalación/arranque inicial. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.13a, lanzador de escritorio Windows (14 diciembre 2026)
 
 - CI 49400827521 y 49401292479 en ejecución al consultar. Proyecto WinForms .NET 8 Farmi.exe (framework-dependent), instancia por SID, inicia Node empaquetado de ruta fija, espera señal del servicio propio antes de abrir localhost, cierre solo de proceso HTTP sin matar PostgreSQL. desktop-prepare explícito solo nueva instalación, secuencia de módulos desde CI, admin separado; desktop-run verifica instalación existente y plan, inicia clúster identificado, no crea DB ni migra, valida módulos y usa recuperación UI. CI añade prueba de arranque desde PostgreSQL detenido, rechazo de reinicialización, salud HTTP y compilación GUI. No se generó instalador ni ejecutable descargable confirmado, no se empaquetaron runtimes ni se probó GUI/instalación nueva. Próximo N03.13b empaquetado y preparación de instalador Windows, revisar CI. Producción, Testing y Docker intactos.
