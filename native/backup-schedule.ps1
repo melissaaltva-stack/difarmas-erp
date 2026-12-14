@@ -3,7 +3,9 @@
 param(
  [ValidateSet('Preview','Install','Status','Remove')][string]$Action='Status',
  [ValidatePattern('^(?:[01]\d|2[0-3]):[0-5]\d$')][string]$At='18:00',
- [string]$PgBin=$env:FARMI_PG_BIN
+ [string]$PgBin=$env:FARMI_PG_BIN,
+ [string]$NodeExe,
+ [switch]$Desktop
 )
 $ErrorActionPreference='Stop'
 if ($env:OS -ne 'Windows_NT') { throw 'Windows requerido.' }
@@ -28,17 +30,27 @@ function Find-Task {
 }
 if ($Action -eq 'Status' -or $Action -eq 'Remove') {
  $task=Find-Task
- if ($null -eq $task) { Write-Output 'Respaldo programado no instalado.'; return }
+ if ($null -eq $task) { if ($Desktop) { Write-Output 'FARMI_BACKUP_NOT_REGISTERED' } else { Write-Output 'Respaldo programado no instalado.' }; return }
  if ($Action -eq 'Remove') {
   if ($task.State -eq 'Running') { throw 'Hay un respaldo en ejecución; no se retira la tarea.' }
   Unregister-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Confirm:$false -ErrorAction Stop
   Write-Output 'Tarea retirada. Los respaldos permanecen intactos.'; return
  }
  $info=Get-ScheduledTaskInfo -TaskName $taskName -TaskPath $taskPath
+ if ($Desktop) {
+  $state=[string]$task.State
+  if ($state -eq 'Disabled') { Write-Output 'FARMI_BACKUP_DISABLED' }
+  elseif ($state -eq 'Running') { Write-Output 'FARMI_BACKUP_RUNNING' }
+  elseif ($state -eq 'Ready' -or $state -eq 'Queued') { Write-Output 'FARMI_BACKUP_REGISTERED' }
+  else { Write-Output 'FARMI_BACKUP_UNKNOWN' }
+  Write-Output ('FARMI_BACKUP_RESULT='+$info.LastTaskResult)
+  return
+ }
  [pscustomobject]@{TaskName=$taskName;State=$task.State;LastRun=$info.LastRunTime;LastResult=$info.LastTaskResult;NextRun=$info.NextRunTime}
  return
 }
-$node=(Get-Command node.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+$node=$NodeExe
+if ([string]::IsNullOrWhiteSpace($node)) { $node=(Get-Command node.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source }
 $launcher=Join-Path $PSScriptRoot 'launcher.mjs'
 $working=Split-Path -Parent $PSScriptRoot
 $homeDir=Join-Path $env:LOCALAPPDATA 'DIFARMAS-FarmiNativePilot-v1'

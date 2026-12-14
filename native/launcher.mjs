@@ -298,6 +298,7 @@ function serveAuth(withUi=false,recoverUi=false,onReady=null){
  server.on('error',()=>{console.error('No se pudo abrir el puerto local de autenticación.');process.exitCode=1;});
  server.listen(SERVICE_PORT,SERVICE_HOST,()=>{console.log('Autenticación Farmi Native: http://'+SERVICE_HOST+':'+SERVICE_PORT+' (piloto local).');if(onReady)onReady();});
  for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>server.close());
+ return server;
 }
 function uiModule(){
  const sql=readFileSync(join(root,'native','ui-schema.sql'),'utf8').replace(/\r\n/g,'\n');
@@ -1208,7 +1209,17 @@ function desktopRun(){
  if(!running())run('pg_ctl',['start','-D',data,'-l',log,'-w','-t','60','-o','-h 127.0.0.1 -p 56432'],{stdio:postgresStartStdio(),timeout:90000});
  identity();validate(m.plan);serviceCheck();
  posTrialValidate();standardTrialValidate();trialRoundingValidate();
- serveAuth(true,true,()=>console.log('FARMI_DESKTOP_READY'));
+ const server=serveAuth(true,true,()=>console.log('FARMI_DESKTOP_READY'));
+ // Parent launcher can request HTTP shutdown; PostgreSQL is not stopped.
+ let pending='';
+ process.stdin.setEncoding('utf8');
+ process.stdin.on('data',chunk=>{
+  pending+=chunk;if(pending.length>128){pending='';return;}
+  if(pending.split(/\r?\n/).slice(0,-1).includes('FARMI_DESKTOP_STOP')){
+   process.stdin.pause();process.stdin.removeAllListeners('data');
+   server.close(()=>{process.stdin.destroy();});
+  }else if(pending.includes('\n'))pending=pending.slice(pending.lastIndexOf('\n')+1);
+ });
 }
 
 async function main(){

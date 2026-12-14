@@ -21,3 +21,7 @@ Farmi.exe permite preparar la base nueva y el primer administrador en una sola a
 ## Inicio opcional con Windows (N03.14a)
 
 En Farmi.exe instalado, una vez que el servicio está verificado, se habilita la casilla Iniciar con Windows. Desactivada inicialmente; registra únicamente el valor propio en HKCU Run con la ruta absoluta de Farmi.exe y --autostart. Rechaza valores ajenos y permite desactivar el propio aunque falle la base. Al iniciar sesión, Farmi arranca minimizado y no abre el navegador; utiliza Abrir Farmi en la ventana de la barra de tareas. No ejecuta como SYSTEM, no inicia antes del login, no prepara bases nuevas ni crea administradores automáticamente. CI prueba lectura/escritura/retiro y conflictos en clave temporal, no modifica Run ni simula un inicio de sesión real. Pendiente validar la interacción gráfica y reinicio físico.
+
+## Respaldos y cierre (N03.14b)
+
+Botón Respaldos en lanzador disponible tras arranque validado. Consulta tarea propia, permite confirmar programación diaria 18:00 con reintentos o retirarla, usa Node empaquetado y PowerShell del sistema sin modificar política. No habilita por defecto. El cierre normal solicita al proceso HTTP propio terminar por stdin y espera confirmación; deja PostgreSQL activo. Si no confirma, conserva la ventana para reintentar. CI verifica cierre HTTP y base aún disponible; prueba de tarea sigue sin registrar tarea real. Corrección del paso de CI: rechazo previsto de duplicado se evalúa con Start-Process y se termina con exit 0 solo tras verificaciones/ZIP. Pruebas y GUI pendientes.

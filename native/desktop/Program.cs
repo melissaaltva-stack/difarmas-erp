@@ -34,6 +34,9 @@ internal sealed class LauncherForm : Form
     private readonly Button retry = new() { Text = "Reintentar", Enabled = false, AutoSize = true };
     private readonly Button setup = new() { Text = "Preparar Farmi", Visible = false, AutoSize = true };
     private readonly CheckBox startup = new() { Text = "Iniciar con Windows", AutoSize = true, Enabled = false };
+    private readonly Button backups = new() { Text = "Respaldos", AutoSize = true, Enabled = false };
+    private bool stopping;
+    private bool backupBusy;
     private readonly bool automaticLaunch;
     private bool refreshingStartup;
     private Process? service;
@@ -63,22 +66,43 @@ internal sealed class LauncherForm : Form
         };
         var close = new Button { Text = "Cerrar", AutoSize = true }; buttons.Controls.Add(close);
         var options = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 34, Padding = new Padding(12, 4, 12, 4) };
-        options.Controls.Add(startup);
+        options.Controls.Add(startup); options.Controls.Add(backups);
+        backups.Click += async (_, _) => await BackupSettings();
         Controls.Add(status); Controls.Add(buttons); Controls.Add(options); Controls.Add(heading);
         startup.CheckedChanged += (_, _) => ChangeStartup();
         open.Click += (_, _) => OpenBrowser();
         retry.Click += (_, _) => StartService();
         close.Click += (_, _) => Close();
         Shown += (_, _) => { RefreshStartup(); StartService(); };
-        FormClosing += (_, e) =>
+        FormClosing += async (_, e) =>
         {
-            if (preparing)
+            if (closing) return;
+            if (preparing || backupBusy)
             {
                 e.Cancel = true;
-                MessageBox.Show("La preparación está en curso. No cierres el programa mientras se crean los datos.", "Farmi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Hay una operación local en curso. Espera a que termine antes de cerrar Farmi.", "Farmi", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
-            closing = true; StopOwnedService();
+            if (service != null && !service.HasExited)
+            {
+                e.Cancel = true;
+                if (stopping) return;
+                stopping = true; open.Enabled = false; backups.Enabled = false;
+                status.Text = "Cerrando el servicio local de forma segura…";
+                var child = service;
+                try
+                {
+                    await child.StandardInput.WriteLineAsync("FARMI_DESKTOP_STOP");
+                    await child.StandardInput.FlushAsync();
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                    await child.WaitForExitAsync(timeout.Token);
+                    closing = true; child.Dispose(); service = null; Close();
+                }
+                catch { status.Text = "No se confirmó el cierre. Los datos se conservan; vuelve a intentar."; open.Enabled = ready; backups.Enabled = ready; }
+                finally { stopping = false; }
+                return;
+            }
+            closing = true; service?.Dispose(); service = null;
         };
     }
     private void OnUi(Action action)
@@ -88,10 +112,10 @@ internal sealed class LauncherForm : Form
     }
     private void StartService()
     {
-        if (preparing || (service != null && !service.HasExited)) return;
+        if (preparing || stopping || backupBusy || (service != null && !service.HasExited)) return;
         setup.Visible = false;
         RefreshStartup();
-        service?.Dispose(); service = null; ready = false; open.Enabled = false; retry.Enabled = false;
+        service?.Dispose(); service = null; ready = false; open.Enabled = false; retry.Enabled = false; backups.Enabled = false;
         status.Text = "Iniciando y verificando PostgreSQL y Farmi…";
         // Only the packaged Node runtime and fixed launcher relative to Farmi.exe.
         var root = AppContext.BaseDirectory;
@@ -122,14 +146,14 @@ internal sealed class LauncherForm : Form
             child.OutputDataReceived += (_, e) =>
             {
                 if (e.Data == "FARMI_DESKTOP_READY")
-                    OnUi(() => { if (service != child || child.HasExited || ready) return; ready = true; status.Text = "Farmi está disponible. PostgreSQL local verificado."; open.Enabled = true; RefreshStartup(); if (!automaticLaunch) OpenBrowser(); });
+                    OnUi(() => { if (service != child || child.HasExited || ready) return; ready = true; status.Text = "Farmi está disponible. PostgreSQL local verificado."; open.Enabled = true; backups.Enabled = true; RefreshStartup(); if (!automaticLaunch) OpenBrowser(); });
             };
             // Drain error output without persisting or displaying database details.
             child.ErrorDataReceived += (_, _) => { };
             child.Exited += (_, _) => OnUi(() =>
             {
                 if (service != child) return;
-                ready = false; open.Enabled = false; retry.Enabled = true; RefreshStartup();
+                ready = false; open.Enabled = false; backups.Enabled = false; retry.Enabled = !stopping; RefreshStartup();
                 status.Text = "No se pudo mantener Farmi abierto. Revisa la instalación local o un puerto ocupado. Los datos no se eliminaron.";
             });
             if (!child.Start()) throw new InvalidOperationException("No se pudo iniciar el servicio.");
@@ -145,6 +169,7 @@ internal sealed class LauncherForm : Form
         var root = AppContext.BaseDirectory;
         var psi = new ProcessStartInfo(Path.Combine(root, "runtime", "node.exe")) { WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         psi.ArgumentList.Add(Path.Combine(root, "native", "launcher.mjs")); psi.ArgumentList.Add(command);
+        psi.RedirectStandardInput = command == "desktop-run";
         psi.StandardOutputEncoding = System.Text.Encoding.UTF8;
         psi.StandardErrorEncoding = System.Text.Encoding.UTF8;
         foreach (var key in psi.Environment.Keys.Where(k => k.StartsWith("NODE_", StringComparison.OrdinalIgnoreCase) || k.StartsWith("PG", StringComparison.OrdinalIgnoreCase) || k.Equals("FARMI_PG_BIN", StringComparison.OrdinalIgnoreCase)).ToArray()) psi.Environment.Remove(key);
@@ -217,6 +242,49 @@ internal sealed class LauncherForm : Form
         }
         catch { MessageBox.Show("No se pudo cambiar el inicio automático. No se modifica un registro de otro programa.", "Farmi", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         finally { RefreshStartup(); }
+    }
+
+    private static async Task<string> ScheduleAction(string action)
+    {
+        var root = AppContext.BaseDirectory;
+        var ps = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+        var psi = new ProcessStartInfo(ps) { WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var arg in new[] { "-NoProfile", "-NonInteractive", "-File", Path.Combine(root, "native", "backup-schedule.ps1"), "-Action", action, "-Desktop", "-NodeExe", Path.Combine(root, "runtime", "node.exe") }) psi.ArgumentList.Add(arg);
+        var pg = Path.Combine(root, "postgres", "bin");
+        if (!File.Exists(Path.Combine(pg, "postgres.exe"))) pg = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PostgreSQL", "17", "bin");
+        psi.ArgumentList.Add("-PgBin"); psi.ArgumentList.Add(pg);
+        foreach (var key in psi.Environment.Keys.Where(k => k.StartsWith("NODE_", StringComparison.OrdinalIgnoreCase) || k.StartsWith("PG", StringComparison.OrdinalIgnoreCase) || k.Equals("FARMI_PG_BIN", StringComparison.OrdinalIgnoreCase)).ToArray()) psi.Environment.Remove(key);
+        using var child = new Process { StartInfo = psi };
+        if (!child.Start()) throw new InvalidOperationException();
+        var output = child.StandardOutput.ReadToEndAsync(); var error = child.StandardError.ReadToEndAsync();
+        await child.WaitForExitAsync(); string text = await output; await error;
+        if (child.ExitCode != 0) throw new InvalidOperationException();
+        return text;
+    }
+
+    private async Task BackupSettings()
+    {
+        if (!ready || backupBusy || stopping) return;
+        backupBusy = true; backups.Enabled = false;
+        try
+        {
+            var result = await ScheduleAction("Status");
+            var state = result.Contains("FARMI_BACKUP_NOT_REGISTERED") ? "No configurado" :
+                result.Contains("FARMI_BACKUP_DISABLED") ? "Deshabilitado por Windows" :
+                result.Contains("FARMI_BACKUP_RUNNING") ? "En ejecución" :
+                result.Contains("FARMI_BACKUP_REGISTERED") ? "Programado" : "Estado no confirmado";
+            var choice = MessageBox.Show("Respaldo diario: " + state + "\n\nSí: configurar respaldo diario a las 18:00 con reintentos.\nNo: retirar programación (no elimina respaldos).\nCancelar: conservar configuración.", "Respaldos automáticos", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Information);
+            if (choice == DialogResult.Cancel) return;
+            if (choice == DialogResult.Yes) await ScheduleAction("Install");
+            else await ScheduleAction("Remove");
+            var verified = await ScheduleAction("Status");
+            bool confirmed = choice == DialogResult.Yes
+                ? verified.Contains("FARMI_BACKUP_REGISTERED") || verified.Contains("FARMI_BACKUP_RUNNING")
+                : verified.Contains("FARMI_BACKUP_NOT_REGISTERED");
+            MessageBox.Show(confirmed ? "Configuración confirmada. Los respaldos existentes se conservan." : "No se confirmó la configuración. Revisa el Programador de tareas.", "Respaldos", MessageBoxButtons.OK, confirmed ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        }
+        catch { MessageBox.Show("No se pudo consultar o configurar el respaldo. Revisa permisos y política de PowerShell; no se modificó esa política.", "Respaldos", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        finally { backupBusy = false; backups.Enabled = ready && !stopping; }
     }
 
     private void OpenBrowser()

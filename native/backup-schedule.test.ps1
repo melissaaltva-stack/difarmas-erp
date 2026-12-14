@@ -1,6 +1,7 @@
 # Synthetic CI only: inspect XML; never register a task on the runner.
 $ErrorActionPreference='Stop'
-[xml]$xml=(& (Join-Path $PSScriptRoot 'backup-schedule.ps1') -Action Preview -At '18:00' | Out-String)
+$node=(Get-Command node.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+[xml]$xml=(& (Join-Path $PSScriptRoot 'backup-schedule.ps1') -Action Preview -At '18:00' -NodeExe $node | Out-String)
 $ns=New-Object System.Xml.XmlNamespaceManager($xml.NameTable)
 $ns.AddNamespace('t','http://schemas.microsoft.com/windows/2004/02/mit/task')
 function Expect([string]$path,[string]$expected) {
@@ -15,6 +16,7 @@ Expect '//t:Settings/t:MultipleInstancesPolicy' 'IgnoreNew'
 Expect '//t:Principal/t:LogonType' 'InteractiveToken'
 Expect '//t:Principal/t:RunLevel' 'LeastPrivilege'
 Expect '//t:Settings/t:WakeToRun' 'false'
+Expect '//t:Exec/t:Command' ([IO.Path]::GetFullPath($node))
 $argNode=$xml.SelectSingleNode('//t:Exec/t:Arguments',$ns)
 if ($null -eq $argNode -or $argNode.InnerText -notmatch '" backup-scheduled ".*" ".*"$') { throw 'Comando de respaldo no reconocido.' }
 $logon=$xml.SelectSingleNode('//t:LogonTrigger/t:UserId',$ns)

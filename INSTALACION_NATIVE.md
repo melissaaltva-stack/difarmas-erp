@@ -20,3 +20,5 @@ Después de instalar los archivos, abre Farmi.exe. Si no existe el directorio de
 ## Inicio con Windows (N03.14a)
 
 Cuando Farmi esté disponible, activa la casilla Iniciar con Windows si deseas iniciar sus servicios al entrar en tu sesión. El programa se abre minimizado, sin abrir el navegador. Desactiva la casilla para retirar el inicio automático; no detiene la base ni elimina datos. Si está abierto, utiliza la ventana existente de la barra de tareas. No se habilita automáticamente ni instala servicios de Windows.
+
+Desde Farmi.exe, Respaldos permite consultar/programar/retirar la tarea diaria a las 18:00 (con reintentos y usuario conectado). Requiere política de PowerShell compatible. No se elimina ninguna copia. El cierre normal detiene el servicio HTTP de Farmi sin detener PostgreSQL.

@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.14b, programación de respaldo y cierre HTTP (14 diciembre 2026)
+
+- CI 49402428772/49402732598 fallaron tras rechazo esperado de reinstalación; logs confirman paquete construido/copias y rechazo, paso PowerShell conservaba exit 1. Corrige usando Start-Process y validación exacta de código 1, exit 0 tras ZIP. 49402996040/49403288339 pendientes. GUI Respaldos permite consultar tarea propia, programar 18:00 y retirar mediante PowerShell fijo/Node empaquetado, sin cambiar política. Cierre HTTP mediante stdin, espera salida y deja PostgreSQL activo; CI verifica cierre. No registra tareas ni prueba logon real. Próximo revisar resultados de CI y auditoría N03.15; sin distribución pública. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.14a, inicio opcional al entrar en Windows (14 diciembre 2026)
 
 - CI 49402428772, 49402732598 y 49402996040 en ejecución al consultar. Farmi.exe ofrece casilla Iniciar con Windows solo en instalación reconocida y servicio validado, desactivada por defecto; HKCU Run valor propio y comando absoluto --autostart, no modifica registro ajeno, permite retirar propio incluso si falla servicio. Inicio minimizado sin navegador, una instancia, no crea DB ni usuarios. CI ejecuta autoprueba del binario en clave temporal HKCU, no registra inicio real. No instala servicio SYSTEM, requiere login, reinicio físico/GUI pendientes. Siguiente N03.14b verificación de apagado/reinicio, revisión de CI y respaldo programado integrado. Producción, Testing y Docker intactos.

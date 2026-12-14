@@ -277,10 +277,11 @@ jobs:
           if ($startupTest.ExitCode -ne 0) { throw "Startup registration self-test failed: $($startupTest.ExitCode)" }
           & (Join-Path $installed 'runtime\node.exe') (Join-Path $installed 'native\launcher.mjs') status
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & (Join-Path $package 'runtime\node.exe') (Join-Path $package 'package-install.mjs') --install
-          if ($LASTEXITCODE -eq 0) { throw 'Existing program was overwritten' }
+          $duplicate = Start-Process -FilePath (Join-Path $package 'runtime\node.exe') -ArgumentList ('"' + (Join-Path $package 'package-install.mjs') + '" --install') -Wait -PassThru -NoNewWindow
+          if ($duplicate.ExitCode -ne 1) { throw 'Expected existing-program rejection not confirmed' }
           Compress-Archive -Path (Join-Path $package '*') -DestinationPath (Join-Path $env:RUNNER_TEMP 'Farmi-Native-Pilot-win-x64.zip')
           Write-Output 'Package assembled locally in disposable runner; no artifact uploaded.'
+          exit 0
       - name: Verify new Windows installation in separate synthetic profile
         run: |
           $package = Join-Path $env:RUNNER_TEMP 'farmi-native-package'
