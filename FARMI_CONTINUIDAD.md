@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.5d.1, motor de recepciones parciales (14 diciembre 2026)
+
+- Motor completo [CI 49343573538](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49343573538) aprobado; interfaz CI 49344002698 SQL aprobado, Edge pendiente al consultar. Base 685df669a3101b357891b95a5a584deb4c6b8254, rama desktop/farmi-native-windows. Módulo aditivo de entregas parciales de una única factura real por orden: importe explícito igual al total, referencia de entrega única, FEFO activo y seis meses mínimos. Primera entrega factura/deuda total y solo stock recibido; posteriores mismo purchaseId sin cambiar factura/deuda. Pendientes por producto, estado parcial/recibida, rechazo exceso, duplicidad, factura distinta, revisión y permisos. SQL sintético 2 entregas por 169 L, deuda única, rollback. Nuevo CI pendiente, UI/HTTP específicos pendientes. No múltiples facturas, entrega sin factura, cambios de precios, primera recepción FEFO ni uso real. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.5c.2, interfaz recepción completa (14 diciembre 2026)
 
 - Interfaz órdenes [CI 49343075453](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49343075453) aprobado completo; motor recepción [CI 49343573538](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49343573538) en ejecución al consultar. Base 5b85611db80b5dcd1ce5db100a650cb2d05853ee, rama desktop/farmi-native-windows. Botón Recibir orden, ventana con verificación FEFO, revisiones y datos factura, cantidades/costos/ISV fijos, lotes múltiples y seis meses mínimos, bloqueo de recepción incompleta y conflicto. Edge orden L169, 3 lotes, prueba de cantidad incompleta, estado Recibida, inventario 25/15, costos 12.93/23 e historial. Nuevo CI pendiente; no modifica SQL. Parcial, primera recepción mediante orden, cambios de precio, solicitudes e impresión pendientes. Producción, Testing y piloto Docker intactos.

@@ -87,6 +87,25 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     for(const [key,status,message] of [['denied',403,'Operación no autorizada'],['missing',404,'Producto no encontrado'],['supplierMissing',409,'Proveedor no disponible'],['conflict',409,'Los registros cambiaron. Actualiza la información.'],['duplicate',409,'La factura del proveedor ya existe'],['duplicateProduct',400,'Producto repetido en la factura'],['duplicateLot',400,'Lote duplicado en la recepción'],['notEligible',409,'Producto no compatible con esta recepción piloto'],['unreconciled',409,'El stock no coincide con los lotes'],['expired',400,'El lote está vencido'],['invalid',400,'Datos de compra inválidos']])if(result[key]){reply(res,status,{error:message});return;}
     reply(res,200,result);return;
    }
+   if(req.method==='POST'&&req.url==='/erp/purchase-order/progress'&&typeof store.purchaseOrderProgress==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req);
+    if(typeof input.id!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(input.id)){reply(res,400,{error:'Orden inválida'});return;}
+    const result=await store.purchaseOrderProgress(hash,input.id);
+    if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    if(result.denied){reply(res,403,{error:'Operación no autorizada'});return;}
+    if(result.missing){reply(res,404,{error:'Orden no encontrada'});return;}
+    reply(res,200,result);return;
+   }
+   if(req.method==='POST'&&req.url==='/erp/purchase-order/receive-partial'&&typeof store.purchaseOrderReceivePartial==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req,16384);
+    if(typeof input.revision!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(input.revision)||typeof input.personalRevision!=='string'||input.personalRevision.length>64||!Number.isFinite(Date.parse(input.personalRevision))||!input.fields||typeof input.fields!=='object'||Array.isArray(input.fields)){reply(res,400,{error:'Datos inválidos'});return;}
+    const result=await store.purchaseOrderReceivePartial(hash,input.revision,input.personalRevision,input.fields);
+    if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    for(const [key,status,message] of [['denied',403,'Operación no autorizada'],['missing',404,'Producto no encontrado'],['supplierMissing',409,'Proveedor no disponible'],['conflict',409,'Los registros cambiaron. Actualiza la información.'],['duplicate',409,'La factura del proveedor ya existe'],['invoiceMismatch',409,'La factura debe coincidir con la factura completa de la orden'],['duplicateDelivery',409,'La referencia de entrega ya está registrada'],['duplicateProduct',400,'Producto repetido en la factura'],['duplicateLot',400,'Lote duplicado en la recepción'],['notEligible',409,'Producto no compatible con esta recepción piloto'],['unreconciled',409,'El stock no coincide con los lotes'],['quantityMismatch',400,'La entrega supera las cantidades pendientes o contiene productos ajenos'],['shortExpiry',400,'La orden requiere lotes con al menos seis meses de vigencia'],['expired',400,'El lote está vencido'],['invalid',400,'Datos de compra inválidos']])if(result[key]){reply(res,status,{error:message});return;}
+    reply(res,200,result);return;
+   }
    if(req.method==='POST'&&req.url==='/erp/purchase-order/receive'&&typeof store.purchaseOrderReceive==='function'){
     const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
     const input=await body(req,16384);

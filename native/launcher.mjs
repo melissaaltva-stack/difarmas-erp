@@ -25,7 +25,7 @@ function run(name,args,{input,extraEnv={},allowed=[0],timeout=120000,stdio,synth
  const res=spawnSync(executable,args,{encoding:'utf8',input,env:{...env,...extraEnv},windowsHide:true,timeout,maxBuffer:16*1024*1024,...(stdio?{stdio}:{})});
  if(res.error||!allowed.includes(res.status)){
   // Detailed diagnostics are only enabled for the explicit, synthetic hosted CI fixture.
-  if(syntheticDiagnostic&&name==='psql'&&process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'&&['lot-smoke','adjustment-smoke','purchase-smoke','history-smoke','comparison-smoke','multi-purchase-smoke','priced-purchase-smoke','initial-purchase-smoke','purchase-order-smoke','order-receipt-smoke'].includes(command))for(const line of syntheticSmokeDiagnostics(res.stderr))console.error(line);
+  if(syntheticDiagnostic&&name==='psql'&&process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'&&['lot-smoke','adjustment-smoke','purchase-smoke','history-smoke','comparison-smoke','multi-purchase-smoke','priced-purchase-smoke','initial-purchase-smoke','purchase-order-smoke','order-receipt-smoke','partial-receipt-smoke'].includes(command))for(const line of syntheticSmokeDiagnostics(res.stderr))console.error(line);
   // Normal local errors may include data: never print SQL, passwords, or raw subprocess stderr.
   throw new Error(name+' falló ('+(res.error?.code||res.status||'sin código')+'). Conserva la carpeta local y revisa postgres.log. No se reinicia ni elimina la base.');
  }
@@ -200,7 +200,7 @@ async function createAdmin(){
 }
 function serveAuth(withUi=false){
  const password=serviceCheck();
- if(withUi){uiValidate();inventorySearchValidate();catalogValidate();lotValidate();adjustmentValidate();directoryValidate();purchaseValidate();historyValidate();comparisonValidate();multiPurchaseValidate();pricedPurchaseValidate();initialPurchaseValidate();purchaseOrderValidate();orderReceiptValidate();}
+ if(withUi){uiValidate();inventorySearchValidate();catalogValidate();lotValidate();adjustmentValidate();directoryValidate();purchaseValidate();historyValidate();comparisonValidate();multiPurchaseValidate();pricedPurchaseValidate();initialPurchaseValidate();purchaseOrderValidate();orderReceiptValidate();partialReceiptValidate();}
  const query=expression=>serviceQuery(password,expression);
  const store={
   credential:email=>query("farmi_native_auth.credential_for("+sqlText(email)+")"),
@@ -249,6 +249,8 @@ function serveAuth(withUi=false){
   store.purchaseOrderCreate=(digest,revision,personalRevision,fields)=>query("farmi_native_auth.purchase_order_create("+sqlText(digest)+","+sqlText(revision)+"::uuid,"+sqlText(personalRevision)+"::timestamptz,"+sqlText(JSON.stringify(fields))+"::jsonb)");
   store.purchaseOrderCancel=(digest,id,personalRevision)=>query("farmi_native_auth.purchase_order_cancel("+sqlText(digest)+","+sqlText(id)+"::uuid,"+sqlText(personalRevision)+"::timestamptz)");
   store.purchaseOrderReceive=(digest,revision,personalRevision,fields)=>query("farmi_native_auth.purchase_order_receive("+sqlText(digest)+","+sqlText(revision)+"::uuid,"+sqlText(personalRevision)+"::timestamptz,"+sqlText(JSON.stringify(fields))+"::jsonb)");
+  store.purchaseOrderReceivePartial=(digest,revision,personalRevision,fields)=>query("farmi_native_auth.purchase_order_receive_partial("+sqlText(digest)+","+sqlText(revision)+"::uuid,"+sqlText(personalRevision)+"::timestamptz,"+sqlText(JSON.stringify(fields))+"::jsonb)");
+  store.purchaseOrderProgress=(digest,id)=>query("farmi_native_auth.purchase_order_progress("+sqlText(digest)+","+sqlText(id)+"::uuid)");
   assets=Object.fromEntries([['/','index.html','text/html; charset=utf-8'],['/ui.css','ui.css','text/css; charset=utf-8'],['/ui.js','ui.js','text/javascript; charset=utf-8']].map(([route,file,type])=>[route,{type,content:readFileSync(join(root,'native','ui',file))}]));
  }
  const server=createAuthService(store,{assets});
@@ -504,7 +506,24 @@ function orderReceiptPrepare(){
 function orderReceiptSmoke(){
  serviceCheck();orderReceiptValidate();psql(DATABASE,readFileSync(join(root,'native','purchase-order-receipt-smoke.sql'),'utf8'),{transaction:true,syntheticDiagnostic:process.argv.includes('--synthetic-ci-diagnostic')&&process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'});console.log('Recepción vinculada, deuda, stock y rechazo de cantidades verificados con rollback.');
 }
+function partialReceiptModule(){
+ const sql=readFileSync(join(root,'native','purchase-order-partial.sql'),'utf8').replace(/\r\n/g,'\n');return {sql,hash:sha256(sql)};
+}
+function partialReceiptValidate(){
+ if(psql(DATABASE,'select schema_sha256 from farmi_native.partial_receipt_module where singleton;')!==partialReceiptModule().hash)throw new Error('Manifiesto de entregas parciales diferente.');
+}
+function partialReceiptPrepare(){
+ serviceCheck();uiValidate();inventorySearchValidate();catalogValidate();lotValidate();adjustmentValidate();directoryValidate();purchaseValidate();historyValidate();comparisonValidate();multiPurchaseValidate();pricedPurchaseValidate();initialPurchaseValidate();purchaseOrderValidate();orderReceiptValidate();const {sql,hash}=partialReceiptModule();
+ if(psql(DATABASE,"select case when to_regclass('farmi_native.partial_receipt_module') is null then 0 else 1 end;")==='0'){
+  if(psql(DATABASE,"select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='farmi_native_auth' and p.proname in ('purchase_order_receive_partial','purchase_order_progress');")!=='0')throw new Error('Entregas parciales previas sin manifiesto.');
+  psql(DATABASE,sql+"\ncreate table farmi_native.partial_receipt_module(singleton boolean primary key check(singleton),schema_sha256 text not null);\ninsert into farmi_native.partial_receipt_module values(true,'"+hash+"');",{transaction:true});
+ }
+ partialReceiptValidate();console.log('Recepciones parciales preparadas.');
+}
+function partialReceiptSmoke(){
+ serviceCheck();partialReceiptValidate();psql(DATABASE,readFileSync(join(root,'native','purchase-order-partial-smoke.sql'),'utf8'),{transaction:true,syntheticDiagnostic:process.argv.includes('--synthetic-ci-diagnostic')&&process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'});console.log('Dos entregas, factura única, deuda única, pendientes y duplicidad verificados con rollback.');
+}
 async function main(){
- switch(command){case 'start':start();break;case 'status':status();break;case 'stop':stop();break;case 'smoke':smoke();break;case 'auth-prepare':authPrepare();break;case 'auth-smoke':authSmoke();break;case 'auth-service-prepare':servicePrepare();break;case 'auth-admin':await createAdmin();break;case 'auth-serve':serveAuth();break;case 'ui-prepare':uiPrepare();break;case 'ui-smoke':uiSmoke();break;case 'ui-serve':serveAuth(true);break;case 'inventory-search-prepare':inventorySearchPrepare();break;case 'inventory-search-smoke':inventorySearchSmoke();break;case 'catalog-prepare':catalogPrepare();break;case 'catalog-smoke':catalogSmoke();break;case 'lot-prepare':lotPrepare();break;case 'lot-smoke':lotSmoke();break;case 'adjustment-prepare':adjustmentPrepare();break;case 'adjustment-smoke':adjustmentSmoke();break;case 'directory-prepare':directoryPrepare();break;case 'directory-smoke':directorySmoke();break;case 'purchase-prepare':purchasePrepare();break;case 'purchase-smoke':purchaseSmoke();break;case 'history-prepare':historyPrepare();break;case 'history-smoke':historySmoke();break;case 'comparison-prepare':comparisonPrepare();break;case 'comparison-smoke':comparisonSmoke();break;case 'multi-purchase-prepare':multiPurchasePrepare();break;case 'multi-purchase-smoke':multiPurchaseSmoke();break;case 'priced-purchase-prepare':pricedPurchasePrepare();break;case 'priced-purchase-smoke':pricedPurchaseSmoke();break;case 'initial-purchase-prepare':initialPurchasePrepare();break;case 'initial-purchase-smoke':initialPurchaseSmoke();break;case 'purchase-order-prepare':purchaseOrderPrepare();break;case 'purchase-order-smoke':purchaseOrderSmoke();break;case 'order-receipt-prepare':orderReceiptPrepare();break;case 'order-receipt-smoke':orderReceiptSmoke();break;default:throw new Error('Comando de piloto no reconocido.');}
+ switch(command){case 'start':start();break;case 'status':status();break;case 'stop':stop();break;case 'smoke':smoke();break;case 'auth-prepare':authPrepare();break;case 'auth-smoke':authSmoke();break;case 'auth-service-prepare':servicePrepare();break;case 'auth-admin':await createAdmin();break;case 'auth-serve':serveAuth();break;case 'ui-prepare':uiPrepare();break;case 'ui-smoke':uiSmoke();break;case 'ui-serve':serveAuth(true);break;case 'inventory-search-prepare':inventorySearchPrepare();break;case 'inventory-search-smoke':inventorySearchSmoke();break;case 'catalog-prepare':catalogPrepare();break;case 'catalog-smoke':catalogSmoke();break;case 'lot-prepare':lotPrepare();break;case 'lot-smoke':lotSmoke();break;case 'adjustment-prepare':adjustmentPrepare();break;case 'adjustment-smoke':adjustmentSmoke();break;case 'directory-prepare':directoryPrepare();break;case 'directory-smoke':directorySmoke();break;case 'purchase-prepare':purchasePrepare();break;case 'purchase-smoke':purchaseSmoke();break;case 'history-prepare':historyPrepare();break;case 'history-smoke':historySmoke();break;case 'comparison-prepare':comparisonPrepare();break;case 'comparison-smoke':comparisonSmoke();break;case 'multi-purchase-prepare':multiPurchasePrepare();break;case 'multi-purchase-smoke':multiPurchaseSmoke();break;case 'priced-purchase-prepare':pricedPurchasePrepare();break;case 'priced-purchase-smoke':pricedPurchaseSmoke();break;case 'initial-purchase-prepare':initialPurchasePrepare();break;case 'initial-purchase-smoke':initialPurchaseSmoke();break;case 'purchase-order-prepare':purchaseOrderPrepare();break;case 'purchase-order-smoke':purchaseOrderSmoke();break;case 'order-receipt-prepare':orderReceiptPrepare();break;case 'order-receipt-smoke':orderReceiptSmoke();break;case 'partial-receipt-prepare':partialReceiptPrepare();break;case 'partial-receipt-smoke':partialReceiptSmoke();break;default:throw new Error('Comando de piloto no reconocido.');}
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});
