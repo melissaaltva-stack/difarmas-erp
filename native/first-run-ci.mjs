@@ -32,12 +32,12 @@ try{
  checked(run(join(packagePath,'runtime','node.exe'),join(packagePath,'package-install.mjs'),env,'--install'),'Fresh package copy');
  assert.equal(existsSync(data),false,'Program install created database');
  checked(run(node,join(root,'package-install.mjs'),env,'--verify'),'Installed integrity');
- checked(cmd('desktop-prepare'),'Fresh database preparation');prepared=true;
+ const created=checked(cmd('desktop-setup'),'Fresh database and administrator setup');prepared=true;
  const marker=readFileSync(join(data,'installation.json'));
- const created=checked(cmd('auth-admin'),'First local admin');
  const password=created.match(/Contraseña generada: ([^\r\n]+)/)?.[1];assert.ok(password,'Admin credential absent');
  assert.notEqual(cmd('auth-admin').status,0,'Duplicate administrator accepted');
  assert.notEqual(cmd('desktop-prepare').status,0,'Existing database reinitialized');
+ assert.notEqual(cmd('desktop-setup').status,0,'Combined setup accepted existing database');
  assert.deepEqual(readFileSync(join(data,'installation.json')),marker);
  checked(cmd('stop'),'Stop newly prepared database');
  child=spawn(node,[launcher,'desktop-run'],{env,stdio:['ignore','pipe','ignore'],windowsHide:true});

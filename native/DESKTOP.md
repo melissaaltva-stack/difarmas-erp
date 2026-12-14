@@ -13,3 +13,7 @@ Proyecto WinForms .NET 8 Windows: `dotnet build native/desktop/Farmi.csproj -c R
 ## Validación de primera instalación (N03.13c)
 
 Compilación dirigida a win-x64 y prueba de instalación nueva desde paquete, con LOCALAPPDATA temporal exclusivo de runner Windows alojado. Se detiene la base sintética anterior sin borrar su directorio, verifica preparación inicial completa, administrador, rechazo de duplicados, reinicio, inventario vacío y respaldo; detiene y retira únicamente perfil de prueba y restaura el servicio sintético anterior cuando puede confirmar detención. El lanzador informa primera instalación o directorio incompleto y permite abrir la carpeta. Pendiente prueba GUI real y firma de código.
+
+## Asistente de instalación inicial (N03.13d)
+
+Farmi.exe permite preparar la base nueva y el primer administrador en una sola acción explícita, con diálogo de contraseña y arranque posterior. `desktop-setup` utiliza la protección de `desktop-prepare` y `auth-admin`: no admite un directorio ya existente ni sobrescribe cuentas. El cierre de la ventana se bloquea mientras prepara; fallos parciales requieren revisión. No registra credenciales. CI de primera instalación usa el comando combinado y verifica rechazo de repetición. Prueba visual del asistente pendiente.

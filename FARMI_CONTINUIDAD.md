@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.13d, asistente de primera instalación (14 diciembre 2026)
+
+- CI 49401883259 aprobada (arranque backend y compilación Farmi.exe framework-dependent); 49402428772 y 49402732598 en ejecución al consultar. Nuevo desktop-setup combina preparación inicial protegida y creación de administrador. GUI agrega Preparar Farmi solo si no existe directorio de datos, confirmación, ejecución asíncrona local, cierre bloqueado durante preparación, contraseña mostrada una vez sin registros, arranque tras confirmación, fallos parciales sin reinicializar. CI first-run usa comando combinado y verifica rechazo de duplicados. No instala PostgreSQL/.NET ni se distribuye ZIP; pruebas nuevas y GUI real pendientes. Siguiente N03.14 inicio automático opcional por usuario, condicionado a corregir resultados de CI. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.13c, validación de primera instalación (14 diciembre 2026)
 
 - CI 49401883259 y 49402428772 en ejecución al consultar. Compilación win-x64 explícita; primera instalación en perfil temporal independiente del runner alojado, desde paquete, prepara módulos y administrador, rechaza duplicados, inicia servicio desde base detenida, consulta inventario vacío y verifica respaldo. Conserva marcador y directorio de instalación sintética anterior; detiene perfil temporal antes de borrarlo. Lanzador muestra estado de primera instalación/directorio incompleto, botón Carpeta. CI pendiente, no se afirma instalación probada ni ZIP descargable; .NET 8 Desktop/PostgreSQL 17 siguen requisitos. Próximo N03.13d validar resultados y simplificar instalación/inicio de servicios. Producción, Testing y Docker intactos.
