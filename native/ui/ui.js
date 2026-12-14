@@ -3,6 +3,8 @@
 let token=null,offset=0,total=0,busy=false,query='',stock='all',generation=0;
 const $=id=>document.getElementById(id);
 let canEdit=false,editing=null,opening=false,saving=false,lotContext=null;
+let directoryKind=null,dirOffset=0,dirTotal=0,dirRevision=null,dirBusy=false,dirEdit=null,dirGeneration=0,dirQuery='';
+const dirFields=['code','name','rtn','phone','email','address'];
 const textFields=['code','name','laboratory','category','presentation'],numberFields=['minStock','cost','retail','wholesale','taxRate'];
 function error(id,message){const el=$(id);el.textContent=message||'';el.hidden=!message;}
 async function request(path,{method='GET',body}={}){
@@ -14,7 +16,7 @@ async function request(path,{method='GET',body}={}){
  return data;
 }
 function clearSession(message=''){
- generation++;lotContext=null;if($('lot-dialog').open)$('lot-dialog').close();$('lot-form').reset();$('lot-rows').replaceChildren();$('lot-moves').replaceChildren();canEdit=false;editing=null;opening=false;saving=false;if($('product-dialog').open)$('product-dialog').close();$('product-form').reset();$('new-product').hidden=true;$('actions-heading').hidden=true;token=null;offset=0;total=0;busy=false;query='';stock='all';$('query').value='';$('stock-filter').value='all';$('products').replaceChildren();$('account').textContent='';$('total').textContent='';$('page').textContent='';error('inventory-error','');$('workspace').hidden=true;$('login-screen').hidden=false;$('password').value='';error('login-error',message);
+ generation++;dirGeneration++;directoryKind=null;dirOffset=0;dirTotal=0;dirRevision=null;dirBusy=false;dirEdit=null;dirQuery='';$('dir-query').value='';$('dir-rows').replaceChildren();$('dir-form').reset();if($('dir-dialog').open)$('dir-dialog').close();$('dir-new').disabled=false;$('dir-save').disabled=false;$('dir-cancel').disabled=false;$('directory-panel').hidden=true;$('inventory-panel').hidden=false;$('module-title').textContent='Inventario';$('nav-customers').hidden=true;$('nav-suppliers').hidden=true;lotContext=null;if($('lot-dialog').open)$('lot-dialog').close();$('lot-form').reset();$('lot-rows').replaceChildren();$('lot-moves').replaceChildren();canEdit=false;editing=null;opening=false;saving=false;if($('product-dialog').open)$('product-dialog').close();$('product-form').reset();$('new-product').hidden=true;$('actions-heading').hidden=true;token=null;offset=0;total=0;busy=false;query='';stock='all';$('query').value='';$('stock-filter').value='all';$('products').replaceChildren();$('account').textContent='';$('total').textContent='';$('page').textContent='';error('inventory-error','');$('workspace').hidden=true;$('login-screen').hidden=false;$('password').value='';error('login-error',message);
 }
 function row(values){
  const tr=document.createElement('tr');values.forEach((value,i)=>{const td=document.createElement('td');td.textContent=value==null?'—':String(value);if(i>=5)td.className='number';tr.append(td);});return tr;
@@ -42,7 +44,7 @@ $('login').addEventListener('submit',async event=>{
  event.preventDefault();$('submit').disabled=true;error('login-error','');
  try{
   const data=await request('/auth/login',{method:'POST',body:{username:$('username').value,password:$('password').value}});
-  token=data.access_token;canEdit=data.user.app_metadata.farmi_role==='Administrador';$('new-product').hidden=!canEdit;$('actions-heading').hidden=!canEdit;$('account').textContent=(data.user.email||'').split('@')[0]+' · '+data.user.app_metadata.farmi_role;
+  token=data.access_token;canEdit=data.user.app_metadata.farmi_role==='Administrador';$('nav-customers').hidden=!canEdit;$('nav-suppliers').hidden=!canEdit;$('new-product').hidden=!canEdit;$('actions-heading').hidden=!canEdit;$('account').textContent=(data.user.email||'').split('@')[0]+' · '+data.user.app_metadata.farmi_role;
   $('password').value='';$('login-screen').hidden=true;$('workspace').hidden=false;await loadInventory(0);
  }catch(e){clearSession(e.message||'No se pudo iniciar sesión.');}
  finally{$('submit').disabled=false;}
@@ -123,4 +125,56 @@ $('lot-form').addEventListener('submit',async e=>{
   $('lot-dialog').close();lotContext=null;await loadInventory(0);
  }catch(e){if(current===generation){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('lot-error',e.message);}}
  finally{if(current===generation){saving=false;$('adj-save').disabled=false;$('lot-save').disabled=false;$('lot-close').disabled=false;}}
+});
+
+function showDirectory(kind){
+ if(!token||!canEdit||busy||opening||saving||dirBusy||$('dir-dialog').open||$('lot-dialog').open||$('product-dialog').open)return;
+ directoryKind=kind;dirGeneration++;dirOffset=0;dirTotal=0;dirRevision=null;dirQuery='';$('dir-query').value='';
+ $('module-title').textContent=kind==='customers'?'Clientes':'Proveedores';$('dir-heading').textContent='Registros de '+$('module-title').textContent.toLowerCase();
+ $('inventory-panel').hidden=true;$('directory-panel').hidden=false;loadDirectory(0);
+}
+async function loadDirectory(wanted=dirOffset){
+ if(!directoryKind||dirBusy||!token)return;
+ const current=dirGeneration,session=generation;dirBusy=true;dirRevision=null;$('dir-rows').replaceChildren();$('dir-empty').hidden=true;$('dir-new').disabled=true;$('dir-prev').disabled=true;$('dir-next').disabled=true;error('dir-error','');
+ try{
+  const data=await request('/erp/directory/page',{method:'POST',body:{kind:directoryKind,query:dirQuery,offset:wanted}});
+  if(current!==dirGeneration||session!==generation)return;
+  dirRevision=data.revision;dirOffset=data.offset;dirTotal=data.total;
+  for(const record of data.records){
+   const tr=row([record.code,record.name,record.rtn,record.phone,record.active?'Activo':'Inactivo']);
+   const td=document.createElement('td'),button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='Editar registro';button.addEventListener('click',()=>editDirectory(record));td.append(button);tr.append(td);$('dir-rows').append(tr);
+  }
+  $('dir-total').textContent=dirTotal+' registros · Cuenta local';$('dir-page').textContent='Página '+(Math.floor(dirOffset/50)+1)+' de '+Math.max(1,Math.ceil(dirTotal/50));$('dir-empty').hidden=data.records.length!==0;$('dir-new').disabled=false;
+ }catch(e){if(current===dirGeneration&&session===generation){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('dir-error',e.message);}}
+ finally{if(current===dirGeneration&&session===generation){dirBusy=false;$('dir-prev').disabled=dirOffset===0;$('dir-next').disabled=dirOffset+50>=dirTotal;}}
+}
+function editDirectory(record){
+ if(!directoryKind||dirBusy||saving||!canEdit||$('dir-new').disabled)return;
+ dirEdit={kind:directoryKind,id:record?.id??null,revision:dirRevision};
+ for(const k of dirFields)$('dir-'+k).value=record?.[k]??'';
+ $('dir-active').value=record?.active===false?'false':'true';$('dir-title').textContent=record?'Editar registro':'Nuevo registro';error('dir-form-error','');$('dir-dialog').showModal();
+}
+$('nav-inventory').addEventListener('click',()=>{
+ if(dirBusy||saving||$('dir-dialog').open||!token)return;
+ dirGeneration++;directoryKind=null;$('dir-rows').replaceChildren();$('directory-panel').hidden=true;$('inventory-panel').hidden=false;$('module-title').textContent='Inventario';loadInventory();
+});
+$('nav-customers').addEventListener('click',()=>showDirectory('customers'));
+$('nav-suppliers').addEventListener('click',()=>showDirectory('suppliers'));
+$('dir-filter').addEventListener('submit',e=>{e.preventDefault();if(!dirBusy){dirQuery=$('dir-query').value.trim();loadDirectory(0);}});
+$('dir-prev').addEventListener('click',()=>loadDirectory(Math.max(0,dirOffset-50)));
+$('dir-next').addEventListener('click',()=>loadDirectory(dirOffset+50));
+$('dir-new').addEventListener('click',()=>editDirectory(null));
+$('dir-cancel').addEventListener('click',()=>{if(!saving)$('dir-dialog').close();});
+$('dir-dialog').addEventListener('cancel',e=>{if(saving)e.preventDefault();});
+$('dir-form').addEventListener('submit',async e=>{
+ e.preventDefault();if(!dirEdit||saving||!token)return;
+ const current=generation,view=dirGeneration,fields={active:$('dir-active').value==='true'};
+ for(const k of dirFields)fields[k]=$('dir-'+k).value.trim();
+ saving=true;$('dir-save').disabled=true;$('dir-cancel').disabled=true;error('dir-form-error','');
+ try{
+  await request('/erp/directory/save',{method:'POST',body:{...dirEdit,fields}});
+  if(current!==generation||view!==dirGeneration)return;
+  $('dir-dialog').close();dirEdit=null;await loadDirectory(0);
+ }catch(e){if(current===generation&&view===dirGeneration){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('dir-form-error',e.message);}}
+ finally{if(current===generation&&view===dirGeneration){saving=false;$('dir-save').disabled=false;$('dir-cancel').disabled=false;}}
 });

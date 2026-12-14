@@ -37,7 +37,9 @@
     "native:lot-prepare": "node native/launcher.mjs lot-prepare",
     "native:lot-smoke": "node native/launcher.mjs lot-smoke",
     "native:adjustment-prepare": "node native/launcher.mjs adjustment-prepare",
-    "native:adjustment-smoke": "node native/launcher.mjs adjustment-smoke"
+    "native:adjustment-smoke": "node native/launcher.mjs adjustment-smoke",
+    "native:directory-prepare": "node native/launcher.mjs directory-prepare",
+    "native:directory-smoke": "node native/launcher.mjs directory-smoke"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",

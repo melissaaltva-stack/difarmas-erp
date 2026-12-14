@@ -35,6 +35,22 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     res.writeHead(200,{'Content-Type':asset.type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",'Referrer-Policy':'no-referrer'});
     res.end(asset.content);return;
    }
+   if(req.method==='POST'&&['/erp/directory/page','/erp/directory/save'].includes(req.url)&&typeof store.directoryPage==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req);
+    if(!['customers','suppliers'].includes(input.kind)){reply(res,400,{error:'Registro inválido'});return;}
+    let result;
+    if(req.url.endsWith('/page')){
+     if(typeof input.query!=='string'||[...input.query].length>100||!Number.isInteger(input.offset)||input.offset<0||input.offset>1000000||input.offset%50!==0){reply(res,400,{error:'Filtro inválido'});return;}
+     result=await store.directoryPage(hash,input.kind,input.query.trim(),input.offset);
+    }else{
+     if((input.id!==null&&(!Number.isSafeInteger(input.id)||input.id<=0))||(input.revision!==null&&(typeof input.revision!=='string'||input.revision.length>64||!Number.isFinite(Date.parse(input.revision))))||!input.fields||typeof input.fields!=='object'||Array.isArray(input.fields)){reply(res,400,{error:'Datos inválidos'});return;}
+     result=await store.directorySave(hash,input.kind,input.id,input.revision,input.fields);
+    }
+    if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    for(const [key,status,message] of [['denied',403,'Operación no autorizada'],['missing',404,'Registro no encontrado'],['conflict',409,'El registro cambió. Actualiza la lista.'],['duplicate',409,'El código ya existe'],['invalid',400,'Datos de registro inválidos']])if(result[key]){reply(res,status,{error:message});return;}
+    reply(res,200,result);return;
+   }
    if(req.method==='POST'&&['/erp/lot/detail','/erp/lot/open','/erp/lot/adjust'].includes(req.url)&&typeof store.lotDetail==='function'){
     const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
     const input=await body(req);

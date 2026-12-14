@@ -200,7 +200,7 @@ async function createAdmin(){
 }
 function serveAuth(withUi=false){
  const password=serviceCheck();
- if(withUi){uiValidate();inventorySearchValidate();catalogValidate();lotValidate();adjustmentValidate();}
+ if(withUi){uiValidate();inventorySearchValidate();catalogValidate();lotValidate();adjustmentValidate();directoryValidate();}
  const query=expression=>serviceQuery(password,expression);
  const store={
   credential:email=>query("farmi_native_auth.credential_for("+sqlText(email)+")"),
@@ -224,6 +224,11 @@ function serveAuth(withUi=false){
   store.lotDetail=(digest,id)=>query("farmi_native_auth.lot_detail("+sqlText(digest)+","+idSql(id)+")");
   store.lotOpen=(digest,id,revision,fields)=>query("farmi_native_auth.lot_open("+sqlText(digest)+","+idSql(id)+","+sqlText(revision)+"::uuid,"+sqlText(JSON.stringify(fields))+"::jsonb)");
   store.lotAdjust=(digest,id,revision,fields)=>query("farmi_native_auth.lot_adjust("+sqlText(digest)+","+idSql(id)+","+sqlText(revision)+"::uuid,"+sqlText(JSON.stringify(fields))+"::jsonb)");
+  store.directoryPage=(digest,kind,q,offset)=>{
+   if(!Number.isInteger(offset)||offset<0||offset>1000000||offset%50!==0)throw new Error('Página inválida');
+   return query("farmi_native_auth.directory_page("+sqlText(digest)+","+sqlText(kind)+","+sqlText(q)+","+offset+")");
+  };
+  store.directorySave=(digest,kind,id,revision,fields)=>query("farmi_native_auth.directory_save("+sqlText(digest)+","+sqlText(kind)+","+idSql(id)+","+(revision===null?'null::timestamptz':sqlText(revision)+"::timestamptz")+","+sqlText(JSON.stringify(fields))+"::jsonb)");
   assets=Object.fromEntries([['/','index.html','text/html; charset=utf-8'],['/ui.css','ui.css','text/css; charset=utf-8'],['/ui.js','ui.js','text/javascript; charset=utf-8']].map(([route,file,type])=>[route,{type,content:readFileSync(join(root,'native','ui',file))}]));
  }
  const server=createAuthService(store,{assets});
@@ -325,7 +330,24 @@ function adjustmentPrepare(){
 function adjustmentSmoke(){
  serviceCheck();adjustmentValidate();psql(DATABASE,readFileSync(join(root,'native','lot-adjustment-smoke.sql'),'utf8'),{transaction:true,syntheticDiagnostic:process.argv.includes('--synthetic-ci-diagnostic')&&process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'});console.log('Ajustes, conciliación y auditoría verificados con rollback.');
 }
+function directoryModule(){
+ const sql=readFileSync(join(root,'native','directory.sql'),'utf8').replace(/\r\n/g,'\n');return {sql,hash:sha256(sql)};
+}
+function directoryValidate(){
+ if(psql(DATABASE,'select schema_sha256 from farmi_native.directory_module where singleton;')!==directoryModule().hash)throw new Error('Manifiesto de directorios diferente.');
+}
+function directoryPrepare(){
+ serviceCheck();uiValidate();inventorySearchValidate();catalogValidate();lotValidate();adjustmentValidate();const {sql,hash}=directoryModule();
+ if(psql(DATABASE,"select case when to_regclass('farmi_native.directory_module') is null then 0 else 1 end;")==='0'){
+  if(psql(DATABASE,"select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='farmi_native_auth' and p.proname in ('directory_page','directory_save');")!=='0')throw new Error('Directorios previos sin manifiesto.');
+  psql(DATABASE,sql+"\ncreate table farmi_native.directory_module(singleton boolean primary key check(singleton),schema_sha256 text not null);\ninsert into farmi_native.directory_module values(true,'"+hash+"');",{transaction:true});
+ }
+ directoryValidate();console.log('Directorios locales preparados.');
+}
+function directorySmoke(){
+ serviceCheck();directoryValidate();psql(DATABASE,readFileSync(join(root,'native','directory-smoke.sql'),'utf8'),{transaction:true});console.log('Directorios, aislamiento, revisión y desactivación verificados con rollback.');
+}
 async function main(){
- switch(command){case 'start':start();break;case 'status':status();break;case 'stop':stop();break;case 'smoke':smoke();break;case 'auth-prepare':authPrepare();break;case 'auth-smoke':authSmoke();break;case 'auth-service-prepare':servicePrepare();break;case 'auth-admin':await createAdmin();break;case 'auth-serve':serveAuth();break;case 'ui-prepare':uiPrepare();break;case 'ui-smoke':uiSmoke();break;case 'ui-serve':serveAuth(true);break;case 'inventory-search-prepare':inventorySearchPrepare();break;case 'inventory-search-smoke':inventorySearchSmoke();break;case 'catalog-prepare':catalogPrepare();break;case 'catalog-smoke':catalogSmoke();break;case 'lot-prepare':lotPrepare();break;case 'lot-smoke':lotSmoke();break;case 'adjustment-prepare':adjustmentPrepare();break;case 'adjustment-smoke':adjustmentSmoke();break;default:throw new Error('Comando de piloto no reconocido.');}
+ switch(command){case 'start':start();break;case 'status':status();break;case 'stop':stop();break;case 'smoke':smoke();break;case 'auth-prepare':authPrepare();break;case 'auth-smoke':authSmoke();break;case 'auth-service-prepare':servicePrepare();break;case 'auth-admin':await createAdmin();break;case 'auth-serve':serveAuth();break;case 'ui-prepare':uiPrepare();break;case 'ui-smoke':uiSmoke();break;case 'ui-serve':serveAuth(true);break;case 'inventory-search-prepare':inventorySearchPrepare();break;case 'inventory-search-smoke':inventorySearchSmoke();break;case 'catalog-prepare':catalogPrepare();break;case 'catalog-smoke':catalogSmoke();break;case 'lot-prepare':lotPrepare();break;case 'lot-smoke':lotSmoke();break;case 'adjustment-prepare':adjustmentPrepare();break;case 'adjustment-smoke':adjustmentSmoke();break;case 'directory-prepare':directoryPrepare();break;case 'directory-smoke':directorySmoke();break;default:throw new Error('Comando de piloto no reconocido.');}
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});

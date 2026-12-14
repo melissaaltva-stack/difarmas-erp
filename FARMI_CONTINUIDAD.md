@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.3, registros de clientes y proveedores (14 diciembre 2026)
+
+- N03.2d [CI 49328048049](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49328048049): etapa SQL completa exitosa, Edge pendiente al consultar. Base 8793bfa89d0032436f8423703d95a89a55c637fc, rama desktop/farmi-native-windows. Módulo aditivo de directorios por cuenta administrativa, búsqueda/paginación, alta/edición/desactivación, campos acotados, revisión personal, código único, commit central y preservación de registros. API fija, interfaz separada y pruebas SQL de aislamiento de dos cuentas/rollback, Edge. CI nuevo pendiente. No directorio compartido entre cuentas, eliminación, edición de crédito, CRM, compras ni ventas. Testing, Producción y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.2d, ajuste físico por lote (14 diciembre 2026)
 
 - N03.2c aprobado en [CI 49327438868](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49327438868), job 151787032016: 9/9 unitarias, SQL de lotes, permisos/rollback y Edge aprobados. Base cdd6d122b8e6c158a7df07bd8a87bfd13573faa2, rama desktop/farmi-native-windows. Se añade módulo aditivo de ajustes de lotes existentes administrador-only: cantidades enteras, motivo, revisión, conciliación previa, no saldo negativo, no entrada a lote vencido y restricción a costo igual al catálogo. Commit central con referencia AJUSTE MANUAL, Kardex, saldo, movimiento general y auditoría. API/diálogo y pruebas sintéticas SQL/Edge; CI pendiente. Sin nuevas recepciones/lotes, compras, ventas, costo contable ni uso real. No se alteran módulos previos ni bases de Testing, Producción o piloto Docker.
