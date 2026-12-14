@@ -57,7 +57,7 @@ const db = await signIn();
 const before = await read(db);
 check(before.personal_revision === null && before.state.products.length === 0, 'La instalación de CI no está vacía');
 check((await db.from('erp_state').select('user_id')).error, 'Acceso directo inesperado');
-const customer = { id: 777001, name: 'Cliente ficticio local' };
+const customer = { id: 777001, name: 'Cliente ficticio local', active: true, phone: '', code: 'LOCAL-777001' };
 const input = {
   p_inventory_revision: before.inventory_revision,
   p_personal_revision: before.personal_revision,
@@ -91,12 +91,18 @@ try {
   browser = await chromium.launch({channel: 'chrome', headless: true});
   const page = await browser.newPage({serviceWorkers: 'block'});
   let external = false;
+  let failedRequests = 0;
+  let pageErrors = 0;
   page.on('response', response => {
-    if(response.url().startsWith(api + '/') && response.status()>=400){
+    if(response.status()>=400){
+      failedRequests++;
       console.log('Fallo de API local', response.status(), new URL(response.url()).pathname);
     }
   });
-  page.on('pageerror', error => console.log('Error de interfaz', error.name));
+  page.on('pageerror', error => {
+    pageErrors++;
+    console.log('Error de interfaz', error.name);
+  });
   await page.route('**/*', route => {
     if ([origin, api].includes(new URL(route.request().url()).origin)) return route.continue();
     external = true;
@@ -123,9 +129,13 @@ try {
   await synced();
   await page.reload();
   await synced();
+  await page.locator('button.nav[aria-label="Clientes"]').click();
+  await page.locator('tr.customer-clickable-row').filter({hasText:customer.name}).waitFor();
+  console.log('OK cliente recuperado visible en Registros de clientes');
   await page.locator('.topbar .signout').click();
   await page.locator('#erp-email').waitFor();
   check(!external, 'La interfaz intentó cargar una URL externa');
+  check(!failedRequests && !pageErrors, 'Hubo respuestas HTTP de error o errores de interfaz en el navegador');
   console.log('OK Chrome, inicio de sesión, datos locales, recarga y cierre de sesión');
 } finally {
   await browser?.close();
