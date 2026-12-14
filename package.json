@@ -76,7 +76,9 @@
     "native:suggestions-prepare": "node native/launcher.mjs suggestions-prepare",
     "native:suggestions-smoke": "node native/launcher.mjs suggestions-smoke",
     "native:pos-preview-prepare": "node native/launcher.mjs pos-preview-prepare",
-    "native:pos-preview-smoke": "node native/launcher.mjs pos-preview-smoke"
+    "native:pos-preview-smoke": "node native/launcher.mjs pos-preview-smoke",
+    "native:pos-trial-prepare": "node native/launcher.mjs pos-trial-prepare",
+    "native:pos-trial-smoke": "node native/launcher.mjs pos-trial-smoke"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",

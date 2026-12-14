@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.9c, motor transaccional POS interno piloto (14 diciembre 2026)
+
+- CI prevalidación 49384712352 e interfaz 49385056580 aún en ejecución al consultar. Módulo privado sin permisos de gateway/HTTP, exige serie PILOTO- sin CAI, administrador, revisión vigente, UUID idempotente y total esperado. Solo efectivo exento ISV y lista de precio uniforme: validador central actual exige facturación estándar para gravados y lista uniforme. Bloquea inventario y cuenta, recalcula carrito/FEFO, construye venta, existencias, lotes, Kardex y correlativo en commit central sin eludir validaciones; reintento idéntico retorna misma venta, payload distinto rechaza. Fixture sintético con 7→5 unidades, venta L40, reintento, stock/precio desactualizado y rollback. CI pendiente, no se habilita Cobrar, no hay factura fiscal ni arqueo real. Siguiente: validar y resolver numeración fiscal, pagos y ventas gravadas antes de exposición. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.9b, carrito visual POS piloto (14 diciembre 2026)
 
 - Compras inteligentes [CI 49383966080](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49383966080) aprobadas. Motor POS 49384712352 superó etapa SQL, CI integral en ejecución al consultar. Botón POS Venta exclusivo administrador abre ventana independiente, búsqueda paginada de productos con stock, carrito hasta 30 productos únicos, cantidades editables, precio detalle/mayor, verificación SQL de importes/lotes FEFO, totales y detalle de lotes previstos. Cada cambio invalida cálculo; stock insuficiente rechaza y mantiene totales sin confirmar. Cobrar deshabilitado; sin reserva, venta, pago, numeración ni factura fiscal. Edge agrega verificación mayorista 2 unidades, rechazo de stock insuficiente, inventario intacto y limpieza. CI nuevo pendiente. Producción, Testing y piloto Docker intactos.

@@ -1,0 +1,33 @@
+do $test$
+declare a uuid:='a6500000-0000-4000-8000-000000000039';d text:=repeat('b',64);h text:='scrypt-v1$'||repeat('a',32)||'$'||repeat('b',128);pid bigint;v uuid;r jsonb;items jsonb;old_inv jsonb;old_own jsonb;after_inv jsonb;after_own jsonb;op uuid:=gen_random_uuid();today date:=(clock_timestamp() at time zone 'UTC')::date;
+begin
+ begin
+  insert into auth.users(id,email,raw_app_meta_data) values(a,'native-pos-trial@users.farmi.invalid','{"farmi_active":true,"farmi_role":"Administrador"}');
+  insert into farmi_native_auth.credentials(user_id,password_hash) values(a,h);
+  execute 'set local role farmi_native_auth_gateway';
+  perform farmi_native_auth.issue_session(a,h,d);
+  v:=(farmi_native_auth.catalog_detail(d,null)->>'revision')::uuid;
+  r:=farmi_native_auth.catalog_save(d,null,v,'{"code":"POS-TRIAL","name":"Producto ficticio POS","laboratory":"Lab","category":"Prueba","presentation":"Caja","minStock":2,"cost":10,"retail":20,"wholesale":15,"taxRate":0}');
+  pid:=(r->>'id')::bigint;v:=(r->>'revision')::uuid;
+  r:=farmi_native_auth.lot_open(d,pid,v,jsonb_build_object('quantity',7,'lotCode','TRIAL-LOT','expiry',(today+365)::text,'reason','Apertura ficticia'));v:=(r->>'revision')::uuid;
+  execute 'reset role';
+  items:=jsonb_build_array(jsonb_build_object('productId',pid,'quantity',2,'priceMode','retail'));
+  if private.farmi_native_pos_trial_commit(d,v,op,items,40) is distinct from '{"pilotOnly":true}'::jsonb then raise exception 'Non-pilot series accepted';end if;
+  update public.erp_state set state=jsonb_set(state,'{settings}',coalesce(state->'settings','{}')||jsonb_build_object('documentNumbering',jsonb_build_object('factura',jsonb_build_object('prefix','PILOTO-','nextNumber',1)))) where user_id=a;
+  select state into old_inv from private.farmi_shared_inventory where singleton;select state into old_own from public.erp_state where user_id=a;
+  if private.farmi_native_pos_trial_commit(d,v,op,items,41) is distinct from '{"priceChanged":true}'::jsonb then raise exception 'Price mismatch accepted';end if;
+  if private.farmi_native_pos_trial_commit(d,gen_random_uuid(),op,items,40) is distinct from '{"conflict":true}'::jsonb then raise exception 'Stale stock accepted';end if;
+  if (select state from private.farmi_shared_inventory where singleton) is distinct from old_inv or (select state from public.erp_state where user_id=a) is distinct from old_own then raise exception 'Rejected transaction changed data';end if;
+  r:=private.farmi_native_pos_trial_commit(d,v,op,items,40);
+  if r->>'number' not like 'PILOTO-%' or r->'total' is distinct from '40'::jsonb or r->'duplicate' is distinct from 'false'::jsonb then raise exception 'Trial sale failed';end if;
+  select state into after_inv from private.farmi_shared_inventory where singleton;select state into after_own from public.erp_state where user_id=a;
+  if not exists(select 1 from jsonb_array_elements(after_inv->'products') p where p->'id'=to_jsonb(pid) and p->'stock'='5'::jsonb) or not exists(select 1 from jsonb_array_elements(after_inv->'inventoryLots') l where l->'productId'=to_jsonb(pid) and l->'quantityRemaining'='5'::jsonb) or not exists(select 1 from jsonb_array_elements(after_inv->'lotKardex') l where l->'productId'=to_jsonb(pid) and l->>'type'='Venta' and l->'quantity'='2'::jsonb) or jsonb_array_length(after_own->'sales')<>1 then raise exception 'Stock, FEFO or sale did not reconcile';end if;
+  if private.farmi_native_pos_trial_commit(d,v,op,items,40)->'duplicate' is distinct from 'true'::jsonb then raise exception 'Idempotent retry failed';end if;
+  if private.farmi_native_pos_trial_commit(d,v,op,items,41) is distinct from '{"duplicateConflict":true}'::jsonb then raise exception 'Duplicate payload conflict missed';end if;
+  if (select state from private.farmi_shared_inventory where singleton) is distinct from after_inv or (select state from public.erp_state where user_id=a) is distinct from after_own then raise exception 'Duplicate changed state';end if;
+  if has_function_privilege('farmi_native_auth_gateway','private.farmi_native_pos_trial_commit(text,uuid,uuid,jsonb,numeric)','EXECUTE') then raise exception 'Trial engine exposed to gateway';end if;
+  raise exception using errcode='P7777',message='Rollback trial sale';
+ exception when sqlstate 'P7777' then null;
+ end;
+ if exists(select 1 from auth.users where id=a) or exists(select 1 from public.erp_state where user_id=a) then raise exception 'Trial fixture persisted';end if;
+end $test$;
