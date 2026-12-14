@@ -1,3 +1,9 @@
+## Farmi Native — revalidación N03.5f.2 (14 diciembre 2026)
+
+- Motor manual [CI 49349334338](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49349334338) aprobado. Interfaz [CI 49349734515](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49349734515): pruebas SQL aprobadas; Edge falló por selector de Presentación ambiguo entre formulario manual y catálogo. Corrección `6618c6643cf62af4bb2fb9f6fe605d22d4b3e42e` limita todos los campos y el botón Añadir al diálogo manual, sin alterar motor ni interfaz. Revalidación pendiente. No declarar N03.5f.2 aprobada en Edge hasta verificar resultado. Próxima fase N03.5f.3: vinculación explícita con producto compatible existente o alta separada con stock cero, preservando UUID de línea y ofertas; impedir conversión mientras quede una línea sin vínculo. Primera recepción por orden sigue pendiente. Producción, Testing y piloto Docker sin cambios.
+
+---
+
 ## Farmi Native — fase N03.5f.2, interfaz productos manuales (14 diciembre 2026)
 
 - Conversión UI [CI 49348899589](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49348899589) aprobada; motor manual [CI 49349334338](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49349334338) en ejecución al consultar. Base a264e5039e6db1cd37e7ff5ced29e71c751689d0, rama desktop/farmi-native-windows. Formulario Producto no registrado, nombre/concentración/presentación/laboratorio/unidad/cantidad/ISV; líneas mixtas/manuales, duplicidad y eliminación individual. Detalle y ofertas identifican descripción, no se permite conversión sin vincular. Edge prueba dos concentraciones, duplicado, quitar una, solicitud manual, oferta L32, inventario intacto. CI pendiente. Vinculación explícita, impresión, edición de ofertas y primera recepción por orden pendientes. Producción, Testing y piloto Docker intactos.
