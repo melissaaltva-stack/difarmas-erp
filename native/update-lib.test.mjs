@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,sign,createHash} from 'node:crypto';
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,readdirSync,rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {UPDATE_FILES,pinUpdateKey,keyFingerprint,readTrustedUpdateKey,uiIdentity,verifyUpdatePackage,stageUpdate} from './update-lib.mjs';
+const hash=b=>createHash('sha256').update(b).digest('hex'),plan='a'.repeat(64);
+function fixture(fn){
+ const tmp=mkdtempSync(join(tmpdir(),'farmi-update-'));
+ try{
+  const home=join(tmp,'home'),ui=join(tmp,'ui'),packageDir=join(tmp,'pkg'),payload=join(packageDir,'payload');
+  for(const p of [home,ui,packageDir,payload])mkdirSync(p);
+  const {publicKey,privateKey}=generateKeyPairSync('ed25519'),pub=publicKey.export({format:'pem',type:'spki'}),pubPath=join(tmp,'public.pem');writeFileSync(pubPath,pub);
+  const files=UPDATE_FILES.map(path=>{writeFileSync(join(ui,path),'old '+path);const bytes=Buffer.from('new '+path);writeFileSync(join(payload,path),bytes);return {path,bytes:bytes.length,sha256:hash(bytes)};});
+  const baseUiSha256=uiIdentity(ui),manifest={kind:'FARMI_NATIVE_UPDATE',format:1,channel:'pilot',platform:'win32',scope:'ui-only',fromRelease:1,release:2,version:'0.2.0-pilot',plan,baseUiSha256,files};
+  const writeManifest=m=>{const raw=Buffer.from(JSON.stringify(m));writeFileSync(join(packageDir,'manifest.json'),raw);writeFileSync(join(packageDir,'manifest.sig'),sign(null,raw,privateKey));};
+  writeManifest(manifest);
+  fn({home,ui,packageDir,payload,pubPath,pub,publicKey,manifest,writeManifest,options:{packageDir,key:publicKey,plan,baseUiSha256}});
+ }finally{rmSync(tmp,{recursive:true,force:true});}
+}
+test('key pinning requires trusted fingerprint and never overwrites',()=>fixture(({home,pubPath,pub})=>{
+ assert.throws(()=>pinUpdateKey(home,pubPath,'b'.repeat(64)));
+ const fp=keyFingerprint(pub);assert.equal(pinUpdateKey(home,pubPath,fp),fp);
+ assert.equal(keyFingerprint(readTrustedUpdateKey(home).export({format:'pem',type:'spki'})),fp);
+ assert.throws(()=>pinUpdateKey(home,pubPath,fp));
+}));
+test('reject altered signature, payload, extra files and untrusted key',()=>fixture(({packageDir,payload,options,manifest,writeManifest})=>{
+ const verified=verifyUpdatePackage(options);assert.equal(verified.manifest.release,2);
+ const other=generateKeyPairSync('ed25519').publicKey;assert.throws(()=>verifyUpdatePackage({...options,key:other}),/Firma/);
+ writeFileSync(join(packageDir,'manifest.sig'),Buffer.alloc(64));assert.throws(()=>verifyUpdatePackage(options),/Firma/);writeManifest(manifest);
+ writeFileSync(join(payload,'other.exe'),'unexpected');assert.throws(()=>verifyUpdatePackage(options),/Contenido inesperado/);rmSync(join(payload,'other.exe'));
+ writeFileSync(join(payload,'ui.js'),'modified');assert.throws(()=>verifyUpdatePackage(options),/Contenido firmado/);
+}));
+test('reject signed rollback, incompatible plan, paths and unexpected scope',()=>fixture(({manifest,writeManifest,options})=>{
+ for(const m of [{...manifest,release:1},{...manifest,fromRelease:3},{...manifest,plan:'b'.repeat(64)},{...manifest,baseUiSha256:'c'.repeat(64)},{...manifest,scope:'database'},{...manifest,files:[{...manifest.files[0],path:'../launcher.mjs'},...manifest.files.slice(1)]}]){
+  writeManifest(m);assert.throws(()=>verifyUpdatePackage(options));
+ }
+}));
+test('stage needs fresh backup confirmation and never changes installed UI',()=>fixture(({home,ui,options})=>{
+ const v=verifyUpdatePackage(options),backup={id:'farmi-2026-12-14-180000Z-'+'a'.repeat(32),sha256:'b'.repeat(64),plan};const old=uiIdentity(ui);
+ assert.throws(()=>stageUpdate({home,verified:v,backup,confirmBackup:()=>{throw Error('bad backup');}}));
+ assert.deepEqual(readdirSync(home),[]);
+ const receipt=stageUpdate({home,verified:v,backup,confirmBackup:()=>{}});assert.equal(receipt.installed,false);assert.equal(receipt.databaseModified,false);
+ assert.equal(uiIdentity(ui),old);assert.equal(readFileSync(join(home,'updates','release-2','payload','ui.js'),'utf8'),'new ui.js');
+ assert.throws(()=>stageUpdate({home,verified:v,backup,confirmBackup:()=>{}}),/ya preparada/);
+}));
