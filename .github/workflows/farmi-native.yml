@@ -27,7 +27,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check native/restore-lib.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - run: node --test native/native.test.mjs native/auth.test.mjs native/auth-service.test.mjs native/backup-lib.test.mjs native/restore-lib.test.mjs
+          node --check native/backup-protection.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - run: node --test native/native.test.mjs native/auth.test.mjs native/auth-service.test.mjs native/backup-lib.test.mjs native/restore-lib.test.mjs native/backup-protection.test.mjs
       - name: Native PostgreSQL 17 initialization and migration
         run: node native/launcher.mjs start
       - name: Verify native SQL access and rollback

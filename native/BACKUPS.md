@@ -27,3 +27,16 @@ Desde PowerShell, como el usuario de Windows que utiliza Farmi, con la instalaci
 ```
 
 La tarea usa el Programador de tareas de Windows, sin administrador adicional ni contraseña guardada, con el usuario conectado. A las 18:00 (hora local de Windows, editable) inicia el ciclo diario y permite intentos cada hora, al iniciar sesión y cuando una ejecución omitida pueda recuperarse. Si PostgreSQL está detenido, el comando falla de forma segura: no inicia ni detiene el clúster. La siguiente ejecución con Farmi activo puede crear la copia del día; no reconstruye estados de días pasados. `backup-daily` evita duplicados de fecha de Honduras y verifica el archivo existente. `-Action Remove` retira únicamente la tarea reconocida, no los respaldos. `-PgBin` permite indicar una ruta absoluta alternativa. Las rutas del ejecutable y del repositorio quedan fijadas en la tarea: reinstala la programación si cambias la ubicación. Si la política de PowerShell impide ejecutar scripts, revisa la política con el administrador de Windows; no se deshabilita desde el script. CI comprueba XML y comando en base sintética, no instala la tarea. Aún requiere instalarla y probarla en el equipo de destino. No hay retención automática ni copia externa/cifrada todavía.
+
+## Protección y copia externa (N03.11d)
+
+`node native/launcher.mjs backup-key-create` genera una clave aleatoria de 256 bits en `backup-recovery.key` dentro del directorio privado de Farmi, sin mostrarla ni sobrescribirla. Guarda una copia de la clave en otro medio seguro y separado: sin ella no se puede descifrar el respaldo tras pérdida del equipo.
+
+```powershell
+node native/launcher.mjs backup-export-encrypted E:\FarmiRespaldos
+node native/launcher.mjs backup-verify-encrypted E:\FarmiRespaldos\<id>.encrypted\database.farmi
+node native/launcher.mjs backup-import-encrypted E:\FarmiRespaldos\<id>.encrypted\database.farmi D:\Claves\backup-recovery.key
+node native/launcher.mjs backup-retention-report 30
+```
+
+El destino debe existir, estar fuera del directorio de instalación y no contener la clave; comprueba personalmente que sea un disco físico distinto. El exportador usa AES-256-GCM, nonce aleatorio de 96 bits y manifiesto autenticado (metadatos no cifrados); comprueba el archivo antes de publicar. Importación descifra temporalmente en el directorio privado, autentica y verifica SHA-256 y catálogo antes de publicar un respaldo local; no restaura la base ni sobrescribe paquetes. Clave opcional por ruta absoluta, nunca por contenido en argumentos. El original local continúa sin cifrar. El informe de conservación (30 días por defecto, 7–3650 configurable) solo identifica copias para revisión y protege la última válida; no borra archivos. No configura un disco externo ni copia automática en él, ni recupera la instalación completa. Probar recuperación con la clave desde otro equipo antes de depender de ella.

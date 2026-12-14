@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.11d, exportación cifrada y conservación (14 diciembre 2026)
+
+- CI 49397887896, 49398219308 y 49398541955 en ejecución al consultar. AES-256-GCM con nonce aleatorio y clave portátil 32 bytes separada, exportación verificada a directorio elegido fuera de instalación, importación autenticada y verificación sin modificar DB; no sobrescribe copias. Informe de conservación 30 días editable (solo revisión, última válida protegida, no elimina). Tests de ida/vuelta, clave errónea, alteración, no sobrescritura y conservación. Original local sigue sin cifrar, copia externa manual, pérdida de clave impide descifrar; no es recuperación operativa. CI pendiente. Próximo revisión de validaciones y recuperación de instalación/actualización Native. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.11c, programación diaria Windows (14 diciembre 2026)
 
 - CI 49397524364, 49397887896 y 49398219308 en ejecución al consultar. Script backup-schedule.ps1 con Preview/Install/Status/Remove, tarea exclusiva por SID con InteractiveToken/LeastPrivilege, 18:00 local editable, repetición horaria, inicio de sesión, StartWhenAvailable y reintentos; rutas absolutas y sin contraseñas en argumentos, no sobrescribe tareas ajenas. Comando backup-scheduled verifica usuario/ruta y usa backup-daily, sin iniciar/detener PostgreSQL ni reconstruir días pasados. CI verifica XML sin registrar tareas y ejecuta comando en clúster sintético. No se instaló tarea en PC real; pruebas pendientes. Próximo N03.11d protección de respaldo, política de retención y copia externa segura. Producción, Testing y Docker intactos.
