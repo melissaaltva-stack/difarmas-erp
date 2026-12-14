@@ -72,7 +72,9 @@
     "native:initial-order-smoke": "node native/launcher.mjs initial-order-smoke",
     "native:offer-edit-prepare": "node native/launcher.mjs offer-edit-prepare",
     "native:offer-edit-smoke": "node native/launcher.mjs offer-edit-smoke",
-    "native:offer-history-prepare": "node native/launcher.mjs offer-history-prepare"
+    "native:offer-history-prepare": "node native/launcher.mjs offer-history-prepare",
+    "native:suggestions-prepare": "node native/launcher.mjs suggestions-prepare",
+    "native:suggestions-smoke": "node native/launcher.mjs suggestions-smoke"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",

@@ -131,6 +131,16 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     if(result.invalid){reply(res,400,{error:'Filtro inválido'});return;}
     reply(res,200,result);return;
    }
+   if(req.method==='POST'&&req.url==='/erp/purchase/suggestions'&&typeof store.purchaseSuggestions==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req);
+    if(![30,60,90].includes(input.days)||!Number.isInteger(input.coverDays)||input.coverDays<7||input.coverDays>90||typeof input.query!=='string'||[...input.query].length>100||!Number.isInteger(input.offset)||input.offset<0||input.offset>1000000||input.offset%50!==0){reply(res,400,{error:'Filtros inválidos'});return;}
+    const result=await store.purchaseSuggestions(hash,input.days,input.coverDays,input.query.trim(),input.offset);
+    if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    if(result.denied){reply(res,403,{error:'Operación no autorizada'});return;}
+    if(result.invalid){reply(res,400,{error:'Filtros inválidos'});return;}
+    reply(res,200,result);return;
+   }
    if(req.method==='POST'&&req.url==='/erp/purchase/history'&&typeof store.purchaseHistory==='function'){
     const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
     const input=await body(req);
