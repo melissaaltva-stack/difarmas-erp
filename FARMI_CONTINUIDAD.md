@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.5f.2, interfaz productos manuales (14 diciembre 2026)
+
+- Conversión UI [CI 49348899589](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49348899589) aprobada; motor manual [CI 49349334338](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49349334338) en ejecución al consultar. Base a264e5039e6db1cd37e7ff5ced29e71c751689d0, rama desktop/farmi-native-windows. Formulario Producto no registrado, nombre/concentración/presentación/laboratorio/unidad/cantidad/ISV; líneas mixtas/manuales, duplicidad y eliminación individual. Detalle y ofertas identifican descripción, no se permite conversión sin vincular. Edge prueba dos concentraciones, duplicado, quitar una, solicitud manual, oferta L32, inventario intacto. CI pendiente. Vinculación explícita, impresión, edición de ofertas y primera recepción por orden pendientes. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.5f.1, productos manuales en solicitudes (14 diciembre 2026)
 
 - Conversión motor [CI 49347685433](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49347685433) aprobado; UI [CI 49348899589](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49348899589) en ejecución al consultar. Base d38ba039d41bc5d06b3c14f108946e59a32dc6fc, rama desktop/farmi-native-windows. Módulo aditivo create/detail v2 admite catálogo + líneas manuales o solo manuales, nombre/concentración/presentación/laboratorio/unidad, cantidad/ISV, UUID de línea sin productId ni costo referencial, rechaza duplicidad/identidad ambigua. Oferta mixta de 201 L, manuales de distintas concentraciones, conversión bloqueada hasta vinculación, sin stock/compra/deuda, rollback. CI pendiente. UI, vinculación explícita, edición de ofertas, impresión y primera recepción por orden pendientes. Producción, Testing y piloto Docker intactos.

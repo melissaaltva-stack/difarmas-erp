@@ -621,6 +621,55 @@ try{
    await second.getByRole('cell',{name:'18',exact:true}).waitFor();
    await fresh.getByRole('cell',{name:'5',exact:true}).waitFor();
   }
+  {
+   await page.getByRole('button',{name:'Compras',exact:true}).click();
+   await page.getByRole('button',{name:'Solicitudes de cotización',exact:true}).click();
+   await page.locator('#rfq-count').filter({hasText:'1 solicitudes'}).waitFor();
+   const addManual=async(strength)=>{
+    await page.getByRole('button',{name:'Producto no registrado',exact:true}).click();
+    await page.getByLabel('Nombre del producto',{exact:true}).fill('Medicamento Edge manual');
+    await page.getByLabel('Concentración',{exact:true}).fill(strength);
+    await page.getByLabel('Presentación',{exact:true}).fill('Caja 20');
+    await page.getByLabel('Laboratorio',{exact:true}).fill('Laboratorio ficticio');
+    await page.getByLabel('Unidad solicitada',{exact:true}).fill('Caja');
+    await page.getByLabel('Cantidad de producto manual',{exact:true}).fill('4');
+    await page.getByRole('button',{name:'Añadir producto manual',exact:true}).click();
+   };
+   await addManual('250 mg');
+   await addManual('500 mg');
+   assert.equal(await page.locator('#rfq-draft-rows tr').count(),2);
+   await addManual('250 mg');
+   await page.locator('#rfq-manual-error').filter({hasText:'ya está incluido'}).waitFor();
+   page.once('dialog',dialog=>dialog.accept());
+   await page.getByRole('button',{name:'Cerrar producto manual',exact:true}).click();
+   await page.locator('#rfq-draft-rows tr').filter({hasText:'500 mg'}).getByRole('button',{name:'Quitar producto de solicitud',exact:true}).click();
+   assert.equal(await page.locator('#rfq-draft-rows tr').count(),1);
+   const addManualRequest=page.waitForResponse(response=>response.url()===base+'/erp/purchase-request/create'&&response.request().method()==='POST');
+   await page.getByRole('button',{name:'Guardar solicitud',exact:true}).click();
+   const mr=await addManualRequest;assert.equal(mr.status(),200);const manual=await mr.json();
+   const manualRow=page.locator('#rfq-rows tr').filter({hasText:manual.number});
+   await manualRow.getByRole('button',{name:'Ver solicitud',exact:true}).click();
+   await page.locator('#rfq-detail-rows tr').filter({hasText:'Sin registrar · Medicamento Edge manual · 250 mg · Caja 20 · Laboratorio ficticio'}).waitFor();
+   await page.locator('#rfq-detail-close').click();
+   await manualRow.getByRole('button',{name:'Ofertas',exact:true}).click();
+   await page.locator('#offer-unlinked').waitFor();
+   await page.getByLabel('Buscar proveedor para oferta',{exact:true}).fill('EDGE-OFFER-B');
+   await page.locator('#offer-supplier-search').getByRole('button',{name:'Buscar',exact:true}).click();
+   await page.locator('#offer-supplier-results').getByRole('button',{name:'EDGE-OFFER-B · Proveedor Edge B',exact:true}).click();
+   const line=page.locator('#offer-input-rows tr').filter({hasText:'250 mg'});
+   await line.getByRole('checkbox').check();await line.locator('[data-field=cost]').fill('8');await line.locator('[data-field=qty]').fill('4');
+   const manualOffer=page.waitForResponse(response=>response.url()===base+'/erp/purchase-offer/add'&&response.request().method()==='POST');
+   await page.getByRole('button',{name:'Guardar oferta',exact:true}).click();
+   const mor=await manualOffer;assert.equal(mor.status(),200);assert.equal((await mor.json()).offer.total,32);
+   await page.locator('#offer-best').filter({hasText:'L 32.00'}).waitFor();
+   assert.equal(await page.getByRole('button',{name:'Convertir en orden',exact:true}).count(),0);
+   await page.getByRole('button',{name:'Cerrar ofertas',exact:true}).click();
+   await manualRow.getByRole('cell',{name:'Solicitada',exact:true}).waitFor();
+   await page.getByRole('button',{name:'Cerrar solicitudes',exact:true}).click();
+   await page.getByRole('button',{name:'Inventario',exact:true}).click();
+   await page.getByRole('row').filter({hasText:'Producto Edge editado'}).getByRole('cell',{name:'30',exact:true}).waitFor();
+   assert.equal(await page.getByRole('row').filter({hasText:'Medicamento Edge manual'}).count(),0);
+  }
   await page.getByRole('button',{name:'Cerrar sesión'}).click();
   await page.getByRole('heading',{name:'Iniciar sesión'}).waitFor();
   assert.equal(external.length,0,'Unexpected external request');assert.equal(errors.length,0,'Browser errors');

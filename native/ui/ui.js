@@ -757,7 +757,7 @@ function clearRequestDetail(){
  $('rfq-detail-panel').hidden=true;$('rfq-detail-title').textContent='';$('rfq-detail-meta').textContent='';$('rfq-detail-notes').textContent='';$('rfq-detail-rows').replaceChildren();
 }
 function resetRequestDraft(){
- rfqDraft=[];rfqStale=false;clearRequestProduct();$('rfq-save-form').reset();$('rfq-date').min=new Date().toISOString().slice(0,10);error('rfq-error','');$('rfq-success').hidden=true;$('rfq-success').textContent='';renderRequestDraft();updateRequestControls();
+ resetManualRequest();rfqDraft=[];rfqStale=false;clearRequestProduct();$('rfq-save-form').reset();$('rfq-date').min=new Date().toISOString().slice(0,10);error('rfq-error','');$('rfq-success').hidden=true;$('rfq-success').textContent='';renderRequestDraft();updateRequestControls();
 }
 function resetRequestWorkspace(){
  resetOfferWorkspace();
@@ -765,6 +765,7 @@ function resetRequestWorkspace(){
  rfqLoaded=false;rfqRevision=null;rfqOffset=0;rfqTotal=0;rfqFilters=null;resetRequestDraft();$('rfq-filter').reset();$('rfq-rows').replaceChildren();$('rfq-count').textContent='';$('rfq-page').textContent='';$('rfq-empty').hidden=true;clearRequestDetail();updateRequestControls();
 }
 function updateRequestControls(){
+ $('rfq-manual-open').disabled=buyBusy||rfqStale||!rfqLoaded||!!rfqProduct||rfqDraft.length>=20;
  for(const id of ['rfq-qty','rfq-tax','rfq-add'])$(id).disabled=buyBusy||rfqStale||!rfqProduct||rfqDraft.length>=20;
  $('rfq-save').disabled=buyBusy||rfqStale||!rfqLoaded||!!rfqProduct||!rfqDraft.length;
  $('rfq-prev').disabled=buyBusy||!rfqFilters||rfqOffset===0;
@@ -776,8 +777,8 @@ function updateRequestControls(){
 function renderRequestDraft(){
  $('rfq-draft-rows').replaceChildren();$('rfq-draft-empty').hidden=rfqDraft.length!==0;
  for(const item of rfqDraft){
-  const tr=row([item.code+' · '+item.name,item.quantity,money(item.unitCost),item.purchaseTaxRate+' %']),td=document.createElement('td');
-  td.append(orderButton('Quitar producto de solicitud',()=>{if(buyBusy)return;rfqDraft=rfqDraft.filter(x=>x.productId!==item.productId);renderRequestDraft();updateRequestControls();}));tr.append(td);$('rfq-draft-rows').append(tr);
+  const tr=row([item.manual?'Sin registrar · '+requestLineDescription(item.manual):item.code+' · '+item.name,item.quantity,item.manual?'Sin costo referencial':money(item.unitCost),item.purchaseTaxRate+' %']),td=document.createElement('td');
+  td.append(orderButton('Quitar producto de solicitud',()=>{if(buyBusy)return;rfqDraft=rfqDraft.filter(x=>x!==item);renderRequestDraft();updateRequestControls();}));tr.append(td);$('rfq-draft-rows').append(tr);
  }
 }
 function requestFailure(e,session,view){
@@ -827,7 +828,7 @@ async function selectRequestProduct(record){
   const detail=await request('/erp/catalog/detail',{method:'POST',body:{id:record.id}});
   if(!requestAlive(session,view))return;
   if(!detail.product||![0,15,18].includes(detail.product.taxRate)||!Number.isFinite(detail.product.cost)||detail.product.cost<0)throw Error('Producto no disponible para solicitud.');
-  if(rfqDraft.length&&rfqDraft[0].revision!==detail.revision){rfqStale=true;throw Error('El inventario cambió. Limpia y verifica la solicitud.');}
+  if(rfqDraft.some(x=>x.revision&&x.revision!==detail.revision)){rfqStale=true;throw Error('El inventario cambió. Limpia y verifica la solicitud.');}
   rfqProduct={productId:record.id,code:record.code,name:record.name,revision:detail.revision,unitCost:detail.product.cost};
   $('rfq-product-selected').textContent=record.name;$('rfq-product-results').replaceChildren();$('rfq-qty').value='1';$('rfq-tax').value=String(detail.product.taxRate);$('rfq-unit-cost').textContent=money(rfqProduct.unitCost);
  }catch(e){requestFailure(e,session,view);}
@@ -842,7 +843,7 @@ async function loadRequestDetail(id){
   $('rfq-detail-title').textContent=doc.number+' · '+doc.status;
   $('rfq-detail-meta').textContent='Entrega: '+(doc.expectedDate||'Sin fecha')+' · Ofertas: '+doc.offerCount;
   $('rfq-detail-notes').textContent=doc.notes||'';
-  for(const line of doc.lines)$('rfq-detail-rows').append(row([line.name,line.unit,line.quantity,line.unitCost===null?'—':money(line.unitCost),(line.purchaseTaxRate??0)+' %']));
+  for(const line of doc.lines)$('rfq-detail-rows').append(row([(line.manual?'Sin registrar · ':'')+requestLineDescription(line),line.unit,line.quantity,line.unitCost===null?'—':money(line.unitCost),(line.purchaseTaxRate??0)+' %']));
   $('rfq-detail-panel').hidden=false;
  }catch(e){requestFailure(e,session,view);}
  finally{if(requestAlive(session,view))buyLock(false);}
@@ -887,12 +888,16 @@ $('rfq-line-form').addEventListener('submit',e=>{
 });
 $('rfq-save-form').addEventListener('submit',async e=>{
  e.preventDefault();if(buyBusy||!token||!rfqLoaded||!rfqDraft.length||rfqProduct||rfqStale)return;
- if(rfqDraft.some(x=>x.revision!==rfqDraft[0].revision)){error('rfq-error','Verifica la revisión de inventario.');return;}
  const session=generation,view=buyView;let done=false;
- const body={revision:rfqDraft[0].revision,personalRevision:rfqRevision,fields:{expectedDate:$('rfq-date').value,notes:$('rfq-notes').value.trim(),items:rfqDraft.map(({productId,quantity,purchaseTaxRate})=>({productId,quantity,purchaseTaxRate}))}};
+ const catalogRevision=rfqDraft.find(x=>x.revision)?.revision;
+ if(catalogRevision&&rfqDraft.some(x=>x.revision&&x.revision!==catalogRevision)){error('rfq-error','Verifica la revisión de inventario.');return;}
+ const fields={expectedDate:$('rfq-date').value,notes:$('rfq-notes').value.trim(),items:rfqDraft.map(({productId,manual,quantity,purchaseTaxRate})=>manual?{manual,quantity,purchaseTaxRate}:{productId,quantity,purchaseTaxRate})};
  error('rfq-error','');$('rfq-success').hidden=true;buyLock(true);
  try{
-  const result=await request('/erp/purchase-request/create',{method:'POST',body});
+  // Manual-only requests still need the current shared revision, without creating any product.
+  const revision=catalogRevision??(await request('/erp/catalog/detail',{method:'POST',body:{id:null}})).revision;
+  if(!requestAlive(session,view))return;
+  const result=await request('/erp/purchase-request/create',{method:'POST',body:{revision,personalRevision:rfqRevision,fields}});
   if(!requestAlive(session,view))return;
   if(result.status!=='Solicitada')throw Error('No se confirmó la solicitud.');
   markPurchaseStale();resetRequestDraft();rfqRevision=result.personalRevision;$('rfq-success').textContent='Solicitud guardada · '+result.number+' · Pendiente de ofertas';$('rfq-success').hidden=false;done=true;
@@ -908,7 +913,7 @@ function clearOfferDetail(){
 function resetOfferWorkspace(){
  clearOfferConversion();
  if($('offer-dialog').open)$('offer-dialog').close();
- offerContext=null;offerSupplier=null;offerStale=false;offerChanged=false;$('offer-entry').hidden=true;$('offer-form').reset();$('offer-supplier-query').value='';$('offer-supplier-results').replaceChildren();$('offer-supplier-selected').textContent='Sin proveedor seleccionado';$('offer-input-rows').replaceChildren();$('offer-rows').replaceChildren();$('offer-meta').textContent='';$('offer-best').textContent='';$('offer-preview').textContent='';$('offer-empty').hidden=true;error('offer-error','');$('offer-success').hidden=true;$('offer-success').textContent='';clearOfferDetail();updateOfferControls();
+ offerContext=null;offerSupplier=null;offerStale=false;offerChanged=false;$('offer-unlinked').hidden=true;$('offer-entry').hidden=true;$('offer-form').reset();$('offer-supplier-query').value='';$('offer-supplier-results').replaceChildren();$('offer-supplier-selected').textContent='Sin proveedor seleccionado';$('offer-input-rows').replaceChildren();$('offer-rows').replaceChildren();$('offer-meta').textContent='';$('offer-best').textContent='';$('offer-preview').textContent='';$('offer-empty').hidden=true;error('offer-error','');$('offer-success').hidden=true;$('offer-success').textContent='';clearOfferDetail();updateOfferControls();
 }
 function offerInputs(){return [...$('offer-input-rows').querySelectorAll('tr')];}
 function offerDraftLines(){
@@ -939,9 +944,10 @@ function updateOfferControls(){
 function buildOfferInputs(){
  $('offer-input-rows').replaceChildren();
  for(const line of offerContext.doc.lines){
-  const tr=row([line.name,line.quantity,(line.purchaseTaxRate??0)+' %']);tr.dataset.id=line.lineId;tr.dataset.quantity=String(line.quantity);tr.dataset.rate=String(line.purchaseTaxRate??0);
+  const label=line.manual?requestLineDescription(line):line.name;
+  const tr=row([line.manual?'Sin registrar · '+label:label,line.quantity,(line.purchaseTaxRate??0)+' %']);tr.dataset.id=line.lineId;tr.dataset.quantity=String(line.quantity);tr.dataset.rate=String(line.purchaseTaxRate??0);
   for(const [field,type,label] of [['quoted','checkbox','Cotizado'],['cost','number','Costo unitario'],['qty','number','Cantidad disponible']]){
-   const td=document.createElement('td'),input=document.createElement('input');input.type=type;input.dataset.field=field;input.setAttribute('aria-label',label+' '+line.name);
+   const td=document.createElement('td'),input=document.createElement('input');input.type=type;input.dataset.field=field;input.setAttribute('aria-label',label+' '+(line.manual?requestLineDescription(line):line.name));
    if(field==='cost'){input.min='0.01';input.max='100000000';input.step='0.01';}
    if(field==='qty'){input.min='0';input.max='1000000';input.step='1';}
    td.append(input);tr.append(td);
@@ -950,14 +956,14 @@ function buildOfferInputs(){
  }
 }
 function renderOfferComparison(){
- const data=offerContext.comparison;$('offer-rows').replaceChildren();clearOfferDetail();
+ const data=offerContext.comparison,unlinked=offerContext.doc.lines.some(x=>x.productId==null);$('offer-unlinked').hidden=!unlinked;$('offer-rows').replaceChildren();clearOfferDetail();
  $('offer-best').textContent=data.bestTotal===null?'Sin oferta completa comparable':'Mejor total comparable: '+money(data.bestTotal);
  $('offer-empty').hidden=data.offers.length!==0;
  for(const doc of data.offers){
   const coverage=doc.comparable?'Completa':doc.complete?'Proveedor no disponible':'Incompleta · '+doc.coveredLines+'/'+doc.requestedLines;
   const tr=row([doc.supplier,coverage,doc.subtotal===null?'—':money(doc.subtotal),doc.taxTotal===null?'—':money(doc.taxTotal),doc.total===null?'—':money(doc.total),doc.differenceFromBest===null?'—':money(doc.differenceFromBest)]),td=document.createElement('td');
   if(doc.comparable&&doc.differenceFromBest===0)tr.classList.add('offer-best-row');
-  td.append(orderButton('Ver oferta',()=>showOfferDetail(doc)));if(data.status==='Solicitada'&&doc.comparable)td.append(orderButton('Convertir en orden',()=>selectOfferConversion(doc)));tr.append(td);$('offer-rows').append(tr);
+  td.append(orderButton('Ver oferta',()=>showOfferDetail(doc)));if(data.status==='Solicitada'&&doc.comparable&&!unlinked)td.append(orderButton('Convertir en orden',()=>selectOfferConversion(doc)));tr.append(td);$('offer-rows').append(tr);
  }
  $('offer-entry').hidden=data.status!=='Solicitada'||data.offers.length>=20;
 }
@@ -965,7 +971,7 @@ function showOfferDetail(doc){
  if(buyBusy)return;
  clearOfferDetail();$('offer-detail-heading').textContent=doc.supplier;
  $('offer-detail-meta').textContent=doc.date+' · '+(doc.notes||'Sin notas');
- for(const line of doc.lines)$('offer-detail-rows').append(row([line.name,line.quantity,line.availableQty,line.quoted?money(line.unitCost):'No cotizado',(line.purchaseTaxRate??0)+' %',line.covered?'Completa':'Pendiente']));
+ for(const line of doc.lines){const source=offerContext.doc.lines.find(x=>x.lineId===line.lineId);$('offer-detail-rows').append(row([source?.manual?requestLineDescription(source):line.name,line.quantity,line.availableQty,line.quoted?money(line.unitCost):'No cotizado',(line.purchaseTaxRate??0)+' %',line.covered?'Completa':'Pendiente']));}
  $('offer-detail').hidden=false;
 }
 async function openOffers(id){
@@ -1063,7 +1069,7 @@ function updateConversionControls(){
  $('offer-convert-save').disabled=buyBusy||offerStale||!offerConversion||!offerContext||offerContext.doc.status!=='Solicitada'||!$('offer-convert-confirm').checked;
 }
 function selectOfferConversion(doc){
- if(!token||buyBusy||offerStale||!offerContext||offerContext.doc.status!=='Solicitada'||!doc.comparable||!offerContext.comparison.offers.some(x=>x.id===doc.id&&x.comparable))return;
+ if(!token||buyBusy||offerStale||!offerContext||offerContext.doc.lines.some(x=>x.productId==null)||offerContext.doc.status!=='Solicitada'||!doc.comparable||!offerContext.comparison.offers.some(x=>x.id===doc.id&&x.comparable))return;
  if((offerSupplier||offerDraftLines().some(x=>x.quoted)||$('offer-notes').value)&&!window.confirm('¿Descartar la oferta sin guardar y continuar con la conversión?'))return;
  offerSupplier=null;$('offer-form').reset();$('offer-supplier-query').value='';$('offer-supplier-results').replaceChildren();$('offer-supplier-selected').textContent='Sin proveedor seleccionado';$('offer-date').value=new Date().toISOString().slice(0,10);buildOfferInputs();
  clearOfferConversion();offerConversion=doc;
@@ -1091,4 +1097,35 @@ $('offer-convert-form').addEventListener('submit',async e=>{
   resetOfferWorkspace();$('rfq-success').textContent='Orden confirmada · '+result.number+' · '+result.supplier+' · '+money(result.total)+' · Consulta Órdenes de compra';$('rfq-success').hidden=false;
   await loadRequestPage(0);
  }
+});
+
+function requestLineDescription(line){
+ return [line.name,line.strength,line.presentation,line.laboratory].filter(Boolean).join(' · ');
+}
+function manualRequestKey(line){
+ return JSON.stringify(['name','strength','presentation','laboratory','unit'].map(k=>line[k].trim().toLowerCase()));
+}
+function resetManualRequest(){
+ if($('rfq-manual-dialog').open)$('rfq-manual-dialog').close();
+ $('rfq-manual-form').reset();error('rfq-manual-error','');
+}
+$('rfq-manual-open').addEventListener('click',()=>{
+ if(!token||buyBusy||rfqStale||!rfqLoaded||rfqProduct||rfqDraft.length>=20||!$('rfq-dialog').open)return;
+ resetManualRequest();$('rfq-manual-dialog').showModal();
+});
+function closeManualRequest(){
+ if(buyBusy)return;
+ if(['name','strength','presentation','laboratory'].some(k=>$('rfq-manual-'+k).value.trim())&&!window.confirm('¿Descartar el producto manual?'))return;
+ resetManualRequest();
+}
+$('rfq-manual-close').addEventListener('click',closeManualRequest);
+$('rfq-manual-dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();closeManualRequest();});
+$('rfq-manual-form').addEventListener('submit',e=>{
+ e.preventDefault();if(!token||buyBusy||rfqStale||!rfqLoaded||rfqProduct||rfqDraft.length>=20||!$('rfq-manual-dialog').open)return;
+ error('rfq-manual-error','');
+ const manual=Object.fromEntries(['name','strength','presentation','laboratory','unit'].map(k=>[k,$('rfq-manual-'+k).value.trim()]));
+ const quantity=Number($('rfq-manual-qty').value),purchaseTaxRate=Number($('rfq-manual-tax').value);
+ if(!manual.name||!manual.unit||!Number.isSafeInteger(quantity)||quantity<1||quantity>1000000||![0,15,18].includes(purchaseTaxRate)){error('rfq-manual-error','Revisa nombre, unidad, cantidad e ISV.');return;}
+ if(rfqDraft.some(x=>x.manual&&manualRequestKey(x.manual)===manualRequestKey(manual))){error('rfq-manual-error','Este producto manual ya está incluido.');return;}
+ rfqDraft.push({manual,quantity,purchaseTaxRate});resetManualRequest();renderRequestDraft();updateRequestControls();
 });
