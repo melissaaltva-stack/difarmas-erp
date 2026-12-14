@@ -53,3 +53,7 @@ N03.2b aprobado en CI Windows 49325441718. Módulo aditivo `npm run native:lot-p
 ## N03.2c.1 — diagnóstico de regresión de lotes
 
 CI 49326435133 aprobó las ocho pruebas unitarias, arranque, autenticación, búsqueda, catálogo e instalación del módulo de lotes. La prueba lot-smoke falló con psql código 3; la protección de diagnóstico no mostró el error SQL. Edge no se ejecutó. Se agregan checkpoints al fixture y un extractor acotado de SQLSTATE/contexto, solo para el fixture sintético explícito en runner hospedado de GitHub Actions. No se imprime SQL ni detalle; en uso local se conserva el error genérico. Se mantiene el esquema y el manifiesto sin cambios hasta identificar la causa. No se implementan ajustes ni se habilita uso real. Revalidación pendiente.
+
+## N03.2c.2 — corrección de referencia ambigua del fixture
+
+CI 49326901667: 9/9 unitarias; los checkpoints confirmaron apertura, conciliación, rechazo de duplicados y auditoría antes de fallar en check_permissions. SQLSTATE 42702, columna id ambigua en el bloque de prueba. Se renombra la variable a product_id y se califica auth.users.id en la actualización y comprobación final de rollback. Sin cambios en lot-opening.sql, manifiesto, permisos o lógica de stock. Pendiente revalidar el rol de solo lectura, rollback final y Edge.

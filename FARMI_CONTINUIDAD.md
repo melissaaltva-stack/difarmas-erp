@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.2c.2, corrección del fixture de lotes (14 diciembre 2026)
+
+- [CI 49326901667](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49326901667), job 151785111849: 9/9 unitarias, inicio/reinicio, autenticación, búsqueda, catálogo y preparación de lotes aprobados. Checkpoints confirman alta, rechazo de entradas inválidas, apertura, conciliación, duplicado y auditoría; falla check_permissions con SQLSTATE 42702 (column reference "id" is ambiguous, inline_code_block línea 41). Se renombra variable local product_id y se califica actor_account.id en actualización y comprobación de rollback. No se altera el módulo transaccional ni su hash. Nuevo CI pendiente, incluido rechazo de solo lectura, rollback y Edge. No se añaden ajustes hasta revalidación. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.2c.1, diagnóstico de fallo de apertura (14 diciembre 2026)
 
 - [CI 49326435133](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49326435133), job 151783438412: 8/8 unitarias, inicio/reinicio, autenticación, búsqueda, catálogo y preparación de lotes aprobados. lot-smoke falló psql código 3 sin error SQL visible, Edge omitido. Base 6691db376a1bf32fe111eb8eb821a2a99af642aa, rama desktop/farmi-native-windows. Se añade diagnóstico explícito y limitado a fixture sintético de runner hospedado (SQLSTATE, mensaje de error acotado, función/línea y checkpoints); prueba de filtrado. No se cambia lot-opening.sql ni su manifiesto, no se presume causa, no se implementan ajustes adicionales antes de corregir. Nuevo CI pendiente. Testing, Producción y piloto Docker intactos.
