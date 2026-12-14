@@ -60,7 +60,7 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
    }
    if(req.method==='POST'&&['/erp/purchase-request/page','/erp/purchase-request/detail','/erp/purchase-request/create','/erp/purchase-request/cancel'].includes(req.url)&&typeof store.purchaseRequestPage==='function'){
     const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
-    const input=await body(req,req.url.endsWith('/create')?8192:MAX_BODY);
+    const input=await body(req,req.url.endsWith('/create')?16384:MAX_BODY);
     const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
     const timestamp=x=>typeof x==='string'&&x.length<=64&&Number.isFinite(Date.parse(x));
     let result;

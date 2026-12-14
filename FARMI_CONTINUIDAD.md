@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.5f.1, productos manuales en solicitudes (14 diciembre 2026)
+
+- Conversión motor [CI 49347685433](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49347685433) aprobado; UI [CI 49348899589](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49348899589) en ejecución al consultar. Base d38ba039d41bc5d06b3c14f108946e59a32dc6fc, rama desktop/farmi-native-windows. Módulo aditivo create/detail v2 admite catálogo + líneas manuales o solo manuales, nombre/concentración/presentación/laboratorio/unidad, cantidad/ISV, UUID de línea sin productId ni costo referencial, rechaza duplicidad/identidad ambigua. Oferta mixta de 201 L, manuales de distintas concentraciones, conversión bloqueada hasta vinculación, sin stock/compra/deuda, rollback. CI pendiente. UI, vinculación explícita, edición de ofertas, impresión y primera recepción por orden pendientes. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.5e.4b, interfaz conversión de ofertas (14 diciembre 2026)
 
 - Motor conversión [CI 49347685433](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49347685433) y comparador [CI 49347081046](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49347081046) aprobados completos. Base 2be2ebcb00e761e318df3b00e752d7d90a47cf83, rama desktop/farmi-native-windows. Botón Convertir en orden solo oferta comparable de SC abierta, confirmación explícita, fecha/pago y total fijo; historial SC actualizado y OC muestra SC original, costos elegidos y todas las ofertas. Edge conserva cancelación y añade conversión B153.96, historial tres ofertas, inventario intacto. Nuevo CI pendiente, sin cambios SQL. Edición de ofertas, productos no registrados y primera recepción por orden pendientes. Producción, Testing y piloto Docker intactos.
