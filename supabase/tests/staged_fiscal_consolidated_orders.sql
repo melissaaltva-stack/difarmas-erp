@@ -16,7 +16,7 @@ begin
  v:=public.farmi_fiscal_register_unverified('00000000000000','ABCDEF-123456-ABCDEF-123456-ABCDEF-95','777-896-01','00000001','00000010',to_char(day+30,'YYYY-MM-DD'));
  for i in 1..2 loop
   r:=public.farmi_shared_inventory_read();
-  o:=jsonb_build_object('id',99719610+i,'number','PED-997196'||i,'status','Pendiente','date',stamp,'updatedAt',stamp,'customer','Audit consolidated','customerRtn','00000000000000','total',20,'items',jsonb_build_array(p||'{"qty":1,"price":20,"baseUnitsPerSale":1}'),'lotAllocations','[]'::jsonb);
+  o:=jsonb_build_object('id',99719610+i,'number','PED-99719'||i,'status','Pendiente','date',stamp,'updatedAt',stamp,'customer','Audit consolidated','customerRtn','00000000000000','total',20,'items',jsonb_build_array(p||'{"qty":1,"price":20,"baseUnitsPerSale":1}'),'lotAllocations','[]'::jsonb);
   m:=jsonb_build_object('id',99719630+i,'productId',pid,'type','Ajuste','quantity',1,'stockBefore',5-i,'stockAfter',4-i,'unitCost',10,'referenceId',99719610+i,'date',stamp);
   select jsonb_agg(case when x->'id'=to_jsonb(pid) then jsonb_set(x,'{stock}',to_jsonb(4-i)) else x end order by ord) into prods from jsonb_array_elements(r->'state'->'products') with ordinality z(x,ord);
   perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,jsonb_build_object('orders',coalesce(r->'state'->'orders','[]')||jsonb_build_array(o),'products',prods,'inventoryMovements',coalesce(r->'state'->'inventoryMovements','[]')||jsonb_build_array(m)));
