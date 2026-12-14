@@ -14,3 +14,5 @@
 .buy-history{border-top:1px solid #e4ecea;margin-top:24px;padding-top:16px}.buy-history .filters label{min-width:110px;flex:1}.buy-history .filters .select-field label{min-width:0}.buy-history .filters input{width:100%}.buy-history h3{margin:0 0 6px}
 
 #buy-compare{margin-top:8px}.cost-increase{color:#a93232;font-weight:650}#buy-compare-panel{margin-bottom:18px}
+
+.buy-stage-actions{display:flex;justify-content:flex-end;margin-top:12px}#buy-staged-panel{margin-bottom:18px}#buy-staged-panel .table-wrap td:last-child{white-space:nowrap}#buy-stage{margin:0}

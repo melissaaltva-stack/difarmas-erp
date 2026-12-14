@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.4d.2, interfaz multiproducto (14 diciembre 2026)
+
+- Comparador [CI 49333769915](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49333769915) aprobado completo; motor multiproducto [CI 49334314989](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49334314989) SQL aprobado, Edge pendiente al consultar. Base 8973e0a4693566ae1211ee7b3705a67fe7799c5a, rama desktop/farmi-native-windows. Nueva compra con lista de productos preparada, añadir/quitar líneas sin escritura, lotes/costos por producto, total acumulado, única factura/pago, límites del motor, revisiones comunes y bloqueo de borrador desactualizado. Conserva compra simple y rutas SQL existentes. Edge prueba compra real de dos productos (total 105, saldos 15 y 7, costos 12.54 y 22.14), historial único y regreso a inventario. CI pendiente. Impuestos/descuentos, primera recepción, órdenes, POS pendientes. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.4d.1, motor multiproducto (14 diciembre 2026)
 
 - Historial [CI 49333375724](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49333375724) aprobado completo; comparador [CI 49333769915](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49333769915) SQL aprobado, Edge pendiente al consultar. Base 7e5c610a5a26dbf9bbb936714d9c9fdb46c40b87, rama desktop/farmi-native-windows. Nuevo módulo SQL/HTTP aditivo: 2–5 productos FEFO distintos, hasta 10 lotes por factura, costo común por producto, sin ISV/descuentos/fracciones, una deuda si crédito. Un solo commit central, doble revisión, bloqueo y rechazo completo si cualquier producto inválido. Fixture SQL con 2 productos, 3 lotes, total 145, costos 11.67 y 22.14, auditoría, permisos y rollback. CI pendiente. Pantalla y prueba HTTP multiproducto pendientes; no se modifican módulo de compra simple ni interfaz previa. Testing, Producción y piloto Docker intactos.

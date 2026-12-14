@@ -6,6 +6,7 @@ let canEdit=false,editing=null,opening=false,saving=false,lotContext=null;
 let directoryKind=null,dirOffset=0,dirTotal=0,dirRevision=null,dirBusy=false,dirEdit=null,dirGeneration=0,dirQuery='';
 const dirFields=['code','name','rtn','phone','email','address'];
 let buyProduct=null,buySupplier=null,buyBusy=false,buyView=0;
+let buyStaged=[],buyStale=false;
 let histOffset=0,histTotal=0,histFilters=null;
 let compareOffset=0,compareTotal=0;
 const money=n=>'L '+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -190,7 +191,7 @@ function buyLock(locked){
  if(!locked){$('buy-add-lot').disabled=$('buy-lots').children.length>=5;updatePurchase();$('hist-prev').disabled=!histFilters||histOffset===0;$('hist-next').disabled=!histFilters||histOffset+50>=histTotal;$('buy-compare-prev').disabled=compareOffset===0;$('buy-compare-next').disabled=compareOffset+50>=compareTotal;}
 }
 function appendBuyLot(){
- if($('buy-lots').children.length>=5)return;
+ if($('buy-lots').children.length>=5||stagedLotCount()+$('buy-lots').children.length>=10)return;
  const item=document.createElement('div');item.className='buy-lot';
  const n=$('buy-lots').children.length+1;
  for(const [key,label,type] of [['code','Código de lote','text'],['expiry','Vencimiento de lote','date'],['quantity','Cantidad recibida','number']]){
@@ -209,14 +210,15 @@ function renumberBuyLots(){
  const rows=[...$('buy-lots').children];
  rows.forEach((item,i)=>{
   item.querySelectorAll('label').forEach(label=>{const input=label.querySelector('input');label.firstChild.textContent=({code:'Código de lote',expiry:'Vencimiento de lote',quantity:'Cantidad recibida'}[input.dataset.field])+' '+(i+1);});
-  item.querySelector('button').disabled=rows.length===1||buyBusy;
+  item.querySelector('button').disabled=rows.length===1||buyBusy||!buyProduct||buyStale;
  });
- $('buy-add-lot').disabled=rows.length>=5||buyBusy;
+ $('buy-add-lot').disabled=rows.length>=5||stagedLotCount()+rows.length>=10||buyBusy||!buyProduct||buyStale;
 }
 function resetComparison(){
  compareOffset=0;compareTotal=0;$('buy-compare-panel').hidden=true;$('buy-compare-rows').replaceChildren();$('buy-compare-summary').textContent='';$('buy-compare-page').textContent='';error('buy-compare-error','');$('buy-compare-prev').disabled=true;$('buy-compare-next').disabled=true;
 }
 function resetPurchase(){
+ buyStaged=[];buyStale=false;renderStaged();
  resetComparison(); histOffset=0;histTotal=0;histFilters=null;$('buy-history-panel').hidden=true;$('buy-history-filter').reset();$('hist-rows').replaceChildren();$('hist-head').replaceChildren();$('hist-page').textContent='';$('buy-history-count').textContent='';$('hist-empty').hidden=true;error('hist-error','');$('hist-prev').disabled=true;$('hist-next').disabled=true;
  buyProduct=null;buySupplier=null;$('buy-form').reset();$('buy-product-query').value='';$('buy-supplier-query').value='';
  $('buy-product-results').replaceChildren();$('buy-supplier-results').replaceChildren();
@@ -227,11 +229,18 @@ function resetPurchase(){
 function updatePurchase(){
  const credit=$('buy-method').value==='Crédito';$('buy-due-wrap').hidden=!credit;$('buy-due').required=credit;$('buy-due').min=new Date().toISOString().slice(0,10);
  if(!credit)$('buy-due').value='';
- const quantity=[...$('buy-lots').querySelectorAll('[data-field=quantity]')].reduce((sum,el)=>sum+Math.max(0,Number(el.value)||0),0);
- const cost=Math.max(0,Number($('buy-cost').value)||0),total=quantity*cost;
- $('buy-quantity').textContent=String(quantity);$('buy-total').textContent=money(total);
- $('buy-average').textContent=buyProduct&&quantity>0&&cost>0?money((buyProduct.stock*buyProduct.cost+total)/(buyProduct.stock+quantity)):'—';
- $('buy-save').disabled=buyBusy||!buyProduct||!buySupplier;$('buy-compare').disabled=buyBusy||!buyProduct;
+ const quantity=buyProduct?[...$('buy-lots').querySelectorAll('[data-field=quantity]')].reduce((sum,el)=>sum+Math.max(0,Number(el.value)||0),0):0;
+ const cost=buyProduct?Math.max(0,Number($('buy-cost').value)||0):0,subtotal=quantity*cost;
+ const stagedQuantity=buyStaged.reduce((sum,item)=>sum+item.lots.reduce((q,l)=>q+l.quantity,0),0);
+ const stagedTotal=buyStaged.reduce((sum,item)=>sum+item.lots.reduce((q,l)=>q+l.quantity,0)*item.unitCost,0);
+ $('buy-quantity').textContent=String(quantity+stagedQuantity);$('buy-total').textContent=money(subtotal+stagedTotal);
+ $('buy-average').textContent=buyProduct&&quantity>0&&cost>0?money((buyProduct.stock*buyProduct.cost+subtotal)/(buyProduct.stock+quantity)):'—';
+ $('buy-cost').disabled=buyBusy||!buyProduct||buyStale;
+ for(const el of $('buy-lots').querySelectorAll('input'))el.disabled=buyBusy||!buyProduct||buyStale;
+ $('buy-save').disabled=buyBusy||buyStale||(!buyProduct&&!buyStaged.length)||!buySupplier;
+ $('buy-stage').disabled=buyBusy||buyStale||!buyProduct||buyStaged.length>=5;
+ $('buy-compare').disabled=buyBusy||!buyProduct||buyStale;
+ for(const button of $('buy-staged-rows').querySelectorAll('button'))button.disabled=buyBusy;
  renumberBuyLots();
 }
 function showPurchases(){
@@ -243,7 +252,7 @@ async function searchPurchase(kind){
  if(!token||buyBusy||$('purchase-panel').hidden)return;
  const session=generation,view=buyView,product=kind==='product',area=$('buy-'+kind+'-results');
  // A new search invalidates the previously selected record and revision.
- if(product){resetComparison();buyProduct=null;$('buy-product-selected').textContent='Sin producto seleccionado';}
+ if(product){if(buyProduct){error('buy-error','Añade el producto actual a la factura o limpia la compra antes de seleccionar otro.');return;}if(buyStaged.length>=5){error('buy-error','Máximo cinco productos por factura.');return;}if(buyStale){error('buy-error','La factura quedó desactualizada. Limpia la compra antes de registrar.');return;}resetComparison();$('buy-product-selected').textContent='Sin producto seleccionado';}
  else{buySupplier=null;$('buy-supplier-selected').textContent='Sin proveedor seleccionado';}
  area.replaceChildren();error('buy-error','');$('buy-success').hidden=true;buyLock(true);
  try{
@@ -264,12 +273,15 @@ async function selectPurchase(kind,record,revision){
  const session=generation,view=buyView;error('buy-error','');buyLock(true);
  try{
   if(kind==='product'){
+   if(buyStaged.length>=5||buyStaged.some(item=>item.productId===record.id))throw Error('Producto repetido o límite de cinco productos alcanzado.');
+   if(stagedLotCount()>=10)throw Error('Máximo diez lotes por factura.');
    const detail=await request('/erp/catalog/detail',{method:'POST',body:{id:record.id}});
    const lots=await request('/erp/lot/detail',{method:'POST',body:{id:record.id}});
    if(session!==generation||view!==buyView)return;
    if(detail.revision!==lots.revision)throw Error('El inventario cambió. Busca nuevamente el producto.');
    if(!lots.enabled||detail.product.taxRate!==0)throw Error('El producto debe tener FEFO activo y estar exento de ISV para esta compra piloto.');
-   buyProduct={id:record.id,revision:detail.revision,stock:Number(detail.product.stock),cost:Number(detail.product.cost)};
+   if(buyStaged.length&&buyStaged[0].revision!==detail.revision){buyStale=true;throw Error('El inventario cambió desde el primer producto. Limpia la compra y vuelve a seleccionar los productos.');}
+   buyProduct={id:record.id,name:record.name,code:record.code,revision:detail.revision,stock:Number(detail.product.stock),cost:Number(detail.product.cost)};
    $('buy-product-selected').textContent=record.name+' · Existencias: '+buyProduct.stock+' · Costo actual: '+money(buyProduct.cost);
    $('buy-product-results').replaceChildren();
   }else{
@@ -285,20 +297,62 @@ for(const kind of ['product','supplier'])$('buy-'+kind+'-search').addEventListen
 $('buy-add-lot').addEventListener('click',()=>{if(!buyBusy)appendBuyLot();});
 $('buy-form').addEventListener('input',updatePurchase);
 $('buy-form').addEventListener('change',updatePurchase);
-$('buy-form').addEventListener('submit',async e=>{
- e.preventDefault();if(buyBusy||!token||!buyProduct||!buySupplier)return;
- const session=generation,view=buyView;
+
+function stagedLotCount(){return buyStaged.reduce((sum,item)=>sum+item.lots.length,0);}
+function currentBuyItem(){
+ if(!buyProduct)return null;
+ const inputs=[$('buy-cost'),...$('buy-lots').querySelectorAll('input')];
+ for(const input of inputs)if(!input.reportValidity())return null;
  const lots=[...$('buy-lots').children].map(item=>({lotCode:item.querySelector('[data-field=code]').value.trim(),expiry:item.querySelector('[data-field=expiry]').value,quantity:Number(item.querySelector('[data-field=quantity]').value)}));
- const body={id:buyProduct.id,revision:buyProduct.revision,personalRevision:buySupplier.revision,fields:{supplierId:buySupplier.id,invoiceNumber:$('buy-invoice').value.trim(),paymentMethod:$('buy-method').value,dueDate:$('buy-due').value,unitCost:Number($('buy-cost').value),lots}};
- error('buy-error','');$('buy-success').hidden=true;buyLock(true);
+ const unitCost=Number($('buy-cost').value);
+ if(!lots.length||lots.length>5||!Number.isFinite(unitCost)||unitCost<=0||lots.some(l=>!l.lotCode||!l.expiry||!Number.isSafeInteger(l.quantity)||l.quantity<=0)){
+  error('buy-error','Completa el costo, código, fecha y cantidad de cada lote.');return null;
+ }
+ if(new Set(lots.map(l=>JSON.stringify([l.lotCode.toLowerCase(),l.expiry]))).size!==lots.length){error('buy-error','No repitas un lote con el mismo vencimiento.');return null;}
+ return {productId:buyProduct.id,name:buyProduct.name,code:buyProduct.code,revision:buyProduct.revision,unitCost,lots};
+}
+function renderStaged(){
+ $('buy-staged-panel').hidden=!buyStaged.length;$('buy-staged-count').textContent=buyStaged.length+' productos · '+stagedLotCount()+' lotes';
+ $('buy-staged-rows').replaceChildren();
+ for(const item of buyStaged){
+  const quantity=item.lots.reduce((q,l)=>q+l.quantity,0);
+  const tr=row([item.code+' · '+item.name,item.lots.length,quantity,money(item.unitCost),money(item.unitCost*quantity)]);
+  const td=document.createElement('td'),remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.textContent='Quitar producto';remove.disabled=buyBusy;
+  remove.addEventListener('click',()=>{if(buyBusy)return;buyStaged=buyStaged.filter(x=>x.productId!==item.productId);renderStaged();if(!$('buy-lots').children.length&&stagedLotCount()<10)appendBuyLot();updatePurchase();});td.append(remove);tr.append(td);$('buy-staged-rows').append(tr);
+ }
+}
+function clearCurrentPurchaseProduct(){
+ buyProduct=null;resetComparison();$('buy-product-selected').textContent='Sin producto seleccionado';$('buy-product-query').value='';$('buy-product-results').replaceChildren();$('buy-cost').value='';$('buy-lots').replaceChildren();
+ // A placeholder is not counted as a lot until a product is selected.
+ if(stagedLotCount()<10)appendBuyLot();updatePurchase();
+}
+$('buy-stage').addEventListener('click',()=>{
+ if(buyBusy||buyStale||!buyProduct)return;
+ error('buy-error','');const item=currentBuyItem();if(!item)return;
+ if(buyStaged.length>=5||stagedLotCount()+item.lots.length>10||buyStaged.some(x=>x.productId===item.productId)){error('buy-error','Máximo cinco productos distintos y diez lotes por factura.');return;}
+ if(buyStaged.length&&buyStaged[0].revision!==item.revision){buyStale=true;error('buy-error','El inventario cambió. Limpia la compra antes de registrar.');updatePurchase();return;}
+ buyStaged.push(item);renderStaged();clearCurrentPurchaseProduct();
+});
+$('buy-form').addEventListener('submit',async e=>{
+ e.preventDefault();if(buyBusy||buyStale||!token||!buySupplier||(!buyProduct&&!buyStaged.length))return;
+ error('buy-error','');
+ const current=buyProduct?currentBuyItem():null;if(buyProduct&&!current)return;
+ const items=[...buyStaged,...(current?[current]:[])];
+ if(items.length>5||items.reduce((sum,item)=>sum+item.lots.length,0)>10||new Set(items.map(item=>item.productId)).size!==items.length){error('buy-error','Máximo cinco productos distintos y diez lotes por factura.');return;}
+ if(items.some(item=>item.revision!==items[0].revision)){buyStale=true;error('buy-error','El inventario cambió. Limpia la compra antes de registrar.');updatePurchase();return;}
+ const session=generation,view=buyView,multi=items.length>1;
+ const fields={supplierId:buySupplier.id,invoiceNumber:$('buy-invoice').value.trim(),paymentMethod:$('buy-method').value,dueDate:$('buy-due').value};
+ const body={revision:items[0].revision,personalRevision:buySupplier.revision,fields:multi?{...fields,items:items.map(({productId,unitCost,lots})=>({productId,unitCost,lots}))}:{...fields,unitCost:items[0].unitCost,lots:items[0].lots}};
+ if(!multi)body.id=items[0].productId;
+ $('buy-success').hidden=true;buyLock(true);
  try{
-  const result=await request('/erp/purchase/receive',{method:'POST',body});
+  const result=await request(multi?'/erp/purchase/receive-multi':'/erp/purchase/receive',{method:'POST',body});
   if(session!==generation||view!==buyView)return;
-  resetPurchase();$('buy-success').textContent='Compra registrada · Total: '+money(result.total)+' · Existencias: '+result.stock+' · Costo promedio: '+money(result.averageCost);$('buy-success').hidden=false;
+  resetPurchase();$('buy-success').textContent=multi?'Compra registrada · Total: '+money(result.total)+' · Productos: '+result.products.length:'Compra registrada · Total: '+money(result.total)+' · Existencias: '+result.stock+' · Costo promedio: '+money(result.averageCost);$('buy-success').hidden=false;
  }catch(e){if(session===generation&&view===buyView){
   if(e.status===401)clearSession('Tu sesión ya no está disponible.');
-  else{error('buy-error',e.message+' Si los registros cambiaron, vuelve a seleccionarlos antes de registrar.');
-   if(e.status===409){buyProduct=null;buySupplier=null;$('buy-product-selected').textContent='Vuelve a seleccionar el producto';$('buy-supplier-selected').textContent='Vuelve a seleccionar el proveedor';}
+  else{error('buy-error',e.message+(e.status===409?' La factura se conserva en pantalla. Limpia la compra y verifica los registros antes de volver a registrar.':''));
+   if(e.status===409)buyStale=true;
   }
  }}
  finally{if(session===generation&&view===buyView)buyLock(false);}
