@@ -31,6 +31,8 @@ const client = () => createClient(api, key, {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
 });
 const admin = () => run(process.execPath, ['scripts/farmi-local.mjs','admin', username]);
+const settings = await fetch(api+'/auth/v1/settings', {headers:{apikey:key}, redirect:'error'}).then(response=>response.json());
+check(settings.disable_signup === true && settings.external?.email === true, 'Registro público o proveedor de autenticación incorrecto');
 const created = admin();
 check(created.status === 0, 'Falló la creación local del administrador');
 const password = /Contrasena generada: (\S+)/.exec(created.stdout)?.[1];
@@ -38,7 +40,8 @@ check(password && admin().status !== 0, 'No se pudo verificar la protección de 
 async function signIn() {
   const db = client();
   const {data, error} = await db.auth.signInWithPassword({email, password});
-  check(!error && data.user.app_metadata.farmi_active === true &&
+  check(!error, 'Inicio de sesión rechazado ' + (error?.code || error?.status || 'sin código'));
+  check(data.user.app_metadata.farmi_active === true &&
     data.user.app_metadata.farmi_role === 'Administrador', 'Sesión local sin autorización');
   return db;
 }
@@ -48,6 +51,8 @@ async function read(db) {
   return data;
 }
 check((await client().rpc('farmi_shared_inventory_read')).error, 'Lectura anónima inesperada');
+const registration = await client().auth.signUp({email:'registro-ci@users.farmi.invalid', password:password+'CI'});
+check(registration.error?.code === 'signup_disabled' && !registration.data.user, 'Registro público no bloqueado como se esperaba');
 const db = await signIn();
 const before = await read(db);
 check(before.personal_revision === null && before.state.products.length === 0, 'La instalación de CI no está vacía');

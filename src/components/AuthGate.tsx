@@ -254,7 +254,7 @@ export function AuthGate({ children }: Props) {
   };
 
   if (!supabaseConfigured && !demoMode) {
-    return <div className="auth-page"><section className="auth-card"><div className="auth-logo">D</div><h1>Configura DIFARMÁS ERP</h1><p>Antes de iniciar sesión, configura la URL y la clave pública de Supabase en las variables de entorno del proyecto.</p><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_PUBLISHABLE_KEY</code><p className="auth-note">No agregues claves secretas ni service_role al navegador.</p><button className="primary auth-submit" type="button" onClick={enterDemo}><FlaskConical size={16}/> Entrar a empresa de prueba</button></section></div>;
+    return <div className="auth-page"><section className="auth-card"><div className="auth-logo">D</div><h1>Inicia Farmi Local</h1><p>Abre Docker Desktop y ejecuta INICIAR_FARMI_LOCAL.cmd en la carpeta local.</p><p className="auth-note">Usa solo datos ficticios. El piloto funciona con una base independiente.</p><button className="primary auth-submit" type="button" onClick={enterDemo}><FlaskConical size={16}/> Probar sin guardar en la base local</button></section></div>;
   }
 
   if (checking) {
@@ -307,19 +307,19 @@ export function AuthGate({ children }: Props) {
       </section>
       <form className="auth-card auth-login-card" onSubmit={signIn}>
         <div className="auth-logo auth-login-symbol"><LogIn size={25} aria-hidden="true"/></div>
-        <p className="auth-eyebrow">BIENVENIDO A FARMI</p>
+        <p className="auth-eyebrow">FARMI LOCAL · PILOTO</p>
         <h1>Iniciar sesión</h1>
-        <p className="auth-subtitle">Ingresa tus credenciales para continuar.</p>
+        <p className="auth-subtitle">Usa tu cuenta local y solo datos ficticios.</p>
         <label htmlFor="erp-email">Nombre de usuario o correo electrónico</label>
-        <input id="erp-email" type="text" autoComplete="username" required value={email} onChange={event => setEmail(event.target.value)} placeholder="Ej. vendedor01" />
+        <input id="erp-email" type="text" autoComplete="username" required value={email} onChange={event => setEmail(event.target.value)} placeholder="Ej. admin-local" />
         <label htmlFor="erp-password">Contraseña</label>
         <input id="erp-password" type="password" autoComplete="current-password" required value={password} onChange={event => setPassword(event.target.value)} placeholder="Ingresa tu contraseña"/>
         {error && <p className="auth-error" role="alert">{error}</p>}
         {notice && <p className="auth-note" role="status">{notice}</p>}
         <button className="primary auth-submit" type="submit" disabled={busy}>{busy ? 'Verificando…' : <><LogIn size={17}/> Entrar a FARMI</>}</button>
-        <button className="secondary auth-submit" type="button" onClick={enterDemo} disabled={busy}><FlaskConical size={16}/> Entrar a empresa de prueba</button>
+        <button className="secondary auth-submit" type="button" onClick={enterDemo} disabled={busy}><FlaskConical size={16}/> Probar sin guardar en la base local</button>
         <button className="secondary auth-submit" type="button" onClick={requestPasswordRecovery} disabled={busy}><Mail size={16}/> Recuperar contraseña</button>
-        <p className="auth-note">Las cuentas se administran desde Configuración → Usuarios y permisos.</p>
+        <p className="auth-note">Para el primer acceso, ejecuta CREAR_ADMIN_FARMI_LOCAL.cmd en la carpeta local.</p>
       </form>
     </div>
   </div>;

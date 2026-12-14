@@ -3,11 +3,23 @@ import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { dirname,join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { prepare,assertLocalApi,publicKey,localChildEnv } from '../local/local-lib.mjs';
+import { prepare,assertLocalApi,publicKey,localChildEnv,checkDockerEndpoint } from '../local/local-lib.mjs';
 const root=dirname(dirname(fileURLToPath(import.meta.url))),command=process.argv[2]||'status',env=localChildEnv(),dir=()=>prepare(root);
+function localDocker(){
+ if(env.DOCKER_HOST)checkDockerEndpoint(env.DOCKER_HOST);
+ const result=spawnSync('docker',['context','inspect','--format','{{.Endpoints.docker.Host}}'],{env,encoding:'utf8',timeout:15000});
+ if(result.error||result.status!==0)throw new Error('No se pudo verificar Docker. Abre Docker Desktop y revisa el contexto local.');
+ checkDockerEndpoint(result.stdout.trim());
+}
 function cli(args,capture=false){
- const result=spawnSync('supabase',args,{cwd:dir(),env,encoding:'utf8',stdio:capture?['ignore','pipe','pipe']:'inherit'});
- if(result.error||result.status!==0)throw new Error('Supabase CLI fallo. Instala la CLI y Docker Desktop, revisa el estado local.');
+ localDocker();
+ const result=spawnSync('supabase',args,{cwd:dir(),env,encoding:'utf8',maxBuffer:16*1024*1024,stdio:capture?['ignore','pipe','pipe']:'inherit'});
+ if(result.error?.code==='ENOENT') throw new Error('Falta Supabase CLI en el PATH. Instala la version 2.122.1 y vuelve a abrir esta ventana.');
+ if(result.error||result.status!==0){
+  const sqlState = /SQLSTATE ([A-Z0-9]{5})/.exec(result.stderr||'')?.[1];
+  if(sqlState)throw new Error('Fallo de migracion local SQLSTATE '+sqlState+'. Conserva la carpeta y los volumenes de Docker.');
+  throw new Error('Fallo Supabase CLI. Revisa Docker Desktop, los puertos y la conexion para descargar las imagenes iniciales.');
+ }
  return result.stdout;
 }
 function status(){
@@ -20,6 +32,10 @@ function node(args,childEnv){
 }
 async function run(){
  switch(command){
+ case 'upgrade-plan':
+  prepare(root,{upgradeV1:true});
+  console.log('Plan local v2 verificado. No se ha ejecutado SQL ni se han modificado datos.');
+  break;
  case 'prepare':dir();console.log('Plan local preparado; no se ha iniciado ninguna base.');break;
  case 'status':status();console.log('API local disponible; no se muestran claves.');break;
  case 'stop':cli(['stop']);console.log('Servicios detenidos; se conservan los datos.');break;
@@ -43,7 +59,7 @@ async function run(){
   if(error)throw new Error('No se creo la cuenta; si ya existe no se sobrescribe.');
   console.log('Cuenta local creada. Usuario: '+username+'\nContrasena generada: '+password+'\nGuardala de forma segura; no la compartas.');break;
  }
- default:throw new Error('Usa prepare, start, status, admin o stop');
+ default:throw new Error('Usa prepare, upgrade-plan, start, status, admin o stop');
  }
 }
 run().catch(error=>{console.error(error.message);process.exitCode=1;});

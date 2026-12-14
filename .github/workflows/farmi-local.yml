@@ -45,9 +45,13 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
-      - run: npm run local:test
-      - run: npm run local:prepare
-      - run: npm run local:install
+      - name: Prepare from the Windows launcher
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: call local\PREPARAR_FARMI_LOCAL.cmd --ci
+      - name: Prepare on Linux
+        if: runner.os == 'Linux'
+        run: npm run local:test && npm run local:prepare && npm run local:install
       - run: npm run build
         env:
           VITE_SUPABASE_URL: http://127.0.0.1:55421

@@ -224,9 +224,8 @@ export async function loadErpSnapshot(userId: string,options:{deferAccounting?:b
         return state;
       }
     }
-    let {data,error}=await client.rpc('farmi_shared_inventory_read_compact');
-    // Older deployments keep the expanded read; never fall back on auth or network failures.
-    if(error?.code==='PGRST202'||error?.code==='42883')({data,error}=await client.rpc('farmi_shared_inventory_read'));
+    // The local migration plan provides the expanded read only.
+    const {data,error}=await client.rpc('farmi_shared_inventory_read');
     if(error)throw new Error(error.message);
     if(!isRecord(data)||typeof data.inventory_revision!=='string'||(data.personal_revision!==null&&typeof data.personal_revision!=='string'))throw new Error('No se pudo verificar la revisión compartida.');
     const state=normalizeSnapshot(data.state);
@@ -494,8 +493,7 @@ export async function verifyRecoveryRevision(userId:string,expected:string):Prom
  if(recoveryRevision(userId)!==expected||saveQueues.has(userId))return false;
  const client=requireSupabase();
  if(sharedInventoryEnabled()){
-  let {data,error}=await client.rpc('farmi_shared_inventory_read_compact');
-  if(error?.code==='PGRST202'||error?.code==='42883')({data,error}=await client.rpc('farmi_shared_inventory_read'));
+  const {data,error}=await client.rpc('farmi_shared_inventory_read');
   if(error)throw new Error(error.message);
   if(!isRecord(data)||typeof data.inventory_revision!=='string'||(data.personal_revision!==null&&typeof data.personal_revision!=='string'))throw new Error('No se pudo verificar la revisión compartida.');
   return recoveryRevision(userId)===expected&&!saveQueues.has(userId)&&JSON.stringify(['shared',data.inventory_revision,data.personal_revision])===expected;

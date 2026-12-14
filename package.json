@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:browser": "playwright test",
     "local:install": "npx --yes npm@11.21.3 ci --no-audit --no-fund",
+    "local:upgrade-plan": "node scripts/farmi-local.mjs upgrade-plan",
     "local:prepare": "node scripts/farmi-local.mjs prepare",
     "local:start": "node scripts/farmi-local.mjs start",
     "local:admin": "node scripts/farmi-local.mjs admin",
