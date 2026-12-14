@@ -1,7 +1,7 @@
 // N03.12a: offline signed UI update verification and staging only.
 // No code execution, file replacement, SQL migrations, networking or auto-installation.
 import {createPublicKey,verify,createHash,randomUUID} from 'node:crypto';
-import {existsSync,lstatSync,realpathSync,readFileSync,writeFileSync,mkdirSync,readdirSync,renameSync,rmSync,rmdirSync} from 'node:fs';
+import {existsSync,lstatSync,realpathSync,readFileSync,writeFileSync,mkdirSync,readdirSync,renameSync,rmSync,rmdirSync,openSync,closeSync,fsyncSync} from 'node:fs';
 import {join,resolve,isAbsolute} from 'node:path';
 import {normalizedPath} from './native-lib.mjs';
 export const UPDATE_FILES=Object.freeze(['index.html','ui.css','ui.js']);
@@ -37,13 +37,13 @@ export function pinUpdateKey(home,source,expected){
  return fp;
 }
 export function readTrustedUpdateKey(home){dir(home);return publicKey(readSafe(join(home,'update-trusted-public.pem'),8192));}
-export function uiIdentity(uiDir){
- dir(uiDir);const h=createHash('sha256');
- for(const path of UPDATE_FILES){const bytes=readSafe(join(uiDir,path),8*1024*1024);h.update(path+'\0'+digest(bytes)+'\n');}
- return h.digest('hex');
+function contentIdentity(contents){
+ const h=createHash('sha256');for(const path of UPDATE_FILES)h.update(path+'\0'+digest(contents.get(path))+'\n');return h.digest('hex');
 }
-export function verifyUpdatePackage({packageDir,key,current=INSTALLED_RELEASE,plan,baseUiSha256}){
- exactNames(packageDir,['manifest.json','manifest.sig','payload']);
+function readUi(uiDir){dir(uiDir);return new Map(UPDATE_FILES.map(path=>[path,readSafe(join(uiDir,path),8*1024*1024)]));}
+export function uiIdentity(uiDir){return contentIdentity(readUi(uiDir));}
+export function verifyUpdatePackage({packageDir,key,current=INSTALLED_RELEASE,plan,baseUiSha256,staged=false}){
+ exactNames(packageDir,['manifest.json','manifest.sig','payload',...(staged?['stage.json']:[])]);
  const raw=readSafe(join(packageDir,'manifest.json'),32768),sig=readSafe(join(packageDir,'manifest.sig'),64);
  if(sig.length!==64||key?.asymmetricKeyType!=='ed25519'||!verify(null,raw,key,sig))throw Error('Firma de actualización inválida.');
  const m=JSON.parse(raw.toString('utf8'));
@@ -79,4 +79,75 @@ export function stageUpdate({home,verified,backup,confirmBackup}){
   if(existsSync(target))throw Error('Versión ya preparada.');
   renameSync(temp,target);temp=null;return receipt;
  }finally{if(temp!==null)rmSync(temp,{recursive:true,force:true});try{rmdirSync(lock);}catch{}}
+}
+
+
+// Active selection is a single atomically replaced file. Payloads and baseline
+// remain untouched. Running servers serve the already verified in-memory snapshot.
+function updateRoot(home){
+ dir(home);const p=join(home,'updates');
+ if(!existsSync(p))try{mkdirSync(p,{mode:0o700});}catch(e){if(e.code!=='EEXIST')throw e;}
+ return dir(p);
+}
+function descriptorValid(d){
+ return exactKeys(d,['release','fromRelease','baseUiSha256','uiSha256','manifestSha256'])&&Number.isSafeInteger(d.release)&&d.release>=INSTALLED_RELEASE&&Number.isSafeInteger(d.fromRelease)&&hex.test(d.uiSha256)&&(d.release===INSTALLED_RELEASE?d.fromRelease===0&&d.baseUiSha256===null&&d.manifestSha256===null:d.fromRelease>=INSTALLED_RELEASE&&d.fromRelease<d.release&&hex.test(d.baseUiSha256)&&hex.test(d.manifestSha256));
+}
+function readActivation({home,uiDir,plan}){
+ if(!hex.test(plan))throw Error('Plan inválido.');
+ const base=readUi(uiDir),baseline=contentIdentity(base),updates=join(home,'updates');
+ dir(home);if(existsSync(updates))dir(updates);
+ const path=join(updates,'active.json');
+ if(!existsSync(path))return {base,state:{kind:'FARMI_NATIVE_UI_ACTIVATION',format:1,plan,baseline,highWater:INSTALLED_RELEASE,active:{release:INSTALLED_RELEASE,fromRelease:0,baseUiSha256:null,uiSha256:baseline,manifestSha256:null},previous:null}};
+ const state=JSON.parse(readSafe(path,32768).toString('utf8'));
+ if(!exactKeys(state,['kind','format','plan','baseline','highWater','active','previous'])||state.kind!=='FARMI_NATIVE_UI_ACTIVATION'||state.format!==1||state.plan!==plan||state.baseline!==baseline||!descriptorValid(state.active)||!Number.isSafeInteger(state.highWater)||state.highWater<state.active.release||(state.active.release===INSTALLED_RELEASE&&state.active.uiSha256!==baseline)||(state.previous!==null&&(!descriptorValid(state.previous)||state.previous.release>=state.active.release||state.active.fromRelease!==state.previous.release||state.active.baseUiSha256!==state.previous.uiSha256||(state.previous.release===INSTALLED_RELEASE&&state.previous.uiSha256!==baseline))))throw Error('Registro de activación incompatible; no se inicia la interfaz.');
+ return {base,state};
+}
+function loadRelease({home,plan,key,descriptor,base}){
+ if(descriptor.release===INSTALLED_RELEASE){if(contentIdentity(base)!==descriptor.uiSha256)throw Error('Interfaz base alterada.');return base;}
+ const v=verifyUpdatePackage({packageDir:join(home,'updates','release-'+descriptor.release),key:key||readTrustedUpdateKey(home),current:descriptor.fromRelease,plan,baseUiSha256:descriptor.baseUiSha256,staged:true});
+ if(v.manifest.release!==descriptor.release||v.manifestSha256!==descriptor.manifestSha256||contentIdentity(v.contents)!==descriptor.uiSha256)throw Error('Versión activa alterada.');
+ return v.contents;
+}
+export function activeUi(options){
+ const {base,state}=readActivation(options);
+ return {state,contents:loadRelease({...options,descriptor:state.active,base})};
+}
+function underActivationLock(home,fn){
+ const updates=updateRoot(home),lock=join(updates,'.activation-lock');
+ try{mkdirSync(lock,{mode:0o700});}catch(e){if(e.code==='EEXIST')throw Error('Activación concurrente o interrumpida; revisa el bloqueo.');throw e;}
+ try{return fn(updates);}finally{try{rmdirSync(lock);}catch{}}
+}
+function publishActivation(updates,state){
+ const temp=join(updates,'.active-'+randomUUID()+'.tmp'),target=join(updates,'active.json');
+ let fd;
+ try{
+  fd=openSync(temp,'wx',0o600);writeFileSync(fd,JSON.stringify(state,null,2)+'\n');fsyncSync(fd);closeSync(fd);fd=undefined;
+  renameSync(temp,target);
+ }finally{if(fd!==undefined)closeSync(fd);if(existsSync(temp))rmSync(temp,{force:true});}
+ return state;
+}
+export function activateUpdate({home,uiDir,plan,release,confirmBackup,preflight}){
+ if(!Number.isSafeInteger(release)||release<=INSTALLED_RELEASE||typeof confirmBackup!=='function'||typeof preflight!=='function')throw Error('Activación inválida.');
+ return underActivationLock(home,updates=>{
+  const {state}=activeUi({home,uiDir,plan});
+  if(release<=state.highWater)throw Error('Versión ya utilizada o anterior; actualización bloqueada.');
+  const packageDir=join(updates,'release-'+release),v=verifyUpdatePackage({packageDir,key:readTrustedUpdateKey(home),current:state.active.release,plan,baseUiSha256:state.active.uiSha256,staged:true});
+  if(v.manifest.release!==release)throw Error('Versión preparada no coincide.');
+  const receipt=JSON.parse(readSafe(join(packageDir,'stage.json'),32768).toString('utf8'));
+  if(!exactKeys(receipt,['kind','format','release','manifestSha256','backupId','backupSha256','stagedAt','installed','databaseModified'])||receipt.kind!=='FARMI_NATIVE_UPDATE_STAGED'||receipt.format!==1||receipt.release!==release||receipt.manifestSha256!==v.manifestSha256||receipt.installed!==false||receipt.databaseModified!==false||typeof receipt.backupId!=='string'||!/^farmi-\d{4}-\d{2}-\d{2}-\d{6}Z-[a-f0-9]{32}$/.test(receipt.backupId)||!hex.test(receipt.backupSha256))throw Error('Registro de preparación inválido.');
+  confirmBackup(receipt);preflight(v.contents);
+  const next={...state,highWater:release,previous:state.active,active:{release,fromRelease:state.active.release,baseUiSha256:state.active.uiSha256,uiSha256:contentIdentity(v.contents),manifestSha256:v.manifestSha256}};
+  // Check disk again, including content, before committing selection.
+  loadRelease({home,plan,descriptor:next.active});
+  return publishActivation(updates,next);
+ });
+}
+export function rollbackUpdate({home,uiDir,plan}){
+ return underActivationLock(home,updates=>{
+  const {state,base}=readActivation({home,uiDir,plan});
+  if(!state.previous)throw Error('No hay versión anterior disponible.');
+  // The failed active payload need not be readable. The previous one must verify.
+  loadRelease({home,plan,descriptor:state.previous,base});
+  return publishActivation(updates,{...state,active:state.previous,previous:null});
+ });
 }

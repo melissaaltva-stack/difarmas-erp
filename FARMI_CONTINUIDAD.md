@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.12b, activación reversible de interfaz firmada (14 diciembre 2026)
+
+- CI 49398863675 aprobada (protección de respaldos); 49399150984 y 49399478735 en ejecución al consultar. Activación selecciona paquete preparado por registro atómico active.json sin reemplazar UI original, revalida firma, huellas, plan, respaldo preparado y genera respaldo nuevo; preflight node --check sin ejecutar código. UI serve carga buffers verificados de versión seleccionada; servidor ya iniciado mantiene versión hasta reinicio. Rollback manual valida versión anterior sin necesitar payload activo, conserva máximo release para impedir regresión/reutilización. Tests de rechazo, respaldo, sintaxis, activación, corrupción y reversión. No migra PostgreSQL, no hay comprobación visual posterior ni reinicio/rollback automático, clave de firma real pendiente. Siguiente N03.12c prueba integrada de inicio y reversión con paquetes sintéticos. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.12a, verificación y preparación de actualizaciones firmadas (14 diciembre 2026)
 
 - CI 49398219308 aprobada (restauración aislada PostgreSQL); 49398541955, 49398863675 y 49399150984 en ejecución al consultar. Módulo update-lib: clave pública Ed25519 fijada con huella SHA-256 independiente, manifiesto firmado, release monotónico desde línea base 1, compatibilidad del plan y huella exacta de UI, solo 3 archivos UI, límites de tamaño y rechazo de extras/redirecciones. Comandos update-trust-key/check/stage; stage requiere respaldo nuevo verificado y guarda paquete en directorio privado, sin activar, reemplazar UI ni tocar DB. Pruebas sintéticas de firma, clave ajena, alteración, rollback, rutas, compatibilidad y respaldo requerido. CI pendiente. Sin clave de firma real ni canal de descarga. Siguiente N03.12b activación reversible, validación de respaldo y rollback bajo bloqueo, todavía sin migraciones SQL. Producción, Testing y Docker intactos.

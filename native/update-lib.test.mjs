@@ -4,7 +4,7 @@ import {generateKeyPairSync,sign,createHash} from 'node:crypto';
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,readdirSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {UPDATE_FILES,pinUpdateKey,keyFingerprint,readTrustedUpdateKey,uiIdentity,verifyUpdatePackage,stageUpdate} from './update-lib.mjs';
+import {UPDATE_FILES,pinUpdateKey,keyFingerprint,readTrustedUpdateKey,uiIdentity,verifyUpdatePackage,stageUpdate,activeUi,activateUpdate,rollbackUpdate} from './update-lib.mjs';
 const hash=b=>createHash('sha256').update(b).digest('hex'),plan='a'.repeat(64);
 function fixture(fn){
  const tmp=mkdtempSync(join(tmpdir(),'farmi-update-'));
@@ -44,4 +44,26 @@ test('stage needs fresh backup confirmation and never changes installed UI',()=>
  const receipt=stageUpdate({home,verified:v,backup,confirmBackup:()=>{}});assert.equal(receipt.installed,false);assert.equal(receipt.databaseModified,false);
  assert.equal(uiIdentity(ui),old);assert.equal(readFileSync(join(home,'updates','release-2','payload','ui.js'),'utf8'),'new ui.js');
  assert.throws(()=>stageUpdate({home,verified:v,backup,confirmBackup:()=>{}}),/ya preparada/);
+}));
+
+test('activation is reversible, rechecks signature and preserves high-water release',()=>fixture(({home,ui,pubPath,pub,options})=>{
+ pinUpdateKey(home,pubPath,keyFingerprint(pub));const v=verifyUpdatePackage(options);
+ const backup={id:'farmi-2026-12-14-180000Z-'+'a'.repeat(32),sha256:'b'.repeat(64),plan};
+ stageUpdate({home,verified:v,backup,confirmBackup:()=>{}});
+ const opts={home,uiDir:ui,plan,release:2,confirmBackup:r=>assert.equal(r.backupSha256,backup.sha256),preflight:()=>{}};
+ assert.equal(activeUi(opts).state.active.release,1);
+ assert.throws(()=>activateUpdate({...opts,preflight:()=>{throw Error('syntax');}}),/syntax/);
+ assert.equal(activeUi(opts).state.active.release,1);
+ assert.throws(()=>activateUpdate({...opts,confirmBackup:()=>{throw Error('missing backup');}}),/missing backup/);
+ assert.equal(activateUpdate(opts).active.release,2);
+ assert.equal(activeUi(opts).contents.get('ui.js').toString(),'new ui.js');
+ assert.equal(readFileSync(join(ui,'ui.js'),'utf8'),'old ui.js');
+ assert.throws(()=>activateUpdate(opts),/anterior/);
+ writeFileSync(join(home,'updates','release-2','payload','ui.js'),'broken');
+ assert.throws(()=>activeUi(opts),/Contenido firmado/);
+ assert.equal(rollbackUpdate(opts).active.release,1);
+ assert.equal(activeUi(opts).state.highWater,2);
+ assert.equal(activeUi(opts).contents.get('ui.js').toString(),'old ui.js');
+ assert.throws(()=>activateUpdate(opts),/anterior/);
+ assert.throws(()=>rollbackUpdate(opts),/No hay/);
 }));
