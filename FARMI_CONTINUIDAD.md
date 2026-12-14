@@ -1,3 +1,9 @@
+## Farmi Native — fase N01.1, corrección de inicio nativo (14 diciembre 2026)
+
+- Base 053e21face1b92b32e854cc23ea0fac5af895b86, rama desktop/farmi-native-windows. Ejecución 49319913961: 3/3 pruebas de aislamiento, entorno y manifiesto aprobadas; inicio pg_ctl ETIMEDOUT y detención bloqueada por identidad. Logs de limpieza muestran procesos postgres huérfanos, consistente con herencia de pipes en Windows; no se ha confirmado causa definitiva. Se elimina captura de pipes al arrancar pg_ctl (log PostgreSQL en archivo), se normaliza dirección inet mediante host(inet_server_addr()) sin relajar validación de host, puerto, usuario, versión ni directorio. Se agrega prueba del contrato de stdio/SQL y diagnóstico restringido en CI sintético. Revalidación pendiente; no se conecta UI ni se implementa login en esta corrección. No se toca Producción, Testing ni piloto Docker.
+
+---
+
 ## Farmi Native — fase N01, PostgreSQL nativo sin Docker (14 diciembre 2026)
 
 - Base b8d8fb97a73612f0fd65154079929f9eddd58787; rama desktop/farmi-native-windows. Se conserva rama local/farmi-windows y se separa el objetivo de escritorio. N01 añade clúster dedicado de PostgreSQL 17, puerto 56432, SCRAM y carpeta de usuario, identidad del servidor comprobada, plan de 43 scripts del piloto más bootstrap de compatibilidad sin usuarios, manifiesto, arranque/detención y prueba SQL con rollback. Se crea CI en Windows sin Docker. No se conecta aún la UI ni se implementan autenticación real, API, servicio de Windows, actualizador, respaldo integral o Farmi.exe. Pendiente resultado de CI y siguiente fase N02 de contrato de autenticación/API. Solo datos ficticios. Vercel desactivado; Testing y Producción intactos.

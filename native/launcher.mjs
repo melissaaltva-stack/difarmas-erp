@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, lstatSync, realpath
 import { join, dirname, resolve, isAbsolute } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { PORT,HOST,OWNER,DATABASE,cleanEnv,verifyIdentity,readSchema } from './native-lib.mjs';
+import { PORT,HOST,OWNER,DATABASE,cleanEnv,verifyIdentity,readSchema,serverIdentitySql,postgresStartStdio } from './native-lib.mjs';
 const root=dirname(dirname(fileURLToPath(import.meta.url)));
 const win=process.platform==='win32';
 const parent=win?process.env.LOCALAPPDATA:homedir();
@@ -17,10 +17,10 @@ const defaultBin=win?join(process.env.ProgramFiles||'C:\\Program Files','Postgre
 const bin=resolve(process.env.FARMI_PG_BIN||defaultBin);
 const env=cleanEnv();
 const command=process.argv[2]||'status';
-function run(name,args,{input,extraEnv={},allowed=[0],timeout=120000}={}){
+function run(name,args,{input,extraEnv={},allowed=[0],timeout=120000,stdio}={}){
  const executable=join(bin,name+(win?'.exe':''));
  if(!existsSync(executable))throw new Error('No se encontró '+name+' de PostgreSQL 17. Instala los binarios oficiales.');
- const res=spawnSync(executable,args,{encoding:'utf8',input,env:{...env,...extraEnv},windowsHide:true,timeout,maxBuffer:16*1024*1024});
+ const res=spawnSync(executable,args,{encoding:'utf8',input,env:{...env,...extraEnv},windowsHide:true,timeout,maxBuffer:16*1024*1024,...(stdio?{stdio}:{})});
  if(res.error||!allowed.includes(res.status)){
   // Errors may include local data: never print SQL, passwords, or subprocess stderr.
   throw new Error(name+' falló ('+(res.error?.code||res.status||'sin código')+'). Conserva la carpeta local y revisa postgres.log. No se reinicia ni elimina la base.');
@@ -71,14 +71,16 @@ function psql(db,sql,{transaction=false}={}){
  return run('psql',['-X','--no-password','-h',HOST,'-p',String(PORT),'-U',OWNER,'-d',db,'-v','ON_ERROR_STOP=1','-qAt',...(transaction?['--single-transaction']:[]),'-f','-'],{input:sql,extraEnv:{PGPASSWORD:readFileSync(secret,'utf8').trim(),PGCONNECT_TIMEOUT:'5'}}).stdout.trim();
 }
 function identity(){
- const result=psql('postgres',"select json_build_object('user',current_user,'port',inet_server_port(),'host',inet_server_addr()::text,'listen',current_setting('listen_addresses'),'version',current_setting('server_version_num')::integer,'data',current_setting('data_directory'));");
+ const result=psql('postgres',serverIdentitySql);
  const actual=JSON.parse(result);
  verifyIdentity(actual,realpathSync(data));
 }
 function running(){return run('pg_ctl',['status','-D',data],{allowed:[0,3]}).status===0;}
 function start(){
  const schema=prepare();
- if(!running())run('pg_ctl',['start','-D',data,'-l',log,'-w','-t','60','-o','-h 127.0.0.1 -p 56432']);
+ // A Windows postgres child may retain pg_ctl's captured pipe handles.
+ // Discard all inherited stdio for this daemon launch; PostgreSQL writes to -l.
+ if(!running())run('pg_ctl',['start','-D',data,'-l',log,'-w','-t','60','-o','-h 127.0.0.1 -p 56432'],{stdio:postgresStartStdio(),timeout:90000});
  identity();
  if(psql('postgres',"select 1 from pg_database where datname='farmi_native_pilot';")!=='1')psql('postgres','create database farmi_native_pilot;');
  const exists=psql(DATABASE,"select case when to_regclass('farmi_native.installation') is null then 0 else 1 end;");

@@ -21,3 +21,7 @@
 No abrir el frontend heredado para operar: aún utiliza Supabase y no está conectado al motor nativo. No hay Farmi.exe ni acceso LAN. No borrar el directorio para solucionar fallos. El manifiesto rechaza cambios de esquema; todavía no existe actualización o recuperación automática. La contraseña del propietario se mantiene fuera de Git en el directorio local protegido: el piloto no es una implementación definitiva de custodia de secretos.
 
 CI de Windows utiliza los binarios PostgreSQL 17 nativos preinstalados en el runner; no ejecuta Docker. Verificar los resultados antes de instalar. No se acredita funcionamiento en el equipo de la farmacia hasta prueba física.
+
+## Corrección N01.1
+
+El primer CI Windows detectó ETIMEDOUT de pg_ctl y bloqueo de identidad al detener. El lanzador inicia el proceso sin capturar tuberías de salida heredables; conserva el log local y comprueba la IP con host(inet_server_addr()). No se debilita la verificación de identidad ni se borran datos. Pendiente revalidar arranque y reinicio en CI.

@@ -2,6 +2,9 @@ import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync, lstatSync } from 'node:fs';
 import { resolve, relative, isAbsolute, sep, join } from 'node:path';
 export const PORT=56432, HOST='127.0.0.1', OWNER='farmi_native_owner', DATABASE='farmi_native_pilot';
+// inet::text can include /32; host(inet) returns just the address.
+export const serverIdentitySql="select json_build_object('user',current_user,'port',inet_server_port(),'host',host(inet_server_addr()),'listen',current_setting('listen_addresses'),'version',current_setting('server_version_num')::integer,'data',current_setting('data_directory'));";
+export const postgresStartStdio=()=>['ignore','ignore','ignore'];
 export const sha256=text=>createHash('sha256').update(text).digest('hex');
 export function cleanEnv(source=process.env) {
  return {...Object.fromEntries(Object.entries(source).filter(([k])=>!/^(PG|SUPABASE|VITE|DATABASE_URL|VERCEL)/i.test(k))),LC_ALL:'C',LANG:'C'};

@@ -27,5 +27,12 @@ jobs:
           node native/launcher.mjs status
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node native/launcher.mjs smoke
+      - name: Show safe native startup diagnostics (synthetic runner only)
+        if: failure()
+        run: |
+          $log = Join-Path $env:LOCALAPPDATA 'DIFARMAS-FarmiNativePilot-v1\postgres.log'
+          if (Test-Path $log) {
+            Get-Content $log -Tail 100 | Select-String 'database system is ready|database system was shut down|listening on|could not bind|could not create any TCP/IP sockets|database system is shut down|received fast shutdown'
+          }
       - if: always()
         run: node native/launcher.mjs stop

@@ -4,7 +4,7 @@ import { mkdtempSync,mkdirSync,writeFileSync,rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join,resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cleanEnv,verifyIdentity,readSchema,OWNER,PORT,HOST } from './native-lib.mjs';
+import { cleanEnv,verifyIdentity,readSchema,OWNER,PORT,HOST,serverIdentitySql,postgresStartStdio } from './native-lib.mjs';
 test('native identity rejects other servers and data directories',()=>{
  const path=resolve('native-test-data');
  const good={user:OWNER,port:PORT,host:HOST,listen:HOST,version:170012,data:path};
@@ -21,4 +21,10 @@ test('schema plan is stable and has no seeded native users',()=>{
  assert.equal(a.count,44);assert.equal(a.hash,b.hash);assert.match(a.hash,/^[a-f0-9]{64}$/);
  assert.ok(!a.sql.includes('admin@example.invalid'));assert.ok(!a.sql.includes('sales@example.invalid'));
  assert.match(a.sql,/create table farmi_native\.installation/);
+});
+
+test('daemon launch does not capture inheritable pipe handles; identity uses host-only inet',()=>{
+ assert.deepEqual(postgresStartStdio(),['ignore','ignore','ignore']);
+ assert.match(serverIdentitySql,/host\(inet_server_addr\(\)\)/);
+ assert.doesNotMatch(serverIdentitySql,/inet_server_addr\(\)::text/);
 });
