@@ -193,3 +193,7 @@ Desde Nueva compra, Compras inteligentes abre una ventana independiente de plani
 ## N03.9b — POS Venta piloto
 
 Desde el menú POS Venta, administrador puede buscar productos disponibles, añadir hasta 30 líneas únicas, editar cantidades y elegir detalle/mayor. Verificar carrito consulta precio vigente, ISV y asignación FEFO; cada edición borra los importes confirmados. No reserva ni descuenta inventario, no genera número ni factura. Cobrar permanece deshabilitado hasta completar motor de ventas y facturación. Los datos del carrito se descartan al cerrar con confirmación.
+
+## N03.9e.2 — Simulación de cobro
+
+Después de verificar un carrito se puede abrir Simular cobro, elegir efectivo o transferencia ficticia y comprobar cambio e importe. La confirmación reconsulta el carrito sin reserva de stock; si cambia la revisión exige verificar nuevamente. No realiza transacciones ni confirma fondos bancarios. Cobrar real permanece deshabilitado.

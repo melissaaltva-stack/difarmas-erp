@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.9e.2, simulación visual de cobro (14 diciembre 2026)
+
+- CI 49385769815 y 49386029299 siguen en ejecución al consultar; no se confirma aún la corrección del fallo de pos-trial-smoke. Se incorpora botón separado Simular cobro, únicamente tras verificar carrito. Efectivo con importe recibido y cambio en centavos, transferencia exacta y referencia ficticia, reconsulta POS de solo lectura por revisión antes de mostrar confirmación, invalida carrito si cambia, limpia referencias al cerrar. Cobrar sigue deshabilitado. No se llama a motor transaccional ni se modifica caja, ventas o inventario. Edge incluye pruebas insuficiente, cambio L10, transferencia y limpieza. Nuevo CI pendiente; precisión histórica ISV y registro definitivo pendientes. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.9e.1, revalidación de ventas piloto (14 diciembre 2026)
 
 - CI 49385420981 falló en pos-trial-smoke (psql código 3); preparación del módulo y etapas previas aprobadas. El registro no mostró SQLSTATE ni contexto por falta de diagnóstico sintético. Se amplía la lista permitida solo en runner hospedado de GitHub, con --synthetic-ci-diagnostic y puntos de control; no se vuelcan SQL, credenciales ni datos de producción. Se inicializa explícitamente erp_state de ambas cuentas ficticias: catálogo/lotes pueden actualizar exclusivamente inventario compartido sin crear estado personal. Es una causa plausible aún no confirmada. Se verifica configuración PILOTO- antes del commit. No se alteran motores, manifiestos SQL ya instalados ni validadores centrales. CI 49385769815 aún en ejecución al consultar; nueva revalidación pendiente. Se pospone redondeo ISV y ventana de cobro hasta aclarar fallo transaccional. Producción, Testing y piloto Docker intactos.

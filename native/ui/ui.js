@@ -16,6 +16,7 @@ let offerContext=null,offerSupplier=null,offerStale=false,offerChanged=false,off
 let printContext=null,orderPrintId=null,requestPrintId=null;
 let suggestionsOffset=0,suggestionsTotal=0,suggestionsFilters=null;
 let posDraft=[],posPreview=null,posBusy=false,posSearch=null,posOffset=0,posTotal=0;
+let posPaymentContext=null,posPaymentBusy=false;
 let linkContext=null,linkSelected=null,linkStale=false;
 const money=n=>'L '+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const textFields=['code','name','laboratory','category','presentation'],numberFields=['minStock','cost','retail','wholesale','taxRate'];
@@ -1410,12 +1411,12 @@ $('suggestions-dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopP
 function posControls(){
  for(const el of $('pos-dialog').querySelectorAll('input,select,button'))el.disabled=posBusy;
  $('pos-validate').disabled=posBusy||posDraft.length===0||posDraft.some(p=>!Number.isSafeInteger(p.quantity)||p.quantity<1||p.quantity>1000000);
- $('pos-charge').disabled=true;$('pos-prev').disabled=posBusy||posSearch===null||posOffset===0;$('pos-next').disabled=posBusy||posSearch===null||posOffset+50>=posTotal;
+ $('pos-charge').disabled=true;$('pos-payment-open').disabled=posBusy||!posPreview||!validPaymentCents(posPreview.total);$('pos-prev').disabled=posBusy||posSearch===null||posOffset===0;$('pos-next').disabled=posBusy||posSearch===null||posOffset+50>=posTotal;
  $('pos-clear').disabled=posBusy||!posDraft.length;
  for(const el of $('pos-results').querySelectorAll('button[data-id]'))el.disabled=posBusy||posDraft.length>=30||posDraft.some(p=>p.productId===Number(el.dataset.id));
 }
 function invalidatePos(){
- posPreview=null;for(const id of ['pos-subtotal','pos-tax','pos-total'])$(id).textContent='—';
+ resetPosPayment();posPreview=null;for(const id of ['pos-subtotal','pos-tax','pos-total'])$(id).textContent='—';
  $('pos-lots').replaceChildren();$('pos-lots-panel').hidden=true;$('pos-status').textContent=posDraft.length?'Carrito pendiente de verificar.':'';
  for(const tr of $('pos-rows').querySelectorAll('tr'))for(const td of tr.querySelectorAll('[data-preview]'))td.textContent='—';
 }
@@ -1434,7 +1435,7 @@ function renderPos(){
  $('pos-count').textContent=posDraft.length+' productos';$('pos-empty').hidden=posDraft.length!==0;posControls();
 }
 function resetPos(){
- if($('pos-dialog').open)$('pos-dialog').close();
+ resetPosPayment();if($('pos-dialog').open)$('pos-dialog').close();
  posBusy=false;posDraft=[];posPreview=null;posSearch=null;posOffset=0;posTotal=0;$('pos-search').reset();$('pos-results').replaceChildren();$('pos-search-summary').textContent='';$('pos-page').textContent='';error('pos-error','');invalidatePos();renderPos();
 }
 function closePos(){
@@ -1495,4 +1496,49 @@ $('pos-validate').addEventListener('click',async()=>{
   $('pos-status').textContent='Carrito verificado · Precios y lotes al '+result.asOf+' · Sin reserva de inventario';
  }catch(e){if(alive()){invalidatePos();if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('pos-error',e.message);}}
  finally{if(session===generation){posBusy=false;posControls();}}
+});
+
+function validPaymentCents(value){
+ const n=Number(value),cents=Math.round(n*100);
+ return Number.isFinite(n)&&n>0&&n<=1000000000000&&Number.isSafeInteger(cents)&&Math.abs(n*100-cents)<0.02?cents:null;
+}
+function resetPosPayment(){
+ if($('pos-payment-dialog').open)$('pos-payment-dialog').close();
+ posPaymentContext=null;posPaymentBusy=false;$('pos-payment-form').reset();$('pos-payment-ref-wrap').hidden=true;$('pos-payment-ref').required=false;
+ $('pos-payment-total').textContent='—';$('pos-payment-change').textContent='—';$('pos-payment-status').textContent='';error('pos-payment-error','');
+ for(const el of $('pos-payment-dialog').querySelectorAll('input,select,button'))el.disabled=false;
+}
+function refreshPosPayment(){
+ const transfer=$('pos-payment-method').value==='Transferencia';$('pos-payment-ref-wrap').hidden=!transfer;$('pos-payment-ref').required=transfer;if(!transfer)$('pos-payment-ref').value='';
+ $('pos-payment-status').textContent='';error('pos-payment-error','');const amount=validPaymentCents($('pos-payment-amount').value),total=posPaymentContext?.cents;
+ $('pos-payment-change').textContent=amount!==null&&total&&amount>=total&&(!transfer||amount===total)?money((transfer?0:amount-total)/100):'—';
+}
+$('pos-payment-open').addEventListener('click',()=>{
+ if(!token||posBusy||!posPreview||!$('pos-dialog').open||$('pos-payment-dialog').open)return;
+ const cents=validPaymentCents(posPreview.total);if(!cents)return;
+ resetPosPayment();posPaymentContext={preview:posPreview,cents,generation};$('pos-payment-total').textContent=money(cents/100);$('pos-payment-amount').value=(cents/100).toFixed(2);refreshPosPayment();$('pos-payment-dialog').showModal();
+});
+$('pos-payment-method').addEventListener('change',refreshPosPayment);
+$('pos-payment-amount').addEventListener('input',refreshPosPayment);
+$('pos-payment-ref').addEventListener('input',refreshPosPayment);
+$('pos-payment-exact').addEventListener('click',()=>{if(posPaymentBusy||!posPaymentContext)return;$('pos-payment-amount').value=(posPaymentContext.cents/100).toFixed(2);refreshPosPayment();});
+$('pos-payment-close').addEventListener('click',()=>{if(!posPaymentBusy)resetPosPayment();});
+$('pos-payment-dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();if(!posPaymentBusy)resetPosPayment();});
+$('pos-payment-form').addEventListener('submit',async e=>{
+ e.preventDefault();if(!token||posPaymentBusy||posBusy||!posPaymentContext||posPaymentContext.preview!==posPreview||!$('pos-payment-dialog').open)return;
+ const ctx=posPaymentContext,transfer=$('pos-payment-method').value==='Transferencia',amount=validPaymentCents($('pos-payment-amount').value);
+ refreshPosPayment();
+ if(amount===null||amount<ctx.cents||(transfer&&amount!==ctx.cents)){error('pos-payment-error',transfer?'La transferencia debe coincidir con el total.':'El efectivo debe cubrir el total.');return;}
+ if(transfer&&$('pos-payment-ref').value.trim().length<3){error('pos-payment-error','Introduce una referencia ficticia de al menos tres caracteres.');return;}
+ const items=posDraft.map(({productId,quantity,priceMode})=>({productId,quantity,priceMode}));
+ const alive=()=>ctx.generation===generation&&posPaymentContext===ctx&&$('pos-payment-dialog').open;
+ posPaymentBusy=true;for(const el of $('pos-payment-dialog').querySelectorAll('input,select,button'))el.disabled=true;
+ try{
+  const verified=await request('/erp/pos/preview',{method:'POST',body:{revision:ctx.preview.revision,items}});
+  if(!alive())return;
+  if(verified.mode!=='preview-only'||verified.revision!==ctx.preview.revision||validPaymentCents(verified.total)!==ctx.cents||JSON.stringify(verified.lines)!==JSON.stringify(ctx.preview.lines)){resetPosPayment();invalidatePos();posControls();error('pos-error','El carrito cambió. Verifica los productos nuevamente.');return;}
+  $('pos-payment-status').textContent='Simulación verificada · '+(transfer?'Transferencia ficticia, sin confirmación bancaria.':'Efectivo simulado; cambio '+money((amount-ctx.cents)/100)+'.')+' No se registró ningún pago.';
+ }catch(err){
+  if(alive()){if(err.status===401)clearSession('Tu sesión ya no está disponible.');else if(err.status===409){resetPosPayment();invalidatePos();posControls();error('pos-error','El inventario cambió. Verifica el carrito nuevamente.');}else error('pos-payment-error',err.message);}
+ }finally{if(alive()){posPaymentBusy=false;for(const el of $('pos-payment-dialog').querySelectorAll('input,select,button'))el.disabled=false;}}
 });
