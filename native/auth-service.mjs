@@ -35,6 +35,20 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     res.writeHead(200,{'Content-Type':asset.type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",'Referrer-Policy':'no-referrer'});
     res.end(asset.content);return;
    }
+   if(req.method==='POST'&&['/erp/purchase-offer/compare','/erp/purchase-offer/add'].includes(req.url)&&typeof store.purchaseOfferCompare==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req,req.url.endsWith('/add')?8192:MAX_BODY);
+    if(typeof input.id!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(input.id)){reply(res,400,{error:'Solicitud inválida'});return;}
+    let result;
+    if(req.url.endsWith('/compare'))result=await store.purchaseOfferCompare(hash,input.id);
+    else{
+     if(typeof input.personalRevision!=='string'||input.personalRevision.length>64||!Number.isFinite(Date.parse(input.personalRevision))||!input.fields||typeof input.fields!=='object'||Array.isArray(input.fields)){reply(res,400,{error:'Datos inválidos'});return;}
+     result=await store.purchaseOfferAdd(hash,input.id,input.personalRevision,input.fields);
+    }
+    if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    for(const [key,status,message] of [['denied',403,'Operación no autorizada'],['missing',404,'Solicitud no encontrada'],['conflict',409,'Los registros cambiaron. Actualiza la información.'],['supplierMissing',409,'Proveedor no disponible'],['notEligible',409,'Solicitud no disponible para ofertas'],['duplicateSupplier',409,'Ya existe una oferta del proveedor'],['limit',400,'Máximo de veinte ofertas'],['duplicateLine',400,'Línea repetida'],['lineMismatch',400,'Las líneas no coinciden con la solicitud'],['invalid',400,'Datos de oferta inválidos']])if(result[key]){reply(res,status,{error:message});return;}
+    reply(res,200,result);return;
+   }
    if(req.method==='POST'&&['/erp/purchase-request/page','/erp/purchase-request/detail','/erp/purchase-request/create','/erp/purchase-request/cancel'].includes(req.url)&&typeof store.purchaseRequestPage==='function'){
     const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
     const input=await body(req,req.url.endsWith('/create')?8192:MAX_BODY);
