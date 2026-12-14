@@ -238,7 +238,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node native/launcher.mjs backup-verify
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node native/launcher.mjs backup-restore-check --compare-synthetic-source
+          node native/launcher.mjs backup-protection-ci
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify native scheduled backup configuration (no task registered)
         run: |

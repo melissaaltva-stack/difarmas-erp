@@ -32,6 +32,8 @@ test('portable encrypted export, authenticated import, no overwriting',()=>fixtu
 test('tampered export never publishes a plaintext recovered package',()=>fixture(({root,destination,recovered,key,m})=>{
  exportEncrypted({root,name:m.id,destination,key,listArchive});
  const file=join(destination,m.id+'.encrypted','database.farmi'),b=readFileSync(file);b[b.length-1]^=1;writeFileSync(file,b);
+ const direct=join(recovered,'partial.dump');
+ assert.throws(()=>decryptArchive(file,key,direct));assert.deepEqual(readdirSync(recovered),[]);
  assert.throws(()=>importEncrypted({root:recovered,file,key,listArchive}));assert.deepEqual(readdirSync(recovered),[]);
 }));
 test('retention is advisory and preserves newest verified backup',()=>fixture(({root,m})=>{

@@ -28,3 +28,10 @@ test('failed dump leaves no completed package; active lock blocks parallel calls
  assert.throws(()=>createLocalBackup(opts),/failed dump/);assert.deepEqual(readdirSync(root),[]);
  mkdirSync(join(root,'.backup-lock'));assert.throws(()=>createLocalBackup(opts),/bloqueo/);
 }));
+
+test('latest backup follows actual UTC time across midnight on the same Honduras day',()=>fixture(root=>{
+ const opts={root,plan,dumpArchive:file=>writeFileSync(file,'archive'),listArchive:()=>toc};
+ const a=createLocalBackup({...opts,now:new Date('2026-12-14T23:59:59Z')}).manifest;
+ const b=createLocalBackup({...opts,now:new Date('2026-12-15T00:01:00Z')}).manifest;
+ assert.equal(a.localDay,b.localDay);assert.deepEqual(backupNames(root),[b.id,a.id]);
+}));

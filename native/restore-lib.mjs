@@ -13,7 +13,7 @@ export const PILOT_TABLES=[...REQUIRED_TABLES,'farmi_native_auth.credentials','p
 // Fixed internal identifiers only. No user-provided SQL, no data is printed.
 export function fingerprintSql(table){
  if(!PILOT_TABLES.includes(table))throw Error('Tabla fuera de la verificación.');
- return "select json_build_object('count',count(*),'sha256',encode(sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex')) from (select encode(sha256(convert_to(to_jsonb(t)::text,'UTF8')),'hex') h from "+table+" t) q;";
+ return "set timezone='UTC'; set datestyle='ISO, YMD'; select json_build_object('count',count(*),'sha256',encode(sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex')) from (select encode(sha256(convert_to(to_jsonb(t)::text,'UTF8')),'hex') h from "+table+" t) q;";
 }
 export function verifyFingerprint(value){
  if(!value||!Number.isSafeInteger(value.count)||value.count<0||typeof value.sha256!=='string'||!/^[a-f0-9]{64}$/.test(value.sha256))throw Error('Huella de tabla inválida.');

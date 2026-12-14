@@ -48,7 +48,7 @@ function encryptArchive(input,out,key,m){
  }finally{if(src!==null)closeSync(src);if(dst!==null)closeSync(dst);}
 }
 export function decryptArchive(file,key,out=null){
- keyCheck(key);safeFile(file);let src=null,dst=null;
+ keyCheck(key);safeFile(file);let src=null,dst=null,completed=false,createdOutput=false;
  try{
   src=openSync(file,'r');const size=fstatSync(src).size;
   const prefix=exact(src,MAGIC.length+12+4);
@@ -58,15 +58,15 @@ export function decryptArchive(file,key,out=null){
   const meta=exact(src,length),m=manifestCheck(JSON.parse(meta.toString('utf8')));
   if(size!==prefix.length+length+m.bytes+16)throw Error('Tamaño cifrado inválido.');
   const decipher=createDecipheriv('aes-256-gcm',key,nonce);decipher.setAAD(Buffer.concat([prefix,meta]));
-  if(out!==null)dst=openSync(out,'wx',0o600);
+  if(out!==null){dst=openSync(out,'wx',0o600);createdOutput=true;}
   const hash=createHash('sha256');let left=m.bytes,bytes=0;
   const consume=b=>{bytes+=b.length;hash.update(b);if(dst!==null)writeAll(dst,b);};
   while(left>0){const n=Math.min(left,1024*1024);consume(decipher.update(exact(src,n)));left-=n;}
   decipher.setAuthTag(exact(src,16));
   try{consume(decipher.final());}catch{throw Error('Clave incorrecta o archivo cifrado alterado.');}
   if(bytes!==m.bytes||hash.digest('hex')!==m.sha256)throw Error('Huella del respaldo recuperado no coincide.');
-  if(dst!==null)fsyncSync(dst);return m;
- }finally{if(src!==null)closeSync(src);if(dst!==null)closeSync(dst);}
+  if(dst!==null)fsyncSync(dst);completed=true;return m;
+ }finally{if(src!==null)closeSync(src);if(dst!==null)closeSync(dst);if(createdOutput&&!completed)rmSync(out,{force:true});}
 }
 export function exportEncrypted({root,name,destination,key,listArchive}){
  safeDir(root);safeDir(destination);

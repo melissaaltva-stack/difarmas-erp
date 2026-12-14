@@ -38,12 +38,20 @@ export function verifyBackup(root,name,listArchive){
  if(regular(manifestPath).size>16384)throw Error('Manifiesto de respaldo inválido.');
  const m=JSON.parse(readFileSync(manifestPath,'utf8'));
  if(m.kind!=='FARMI_NATIVE_LOGICAL_BACKUP'||m.version!==1||m.database!==DATABASE||m.postgresMajor!==17||m.id!==name||m.archive!=='database.dump'||m.scope!=='database-only'||m.encrypted!==false||m.restoreVerified!==false||typeof m.createdAt!=='string'||!Number.isFinite(Date.parse(m.createdAt))||m.localDay!==hondurasBackupDay(new Date(m.createdAt))||m.localDay!==PACKAGE.exec(name)[1])throw Error('Manifiesto de respaldo no reconocido.');
+ const clock=new Date(m.createdAt).toISOString().slice(11,19).replaceAll(':','');
+ if(!name.startsWith('farmi-'+m.localDay+'-'+clock+'Z-'))throw Error('Fecha del respaldo no coincide con su identificador.');
  checkPlan(m.plan);
  const actual=archiveDigest(archive);
  if(actual.bytes!==m.bytes||actual.sha256!==m.sha256)throw Error('El archivo no coincide con su SHA-256 o tamaño.');
  verifyToc(listArchive(archive));return m;
 }
-export function backupNames(root){directory(root);return readdirSync(root).filter(n=>PACKAGE.test(n)).sort().reverse();}
+// Names carry Honduras date and UTC clock time. UTC hours 00–05 belong to the
+// following UTC calendar day, so lexical order alone is wrong near midnight.
+function backupOrder(name){
+ const day=Date.parse(name.slice(6,16)+'T00:00:00Z'),h=Number(name.slice(17,19)),m=Number(name.slice(19,21)),s=Number(name.slice(21,23));
+ return day+(h<6?86400000:0)+h*3600000+m*60000+s*1000;
+}
+export function backupNames(root){directory(root);return readdirSync(root).filter(n=>PACKAGE.test(n)).sort((a,b)=>backupOrder(b)-backupOrder(a)||b.localeCompare(a));}
 export function createLocalBackup({root,plan,dumpArchive,listArchive,now=new Date(),daily=false}){
  directory(root);checkPlan(plan);const day=hondurasBackupDay(now);
  // Serialize manual and daily backup commands. A stale lock is deliberately fail-closed.
