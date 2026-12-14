@@ -33,5 +33,24 @@ jobs:
             docker exec -i "$cid" psql -U postgres --single-transaction -v ON_ERROR_STOP=1 -d postgres < "$file"
           done
           docker exec -i "$cid" psql -U postgres --single-transaction -v ON_ERROR_STOP=1 -d postgres < local/sql/smoke.sql
-      - run: npm install
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm run local:test
+      - run: npm run local:prepare
+      - run: npm run local:install
       - run: npm run build
+        env:
+          VITE_SUPABASE_URL: http://127.0.0.1:55421
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+          VITE_FARMI_SHARED_INVENTORY: 'true'
+          VITE_FARMI_CLOUD_WORKSPACES: 'true'
