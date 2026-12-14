@@ -17,3 +17,7 @@ Compilación dirigida a win-x64 y prueba de instalación nueva desde paquete, co
 ## Asistente de instalación inicial (N03.13d)
 
 Farmi.exe permite preparar la base nueva y el primer administrador en una sola acción explícita, con diálogo de contraseña y arranque posterior. `desktop-setup` utiliza la protección de `desktop-prepare` y `auth-admin`: no admite un directorio ya existente ni sobrescribe cuentas. El cierre de la ventana se bloquea mientras prepara; fallos parciales requieren revisión. No registra credenciales. CI de primera instalación usa el comando combinado y verifica rechazo de repetición. Prueba visual del asistente pendiente.
+
+## Inicio opcional con Windows (N03.14a)
+
+En Farmi.exe instalado, una vez que el servicio está verificado, se habilita la casilla Iniciar con Windows. Desactivada inicialmente; registra únicamente el valor propio en HKCU Run con la ruta absoluta de Farmi.exe y --autostart. Rechaza valores ajenos y permite desactivar el propio aunque falle la base. Al iniciar sesión, Farmi arranca minimizado y no abre el navegador; utiliza Abrir Farmi en la ventana de la barra de tareas. No ejecuta como SYSTEM, no inicia antes del login, no prepara bases nuevas ni crea administradores automáticamente. CI prueba lectura/escritura/retiro y conflictos en clave temporal, no modifica Run ni simula un inicio de sesión real. Pendiente validar la interacción gráfica y reinicio físico.

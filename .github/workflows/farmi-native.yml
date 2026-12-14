@@ -273,6 +273,8 @@ jobs:
           $installed = Join-Path $env:LOCALAPPDATA 'DIFARMAS-FarmiNativeProgram-v1'
           & (Join-Path $installed 'runtime\node.exe') (Join-Path $installed 'package-install.mjs') --verify
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $startupTest = Start-Process -FilePath (Join-Path $installed 'Farmi.exe') -ArgumentList '--startup-self-test' -Wait -PassThru
+          if ($startupTest.ExitCode -ne 0) { throw "Startup registration self-test failed: $($startupTest.ExitCode)" }
           & (Join-Path $installed 'runtime\node.exe') (Join-Path $installed 'native\launcher.mjs') status
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & (Join-Path $package 'runtime\node.exe') (Join-Path $package 'package-install.mjs') --install

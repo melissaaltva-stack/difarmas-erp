@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.14a, inicio opcional al entrar en Windows (14 diciembre 2026)
+
+- CI 49402428772, 49402732598 y 49402996040 en ejecución al consultar. Farmi.exe ofrece casilla Iniciar con Windows solo en instalación reconocida y servicio validado, desactivada por defecto; HKCU Run valor propio y comando absoluto --autostart, no modifica registro ajeno, permite retirar propio incluso si falla servicio. Inicio minimizado sin navegador, una instancia, no crea DB ni usuarios. CI ejecuta autoprueba del binario en clave temporal HKCU, no registra inicio real. No instala servicio SYSTEM, requiere login, reinicio físico/GUI pendientes. Siguiente N03.14b verificación de apagado/reinicio, revisión de CI y respaldo programado integrado. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.13d, asistente de primera instalación (14 diciembre 2026)
 
 - CI 49401883259 aprobada (arranque backend y compilación Farmi.exe framework-dependent); 49402428772 y 49402732598 en ejecución al consultar. Nuevo desktop-setup combina preparación inicial protegida y creación de administrador. GUI agrega Preparar Farmi solo si no existe directorio de datos, confirmación, ejecución asíncrona local, cierre bloqueado durante preparación, contraseña mostrada una vez sin registros, arranque tras confirmación, fallos parciales sin reinicializar. CI first-run usa comando combinado y verifica rechazo de duplicados. No instala PostgreSQL/.NET ni se distribuye ZIP; pruebas nuevas y GUI real pendientes. Siguiente N03.14 inicio automático opcional por usuario, condicionado a corregir resultados de CI. Producción, Testing y Docker intactos.

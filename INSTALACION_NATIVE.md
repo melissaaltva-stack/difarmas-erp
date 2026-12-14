@@ -16,3 +16,7 @@ El lanzador distingue ausencia de base y directorio incompleto sin intentar repa
 ## Asistente de primer inicio (N03.13d)
 
 Después de instalar los archivos, abre Farmi.exe. Si no existe el directorio de datos, el botón Preparar Farmi solicita confirmación y ejecuta `desktop-setup` (preparación nueva seguida de creación del primer administrador). La ventana muestra la contraseña generada una sola vez y permite seleccionarla para guardarla. No la registra en archivos. Tras confirmar que se guardó, inicia Farmi. Si la preparación falla parcialmente, no la repite ni borra datos; usa revisión manual. Los comandos separados siguen disponibles para diagnóstico. No instala PostgreSQL ni .NET y no importa datos previos. La prueba sintética usa el mismo comando; el diálogo gráfico aún requiere prueba visual en Windows real.
+
+## Inicio con Windows (N03.14a)
+
+Cuando Farmi esté disponible, activa la casilla Iniciar con Windows si deseas iniciar sus servicios al entrar en tu sesión. El programa se abre minimizado, sin abrir el navegador. Desactiva la casilla para retirar el inicio automático; no detiene la base ni elimina datos. Si está abierto, utiliza la ventana existente de la barra de tareas. No se habilita automáticamente ni instala servicios de Windows.

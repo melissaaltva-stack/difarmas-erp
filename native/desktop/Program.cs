@@ -8,18 +8,22 @@ namespace Farmi.NativeDesktop;
 internal static class Program
 {
     [STAThread]
-    static void Main()
+    static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--startup-self-test") return StartupRegistration.SyntheticTest();
+        bool autoStart = args.Length == 1 && args[0] == "--autostart";
+        if (args.Length != 0 && !autoStart) return 2;
         ApplicationConfiguration.Initialize();
         string sid = WindowsIdentity.GetCurrent().User?.Value ?? throw new InvalidOperationException("Usuario de Windows no identificado.");
         using var mutex = new Mutex(true, @"Local\FarmiNativePilot-v1-" + sid, out bool first);
         if (!first)
         {
-            MessageBox.Show("Farmi Native ya está abierto en esta sesión de Windows.", "Farmi", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
+            if (!autoStart) MessageBox.Show("Farmi Native ya está abierto. Usa su ventana en la barra de tareas.", "Farmi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return 0;
         }
-        try { Application.Run(new LauncherForm()); }
+        try { Application.Run(new LauncherForm(autoStart)); }
         finally { mutex.ReleaseMutex(); }
+        return 0;
     }
 }
 
@@ -29,16 +33,21 @@ internal sealed class LauncherForm : Form
     private readonly Button open = new() { Text = "Abrir Farmi", Enabled = false, AutoSize = true };
     private readonly Button retry = new() { Text = "Reintentar", Enabled = false, AutoSize = true };
     private readonly Button setup = new() { Text = "Preparar Farmi", Visible = false, AutoSize = true };
+    private readonly CheckBox startup = new() { Text = "Iniciar con Windows", AutoSize = true, Enabled = false };
+    private readonly bool automaticLaunch;
+    private bool refreshingStartup;
     private Process? service;
     private bool preparing;
     private bool ready;
     private bool closing;
     private const string Url = "http://127.0.0.1:56433/";
 
-    public LauncherForm()
+    public LauncherForm(bool autoStart)
     {
+        automaticLaunch = autoStart;
         Text = "Farmi Native · DIFARMÁS";
-        ClientSize = new Size(540, 195);
+        ClientSize = new Size(540, 230);
+        if (autoStart) WindowState = FormWindowState.Minimized;
         MinimumSize = new Size(460, 230);
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Segoe UI", 10F);
@@ -53,11 +62,14 @@ internal sealed class LauncherForm : Form
             catch { status.Text = "No se pudo abrir la carpeta del programa."; }
         };
         var close = new Button { Text = "Cerrar", AutoSize = true }; buttons.Controls.Add(close);
-        Controls.Add(status); Controls.Add(buttons); Controls.Add(heading);
+        var options = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 34, Padding = new Padding(12, 4, 12, 4) };
+        options.Controls.Add(startup);
+        Controls.Add(status); Controls.Add(buttons); Controls.Add(options); Controls.Add(heading);
+        startup.CheckedChanged += (_, _) => ChangeStartup();
         open.Click += (_, _) => OpenBrowser();
         retry.Click += (_, _) => StartService();
         close.Click += (_, _) => Close();
-        Shown += (_, _) => StartService();
+        Shown += (_, _) => { RefreshStartup(); StartService(); };
         FormClosing += (_, e) =>
         {
             if (preparing)
@@ -78,6 +90,7 @@ internal sealed class LauncherForm : Form
     {
         if (preparing || (service != null && !service.HasExited)) return;
         setup.Visible = false;
+        RefreshStartup();
         service?.Dispose(); service = null; ready = false; open.Enabled = false; retry.Enabled = false;
         status.Text = "Iniciando y verificando PostgreSQL y Farmi…";
         // Only the packaged Node runtime and fixed launcher relative to Farmi.exe.
@@ -109,14 +122,14 @@ internal sealed class LauncherForm : Form
             child.OutputDataReceived += (_, e) =>
             {
                 if (e.Data == "FARMI_DESKTOP_READY")
-                    OnUi(() => { if (service != child || child.HasExited || ready) return; ready = true; status.Text = "Farmi está disponible. PostgreSQL local verificado."; open.Enabled = true; OpenBrowser(); });
+                    OnUi(() => { if (service != child || child.HasExited || ready) return; ready = true; status.Text = "Farmi está disponible. PostgreSQL local verificado."; open.Enabled = true; RefreshStartup(); if (!automaticLaunch) OpenBrowser(); });
             };
             // Drain error output without persisting or displaying database details.
             child.ErrorDataReceived += (_, _) => { };
             child.Exited += (_, _) => OnUi(() =>
             {
                 if (service != child) return;
-                ready = false; open.Enabled = false; retry.Enabled = true;
+                ready = false; open.Enabled = false; retry.Enabled = true; RefreshStartup();
                 status.Text = "No se pudo mantener Farmi abierto. Revisa la instalación local o un puerto ocupado. Los datos no se eliminaron.";
             });
             if (!child.Start()) throw new InvalidOperationException("No se pudo iniciar el servicio.");
@@ -145,7 +158,7 @@ internal sealed class LauncherForm : Form
         var dataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DIFARMAS-FarmiNativePilot-v1");
         if (Directory.Exists(dataRoot) || File.Exists(dataRoot)) { StartService(); return; }
         if (MessageBox.Show("Se creará una base nueva de Farmi Native y un administrador local. No se importarán datos existentes. ¿Continuar?", "Primera instalación", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        preparing = true; setup.Enabled = false; retry.Enabled = false; open.Enabled = false;
+        preparing = true; setup.Enabled = false; retry.Enabled = false; open.Enabled = false; startup.Enabled = false;
         status.Text = "Preparando PostgreSQL y módulos de Farmi. Mantén esta ventana abierta.";
         bool completed = false;
         try
@@ -171,9 +184,39 @@ internal sealed class LauncherForm : Form
         {
             status.Text = "La preparación no se confirmó. Conserva los archivos y revisa la instalación; no se repetirá automáticamente.";
         }
-        finally { preparing = false; setup.Visible = false; retry.Enabled = true; }
+        finally { preparing = false; setup.Visible = false; retry.Enabled = true; RefreshStartup(); }
         if (completed) StartService();
         else if (!Directory.Exists(dataRoot) && !File.Exists(dataRoot)) { setup.Visible = true; setup.Enabled = true; }
+    }
+
+    private void RefreshStartup()
+    {
+        refreshingStartup = true;
+        try
+        {
+            string exe = Application.ExecutablePath;
+            if (!StartupRegistration.IsInstalled(exe)) { startup.Enabled = false; startup.Checked = false; return; }
+            var state = StartupRegistration.Read(exe);
+            startup.Checked = state == StartupState.Enabled;
+            // Do not enable a login action for an unvalidated/absent installation.
+            // Existing registration can always be disabled, even with a failed startup.
+            startup.Enabled = !preparing && state != StartupState.Conflict && (ready || state == StartupState.Enabled);
+            startup.Text = state == StartupState.Conflict ? "Inicio ocupado (revisión requerida)" : "Iniciar con Windows";
+        }
+        catch { startup.Enabled = false; startup.Text = "Inicio no disponible"; }
+        finally { refreshingStartup = false; }
+    }
+
+    private void ChangeStartup()
+    {
+        if (refreshingStartup || preparing) return;
+        try
+        {
+            if (startup.Checked && !ready) throw new InvalidOperationException();
+            StartupRegistration.Set(Application.ExecutablePath, startup.Checked);
+        }
+        catch { MessageBox.Show("No se pudo cambiar el inicio automático. No se modifica un registro de otro programa.", "Farmi", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        finally { RefreshStartup(); }
     }
 
     private void OpenBrowser()
