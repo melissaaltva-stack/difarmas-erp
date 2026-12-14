@@ -19,3 +19,13 @@ La preparación exige PostgreSQL local activo, genera respaldo manual nuevo y va
 ## Reinicio y recuperación controlada (N03.12c)
 
 `ui-serve` no inicia si el paquete activo no supera la verificación. `ui-serve-recover` permite explícitamente recuperar la versión anterior si el registro de activación es válido, el paquete activo falla y la versión anterior se verifica. No recupera automáticamente errores del navegador, PostgreSQL, registros de activación dañados ni problemas de puerto. El número máximo de release utilizado se conserva. CI Windows prueba paquetes firmados con clave efímera, respaldo real previo, reinicio de servidor, carga Edge, rechazo de JavaScript inválido y recuperación de bytes activos dañados, comparando inventario antes/después. La integración con el futuro lanzador de escritorio sigue pendiente.
+
+## Generación y distribución privada (N03.12d)
+
+El responsable de versiones puede generar un paquete de interfaz a partir de dos checkouts revisados, con el mismo plan SQL. No se genera ni se distribuye una clave de firma real en GitHub. Mantén la clave Ed25519 PEM privada fuera de ambos repositorios, del directorio de distribución y del equipo cliente, con permisos restringidos. El comando requiere su huella pública SPKI SHA-256 previamente aprobada, no una huella tomada del paquete. En esta fase el archivo PEM debe ser legible por Node (no se implementa solicitud de frase de paso); se recomienda custodiarlo en un volumen cifrado bajo control del responsable.
+
+```powershell
+node native/update-publish.mjs C:\FarmiBase C:\FarmiCandidato E:\Distribucion C:\FirmaPrivada\farmi.pem HUELLA_PUBLICA_CONFIABLE 1 2 0.2.0-pilot
+```
+
+El destino debe existir y estar separado de los directorios de interfaz. Genera `farmi-native-release-2` con los tres archivos permitidos, manifiesto firmado y firma. Comprueba el plan, sintaxis JS, huella y contenido utilizando el mismo verificador del cliente antes de publicar localmente el directorio, sin sobrescribir una versión existente. Transfiere el directorio completo mediante un medio privado de confianza y usa `update-check`, `update-stage` y `update-activate` en el cliente. No se habilita descarga remota, publicación pública, servidor de versiones, generación de claves operativas ni instalación automática. Los tests utilizan exclusivamente claves efímeras.

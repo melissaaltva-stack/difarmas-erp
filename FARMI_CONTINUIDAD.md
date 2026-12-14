@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.12d, generación de paquetes para distribución privada (14 diciembre 2026)
+
+- CI 49400145905 aprobada (activación reversible); 49400827521 en ejecución al consultar. Generador offline update-publish.mjs/update-publisher.mjs: verifica igualdad del plan SQL de base/candidato, huella autorizada Ed25519, tres archivos UI exactos, sintaxis sin ejecución, release creciente, hashes y firma, verifica con consumidor y publica directorio local sin sobrescribir. Clave privada externa a repositorios/destino, no se incluye en paquete, pruebas efímeras. CI amplía sintaxis y tests de generación/verificación, rechazo de firma, rutas, extras y versión. No se publicó ni distribuyó paquete real, no hay canal remoto ni actualización automática del binario/DB. Siguiente N03.13a preparar instalador Windows y lanzador Farmi.exe, revisando CI. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.12c, prueba integrada de reinicio y recuperación (14 diciembre 2026)
 
 - CI 49399478735 aprobada (verificación y preparación de actualización); 49400145905 en ejecución al consultar. Nuevo ui-serve-recover opt-in: solo ante payload activo inválido y registro válido, verifica anterior y publica reversión bajo bloqueo conservando máximo release. ui-serve estricto sigue bloqueando fallos. CI Edge ampliada: clave efímera, paquete firmado real, stage y activate con respaldos, servidor activo conserva versión, reinicio sirve nueva UI, prueba Edge, rechazo sintaxis de release posterior, corrupción de payload, arranque estricto falla y arranque de recuperación retorna UI original; inventario comparado antes/después y baseline intacta. Pruebas nuevas pendientes. No recupera fallos funcionales del navegador automáticamente, no hay canal remoto ni instalador. Próximo N03.12d revisión y canal de distribución firmado o instalador según validaciones. Producción, Testing y Docker intactos.
