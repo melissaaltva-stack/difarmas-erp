@@ -12,7 +12,7 @@ let compareOffset=0,compareTotal=0;
 let orderProduct=null,orderSupplier=null,orderDraft=[],orderStale=false,orderOffset=0,orderTotal=0,orderFilters=null;
 let receiptContext=null,receiptStale=false;
 let rfqProduct=null,rfqDraft=[],rfqStale=false,rfqRevision=null,rfqLoaded=false,rfqOffset=0,rfqTotal=0,rfqFilters=null;
-let offerContext=null,offerSupplier=null,offerStale=false,offerChanged=false;
+let offerContext=null,offerSupplier=null,offerStale=false,offerChanged=false,offerConversion=null;
 const money=n=>'L '+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const textFields=['code','name','laboratory','category','presentation'],numberFields=['minStock','cost','retail','wholesale','taxRate'];
 function error(id,message){const el=$(id);el.textContent=message||'';el.hidden=!message;}
@@ -449,6 +449,7 @@ function resetOrderWorkspace(){
  resetOrderDraft();orderOffset=0;orderTotal=0;orderFilters=null;$('order-filter').reset();$('order-rows').replaceChildren();$('order-count').textContent='';$('order-page').textContent='';$('order-empty').hidden=true;clearOrderDetail();updateOrderControls();
 }
 function clearOrderDetail(){
+ clearOrderOrigin();
  $('order-detail-panel').hidden=true;$('order-detail-title').textContent='';$('order-detail-meta').textContent='';$('order-detail-notes').textContent='';$('order-detail-rows').replaceChildren();
 }
 function orderDraftAmounts(){
@@ -547,7 +548,7 @@ async function loadOrderDetail(id){
   $('order-detail-meta').textContent=doc.supplier+' · Entrega: '+(doc.expectedDate||'Sin fecha')+' · Pago: '+doc.paymentMethod+' · Total: '+money(doc.total);
   $('order-detail-notes').textContent=doc.notes||'';
   for(const line of doc.lines)$('order-detail-rows').append(row([line.name,line.unit,line.quantity,money(line.unitCost),(line.purchaseTaxRate??0)+' %']));
-  $('order-detail-panel').hidden=false;
+  renderOrderOrigin(doc);$('order-detail-panel').hidden=false;
  }catch(e){orderFailure(e,session,view);}
  finally{if(orderAlive(session,view))buyLock(false);}
 }
@@ -905,6 +906,7 @@ function clearOfferDetail(){
  $('offer-detail').hidden=true;$('offer-detail-heading').textContent='';$('offer-detail-meta').textContent='';$('offer-detail-rows').replaceChildren();
 }
 function resetOfferWorkspace(){
+ clearOfferConversion();
  if($('offer-dialog').open)$('offer-dialog').close();
  offerContext=null;offerSupplier=null;offerStale=false;offerChanged=false;$('offer-entry').hidden=true;$('offer-form').reset();$('offer-supplier-query').value='';$('offer-supplier-results').replaceChildren();$('offer-supplier-selected').textContent='Sin proveedor seleccionado';$('offer-input-rows').replaceChildren();$('offer-rows').replaceChildren();$('offer-meta').textContent='';$('offer-best').textContent='';$('offer-preview').textContent='';$('offer-empty').hidden=true;error('offer-error','');$('offer-success').hidden=true;$('offer-success').textContent='';clearOfferDetail();updateOfferControls();
 }
@@ -916,8 +918,9 @@ function offerDraftLines(){
  });
 }
 function updateOfferControls(){
+ updateConversionControls();
  if(!offerContext){$('offer-save').disabled=true;return;}
- const allowed=offerContext.doc.status==='Solicitada'&&offerContext.comparison.offers.length<20&&!offerStale;
+ const allowed=offerContext.doc.status==='Solicitada'&&offerContext.comparison.offers.length<20&&!offerStale&&!offerConversion;
  let valid=true,complete=true,any=false,total=0n;
  for(const tr of offerInputs()){
   const quoted=tr.querySelector('[data-field=quoted]'),cost=tr.querySelector('[data-field=cost]'),qty=tr.querySelector('[data-field=qty]');
@@ -954,7 +957,7 @@ function renderOfferComparison(){
   const coverage=doc.comparable?'Completa':doc.complete?'Proveedor no disponible':'Incompleta · '+doc.coveredLines+'/'+doc.requestedLines;
   const tr=row([doc.supplier,coverage,doc.subtotal===null?'—':money(doc.subtotal),doc.taxTotal===null?'—':money(doc.taxTotal),doc.total===null?'—':money(doc.total),doc.differenceFromBest===null?'—':money(doc.differenceFromBest)]),td=document.createElement('td');
   if(doc.comparable&&doc.differenceFromBest===0)tr.classList.add('offer-best-row');
-  td.append(orderButton('Ver oferta',()=>showOfferDetail(doc)));tr.append(td);$('offer-rows').append(tr);
+  td.append(orderButton('Ver oferta',()=>showOfferDetail(doc)));if(data.status==='Solicitada'&&doc.comparable)td.append(orderButton('Convertir en orden',()=>selectOfferConversion(doc)));tr.append(td);$('offer-rows').append(tr);
  }
  $('offer-entry').hidden=data.status!=='Solicitada'||data.offers.length>=20;
 }
@@ -1000,7 +1003,7 @@ async function searchOfferSuppliers(){
 }
 function closeOffers(){
  if(buyBusy)return;
- if((offerSupplier||offerDraftLines().some(x=>x.quoted)||$('offer-notes').value)&&!window.confirm('¿Descartar la oferta sin guardar?'))return;
+ if((offerConversion||offerSupplier||offerDraftLines().some(x=>x.quoted)||$('offer-notes').value)&&!window.confirm('¿Descartar la oferta sin guardar?'))return;
  const changed=offerChanged||offerStale;resetOfferWorkspace();
  if(changed)void loadRequestPage(rfqOffset);
 }
@@ -1010,7 +1013,7 @@ $('offer-detail-close').addEventListener('click',clearOfferDetail);
 $('offer-supplier-search').addEventListener('submit',e=>{e.preventDefault();void searchOfferSuppliers();});
 $('offer-form').addEventListener('input',updateOfferControls);
 $('offer-form').addEventListener('submit',async e=>{
- e.preventDefault();if(!token||buyBusy||!offerContext||offerStale||!offerSupplier)return;
+ e.preventDefault();if(!token||buyBusy||!offerContext||offerStale||offerConversion||!offerSupplier)return;
  updateOfferControls();if($('offer-save').disabled||!$('offer-form').reportValidity())return;
  const session=generation,view=buyView,ctx=offerContext;
  const fields={supplierId:offerSupplier.id,date:$('offer-date').value,notes:$('offer-notes').value.trim(),lines:offerDraftLines()};
@@ -1028,4 +1031,64 @@ $('offer-form').addEventListener('submit',async e=>{
   ctx.comparison=comparison;ctx.revision=comparison.revision;ctx.doc.status=comparison.status;renderOfferComparison();
  }catch(e){if(offerAlive(session,view)&&offerContext===ctx){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else{if(e.status===409||!e.status||e.status>=500||offerChanged)offerStale=true;error('offer-error',e.message+(offerStale?' Verifica el historial antes de repetir.':''));}}}
  finally{if(offerAlive(session,view))buyLock(false);}
+});
+
+function clearOrderOriginDetail(){
+ $('order-origin-detail').hidden=true;$('order-origin-title').textContent='';$('order-origin-notes').textContent='';$('order-origin-lines').replaceChildren();
+}
+function clearOrderOrigin(){
+ $('order-origin').hidden=true;$('order-origin-meta').textContent='';$('order-origin-rows').replaceChildren();clearOrderOriginDetail();
+}
+function renderOrderOrigin(doc){
+ clearOrderOrigin();
+ if(!Array.isArray(doc.offerHistory)||!doc.offerHistory.length)return;
+ $('order-origin-meta').textContent='Solicitud original: '+doc.requestNumber+(doc.convertedAt?' · Convertida: '+doc.convertedAt.slice(0,10):'');
+ for(const offer of doc.offerHistory){
+  const tr=row([offer.supplier,offer.date,offer.complete?'Completa':'Incompleta · '+offer.coveredLines+'/'+offer.requestedLines,offer.total===null?'—':money(offer.total),offer.id===doc.selectedOfferId?'Seleccionada':'No seleccionada']),td=document.createElement('td');
+  if(offer.id===doc.selectedOfferId)tr.classList.add('offer-best-row');
+  td.append(orderButton('Ver oferta histórica',()=>{
+   if(buyBusy)return;clearOrderOriginDetail();
+   $('order-origin-title').textContent=offer.supplier;$('order-origin-notes').textContent=offer.notes||'Sin notas';
+   for(const line of offer.lines)$('order-origin-lines').append(row([line.name,line.quantity,line.availableQty,line.quoted?money(line.unitCost):'No cotizado',(line.purchaseTaxRate??0)+' %',line.covered?'Completa':'Pendiente']));
+   $('order-origin-detail').hidden=false;
+  }));tr.append(td);$('order-origin-rows').append(tr);
+ }
+ $('order-origin').hidden=false;
+}
+$('order-origin-close').addEventListener('click',clearOrderOriginDetail);
+function clearOfferConversion(){
+ offerConversion=null;$('offer-conversion').hidden=true;$('offer-convert-form').reset();$('offer-convert-summary').textContent='';$('offer-convert-save').disabled=true;
+}
+function updateConversionControls(){
+ $('offer-convert-save').disabled=buyBusy||offerStale||!offerConversion||!offerContext||offerContext.doc.status!=='Solicitada'||!$('offer-convert-confirm').checked;
+}
+function selectOfferConversion(doc){
+ if(!token||buyBusy||offerStale||!offerContext||offerContext.doc.status!=='Solicitada'||!doc.comparable||!offerContext.comparison.offers.some(x=>x.id===doc.id&&x.comparable))return;
+ if((offerSupplier||offerDraftLines().some(x=>x.quoted)||$('offer-notes').value)&&!window.confirm('¿Descartar la oferta sin guardar y continuar con la conversión?'))return;
+ offerSupplier=null;$('offer-form').reset();$('offer-supplier-query').value='';$('offer-supplier-results').replaceChildren();$('offer-supplier-selected').textContent='Sin proveedor seleccionado';$('offer-date').value=new Date().toISOString().slice(0,10);buildOfferInputs();
+ clearOfferConversion();offerConversion=doc;
+ const today=new Date().toISOString().slice(0,10);$('offer-convert-date').min=today;$('offer-convert-date').value=offerContext.doc.expectedDate>=today?offerContext.doc.expectedDate:'';
+ $('offer-convert-summary').textContent='Proveedor: '+doc.supplier+' · Subtotal: '+money(doc.subtotal)+' · ISV: '+money(doc.taxTotal)+' · Total de orden: '+money(doc.total)+(doc.differenceFromBest>0?' · '+money(doc.differenceFromBest)+' por encima de la menor oferta completa':'');
+ $('offer-conversion').hidden=false;error('offer-error','');updateOfferControls();$('offer-conversion').scrollIntoView({block:'nearest'});
+}
+$('offer-convert-cancel').addEventListener('click',()=>{if(!buyBusy){clearOfferConversion();updateOfferControls();}});
+$('offer-convert-form').addEventListener('input',updateConversionControls);
+$('offer-convert-form').addEventListener('submit',async e=>{
+ e.preventDefault();if(!token||buyBusy||offerStale||!offerContext||!offerConversion)return;
+ updateConversionControls();if($('offer-convert-save').disabled||!$('offer-convert-form').reportValidity())return;
+ const session=generation,view=buyView,ctx=offerContext,selected=offerConversion;
+ const fields={offerId:selected.id,expectedDate:$('offer-convert-date').value,paymentMethod:$('offer-convert-method').value};
+ error('offer-error','');$('offer-success').hidden=true;buyLock(true);
+ let result=null;
+ try{
+  result=await request('/erp/purchase-offer/convert',{method:'POST',body:{id:ctx.id,personalRevision:ctx.revision,fields}});
+  if(!offerAlive(session,view)||offerContext!==ctx)return;
+  if(result.id!==ctx.id||result.selectedOfferId!==selected.id||result.status!=='Confirmada'||result.total!==selected.total)throw Error('No se pudo verificar la orden convertida.');
+  markPurchaseStale();if(rfqDraft.length||rfqProduct)rfqStale=true;
+ }catch(e){result=null;if(offerAlive(session,view)&&offerContext===ctx){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else{if(e.status===409||!e.status||e.status>=500)offerStale=true;error('offer-error',e.message+(offerStale?' Verifica órdenes y solicitudes antes de repetir.':''));}}}
+ finally{if(offerAlive(session,view))buyLock(false);}
+ if(result&&offerAlive(session,view)&&offerContext===ctx){
+  resetOfferWorkspace();$('rfq-success').textContent='Orden confirmada · '+result.number+' · '+result.supplier+' · '+money(result.total)+' · Consulta Órdenes de compra';$('rfq-success').hidden=false;
+  await loadRequestPage(0);
+ }
 });
