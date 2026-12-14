@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.9h.3b, interfaz de persistencia fiscal ficticia (14 diciembre 2026)
+
+- CI 49388782312 en Edge y 49389264752 en SQL al consultar. Ventana fiscal carga borrador propio al abrir, permite recargar, comprobar y guardar solo identificadores ficticios tras verificación exacta de campos, revisión UUID y nueva validación SQL. Cambios invalidan resultado; conflicto o guardado incierto bloquea reintentos hasta recargar. Confirma descarte de cambios y limpia el formulario al cerrar; Limpiar no borra el borrador guardado. Pruebas Edge guardado, invalidación, recarga y reapertura. Nueva CI pendiente, sin emisión ni almacenamiento de CAI real. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.9h.3a, persistencia de borradores fiscales ficticios (14 diciembre 2026)
 
 - CI 49388782312 en etapa SQL al consultar. Módulo privado separado del ERP, RLS, sin privilegios directos de gateway; lectura y guardado por sesión de administrador y cuenta propia, revisión UUID y bloqueo por cuenta, revalidación fiscal antes de guardar, no-op conserva revisión. Solo permite RTN/CAI/serie ficticios definidos; no almacena autorizaciones reales ni modifica settings, correlativos, registro de facturas o emisión. Pruebas SQL de creación, lectura, actualización, conflicto, rechazo de identificador real, aislamiento, permisos y rollback. HTTP local preparado; interfaz de cargar/guardar pendiente y nueva CI pendiente. No se afirma cifrado en reposo. Producción, Testing y piloto Docker intactos.

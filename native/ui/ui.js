@@ -19,7 +19,7 @@ let posDraft=[],posPreview=null,posBusy=false,posSearch=null,posOffset=0,posTota
 let posPaymentContext=null,posPaymentBusy=false;
 let posHistoryBusy=false,posHistoryFilters=null,posHistoryOffset=0,posHistoryTotal=0,posHistoryVersion=0;
 let posSavedSale=null,posReceiptContext=null,posReceiptBusy=false;
-let fiscalBusy=false,fiscalVersion=0;
+let fiscalBusy=false,fiscalVersion=0,fiscalRevision=null,fiscalLoaded=false,fiscalVerified=null,fiscalBaseline=null;
 let linkContext=null,linkSelected=null,linkStale=false;
 const money=n=>'L '+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const textFields=['code','name','laboratory','category','presentation'],numberFields=['minStock','cost','retail','wholesale','taxRate'];
@@ -1667,33 +1667,78 @@ $('pos-receipt-print').addEventListener('click',async()=>{
  finally{if(alive()){posReceiptBusy=false;$('pos-receipt-close').disabled=false;$('pos-receipt-print').disabled=false;}}
 });
 
-function clearFiscalResult(){
- $('fiscal-result').hidden=true;for(const id of ['fiscal-state','fiscal-preview','fiscal-remaining','fiscal-days','fiscal-asof'])$(id).textContent='';error('fiscal-error','');
+const fiscalFieldsMap={rtn:'fiscal-rtn',cai:'fiscal-cai',series:'fiscal-series',rangeStart:'fiscal-start',rangeEnd:'fiscal-end',nextNumber:'fiscal-next',expiry:'fiscal-expiry'};
+function readFiscalFields(){
+ const f=Object.fromEntries(Object.entries(fiscalFieldsMap).map(([k,id])=>[k,$(id).value.trim()]));f.cai=f.cai.toUpperCase();return f;
 }
-function fiscalControls(){for(const el of $('fiscal-dialog').querySelectorAll('input,button'))el.disabled=fiscalBusy;}
+function fiscalKey(f){return JSON.stringify(Object.keys(fiscalFieldsMap).map(k=>f[k]));}
+function syntheticFiscal(f){return f.rtn==='00000000000000'&&f.cai==='XXXXXX-XXXXXX-XXXXXX-XXXXXX-XXXXXX-XX'&&f.series==='998-998-01';}
+function clearFiscalResult(){
+ fiscalVerified=null;$('fiscal-result').hidden=true;for(const id of ['fiscal-state','fiscal-preview','fiscal-remaining','fiscal-days','fiscal-asof'])$(id).textContent='';error('fiscal-error','');fiscalControls();
+}
+function fiscalControls(){
+ for(const el of $('fiscal-dialog').querySelectorAll('input,button'))el.disabled=fiscalBusy;
+ const f=readFiscalFields();
+ $('fiscal-save').disabled=fiscalBusy||!fiscalLoaded||!syntheticFiscal(f)||fiscalVerified!==fiscalKey(f);
+}
 function resetFiscal(){
  fiscalVersion++;if($('fiscal-dialog').open)$('fiscal-dialog').close();
- fiscalBusy=false;$('fiscal-form').reset();clearFiscalResult();fiscalControls();
+ fiscalBusy=false;fiscalRevision=null;fiscalLoaded=false;fiscalBaseline=null;$('fiscal-form').reset();$('fiscal-storage-status').textContent='';clearFiscalResult();
+}
+function fiscalDirty(){const f=readFiscalFields();return fiscalBaseline!==null?fiscalKey(f)!==fiscalBaseline:Object.values(f).some(Boolean);}
+function closeFiscal(){if(!fiscalBusy){if(fiscalDirty()&&!window.confirm('¿Descartar cambios del formulario sin guardar?'))return;resetFiscal();}}
+function validateStoredFiscal(r){
+ if(!r||r.issuanceEnabled!==false)throw Error('No se confirmó el almacenamiento.');
+ if(r.draft===null&&r.revision===null)return;
+ if(typeof r.revision!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(r.revision)||!r.draft||!syntheticFiscal(r.draft)||!Object.keys(fiscalFieldsMap).every(k=>typeof r.draft[k]==='string'))throw Error('Borrador guardado no verificable.');
+}
+async function loadFiscalDraft(initial=false){
+ if(!token||!canEdit||fiscalBusy||!$('fiscal-dialog').open)return;
+ if(!initial&&fiscalDirty()&&!window.confirm('¿Reemplazar los cambios del formulario por el borrador guardado?'))return;
+ const session=generation,version=fiscalVersion,alive=()=>session===generation&&version===fiscalVersion&&$('fiscal-dialog').open;
+ fiscalLoaded=false;fiscalRevision=null;clearFiscalResult();fiscalBusy=true;fiscalControls();$('fiscal-storage-status').textContent='Consultando borrador local…';
+ try{
+  const result=await request('/erp/fiscal/draft-read',{method:'POST',body:{}});
+  if(!alive())return;validateStoredFiscal(result);
+  $('fiscal-form').reset();
+  if(result.draft)for(const [k,id] of Object.entries(fiscalFieldsMap))$(id).value=result.draft[k];
+  fiscalLoaded=true;fiscalRevision=result.revision;fiscalBaseline=fiscalKey(readFiscalFields());
+  $('fiscal-storage-status').textContent=result.draft?'Borrador cargado · Comprueba su vigencia nuevamente.':'No hay borrador guardado.';
+ }catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else{$('fiscal-storage-status').textContent='No se pudo cargar el borrador. Guardado bloqueado.';error('fiscal-error',e.message);}}}
+ finally{if(alive()){fiscalBusy=false;fiscalControls();}}
 }
 $('nav-fiscal').addEventListener('click',()=>{
  if(!token||!canEdit||busy||opening||saving||dirBusy||buyBusy||document.querySelector('dialog[open]'))return;
- resetFiscal();$('fiscal-dialog').showModal();$('fiscal-rtn').focus();
+ resetFiscal();$('fiscal-dialog').showModal();void loadFiscalDraft(true);
 });
-$('fiscal-close').addEventListener('click',()=>{if(!fiscalBusy)resetFiscal();});
-$('fiscal-dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();if(!fiscalBusy)resetFiscal();});
-$('fiscal-clear').addEventListener('click',()=>{if(!fiscalBusy){$('fiscal-form').reset();clearFiscalResult();}});
-$('fiscal-form').addEventListener('input',clearFiscalResult);
+$('fiscal-close').addEventListener('click',closeFiscal);
+$('fiscal-dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();closeFiscal();});
+$('fiscal-clear').addEventListener('click',()=>{if(!fiscalBusy){$('fiscal-form').reset();clearFiscalResult();$('fiscal-storage-status').textContent='Formulario limpio. El borrador guardado no se elimina.';}});
+$('fiscal-load').addEventListener('click',()=>void loadFiscalDraft());
+$('fiscal-form').addEventListener('input',()=>{clearFiscalResult();$('fiscal-storage-status').textContent='Cambios sin guardar.';});
 $('fiscal-form').addEventListener('submit',async e=>{
  e.preventDefault();if(!token||!canEdit||fiscalBusy||!$('fiscal-dialog').open||!$('fiscal-form').reportValidity())return;
- const fields={rtn:$('fiscal-rtn').value.trim(),cai:$('fiscal-cai').value.trim().toUpperCase(),series:$('fiscal-series').value.trim(),rangeStart:$('fiscal-start').value.trim(),rangeEnd:$('fiscal-end').value.trim(),nextNumber:$('fiscal-next').value.trim(),expiry:$('fiscal-expiry').value};
- const session=generation,version=fiscalVersion,alive=()=>session===generation&&version===fiscalVersion&&$('fiscal-dialog').open;
+ const fields=readFiscalFields(),session=generation,version=fiscalVersion,alive=()=>session===generation&&version===fiscalVersion&&$('fiscal-dialog').open;
  clearFiscalResult();fiscalBusy=true;fiscalControls();
  try{
   const result=await request('/erp/fiscal/draft-check',{method:'POST',body:{fields}});
   if(!alive())return;
   if(result.mode!=='draft-only'||result.authorized!==false||result.issuanceEnabled!==false||result.registryChecked!==true||!Number.isSafeInteger(result.remaining)||result.remaining<1||!Number.isSafeInteger(result.daysRemaining)||result.daysRemaining<0||typeof result.nextPreview!=='string')throw Error('No se confirmó el borrador.');
   $('fiscal-state').textContent='Comprobación interna correcta · Emisión deshabilitada';$('fiscal-preview').textContent=result.nextPreview;$('fiscal-remaining').textContent=result.remaining.toLocaleString('es-HN');$('fiscal-days').textContent=String(result.daysRemaining);$('fiscal-asof').textContent='Fecha límite: '+result.expiry+' · Consultado: '+result.asOf+' · '+(result.daysRemaining<=30?'Vencimiento próximo.':'Fecha vigente para la comprobación.');
-  $('fiscal-result').hidden=false;
+  fiscalVerified=fiscalKey(fields);$('fiscal-result').hidden=false;
  }catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('fiscal-error',e.message);}}
+ finally{if(alive()){fiscalBusy=false;fiscalControls();}}
+});
+$('fiscal-save').addEventListener('click',async()=>{
+ if(!token||!canEdit||fiscalBusy||!fiscalLoaded||!$('fiscal-dialog').open)return;
+ const fields=readFiscalFields(),key=fiscalKey(fields);if(!syntheticFiscal(fields)||fiscalVerified!==key)return;
+ const session=generation,version=fiscalVersion,alive=()=>session===generation&&version===fiscalVersion&&$('fiscal-dialog').open;
+ fiscalBusy=true;fiscalControls();error('fiscal-error','');
+ try{
+  const result=await request('/erp/fiscal/draft-save',{method:'POST',body:{revision:fiscalRevision,fields}});
+  if(!alive())return;validateStoredFiscal(result);
+  if(!result.draft||fiscalKey(result.draft)!==key)throw Error('No se confirmó el guardado.');
+  fiscalRevision=result.revision;fiscalBaseline=key;$('fiscal-storage-status').textContent=result.unchanged?'Borrador ya guardado.':'Borrador ficticio guardado.';
+ }catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else{fiscalLoaded=false;clearFiscalResult();$('fiscal-storage-status').textContent='Guardado no confirmado. Carga el borrador antes de reintentar.';error('fiscal-error',e.message);}}}
  finally{if(alive()){fiscalBusy=false;fiscalControls();}}
 });

@@ -217,3 +217,7 @@ El administrador puede comprobar datos ficticios de RTN, CAI, serie, rango y fec
 ## N03.9h.3a — Borradores fiscales persistentes
 
 Módulo de almacenamiento separado, acceso por administrador y cuenta propia, revisiones y revalidación al guardar. Solo datos ficticios (RTN ceros, CAI X, serie 998-998-01). No es almacenamiento de autorizaciones reales, ni reserva, ni emisión. Interfaz de guardado pendiente.
+
+## N03.9h.3b — Cargar y guardar borrador fiscal ficticio
+
+Al abrir Configuración fiscal se carga el borrador propio. Comprobar valida los campos y Guardar borrador solo se habilita con datos ficticios verificados. Los cambios invalidan la comprobación. Cargar borrador descarta cambios previa confirmación; Limpiar formulario no elimina el registro. Ante conflicto, recargar antes de guardar. La emisión sigue deshabilitada.
