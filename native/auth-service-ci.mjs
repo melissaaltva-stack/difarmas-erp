@@ -49,7 +49,7 @@ try{
   await page.getByRole('button',{name:'Entrar a FARMI'}).click();
   await page.getByText('No hay productos registrados.',{exact:true}).waitFor();
   await page.getByLabel('Buscar productos').fill('prueba');
-  await page.getByLabel('Existencias').selectOption('zero');
+  await page.getByRole('combobox',{name:'Existencias',exact:true}).selectOption('zero');
   await page.getByRole('button',{name:'Buscar',exact:true}).click();
   await page.getByText('No hay productos registrados.',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Limpiar',exact:true}).click();
@@ -84,7 +84,11 @@ try{
   await page.getByRole('button',{name:'Registrar ajuste'}).click();
   await page.getByRole('row').filter({hasText:'Producto Edge editado'}).getByRole('cell',{name:'5',exact:true}).waitFor();
   await page.getByRole('button',{name:'Lotes',exact:true}).click();
-  await page.getByLabel('Tipo de ajuste',{exact:true}).selectOption('increase');
+  await page.locator('#lot-dialog[open]').waitFor({state:'visible'});
+  const direction=page.getByRole('combobox',{name:'Tipo de ajuste',exact:true});
+  await direction.waitFor({state:'visible'});
+  await direction.selectOption('increase');
+  assert.equal(await direction.inputValue(),'increase');
   await page.getByLabel('Cantidad de ajuste',{exact:true}).fill('1');
   await page.getByLabel('Motivo del ajuste',{exact:true}).fill('Segundo conteo ficticio');
   await page.getByRole('button',{name:'Registrar ajuste'}).click();
@@ -99,7 +103,10 @@ try{
   await page.getByRole('button',{name:'Guardar registro'}).click();
   await page.getByRole('cell',{name:'Cliente Edge ficticio',exact:true}).waitFor();
   await page.getByRole('button',{name:'Editar registro'}).click();
-  await page.getByLabel('Estado',{exact:true}).selectOption('false');
+  await page.locator('#dir-dialog[open]').waitFor({state:'visible'});
+  const status=page.getByRole('combobox',{name:'Estado',exact:true});
+  await status.selectOption('false');
+  assert.equal(await status.inputValue(),'false');
   await page.getByRole('button',{name:'Guardar registro'}).click();
   await page.getByRole('cell',{name:'Inactivo',exact:true}).waitFor();
   await page.getByRole('button',{name:'Proveedores',exact:true}).click();

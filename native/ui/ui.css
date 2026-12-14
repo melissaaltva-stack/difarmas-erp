@@ -6,3 +6,5 @@
 #lot-dialog{width:min(720px,95vw);max-height:90vh;overflow:auto;border:1px solid #d4e2de;border-radius:12px;padding:24px;color:#17252a}#lot-dialog::backdrop{background:#102f2f88}#lot-dialog h2{margin:0 0 8px}#lot-dialog h3{font-size:14px;margin:18px 0 8px}#lot-dialog .account{margin-top:16px}#products td:last-child button+button{margin-left:4px}
 
 .workspace nav{display:grid;gap:6px}.workspace nav button{border:0;text-align:left;color:#e9f5f2;width:100%;font:inherit}.workspace nav button:hover{background:#28635e}#dir-dialog{width:min(650px,95vw);max-height:90vh;overflow:auto;border:1px solid #d4e2de;border-radius:12px;padding:24px;color:#17252a}#dir-dialog::backdrop{background:#102f2f88}#dir-dialog h2{margin:0 0 8px}
+
+.select-field{display:grid;gap:6px;min-width:0}.filters .select-field{gap:5px}.filters .select-field label{min-width:0;flex:none}.product-fields .select-field label{display:block}.workspace nav button[aria-current="page"]{background:#28635e}

@@ -88,7 +88,7 @@ $('product-form').addEventListener('submit',async e=>{
  try{
   await request('/erp/catalog/save',{method:'POST',body:{...editing,fields}});
   if(current!==generation)return;
-  $('product-dialog').close();editing=null;await loadInventory(0);
+  $('product-dialog').close();editing=null;saving=false;await loadInventory(0);
  }catch(e){if(current===generation){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('product-error',e.message);}}
  finally{if(current===generation){saving=false;$('save-product').disabled=false;$('cancel-product').disabled=false;}}
 });
@@ -122,7 +122,7 @@ $('lot-form').addEventListener('submit',async e=>{
  try{
   await request(adjusting?'/erp/lot/adjust':'/erp/lot/open',{method:'POST',body:{id:lotContext.id,revision:lotContext.revision,fields}});
   if(current!==generation)return;
-  $('lot-dialog').close();lotContext=null;await loadInventory(0);
+  $('lot-dialog').close();lotContext=null;saving=false;await loadInventory(0);
  }catch(e){if(current===generation){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('lot-error',e.message);}}
  finally{if(current===generation){saving=false;$('adj-save').disabled=false;$('lot-save').disabled=false;$('lot-close').disabled=false;}}
 });
@@ -174,7 +174,7 @@ $('dir-form').addEventListener('submit',async e=>{
  try{
   await request('/erp/directory/save',{method:'POST',body:{...dirEdit,fields}});
   if(current!==generation||view!==dirGeneration)return;
-  $('dir-dialog').close();dirEdit=null;await loadDirectory(0);
+  $('dir-dialog').close();dirEdit=null;saving=false;await loadDirectory(0);
  }catch(e){if(current===generation&&view===dirGeneration){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('dir-form-error',e.message);}}
  finally{if(current===generation&&view===dirGeneration){saving=false;$('dir-save').disabled=false;$('dir-cancel').disabled=false;}}
 });

@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.3.1, corrección de listas desplegables (14 diciembre 2026)
+
+- [CI 49328048049](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49328048049), job 151789210701: SQL de ajustes aprobado, Edge falla locator.selectOption en Tipo de ajuste (30 s) tras comprobar saldo 5 por ajuste negativo. [CI 49328523098](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49328523098), job 151790921624: SQL de directorios y ajustes aprobado, Edge pendiente al consultar. Base db2aad487bad679747e625de45e5b263e0d0fedf, rama desktop/farmi-native-windows. Se separan cinco etiquetas/select para nombre accesible inequívoco, prueba con combobox exacto y espera de diálogo, liberación del flag saving antes de refrescar tras cierre para evitar descartar clic inmediato. Causa específica del timeout no confirmada hasta revalidar. No modifica SQL, manifiestos, controles ni bases. Nuevo CI pendiente; compras no incorporadas. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.3, registros de clientes y proveedores (14 diciembre 2026)
 
 - N03.2d [CI 49328048049](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49328048049): etapa SQL completa exitosa, Edge pendiente al consultar. Base 8793bfa89d0032436f8423703d95a89a55c637fc, rama desktop/farmi-native-windows. Módulo aditivo de directorios por cuenta administrativa, búsqueda/paginación, alta/edición/desactivación, campos acotados, revisión personal, código único, commit central y preservación de registros. API fija, interfaz separada y pruebas SQL de aislamiento de dos cuentas/rollback, Edge. CI nuevo pendiente. No directorio compartido entre cuentas, eliminación, edición de crédito, CRM, compras ni ventas. Testing, Producción y piloto Docker intactos.
