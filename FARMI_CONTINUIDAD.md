@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.9a, prevalidación POS (14 diciembre 2026)
+
+- Motor compras inteligentes [CI 49383630302](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49383630302) aprobado; UI 49383966080 pendiente. POS etapa de solo lectura SQL/HTTP para administrador: carrito de 1–30 productos únicos, cantidades enteras, precio vigente detalle/mayor, ISV por línea, total, revisión inventario, disponibilidad y asignación FEFO con exclusión de lotes vencidos/bloqueados y reconciliación de stock. Rechaza productos no elegibles, cantidades insuficientes y cambios concurrentes. No reserva ni descuenta, no crea correlativo ni factura, no cobra. Fixture sintético de precios, ISV, FEFO, disponibilidad y acceso anónimo; CI pendiente. Siguiente: interfaz carrito y después motor transaccional de venta, numeración fiscal, pagos y auditoría. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.8b, ventana de compras inteligentes (14 diciembre 2026)
 
 - Edición/historial [CI 49383065065](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49383065065) aprobado. Impresión 49383342660 aún en curso; motor de sugerencias 49383630302 superó etapa SQL, CI integral pendiente. Nueva compra → Compras inteligentes abre consulta independiente: filtros producto/código/laboratorio, 30/60/90 días (60 por defecto), cobertura 7–90 (30 por defecto), paginación, ventas, promedio, stock, apto FEFO, mínimo, pendientes, cobertura y sugerencia. No modifica compras ni inventario. Sin historial indica Sin cálculo, no cero. Edge verifica producto real sintético con 4 unidades y sin ventas, filtros y limpieza al cerrar. CI nuevo pendiente; cálculo neto de devoluciones, rotación real por lote y POS nativo aún pendientes. Producción, Testing y piloto Docker intactos.

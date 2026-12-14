@@ -131,6 +131,18 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     if(result.invalid){reply(res,400,{error:'Filtro inválido'});return;}
     reply(res,200,result);return;
    }
+   if(req.method==='POST'&&req.url==='/erp/pos/preview'&&typeof store.posPreview==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req,12288);
+    if((input.revision!==null&&(typeof input.revision!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(input.revision)))||!Array.isArray(input.items)){reply(res,400,{error:'Datos inválidos'});return;}
+    const result=await store.posPreview(hash,input.revision,input.items);
+    if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    if(result.denied){reply(res,403,{error:'Operación no autorizada'});return;}
+    if(result.invalid||result.duplicateProduct){reply(res,400,{error:'Carrito inválido o producto duplicado'});return;}
+    if(result.missing){reply(res,404,{error:'Producto no encontrado'});return;}
+    if(result.conflict||result.notEligible||result.insufficient){reply(res,409,{error:result.conflict?'El inventario cambió. Actualiza el carrito.':result.insufficient?'Existencia apta insuficiente':'Producto no elegible para venta',productId:result.productId,available:result.available});return;}
+    reply(res,200,result);return;
+   }
    if(req.method==='POST'&&req.url==='/erp/purchase/suggestions'&&typeof store.purchaseSuggestions==='function'){
     const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
     const input=await body(req);
