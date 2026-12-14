@@ -69,12 +69,10 @@ const stale = await db.rpc('farmi_shared_inventory_commit', {...input, p_patch: 
 check(stale.error?.code === '40001', 'Se esperaba rechazo de la revisión antigua');
 console.log('OK Auth, cuenta duplicada, permisos, escritura y conflicto de revisión');
 check(run(process.execPath, ['scripts/farmi-local.mjs','stop']).status === 0, 'No se detuvo el piloto');
-check(run('supabase', ['start'], project).status === 0, 'No se reinició el piloto');
-const restarted = await read(await signIn());
-check(restarted.state.customers?.[0]?.name === customer.name, 'El cliente no sobrevivió al reinicio');
-console.log('OK acceso y datos tras reiniciar los servicios de Docker');
 
-// Exercise the normal launcher, compiled frontend, real local Auth and RPC.
+// The normal launcher restarts Docker and reads the current public key.
+// A fresh browser has neither the Node client's connections nor its session.
+// A successful login and an authenticated read must recover the original row.
 const app = spawn(process.execPath, ['scripts/farmi-local.mjs','start'], {
   env, detached: true, stdio: ['ignore', 'inherit', 'inherit']
 });
@@ -93,6 +91,12 @@ try {
   browser = await chromium.launch({channel: 'chrome', headless: true});
   const page = await browser.newPage({serviceWorkers: 'block'});
   let external = false;
+  page.on('response', response => {
+    if(response.url().startsWith(api + '/') && response.status()>=400){
+      console.log('Fallo de API local', response.status(), new URL(response.url()).pathname);
+    }
+  });
+  page.on('pageerror', error => console.log('Error de interfaz', error.name));
   await page.route('**/*', route => {
     if ([origin, api].includes(new URL(route.request().url()).origin)) return route.continue();
     external = true;
@@ -100,17 +104,22 @@ try {
   });
   const synced = async () => {
     await page.getByText('FARMI LOCAL · PILOTO', {exact:true}).waitFor();
-    await page.locator('.topbar .status:not(.status-error):not(.status-pending)').waitFor();
+    await page.getByText('Sincronizado con la base local', {exact:true}).waitFor();
     await page.getByRole('heading', {name:'Panel de control', exact:true}).first().waitFor();
   };
   await page.goto(origin);
   await page.locator('#erp-email').fill(username);
   await page.locator('#erp-password').fill(password);
-  const snapshot = page.waitForResponse(response =>
-    response.url() === api + '/rest/v1/rpc/farmi_shared_inventory_read' && response.request().method() === 'POST');
-  await page.locator('.auth-login-card [type=submit]').click();
-  const data = await (await snapshot).json();
-  check(data.state?.customers?.[0]?.name === customer.name, 'El navegador no recuperó los datos guardados');
+  const [snapshot] = await Promise.all([
+    page.waitForResponse(response =>
+      response.url() === api + '/rest/v1/rpc/farmi_shared_inventory_read' && response.request().method() === 'POST'),
+    page.locator('.auth-login-card [type=submit]').click()
+  ]);
+  check(snapshot.ok(), 'Falló la lectura autenticada tras reiniciar Docker');
+  const data = await snapshot.json();
+  check(data.state?.customers?.[0]?.id === customer.id && data.state.customers[0].name === customer.name
+    && data.personal_revision === saved.data.personal_revision, 'Los datos no coinciden tras el reinicio');
+  console.log('OK cuenta, cliente y revisión original tras reiniciar Docker desde el lanzador');
   await synced();
   await page.reload();
   await synced();
