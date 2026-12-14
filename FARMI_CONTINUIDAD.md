@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.10f.4, ventana de abonos ficticios (14 diciembre 2026)
+
+- CI 49394140044 aprobada, 49394855551 y 49395277620 en ejecución al consultar. Desde detalle de CxC/CxP abre cobro/pago ficticio con saldo original, abonos simulados, saldo disponible y resultado proyectado, importe exacto, efectivo/transferencia, referencia ficticia y confirmación. Solo administrador y cuentas elegibles; servidor revalida saldo y vínculo. UUID único, reintento exacto ante respuesta incierta, bloqueo de cierre durante intento pendiente, limpieza por sesión. Después del abono muestra registro confirmado y vuelve a consultar saldo piloto. Pruebas Edge añadidas para transferencia parcial, validación y conservación de cuenta original; CI pendiente. Historial de simulaciones e impresión siguientes. No toca caja real ni piloto, ERP o inventario. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.10f.3, motor de abonos ficticios (14 diciembre 2026)
 
 - CI 49394140044 y 49394855551 en ejecución al consultar. Nuevo módulo SQL/HTTP separado para simular cobros y pagos parciales/totales sobre saldo consultado; libro privado por administrador y tipo de cuenta, sin tocar ERP, caja ni inventario. UUID idempotente por usuario, revisión de saldo, bloqueo de concurrencia, huella de origen, validación de documento y titular/historial, rechazo de excesos y fuentes modificadas. Efectivo y transferencia ficticios; no recibos ni conexión bancaria. Smoke SQL comprueba saldo, repetición, conflicto, aislamiento y rollback. CI pendiente, interfaz, historial visual de simulaciones y eventual integración atómica con caja ficticia siguientes. No habilita cobros reales. Producción, Testing y Docker intactos.

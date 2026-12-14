@@ -2151,23 +2151,25 @@ $('cash-receipt-print').addEventListener('click',async()=>{
 
  
 // N03.10f.2: debt accounts are read-only and scoped to the current native session.
+let debtTrialEligible=false;
 let debtKind=null,debtBusy=false,debtVersion=0,debtOffset=0,debtTotal=0,debtFilters=null,debtSelected=null,debtHistoryOffset=0,debtHistoryTotal=0;
 const debtLabels={pending:'Pendiente',overdue:'Vencido',settled:'Pagado',undated:'Sin vencimiento',review:'Revisión'};
 function debtControls(){
  for(const el of $('debt-dialog').querySelectorAll('button,input,select'))el.disabled=debtBusy;
  for(const id of ['debt-prev','debt-prev-top'])$(id).disabled=debtBusy||debtOffset===0;
  for(const id of ['debt-next','debt-next-top'])$(id).disabled=debtBusy||debtOffset+50>=debtTotal;
+ $('debt-trial-open').disabled=debtBusy||!debtTrialEligible||debtSelected===null;
  $('debt-history-prev').disabled=debtBusy||debtHistoryOffset===0;
  $('debt-history-next').disabled=debtBusy||debtHistoryOffset+50>=debtHistoryTotal;
 }
 function clearDebtDetail(){
- debtSelected=null;debtHistoryOffset=0;debtHistoryTotal=0;$('debt-detail').hidden=true;$('debt-detail-title').textContent='Detalle de cuenta';$('debt-values').replaceChildren();$('debt-history-rows').replaceChildren();$('debt-history-page').textContent='';$('debt-history-empty').hidden=true;$('debt-warning').textContent='';$('debt-warning').hidden=true;
+ debtTrialEligible=false;debtSelected=null;debtHistoryOffset=0;debtHistoryTotal=0;$('debt-detail').hidden=true;$('debt-detail-title').textContent='Detalle de cuenta';$('debt-values').replaceChildren();$('debt-history-rows').replaceChildren();$('debt-history-page').textContent='';$('debt-history-empty').hidden=true;$('debt-warning').textContent='';$('debt-warning').hidden=true;
 }
 function clearDebtList(){
  clearDebtDetail();debtOffset=0;debtTotal=0;debtFilters=null;$('debt-results').hidden=true;$('debt-rows').replaceChildren();$('debt-empty').hidden=true;for(const id of ['debt-outstanding','debt-overdue','debt-review'])$(id).textContent='—';for(const id of ['debt-page','debt-page-top','debt-status'])$(id).textContent='';error('debt-error','');
 }
 function resetDebt(){
- debtVersion++;debtBusy=false;debtKind=null;if($('debt-dialog').open)$('debt-dialog').close();$('debt-form').reset();clearDebtList();debtControls();
+ resetDebtTrial();debtVersion++;debtBusy=false;debtKind=null;if($('debt-dialog').open)$('debt-dialog').close();$('debt-form').reset();clearDebtList();debtControls();
 }
 function verifyDebtRecord(a){
  if(!a||!Number.isSafeInteger(a.id)||a.id<1||typeof a.party!=='string'||!a.party.trim()||!Object.hasOwn(debtLabels,a.status)||typeof a.documentLinked!=='boolean'||![a.total,a.paid,a.creditNotes,a.debitNotes,a.balance,a.excess].every(financeAmountValid))throw Error('Registro de cuenta no verificable.');
@@ -2215,6 +2217,7 @@ async function loadDebtDetail(id,wanted=0){
   const warnings=[];if(!a.documentLinked)warnings.push('Documento sin vínculo.');if(a.excess>0)warnings.push('Exceso por revisar: '+money(a.excess)+'.');if(!r.paymentHistoryMatches)warnings.push('El importe pagado no coincide con el historial registrado.');if(r.history.some(x=>x.partyMatches!==true))warnings.push('Hay movimientos en esta página cuyo titular requiere revisión.');
   $('debt-warning').textContent=warnings.join(' ');$('debt-warning').hidden=warnings.length===0;
   for(const x of r.history)$('debt-history-rows').append(row([x.date,x.type,x.paymentMethod,x.reference,money(x.amount),x.partyMatches===true?'Coincide':'Revisar']));
+  debtTrialEligible=a.documentLinked&&a.balance>0&&a.excess===0&&r.paymentHistoryMatches&&r.history.every(x=>x.partyMatches===true);
   debtSelected=id;debtHistoryOffset=wanted;debtHistoryTotal=r.historyTotal;$('debt-history-page').textContent=debtPageLabel(wanted,r.historyTotal);$('debt-history-empty').hidden=r.history.length!==0;$('debt-detail').hidden=false;
  }catch(e){if(alive()){clearDebtDetail();if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('debt-error',e.message);}}
  finally{if(alive()){debtBusy=false;debtControls();}}
@@ -2225,8 +2228,8 @@ function openDebt(kind){
 }
 $('debt-receivable-open').addEventListener('click',()=>openDebt('receivable'));
 $('debt-payable-open').addEventListener('click',()=>openDebt('payable'));
-$('debt-close').addEventListener('click',()=>resetDebt());
-$('debt-dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();resetDebt();});
+$('debt-close').addEventListener('click',()=>{if(!debtTrialPending&&!debtTrialBusy)resetDebt();});
+$('debt-dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();if(!debtTrialPending&&!debtTrialBusy)resetDebt();});
 $('debt-form').addEventListener('submit',e=>{e.preventDefault();void loadDebtList();});
 $('debt-form').addEventListener('input',()=>{if(!debtBusy){clearDebtList();debtControls();}});
 $('debt-clear').addEventListener('click',()=>{if(!debtBusy){$('debt-form').reset();void loadDebtList();}});
@@ -2235,3 +2238,92 @@ for(const id of ['debt-next','debt-next-top'])$(id).addEventListener('click',()=
 $('debt-detail-close').addEventListener('click',()=>{clearDebtDetail();debtControls();});
 $('debt-history-prev').addEventListener('click',()=>{if(debtSelected!==null)void loadDebtDetail(debtSelected,Math.max(0,debtHistoryOffset-50));});
 $('debt-history-next').addEventListener('click',()=>{if(debtSelected!==null)void loadDebtDetail(debtSelected,debtHistoryOffset+50);});
+
+ 
+// N03.10f.4: trial payment UI. Original account history and balances remain read-only.
+let debtTrialContext=null,debtTrialView=null,debtTrialPending=null,debtTrialBusy=false,debtTrialVersion=0;
+function debtTrialCents(n){return Math.round(n*100);}
+function debtTrialAmount(){
+ const raw=$('debt-trial-amount').value,n=Number(raw);
+ return raw!==''&&financeAmountValid(n)&&n>0&&n<=1000000&&Math.abs(n*100-debtTrialCents(n))<=0.000001?n:null;
+}
+function debtTrialControls(){
+ const blocked=debtTrialBusy||debtTrialPending!==null,ready=!!debtTrialView&&debtTrialView.balance>0;
+ const method=$('debt-trial-method').value,ref=$('debt-trial-reference').value.trim(),amount=debtTrialAmount();
+ $('debt-trial-reference').required=method==='Transferencia';$('debt-trial-reference').minLength=method==='Transferencia'?3:0;
+ for(const el of $('debt-trial-form').querySelectorAll('input,select,button'))el.disabled=blocked||!ready;
+ const valid=ready&&amount!==null&&debtTrialCents(amount)<=debtTrialCents(debtTrialView.balance)&&['Efectivo','Transferencia'].includes(method)&&ref.length<=100&&!/[\x00-\x1f\x7f]/.test(ref)&&(method!=='Transferencia'||ref.length>=3);
+ $('debt-trial-submit').disabled=blocked||!valid||!$('debt-trial-confirm').checked;
+ $('debt-trial-exact').disabled=blocked||!ready||debtTrialView.balance>1000000;
+ $('debt-trial-after').textContent=valid?money((debtTrialCents(debtTrialView.balance)-debtTrialCents(amount))/100):'—';
+ $('debt-trial-close').disabled=blocked;$('debt-trial-refresh').disabled=blocked;
+ $('debt-trial-retry').hidden=debtTrialPending===null;$('debt-trial-retry').disabled=debtTrialBusy;
+}
+function clearDebtTrialView(){
+ debtTrialView=null;$('debt-trial-view').hidden=true;for(const id of ['debt-trial-source','debt-trial-paid','debt-trial-balance','debt-trial-after'])$(id).textContent='—';$('debt-trial-form').reset();
+}
+function resetDebtTrial(){
+ debtTrialVersion++;debtTrialContext=null;debtTrialPending=null;debtTrialBusy=false;
+ if($('debt-trial-dialog').open)$('debt-trial-dialog').close();
+ clearDebtTrialView();$('debt-trial-party').textContent='';$('debt-trial-status').textContent='';$('debt-trial-result').hidden=true;$('debt-trial-result-values').replaceChildren();error('debt-trial-error','');debtTrialControls();
+}
+function verifyDebtTrialMode(r){
+ if(!r||r.mode!=='synthetic-debt-only'||r.realPaymentsEnabled!==false||r.cashAffected!==false)throw Error('Respuesta ficticia no confirmada.');
+}
+function verifyDebtTrialView(r,ctx){
+ verifyDebtTrialMode(r);
+ if(r.kind!==ctx.kind||r.accountId!==ctx.id||typeof r.revision!=='string'||!/^[0-9a-f]{64}$/.test(r.revision)||![r.sourceBalance,r.simulatedPaid,r.balance].every(financeAmountValid)||!financeCountValid(r.paymentCount)||debtTrialCents(r.sourceBalance)-debtTrialCents(r.simulatedPaid)!==debtTrialCents(r.balance))throw Error('Saldo ficticio no conciliado.');
+}
+function debtTrialAlive(ctx,version,session){return ctx===debtTrialContext&&version===debtTrialVersion&&session===generation&&debtKind===ctx.kind&&debtSelected===ctx.id&&$('debt-dialog').open&&$('debt-trial-dialog').open;}
+async function fetchDebtTrialView(ctx,alive){
+ const r=await request('/erp/finance/debt-trial',{method:'POST',body:{action:'view',synthetic:true,kind:ctx.kind,id:ctx.id}});
+ if(!alive())return;
+ verifyDebtTrialView(r,ctx);debtTrialView=r;
+ for(const [id,n] of [['debt-trial-source',r.sourceBalance],['debt-trial-paid',r.simulatedPaid],['debt-trial-balance',r.balance]])$(id).textContent=money(n);
+ $('debt-trial-view').hidden=false;$('debt-trial-amount').max=String(Math.min(1000000,r.balance));$('debt-trial-status').textContent=r.balance===0?'Cuenta liquidada en el piloto.':'Saldo ficticio consultado.';
+}
+async function loadDebtTrial(){
+ if(!token||!canEdit||!debtTrialContext||debtTrialBusy||debtTrialPending||!$('debt-trial-dialog').open)return;
+ const ctx=debtTrialContext,version=debtTrialVersion,session=generation,alive=()=>debtTrialAlive(ctx,version,session);
+ clearDebtTrialView();error('debt-trial-error','');debtTrialBusy=true;debtTrialControls();$('debt-trial-status').textContent='Consultando saldo ficticio…';
+ try{await fetchDebtTrialView(ctx,alive);}catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else{error('debt-trial-error',e.message);$('debt-trial-status').textContent='No se pudo confirmar el saldo ficticio.';}}}
+ finally{if(alive()){debtTrialBusy=false;debtTrialControls();}}
+}
+async function submitDebtTrial(retry=false){
+ if(!token||!canEdit||!debtTrialContext||debtTrialBusy||!$('debt-trial-dialog').open)return;
+ const ctx=debtTrialContext,version=debtTrialVersion,session=generation,alive=()=>debtTrialAlive(ctx,version,session);
+ if(!retry){
+  if(debtTrialPending||!debtTrialView||!$('debt-trial-confirm').checked||!$('debt-trial-form').reportValidity())return;
+  debtTrialControls();if($('debt-trial-submit').disabled)return;
+  debtTrialPending={action:'pay',synthetic:true,kind:ctx.kind,id:ctx.id,revision:debtTrialView.revision,operation:crypto.randomUUID(),amount:debtTrialAmount(),method:$('debt-trial-method').value,reference:$('debt-trial-reference').value.trim()};
+ }else if(!debtTrialPending)return;
+ const payload=debtTrialPending;
+ debtTrialBusy=true;debtTrialControls();error('debt-trial-error','');$('debt-trial-status').textContent='Registrando abono ficticio…';$('debt-trial-result').hidden=true;$('debt-trial-result-values').replaceChildren();
+ try{
+  const r=await request('/erp/finance/debt-trial',{method:'POST',body:payload});if(!alive())return;
+  verifyDebtTrialMode(r);const p=r.payment;
+  if(!p||p.synthetic!==true||p.operation!==payload.operation||p.kind!==payload.kind||p.accountId!==payload.id||p.amount!==payload.amount||p.method!==payload.method||p.reference!==payload.reference||typeof r.duplicate!=='boolean'||!Number.isSafeInteger(p.id)||p.id<1||![p.balanceBefore,p.balanceAfter].every(financeAmountValid)||debtTrialCents(p.balanceBefore)-debtTrialCents(p.amount)!==debtTrialCents(p.balanceAfter)||!debtTrialView||debtTrialCents(p.balanceBefore)!==debtTrialCents(debtTrialView.balance))throw Error('Abono no confirmado.');
+  debtTrialPending=null;clearDebtTrialView();
+  for(const [label,value] of [['Registro ficticio','#'+p.id],['Método',p.method],['Importe',money(p.amount)],['Saldo anterior',money(p.balanceBefore)],['Saldo posterior',money(p.balanceAfter)]]){
+   const div=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;div.append(dt,dd);$('debt-trial-result-values').append(div);
+  }
+  $('debt-trial-result').hidden=false;$('debt-trial-status').textContent='Abono ficticio confirmado.';
+  try{await fetchDebtTrialView(ctx,alive);}catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else{error('debt-trial-error','Abono confirmado; actualiza el saldo ficticio antes de continuar.');}}}
+ }catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else{
+  if([400,403,404,409].includes(e.status)){debtTrialPending=null;clearDebtTrialView();$('debt-trial-status').textContent='Abono rechazado. Actualiza el saldo ficticio.';}
+  else $('debt-trial-status').textContent='Resultado incierto. Confirma el mismo intento; no registres otro abono.';
+  error('debt-trial-error',e.message);
+ }}}
+ finally{if(alive()){debtTrialBusy=false;debtTrialControls();}}
+}
+$('debt-trial-open').addEventListener('click',()=>{
+ if(!token||!canEdit||debtBusy||!debtTrialEligible||debtSelected===null||!$('debt-dialog').open)return;
+ resetDebtTrial();debtTrialContext={kind:debtKind,id:debtSelected};$('debt-trial-heading').textContent=debtKind==='receivable'?'Cobro ficticio a cliente':'Pago ficticio a proveedor';$('debt-trial-party').textContent=$('debt-detail-title').textContent;$('debt-trial-dialog').showModal();void loadDebtTrial();
+});
+$('debt-trial-close').addEventListener('click',()=>{if(!debtTrialBusy&&!debtTrialPending)resetDebtTrial();});
+$('debt-trial-dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();if(!debtTrialBusy&&!debtTrialPending)resetDebtTrial();});
+$('debt-trial-refresh').addEventListener('click',()=>void loadDebtTrial());
+$('debt-trial-form').addEventListener('input',()=>{if(!debtTrialPending&&!debtTrialBusy){error('debt-trial-error','');debtTrialControls();}});
+$('debt-trial-exact').addEventListener('click',()=>{if(debtTrialView&&!debtTrialBusy&&!debtTrialPending&&debtTrialView.balance<=1000000){$('debt-trial-amount').value=debtTrialView.balance.toFixed(2);$('debt-trial-confirm').checked=false;debtTrialControls();}});
+$('debt-trial-form').addEventListener('submit',e=>{e.preventDefault();void submitDebtTrial();});
+$('debt-trial-retry').addEventListener('click',()=>void submitDebtTrial(true));
