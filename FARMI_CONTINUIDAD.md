@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.7a, impresión comercial (14 diciembre 2026)
+
+- CI N03.6a 49382444540 y N03.6b 49383065065 aún en curso al consultar. Formatos carta de solicitud y orden guardadas: vista previa, reconsulta autenticada antes de imprimir, revisión de concurrencia, cálculo de importes en centavos y verificación del total. Solicitud no revela costos internos ni ofertas; orden muestra proveedor, precio acordado, ISV y total. Documento cancelado identificado y ambos no fiscales. DOM con textContent, CSS de impresión aísla solo documento, limpia contenido al cerrar/salir de sesión. Usa diálogo estándar de Windows/Edge, no impresión silenciosa. Pruebas Edge de proyección y llamada a print simulada; impresión física y CI pendientes. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.6b, edición e historial de ofertas (14 diciembre 2026)
 
 - Motor N03.6a CI 49382444540 aún en ejecución al consultar; etapa SQL superada. Interfaz reutiliza formulario con proveedor fijo, motivo obligatorio, validación de líneas y recálculo. Historial de solo lectura por oferta y cuenta mediante SQL/HTTP aditivo, accesible desde solicitud y orden convertida; conserva versiones con importe, líneas, autor ID, fecha y motivo. Pruebas SQL de proyección/aislamiento y Edge de edición L169→L146 e historial. CI nuevo pendiente. Producción, Testing y piloto Docker intactos.

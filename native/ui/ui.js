@@ -13,6 +13,7 @@ let orderProduct=null,orderSupplier=null,orderDraft=[],orderStale=false,orderOff
 let receiptContext=null,receiptStale=false;
 let rfqProduct=null,rfqDraft=[],rfqStale=false,rfqRevision=null,rfqLoaded=false,rfqOffset=0,rfqTotal=0,rfqFilters=null;
 let offerContext=null,offerSupplier=null,offerStale=false,offerChanged=false,offerConversion=null,offerEditing=null;
+let printContext=null,orderPrintId=null,requestPrintId=null;
 let linkContext=null,linkSelected=null,linkStale=false;
 const money=n=>'L '+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const textFields=['code','name','laboratory','category','presentation'],numberFields=['minStock','cost','retail','wholesale','taxRate'];
@@ -451,7 +452,7 @@ function resetOrderWorkspace(){
  resetOrderDraft();orderOffset=0;orderTotal=0;orderFilters=null;$('order-filter').reset();$('order-rows').replaceChildren();$('order-count').textContent='';$('order-page').textContent='';$('order-empty').hidden=true;clearOrderDetail();updateOrderControls();
 }
 function clearOrderDetail(){
- clearOrderOrigin();
+ resetProcurementPrint();orderPrintId=null;clearOrderOrigin();
  $('order-detail-panel').hidden=true;$('order-detail-title').textContent='';$('order-detail-meta').textContent='';$('order-detail-notes').textContent='';$('order-detail-rows').replaceChildren();
 }
 function orderDraftAmounts(){
@@ -550,7 +551,7 @@ async function loadOrderDetail(id){
   $('order-detail-meta').textContent=doc.supplier+' · Entrega: '+(doc.expectedDate||'Sin fecha')+' · Pago: '+doc.paymentMethod+' · Total: '+money(doc.total);
   $('order-detail-notes').textContent=doc.notes||'';
   for(const line of doc.lines)$('order-detail-rows').append(row([line.name,line.unit,line.quantity,money(line.unitCost),(line.purchaseTaxRate??0)+' %']));
-  renderOrderOrigin(doc);$('order-detail-panel').hidden=false;
+  orderPrintId=doc.id;renderOrderOrigin(doc);$('order-detail-panel').hidden=false;
  }catch(e){orderFailure(e,session,view);}
  finally{if(orderAlive(session,view))buyLock(false);}
 }
@@ -761,7 +762,7 @@ function clearRequestProduct(){
  rfqProduct=null;$('rfq-line-form').reset();$('rfq-product-query').value='';$('rfq-product-results').replaceChildren();$('rfq-product-selected').textContent='Sin producto seleccionado';$('rfq-unit-cost').textContent='—';
 }
 function clearRequestDetail(){
- $('rfq-detail-panel').hidden=true;$('rfq-detail-title').textContent='';$('rfq-detail-meta').textContent='';$('rfq-detail-notes').textContent='';$('rfq-detail-rows').replaceChildren();
+ resetProcurementPrint();requestPrintId=null;$('rfq-detail-panel').hidden=true;$('rfq-detail-title').textContent='';$('rfq-detail-meta').textContent='';$('rfq-detail-notes').textContent='';$('rfq-detail-rows').replaceChildren();
 }
 function resetRequestDraft(){
  resetManualRequest();rfqDraft=[];rfqStale=false;clearRequestProduct();$('rfq-save-form').reset();$('rfq-date').min=new Date().toISOString().slice(0,10);error('rfq-error','');$('rfq-success').hidden=true;$('rfq-success').textContent='';renderRequestDraft();updateRequestControls();
@@ -855,7 +856,7 @@ async function loadRequestDetail(id){
    if(line.manual&&doc.status==='Solicitada')td.append(orderButton('Vincular producto',()=>openRequestLink(doc,line,revision)));
    tr.append(td);$('rfq-detail-rows').append(tr);
   }
-  $('rfq-detail-panel').hidden=false;
+  requestPrintId=doc.id;$('rfq-detail-panel').hidden=false;
  }catch(e){requestFailure(e,session,view);}
  finally{if(requestAlive(session,view))buyLock(false);}
 }
@@ -1279,3 +1280,84 @@ async function openOfferHistory(id,offerId){
 }
 $('offer-history-close').addEventListener('click',()=>{if(!buyBusy)resetOfferHistory();});
 $('offer-history-dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();if(!buyBusy)resetOfferHistory();});
+
+function resetProcurementPrint(){
+ printContext=null;document.body.classList.remove('procurement-printing');
+ if($('procurement-print-dialog').open)$('procurement-print-dialog').close();
+ $('procurement-print-preview').replaceChildren();$('procurement-print-sheet').replaceChildren();$('procurement-print-sheet').hidden=true;error('procurement-print-error','');
+}
+function printElement(tag,value,cls){
+ const el=document.createElement(tag);if(cls)el.className=cls;if(value!==undefined)el.textContent=String(value);return el;
+}
+function buildProcurementDocument(kind,doc){
+ const order=kind==='order';
+ if(!doc||typeof doc.number!=='string'||!doc.number.startsWith(order?'OC-':'SC-')||!Array.isArray(doc.lines)||doc.lines.length<1||doc.lines.length>20)throw Error('Documento guardado incompatible.');
+ const section=printElement('article',undefined,'procurement-paper');
+ const heading=printElement('header',undefined,'procurement-header'),brand=printElement('div'),identity=printElement('div',undefined,'procurement-identity');
+ brand.append(printElement('h2','DIFARMÁS'),printElement('p','Farmacia · Compras'));
+ identity.append(printElement('h2',order?'ORDEN DE COMPRA':'SOLICITUD DE COTIZACIÓN'),printElement('p',doc.number));
+ heading.append(brand,identity);section.append(heading);
+ section.append(printElement('p','Estado: '+doc.status+(doc.status==='Cancelada'?' · DOCUMENTO CANCELADO, SIN VALIDEZ PARA COMPRA':''),'procurement-status'));
+ const meta=printElement('dl',undefined,'procurement-meta');
+ const fields=[['Fecha de emisión',String(doc.date||'').slice(0,10)||'Sin fecha'],['Entrega deseada',doc.expectedDate||'Por confirmar']];
+ if(order)fields.push(['Proveedor',doc.supplier],['Forma de pago',doc.paymentMethod],...(doc.requestNumber?[['Solicitud de origen',doc.requestNumber]]:[]));
+ for(const [label,value] of fields){const field=printElement('div');field.append(printElement('dt',label),printElement('dd',value||'—'));meta.append(field);}section.append(meta);
+ if(!order)section.append(printElement('p','Favor indicar precio unitario antes de ISV, disponibilidad y condiciones de entrega. Los precios internos de DIFARMÁS no forman parte de esta solicitud.'));
+ const table=printElement('table'),head=printElement('thead'),hr=printElement('tr'),body=printElement('tbody');
+ const labels=order?['Producto','Unidad','Cantidad','Precio/u.','ISV','Importe']:['Producto','Unidad','Cantidad','ISV referencial'];
+ for(const label of labels)hr.append(printElement('th',label));head.append(hr);let subtotal=0n,tax=0n;
+ for(const line of doc.lines){
+  if(!Number.isSafeInteger(line.quantity)||line.quantity<1||![0,15,18].includes(line.purchaseTaxRate??0))throw Error('Cantidad o ISV no verificable.');
+  const values=[order?line.name:requestLineDescription(line),line.unit,line.quantity];
+  if(order){
+   const amounts=purchaseAmounts(line.quantity,line.unitCost,0,line.purchaseTaxRate??0);
+   if(!amounts||line.unitCost<=0)throw Error('Importe de orden no verificable.');
+   subtotal+=amounts.net;tax+=amounts.tax;values.push(money(line.unitCost),(line.purchaseTaxRate??0)+' %',money(Number(amounts.total)/100));
+  }else values.push((line.purchaseTaxRate??0)+' %');
+  body.append(row(values));
+ }
+ table.append(head,body);section.append(table);
+ if(order){
+  const total=subtotal+tax;
+  if(total>100000000000000n||Number(total)/100!==doc.total)throw Error('El total de las líneas no coincide con la orden guardada.');
+  const totals=printElement('dl',undefined,'procurement-totals');
+  for(const [label,value] of [['Subtotal',subtotal],['ISV',tax],['Total',total]]){const item=printElement('div');item.append(printElement('dt',label),printElement('dd',money(Number(value)/100)));totals.append(item);}section.append(totals);
+ }
+ if(doc.notes)section.append(printElement('h3','Observaciones'),printElement('p',doc.notes,'procurement-notes'));
+ section.append(printElement('p',order?'Documento comercial de orden de compra. No acredita pago ni recepción de mercancía. No es factura fiscal.':'Solicitud comercial de precios. No constituye orden de compra ni compromiso de pago.','procurement-disclaimer'));
+ return section;
+}
+async function openProcurementPrint(kind){
+ const order=kind==='order',id=order?orderPrintId:requestPrintId,session=generation,view=buyView,alive=()=>order?orderAlive(session,view):requestAlive(session,view);
+ if(!token||buyBusy||!id||!alive())return;
+ resetProcurementPrint();buyLock(true);
+ try{
+  const result=await request(order?'/erp/purchase-order/detail':'/erp/purchase-request/detail',{method:'POST',body:{id}});
+  if(!alive())return;
+  const doc=order?result.order:result.request;
+  if(doc?.id!==id)throw Error('No se confirmó la identidad del documento.');
+  const paper=buildProcurementDocument(kind,doc);$('procurement-print-preview').append(paper);printContext={kind,id,revision:result.revision,session,view};$('procurement-print-dialog').showModal();
+ }catch(e){if(alive()){if(order)orderFailure(e,session,view);else requestFailure(e,session,view);}}
+ finally{if(alive())buyLock(false);}
+}
+$('order-print').addEventListener('click',()=>openProcurementPrint('order'));
+$('rfq-print').addEventListener('click',()=>openProcurementPrint('request'));
+$('procurement-print-close').addEventListener('click',()=>{if(!buyBusy)resetProcurementPrint();});
+$('procurement-print-dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();if(!buyBusy)resetProcurementPrint();});
+$('procurement-print-confirm').addEventListener('click',async()=>{
+ if(!printContext||buyBusy||!token)return;
+ const ctx=printContext,alive=()=>ctx.session===generation&&ctx.view===buyView&&printContext===ctx&&$('procurement-print-dialog').open;
+ buyLock(true);error('procurement-print-error','');
+ try{
+  const result=await request(ctx.kind==='order'?'/erp/purchase-order/detail':'/erp/purchase-request/detail',{method:'POST',body:{id:ctx.id}});
+  if(!alive())return;
+  if(result.revision!==ctx.revision)throw Error('Los registros cambiaron. Cierra y vuelve a abrir la vista previa.');
+  const doc=ctx.kind==='order'?result.order:result.request;
+  if(doc?.id!==ctx.id)throw Error('No se confirmó el documento.');
+  const paper=buildProcurementDocument(ctx.kind,doc);
+  $('procurement-print-sheet').replaceChildren(paper);$('procurement-print-sheet').hidden=false;document.body.classList.add('procurement-printing');
+  // Standard Windows print dialog. No silent printer claims or fiscal operations.
+  try{window.print();}finally{document.body.classList.remove('procurement-printing');$('procurement-print-sheet').hidden=true;$('procurement-print-sheet').replaceChildren();}
+ }catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('procurement-print-error',e.message);}}
+ finally{if(alive())buyLock(false);}
+});

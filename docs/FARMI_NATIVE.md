@@ -181,3 +181,7 @@ Desde Ver solicitud, Vincular producto permite seleccionar una coincidencia de c
 ## N03.5g.2 — primera recepción completa por orden (validación visual pendiente)
 
 En Órdenes de compra → Recibir orden, un producto nuevo con stock cero y sin lotes/Kardex puede iniciar recepción completa; el servidor verifica que no exista otro antecedente comercial incompatible y activa FEFO en la misma transacción de compra. Primera entrega parcial de un producto sin FEFO permanece bloqueada. Los costos e ISV provienen de la orden confirmada. La prueba SQL de N03.5g.1 pasó; Edge pendiente de revalidación.
+
+## N03.7a — impresión comercial de compras
+
+Desde Ver solicitud / Ver orden, Imprimir solicitud / Imprimir orden abre una vista previa carta. Solo documentos guardados; la solicitud no expone costos referenciales ni ofertas. La orden verifica precios, ISV y total guardado. Imprimir documento reconsulta la revisión y abre el diálogo estándar de impresión del sistema; permite seleccionar impresora o PDF según Windows. No es factura fiscal. La impresión física requiere validación operativa.
