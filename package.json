@@ -49,7 +49,9 @@
     "native:multi-purchase-prepare": "node native/launcher.mjs multi-purchase-prepare",
     "native:multi-purchase-smoke": "node native/launcher.mjs multi-purchase-smoke",
     "native:priced-purchase-prepare": "node native/launcher.mjs priced-purchase-prepare",
-    "native:priced-purchase-smoke": "node native/launcher.mjs priced-purchase-smoke"
+    "native:priced-purchase-smoke": "node native/launcher.mjs priced-purchase-smoke",
+    "native:initial-purchase-prepare": "node native/launcher.mjs initial-purchase-prepare",
+    "native:initial-purchase-smoke": "node native/launcher.mjs initial-purchase-smoke"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",

@@ -55,6 +55,15 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     if(result.invalid){reply(res,400,{error:'Filtro inválido'});return;}
     reply(res,200,result);return;
    }
+   if(req.method==='POST'&&req.url==='/erp/purchase/receive-initial'&&typeof store.purchaseReceiveInitial==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req,8192);
+    if(typeof input.revision!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(input.revision)||typeof input.personalRevision!=='string'||input.personalRevision.length>64||!Number.isFinite(Date.parse(input.personalRevision))||!input.fields||typeof input.fields!=='object'||Array.isArray(input.fields)){reply(res,400,{error:'Datos inválidos'});return;}
+    const result=await store.purchaseReceiveInitial(hash,input.revision,input.personalRevision,input.fields);
+    if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    for(const [key,status,message] of [['denied',403,'Operación no autorizada'],['missing',404,'Producto no encontrado'],['supplierMissing',409,'Proveedor no disponible'],['conflict',409,'Los registros cambiaron. Actualiza la información.'],['duplicate',409,'La factura del proveedor ya existe'],['duplicateProduct',400,'Producto repetido en la factura'],['duplicateLot',400,'Lote duplicado en la recepción'],['notEligible',409,'Producto no compatible con esta recepción piloto'],['unreconciled',409,'El stock no coincide con los lotes'],['expired',400,'El lote está vencido'],['invalid',400,'Datos de compra inválidos']])if(result[key]){reply(res,status,{error:message});return;}
+    reply(res,200,result);return;
+   }
    if(req.method==='POST'&&req.url==='/erp/purchase/receive-priced'&&typeof store.purchaseReceivePriced==='function'){
     const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
     const input=await body(req,8192);

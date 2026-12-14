@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.4f.1, primera recepción directa FEFO (14 diciembre 2026)
+
+- ISV/descuento [CI 49335869631](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49335869631) aprobado completo. Base 02d2c8bd3b559b5e020c83e99ec71d73515c310c, rama desktop/farmi-native-windows. Módulo nativo aditivo adapta dos condiciones exactas de validador FEFO instalado con función privada que prueba stock cero sin historial, permisos inventario/compras, factura real, lotes Compra y conciliación de referencias/cantidad/costo; ningún bypass por parámetro de sesión, no apertura ficticia. Ruta receive-initial y motor priced adaptado, una transacción con activación FEFO, fixture rollback mixto y regresión de lotes y compra priced después de instalar. CI pendiente. Integración UI/HTTP y pruebas negativas adicionales del validador pendientes; no uso real. Testing, Producción y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.4e.2, interfaz con ISV y descuento (14 diciembre 2026)
 
 - Interfaz multiproducto [CI 49334773111](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49334773111) aprobado completo; motor priced [CI 49335423069](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49335423069) SQL aprobado, Edge pendiente al consultar. Base 97eef5141dbd3bf840030d7175f16df5237d5292, rama desktop/farmi-native-windows. Campos descuento por unidad y tasa 0/15/18 predeterminada desde catálogo, cálculo preliminar en centavos enteros y desglose, ruta priced cuando corresponde; flujos simples previos conservados. Edge prueba factura de dos productos por 156.17, descuentos 11, ISV 22.17, saldos 20/10, costos 12.66/22.40 e historial. CI pendiente. No cambia SQL ni permisos; no certificación fiscal, no primera recepción FEFO, descuentos globales/porcentuales ni impuestos incluidos. Testing, Producción y piloto Docker intactos.
