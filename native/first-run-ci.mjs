@@ -98,9 +98,11 @@ try{
   await page.getByLabel('Nombre de usuario').fill('admin-local');
   await page.getByLabel('Contraseña',{exact:true}).fill(password);
   const loginResponse=page.waitForResponse(res=>res.url()===base+'/auth/login'&&res.request().method()==='POST');
-  await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+  await page.getByRole('button',{name:'Entrar a FARMI',exact:true}).click();
   assert.equal((await loginResponse).status(),200);
   await page.getByRole('button',{name:'Cerrar sesión'}).waitFor();
+  await page.getByRole('button',{name:'Cerrar sesión'}).click();
+  await page.getByRole('heading',{name:'Iniciar sesión'}).waitFor();
   assert.equal(external.length,0,'External request during packaged login');assert.equal(errors.length,0,'Packaged browser errors');
  }finally{await browser.close();}
  checked(cmd('backup-create'),'Fresh installation backup');checked(cmd('backup-verify'),'Fresh backup integrity');

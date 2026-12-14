@@ -284,6 +284,8 @@ jobs:
           Expand-Archive -LiteralPath (Join-Path $env:RUNNER_TEMP 'Farmi-Native-Pilot-win-x64.zip') -DestinationPath $extracted
           & (Join-Path $extracted 'runtime\node.exe') (Join-Path $extracted 'package-install.mjs') --verify
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node native/package-audit-ci.mjs "$extracted"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Write-Output 'Package assembled, extracted and verified in disposable runner; no artifact uploaded.'
           exit 0
       - name: Verify new Windows installation in separate synthetic profile

@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.15b, revisión de auditoría y alcance de paquete (14 diciembre 2026)
+
+- CI 49404231202 y 49404598706 en ejecución, sintaxis/unitarias aprobadas; sin resultados finales. Corregido selector first-run login según HTML y prueba Edge previa (Entrar a FARMI), logout explícito. Añade prueba de colisión HTTP con listener ajeno, exige error sin señal listo ni sustituir listener. Constructor/verificador comparten lista exacta de archivos permitidos y plan; rechazan extras con hashes regenerados y metadatos inesperados, prueba en copia temporal de ZIP extraído. Sin firma Authenticode ni publicación, validación nueva pendiente. Siguiente revisar CI y casos manuales antes de liberar candidato. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.15a, matriz de aceptación y persistencia de instalación (14 diciembre 2026)
 
 - CI 49402996040/49403288339 fallaron por el mismo código esperado de reinstalación; logs confirman ZIP, programa instalado, integridad, estado PostgreSQL y rechazo. 49404231202 en ejecución con corrección N03.14b. Añade native/ACCEPTANCE.md con evidencia histórica y bloqueos; workflow extrae ZIP y verifica, first-run desde paquete extraído prueba alteración, producto ficticio persistente tras cierre HTTP y PostgreSQL/reinicio, acceso Edge con red externa bloqueada y respaldo. desktop-run termina HTTP si se cierra stdin o falla bind, no detiene DB. Pruebas nuevas pendientes. Sin paquete descargable ni aprobación operativa, firma y PC real pendientes. Próximo revisar resultados de CI, corregir bloqueos y completar auditoría. Producción, Testing y Docker intactos.
