@@ -189,3 +189,7 @@ Desde Ver solicitud / Ver orden, Imprimir solicitud / Imprimir orden abre una vi
 ## N03.8b — Compras inteligentes
 
 Desde Nueva compra, Compras inteligentes abre una ventana independiente de planificación sin guardar compras. Ventana de ventas 30/60/90 días, cobertura objetivo 7–90 días, búsqueda y paginación. Se muestran ventas brutas, promedio diario, stock y stock apto FEFO, mínimos, órdenes pendientes y compra sugerida. Sin ventas o FEFO conciliado no se genera una cantidad. No mide aún devoluciones ni tiempo real de venta de cada lote; la fiabilidad depende del historial de facturación. No sustituye la revisión del comprador.
+
+## N03.9b — POS Venta piloto
+
+Desde el menú POS Venta, administrador puede buscar productos disponibles, añadir hasta 30 líneas únicas, editar cantidades y elegir detalle/mayor. Verificar carrito consulta precio vigente, ISV y asignación FEFO; cada edición borra los importes confirmados. No reserva ni descuenta inventario, no genera número ni factura. Cobrar permanece deshabilitado hasta completar motor de ventas y facturación. Los datos del carrito se descartan al cerrar con confirmación.

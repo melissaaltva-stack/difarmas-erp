@@ -15,6 +15,7 @@ let rfqProduct=null,rfqDraft=[],rfqStale=false,rfqRevision=null,rfqLoaded=false,
 let offerContext=null,offerSupplier=null,offerStale=false,offerChanged=false,offerConversion=null,offerEditing=null;
 let printContext=null,orderPrintId=null,requestPrintId=null;
 let suggestionsOffset=0,suggestionsTotal=0,suggestionsFilters=null;
+let posDraft=[],posPreview=null,posBusy=false,posSearch=null,posOffset=0,posTotal=0;
 let linkContext=null,linkSelected=null,linkStale=false;
 const money=n=>'L '+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const textFields=['code','name','laboratory','category','presentation'],numberFields=['minStock','cost','retail','wholesale','taxRate'];
@@ -28,7 +29,7 @@ async function request(path,{method='GET',body}={}){
  return data;
 }
 function clearSession(message=''){
- generation++;buyView++;buyBusy=false;resetPurchase();buyLock(false);$('purchase-panel').hidden=true;$('nav-purchases').hidden=true;dirGeneration++;directoryKind=null;dirOffset=0;dirTotal=0;dirRevision=null;dirBusy=false;dirEdit=null;dirQuery='';$('dir-query').value='';$('dir-rows').replaceChildren();$('dir-form').reset();if($('dir-dialog').open)$('dir-dialog').close();$('dir-new').disabled=false;$('dir-save').disabled=false;$('dir-cancel').disabled=false;$('directory-panel').hidden=true;$('inventory-panel').hidden=false;$('module-title').textContent='Inventario';$('nav-customers').hidden=true;$('nav-suppliers').hidden=true;lotContext=null;if($('lot-dialog').open)$('lot-dialog').close();$('lot-form').reset();$('lot-rows').replaceChildren();$('lot-moves').replaceChildren();canEdit=false;editing=null;opening=false;saving=false;if($('product-dialog').open)$('product-dialog').close();$('product-form').reset();$('new-product').hidden=true;$('actions-heading').hidden=true;token=null;offset=0;total=0;busy=false;query='';stock='all';$('query').value='';$('stock-filter').value='all';$('products').replaceChildren();$('account').textContent='';$('total').textContent='';$('page').textContent='';error('inventory-error','');$('workspace').hidden=true;$('login-screen').hidden=false;$('password').value='';error('login-error',message);
+ generation++;resetPos();$('nav-pos').hidden=true;buyView++;buyBusy=false;resetPurchase();buyLock(false);$('purchase-panel').hidden=true;$('nav-purchases').hidden=true;dirGeneration++;directoryKind=null;dirOffset=0;dirTotal=0;dirRevision=null;dirBusy=false;dirEdit=null;dirQuery='';$('dir-query').value='';$('dir-rows').replaceChildren();$('dir-form').reset();if($('dir-dialog').open)$('dir-dialog').close();$('dir-new').disabled=false;$('dir-save').disabled=false;$('dir-cancel').disabled=false;$('directory-panel').hidden=true;$('inventory-panel').hidden=false;$('module-title').textContent='Inventario';$('nav-customers').hidden=true;$('nav-suppliers').hidden=true;lotContext=null;if($('lot-dialog').open)$('lot-dialog').close();$('lot-form').reset();$('lot-rows').replaceChildren();$('lot-moves').replaceChildren();canEdit=false;editing=null;opening=false;saving=false;if($('product-dialog').open)$('product-dialog').close();$('product-form').reset();$('new-product').hidden=true;$('actions-heading').hidden=true;token=null;offset=0;total=0;busy=false;query='';stock='all';$('query').value='';$('stock-filter').value='all';$('products').replaceChildren();$('account').textContent='';$('total').textContent='';$('page').textContent='';error('inventory-error','');$('workspace').hidden=true;$('login-screen').hidden=false;$('password').value='';error('login-error',message);
 }
 function row(values){
  const tr=document.createElement('tr');values.forEach((value,i)=>{const td=document.createElement('td');td.textContent=value==null?'—':String(value);if(i>=5)td.className='number';tr.append(td);});return tr;
@@ -56,7 +57,7 @@ $('login').addEventListener('submit',async event=>{
  event.preventDefault();$('submit').disabled=true;error('login-error','');
  try{
   const data=await request('/auth/login',{method:'POST',body:{username:$('username').value,password:$('password').value}});
-  token=data.access_token;canEdit=data.user.app_metadata.farmi_role==='Administrador';$('nav-customers').hidden=!canEdit;$('nav-suppliers').hidden=!canEdit;$('nav-purchases').hidden=!canEdit;$('new-product').hidden=!canEdit;$('actions-heading').hidden=!canEdit;$('account').textContent=(data.user.email||'').split('@')[0]+' · '+data.user.app_metadata.farmi_role;
+  token=data.access_token;canEdit=data.user.app_metadata.farmi_role==='Administrador';$('nav-customers').hidden=!canEdit;$('nav-suppliers').hidden=!canEdit;$('nav-purchases').hidden=!canEdit;$('nav-pos').hidden=!canEdit;$('new-product').hidden=!canEdit;$('actions-heading').hidden=!canEdit;$('account').textContent=(data.user.email||'').split('@')[0]+' · '+data.user.app_metadata.farmi_role;
   $('password').value='';$('login-screen').hidden=true;$('workspace').hidden=false;await loadInventory(0);
  }catch(e){clearSession(e.message||'No se pudo iniciar sesión.');}
  finally{$('submit').disabled=false;}
@@ -1405,3 +1406,93 @@ $('suggestions-prev').addEventListener('click',()=>loadSuggestions(Math.max(0,su
 $('suggestions-next').addEventListener('click',()=>loadSuggestions(suggestionsOffset+50));
 $('suggestions-close').addEventListener('click',()=>{if(!buyBusy)resetSuggestions();});
 $('suggestions-dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();if(!buyBusy)resetSuggestions();});
+
+function posControls(){
+ for(const el of $('pos-dialog').querySelectorAll('input,select,button'))el.disabled=posBusy;
+ $('pos-validate').disabled=posBusy||posDraft.length===0||posDraft.some(p=>!Number.isSafeInteger(p.quantity)||p.quantity<1||p.quantity>1000000);
+ $('pos-charge').disabled=true;$('pos-prev').disabled=posBusy||posSearch===null||posOffset===0;$('pos-next').disabled=posBusy||posSearch===null||posOffset+50>=posTotal;
+ $('pos-clear').disabled=posBusy||!posDraft.length;
+ for(const el of $('pos-results').querySelectorAll('button[data-id]'))el.disabled=posBusy||posDraft.length>=30||posDraft.some(p=>p.productId===Number(el.dataset.id));
+}
+function invalidatePos(){
+ posPreview=null;for(const id of ['pos-subtotal','pos-tax','pos-total'])$(id).textContent='—';
+ $('pos-lots').replaceChildren();$('pos-lots-panel').hidden=true;$('pos-status').textContent=posDraft.length?'Carrito pendiente de verificar.':'';
+ for(const tr of $('pos-rows').querySelectorAll('tr'))for(const td of tr.querySelectorAll('[data-preview]'))td.textContent='—';
+}
+function renderPos(){
+ $('pos-rows').replaceChildren();
+ for(const item of posDraft){
+  const tr=row([item.name+' · '+item.code]);tr.dataset.id=String(item.productId);
+  const qtyCell=document.createElement('td'),qty=document.createElement('input');qty.type='number';qty.min='1';qty.max='1000000';qty.step='1';qty.value=String(item.quantity);qty.setAttribute('aria-label','Cantidad de venta '+item.name);
+  qty.addEventListener('input',()=>{item.quantity=Number(qty.value);invalidatePos();error('pos-error','');posControls();});qtyCell.append(qty);tr.append(qtyCell);
+  const modeCell=document.createElement('td'),mode=document.createElement('select');mode.setAttribute('aria-label','Precio de venta '+item.name);
+  for(const [value,name] of [['retail','Detalle'],['wholesale','Mayor']]){const opt=document.createElement('option');opt.value=value;opt.textContent=name;mode.append(opt);}mode.value=item.priceMode;
+  mode.addEventListener('change',()=>{item.priceMode=mode.value;invalidatePos();error('pos-error','');posControls();});modeCell.append(mode);tr.append(modeCell);
+  for(const field of ['unitPrice','tax','total']){const cell=document.createElement('td');cell.dataset.preview=field;cell.className='number';cell.textContent='—';tr.append(cell);}
+  const actions=document.createElement('td');actions.append(orderButton('Quitar de venta',()=>{if(posBusy)return;posDraft=posDraft.filter(p=>p.productId!==item.productId);invalidatePos();renderPos();}));tr.append(actions);$('pos-rows').append(tr);
+ }
+ $('pos-count').textContent=posDraft.length+' productos';$('pos-empty').hidden=posDraft.length!==0;posControls();
+}
+function resetPos(){
+ if($('pos-dialog').open)$('pos-dialog').close();
+ posBusy=false;posDraft=[];posPreview=null;posSearch=null;posOffset=0;posTotal=0;$('pos-search').reset();$('pos-results').replaceChildren();$('pos-search-summary').textContent='';$('pos-page').textContent='';error('pos-error','');invalidatePos();renderPos();
+}
+function closePos(){
+ if(posBusy)return;
+ if(posDraft.length&&!window.confirm('¿Descartar el carrito sin registrar?'))return;
+ resetPos();
+}
+$('nav-pos').addEventListener('click',()=>{
+ if(!token||!canEdit||busy||opening||saving||dirBusy||buyBusy||$('pos-dialog').open||document.querySelector('dialog[open]'))return;
+ resetPos();$('pos-dialog').showModal();$('pos-query').focus();
+});
+$('pos-close').addEventListener('click',closePos);
+$('pos-dialog').addEventListener('cancel',e=>{e.preventDefault();closePos();});
+$('pos-clear').addEventListener('click',()=>{if(posBusy||!window.confirm('¿Limpiar el carrito?'))return;posDraft=[];invalidatePos();renderPos();error('pos-error','');});
+async function searchPos(wanted=0,refresh=false){
+ if(!token||posBusy||!$('pos-dialog').open)return;
+ if(refresh){if(!$('pos-search').reportValidity())return;posSearch=$('pos-query').value.trim();if(!posSearch)return;}
+ if(posSearch===null)return;
+ const session=generation,term=posSearch,alive=()=>session===generation&&$('pos-dialog').open&&posSearch===term;
+ posBusy=true;$('pos-results').replaceChildren();$('pos-search-summary').textContent='Consultando…';$('pos-page').textContent='';error('pos-error','');posControls();
+ try{
+  const result=await request('/erp/inventory/search',{method:'POST',body:{offset:wanted,query:term,stock:'available'}});
+  if(!alive())return;
+  if(!Array.isArray(result.products)||result.offset!==wanted)throw Error('Búsqueda no confirmada.');
+  posOffset=result.offset;posTotal=result.total;
+  for(const p of result.products){
+   const b=orderButton(p.code+' · '+p.name+' · Stock '+p.stock,()=>{
+    if(posBusy||posDraft.length>=30||posDraft.some(x=>x.productId===p.id))return;
+    posDraft.push({productId:p.id,name:p.name,code:p.code,quantity:1,priceMode:'retail'});invalidatePos();renderPos();error('pos-error','');
+   });b.dataset.id=String(p.id);$('pos-results').append(b);
+  }
+  $('pos-search-summary').textContent=result.total+' productos con existencias';$('pos-page').textContent='Página '+(Math.floor(wanted/50)+1)+' de '+Math.max(1,Math.ceil(posTotal/50));
+ }catch(e){if(alive()){posSearch=null;posTotal=0;posOffset=0;$('pos-search-summary').textContent='No se pudo consultar.';if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('pos-error',e.message);}}
+ finally{if(session===generation){posBusy=false;posControls();}}
+}
+$('pos-search').addEventListener('submit',e=>{e.preventDefault();void searchPos(0,true);});
+$('pos-prev').addEventListener('click',()=>searchPos(Math.max(0,posOffset-50)));
+$('pos-next').addEventListener('click',()=>searchPos(posOffset+50));
+$('pos-validate').addEventListener('click',async()=>{
+ if(!token||posBusy||!$('pos-dialog').open||!posDraft.length)return;
+ posControls();if($('pos-validate').disabled)return;
+ const session=generation,alive=()=>session===generation&&$('pos-dialog').open;
+ const items=posDraft.map(({productId,quantity,priceMode})=>({productId,quantity,priceMode}));
+ const revision=posPreview?.revision??null;
+ invalidatePos();error('pos-error','');posBusy=true;posControls();
+ try{
+  const result=await request('/erp/pos/preview',{method:'POST',body:{revision,items}});
+  if(!alive())return;
+  if(result.mode!=='preview-only'||!Array.isArray(result.lines)||result.lines.length!==items.length||!items.every((item,i)=>result.lines[i].productId===item.productId&&result.lines[i].quantity===item.quantity&&result.lines[i].priceMode===item.priceMode))throw Error('Carrito no confirmado.');
+  posPreview=result;
+  for(const line of result.lines){
+   const tr=[...$('pos-rows').children].find(r=>r.dataset.id===String(line.productId));
+   if(!tr)throw Error('Línea no encontrada.');
+   for(const field of ['unitPrice','tax','total'])tr.querySelector('[data-preview='+field+']').textContent=money(line[field]);
+   for(const lot of line.allocations)$('pos-lots').append(row([line.name,lot.lotCode,lot.expiry,lot.quantity]));
+  }
+  $('pos-subtotal').textContent=money(result.subtotal);$('pos-tax').textContent=money(result.tax);$('pos-total').textContent=money(result.total);$('pos-lots-panel').hidden=false;
+  $('pos-status').textContent='Carrito verificado · Precios y lotes al '+result.asOf+' · Sin reserva de inventario';
+ }catch(e){if(alive()){invalidatePos();if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('pos-error',e.message);}}
+ finally{if(session===generation){posBusy=false;posControls();}}
+});
