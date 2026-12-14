@@ -54,3 +54,34 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
           VITE_FARMI_SHARED_INVENTORY: 'true'
           VITE_FARMI_CLOUD_WORKSPACES: 'true'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: runner.os == 'Linux'
+        with:
+          name: pilot-dependency-lock
+          path: package-lock.json
+          retention-days: 1
+  local-auth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm run local:prepare
+      - name: Start disposable Supabase with the exact pilot migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/cli" --no-fund --no-audit supabase@2
+          export PATH="$RUNNER_TEMP/cli/node_modules/.bin:$PATH"
+          echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
+          supabase --version
+          cd .farmi-local
+          if ! supabase start > "$RUNNER_TEMP/start.log" 2>&1; then
+            grep -Ei '(^error|^failed|^invalid|^unexpected|^applying migration|^stopping|^.*unhealthy)' "$RUNNER_TEMP/start.log" | tail -12
+            exit 1
+          fi
+      - run: npm run local:status
+      - if: always()
+        run: npm run local:stop

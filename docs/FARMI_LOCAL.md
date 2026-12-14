@@ -15,7 +15,7 @@ npm run local:test
 npm run local:prepare
 ```
 
-La instalación del piloto usa npm 10.8.2 solo para este proyecto. Evita el fallo interno de npm 10.9.9 al resolver las dependencias con Node 22. No cambia la instalación global de npm.
+La instalación del piloto usa npm 11 solo para este proyecto. No cambia la instalación global de npm.
 
 3. Mantener el equipo aislado de redes no confiables y bloquear en firewall el acceso entrante a puertos Docker/Supabase y 4175. No autorizar redes públicas. La CLI puede publicar puertos en otras interfaces; localhost en el navegador no protege por sí solo todos los servicios.
 4. Abrir Docker Desktop, ejecutar npm run local:start (o local/INICIAR_FARMI_LOCAL.cmd). Primera vez descarga imágenes. Mantener consola abierta.
