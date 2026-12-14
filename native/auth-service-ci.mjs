@@ -627,13 +627,13 @@ try{
    await page.locator('#rfq-count').filter({hasText:'1 solicitudes'}).waitFor();
    const addManual=async(strength)=>{
     await page.getByRole('button',{name:'Producto no registrado',exact:true}).click();
-    await page.getByLabel('Nombre del producto',{exact:true}).fill('Medicamento Edge manual');
-    await page.getByLabel('Concentración',{exact:true}).fill(strength);
-    await page.getByLabel('Presentación',{exact:true}).fill('Caja 20');
-    await page.getByLabel('Laboratorio',{exact:true}).fill('Laboratorio ficticio');
-    await page.getByLabel('Unidad solicitada',{exact:true}).fill('Caja');
-    await page.getByLabel('Cantidad de producto manual',{exact:true}).fill('4');
-    await page.getByRole('button',{name:'Añadir producto manual',exact:true}).click();
+    await page.locator('#rfq-manual-dialog').getByLabel('Nombre del producto',{exact:true}).fill('Medicamento Edge manual');
+    await page.locator('#rfq-manual-dialog').getByLabel('Concentración',{exact:true}).fill(strength);
+    await page.locator('#rfq-manual-dialog').getByLabel('Presentación',{exact:true}).fill('Caja 20');
+    await page.locator('#rfq-manual-dialog').getByLabel('Laboratorio',{exact:true}).fill('Laboratorio ficticio');
+    await page.locator('#rfq-manual-dialog').getByLabel('Unidad solicitada',{exact:true}).fill('Caja');
+    await page.locator('#rfq-manual-dialog').getByLabel('Cantidad de producto manual',{exact:true}).fill('4');
+    await page.locator('#rfq-manual-dialog').getByRole('button',{name:'Añadir producto manual',exact:true}).click();
    };
    await addManual('250 mg');
    await addManual('500 mg');
