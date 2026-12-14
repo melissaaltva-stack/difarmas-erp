@@ -1,0 +1,66 @@
+// Pilot-only loopback authentication endpoint. No arbitrary SQL or ERP RPC.
+import { createServer } from 'node:http';
+import { normalizeUsername,verifyPassword,newSession,tokenDigest } from './auth-core.mjs';
+export const SERVICE_PORT=56433;
+export const SERVICE_HOST='127.0.0.1';
+const MAX_BODY=2048;
+function reply(res,status,data){
+ res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'",'Referrer-Policy':'no-referrer'});
+ res.end(JSON.stringify(data));
+}
+async function body(req){
+ if(req.headers['content-type']?.split(';')[0].trim()!=='application/json')throw Object.assign(new Error('JSON requerido'),{status:415});
+ const declared=req.headers['content-length'];
+ if(declared!==undefined&&(!/^\d+$/.test(declared)||Number(declared)>MAX_BODY))throw Object.assign(new Error('Solicitud demasiado grande'),{status:413});
+ let size=0;const chunks=[];
+ for await(const c of req){size+=c.length;if(size>MAX_BODY)throw Object.assign(new Error('Solicitud demasiado grande'),{status:413});chunks.push(c);}
+ try{const parsed=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!parsed||Array.isArray(parsed)||typeof parsed!=='object')throw Error();return parsed;}catch{throw Object.assign(new Error('JSON inválido'),{status:400});}
+}
+function digest(req){
+ const match=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization??'');
+ return match?tokenDigest(match[1]):null;
+}
+export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=60000}={}){
+ let failures=[],inflight=0;
+ const server=createServer({requestTimeout:10000,headersTimeout:5000,maxHeaderSize:8192},async(req,res)=>{
+  const origin='http://'+SERVICE_HOST+':'+server.address().port;
+  if(req.socket.remoteAddress!==SERVICE_HOST||req.headers.host!==origin.slice(7)||(req.headers.origin!==undefined&&req.headers.origin!==origin)||req.headers['sec-fetch-site']==='cross-site'){
+   reply(res,403,{error:'Origen no autorizado'});return;
+  }
+  if(inflight>=4){reply(res,429,{error:'Servicio ocupado'});return;}
+  inflight++;
+  try{
+   if(req.method==='GET'&&req.url==='/health'){reply(res,200,{status:'ok',mode:'farmi-native-pilot'});return;}
+   if(req.method==='POST'&&req.url==='/auth/login'){
+    failures=failures.filter(t=>t.time>clock()-windowMs);
+    if(failures.length>=maxFailures){reply(res,429,{error:'Demasiados intentos. Intenta más tarde.'});return;}
+    const input=await body(req);
+    // Reserve a slot before any asynchronous KDF. Successful login removes it.
+    if(failures.length>=maxFailures){reply(res,429,{error:'Demasiados intentos. Intenta más tarde.'});return;}
+    const attempt={time:clock()};
+    failures.push(attempt);
+    let email;try{email=normalizeUsername(input.username);}catch{}
+    const credential=email?await store.credential(email):null;
+    const valid=await verifyPassword(input.password,credential?.password_hash);
+    if(!valid||!credential){reply(res,401,{error:'Usuario o contraseña incorrectos'});return;}
+    const {token,digest:hash}=newSession();
+    const issued=await store.issue(credential.id,credential.password_hash,hash);
+    const user=await store.user(hash);
+    if(!issued||!user){await store.revoke(hash);reply(res,401,{error:'Usuario o contraseña incorrectos'});return;}
+    const index=failures.indexOf(attempt);if(index>=0)failures.splice(index,1);
+    reply(res,200,{access_token:token,user});return;
+   }
+   if((req.method==='GET'&&req.url==='/auth/session')||(req.method==='POST'&&req.url==='/auth/logout')){
+    const hash=digest(req);
+    if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    if(req.url==='/auth/logout'){await store.revoke(hash);reply(res,200,{ok:true});return;}
+    const user=await store.user(hash);
+    reply(res,user?200:401,user?{user}:{error:'Sesión no válida'});return;
+   }
+   reply(res,404,{error:'Ruta no disponible'});
+  }catch(error){reply(res,error.status??503,{error:error.status?error.message:'Servicio local no disponible'});}
+  finally{inflight--;}
+ });
+ server.maxConnections=16;
+ return server;
+}

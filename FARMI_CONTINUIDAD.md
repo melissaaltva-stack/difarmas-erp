@@ -1,3 +1,9 @@
+## Farmi Native — fase N02.2, servicio local y primer administrador (14 diciembre 2026)
+
+- N02.1 aprobado: [CI 49322631670](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49322631670), job 151769822547, pruebas de autenticación, SQL y reinicio sin Docker. Base e5868c14ae333a8a943a4322264bda54193793ad, rama desktop/farmi-native-windows. N02.2 incorpora rol de conexión limitado separado del gateway NOLOGIN, secreto aleatorio fuera de Git, manifiesto aditivo, primer administrador sin sobrescritura, servicio HTTP loopback 56433 con rutas fijas, tokens Bearer, rechazo de origen/tamaño y límite de intentos en memoria. Pruebas unitarias HTTP y flujo real de login, duplicado, sesión y revocación en Windows sintético incorporadas; CI pendiente. No expone RPC comercial ni conecta UI. Limitador no persiste al reinicio; separación OS de secretos y recuperación de credenciales pendientes. No se alteran esquemas N01/N02.1 ni bases reales. Testing, Producción y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N02.1, núcleo de autenticación local (14 diciembre 2026)
 
 - N01.1 aprobado: [CI Windows 49321677998](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49321677998), job 151766401949, inicio, migración, escritura/rollback, stop/restart y stop final exitosos sin Docker. Base a1ed5816b7c404edf2d3afde463b3cd58a527de7, rama desktop/farmi-native-windows. N02.1 incorpora scrypt con sal y verificación de tiempo constante, tokens opacos/digest, esquema aditivo con manifiesto independiente, roles sin login y funciones privadas para lookup, emisión, consulta y revocación; pruebas de cambio de contraseña, rol, expiración, desactivación, permisos y rollback. CI nuevo pendiente. No se crea usuario permanente, API HTTP ni login de UI. El servicio de confianza y la limitación de intentos siguen pendientes; la función de emisión no verifica por sí misma la contraseña. No se cambian bases reales, Testing, Producción ni piloto Docker.

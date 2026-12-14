@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
-      - run: node --test native/native.test.mjs native/auth.test.mjs
+      - run: node --test native/native.test.mjs native/auth.test.mjs native/auth-service.test.mjs
       - name: Native PostgreSQL 17 initialization and migration
         run: node native/launcher.mjs start
       - name: Verify native SQL access and rollback
@@ -36,6 +36,13 @@ jobs:
           node native/launcher.mjs auth-prepare
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node native/launcher.mjs auth-smoke
+      - name: Verify native HTTP authentication with synthetic administrator
+        run: |
+          node native/launcher.mjs auth-service-prepare
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node native/launcher.mjs auth-service-prepare
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node native/auth-service-ci.mjs
       - name: Show safe native startup diagnostics (synthetic runner only)
         if: failure()
         run: |

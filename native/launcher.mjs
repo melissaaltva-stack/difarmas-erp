@@ -1,7 +1,9 @@
 // Database foundation, NOT an ERP UI or production installer.
 // A dedicated user-owned cluster; no Docker, remote credentials or linked projects.
 import { spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes,randomUUID } from 'node:crypto';
+import {hashPassword,normalizeUsername} from './auth-core.mjs';
+import {createAuthService,SERVICE_HOST,SERVICE_PORT} from './auth-service.mjs';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, lstatSync, realpathSync } from 'node:fs';
 import { join, dirname, resolve, isAbsolute } from 'node:path';
 import { homedir } from 'node:os';
@@ -12,7 +14,7 @@ const win=process.platform==='win32';
 const parent=win?process.env.LOCALAPPDATA:homedir();
 if(!parent||!isAbsolute(parent))throw new Error('No se pudo determinar el directorio de datos local.');
 const home=join(parent,win?'DIFARMAS-FarmiNativePilot-v1':'.farmi-native-pilot-v1');
-const data=join(home,'pgdata'), marker=join(home,'installation.json'), secret=join(home,'owner-password'), log=join(home,'postgres.log');
+const data=join(home,'pgdata'), marker=join(home,'installation.json'), secret=join(home,'owner-password'), log=join(home,'postgres.log'), serviceSecret=join(home,'auth-service-password');
 const defaultBin=win?join(process.env.ProgramFiles||'C:\\Program Files','PostgreSQL','17','bin'):'/usr/lib/postgresql/17/bin';
 const bin=resolve(process.env.FARMI_PG_BIN||defaultBin);
 const env=cleanEnv();
@@ -138,6 +140,77 @@ function authSmoke(){
  psql(DATABASE,readFileSync(join(root,'native','auth-smoke.sql'),'utf8'),{transaction:true});
  console.log('Pruebas de límites de autenticación y sesiones aprobadas; datos sintéticos revertidos.');
 }
-try{
- switch(command){case 'start':start();break;case 'status':status();break;case 'stop':stop();break;case 'smoke':smoke();break;case 'auth-prepare':authPrepare();break;case 'auth-smoke':authSmoke();break;default:throw new Error('Usa start, status, stop, smoke, auth-prepare o auth-smoke.');}
-}catch(e){console.error(e.message);process.exitCode=1;}
+// Explicit additive service setup, leaving the N01/N02.1 hashes unchanged.
+const serviceRole='farmi_native_auth_service';
+function serviceModule(){
+ const sql=readFileSync(join(root,'native','auth-service-schema.sql'),'utf8').replace(/\r\n/g,'\n');
+ return {sql,hash:sha256(sql)};
+}
+// Text parameters are hex-encoded before fixed SQL interpolation. Never accept SQL from HTTP.
+const sqlText=value=>{
+ if(typeof value!=='string')throw new Error('Parámetro inválido');
+ return "convert_from(decode('"+Buffer.from(value,'utf8').toString('hex')+"','hex'),'UTF8')";
+};
+function servicePassword(){
+ if(!existsSync(serviceSecret)||!lstatSync(serviceSecret).isFile()||lstatSync(serviceSecret).isSymbolicLink())throw new Error('Credencial del servicio ausente o redirigida.');
+ const pwd=readFileSync(serviceSecret,'utf8').trim();
+ if(!/^[a-f0-9]{64}$/.test(pwd))throw new Error('Credencial del servicio inválida.');
+ return pwd;
+}
+function serviceQuery(password,expression){
+ // expression only from fixed internal adapter methods below.
+ const sql="set local role farmi_native_auth_gateway;\nselect coalesce(("+expression+")::jsonb,'null'::jsonb)::text;";
+ const result=run('psql',['-X','--no-password','-h',HOST,'-p',String(PORT),'-U',serviceRole,'-d',DATABASE,'-v','ON_ERROR_STOP=1','-qAt','--single-transaction','-f','-'],{input:sql,extraEnv:{PGPASSWORD:password,PGCONNECT_TIMEOUT:'3'},timeout:10000}).stdout.trim();
+ return JSON.parse(result);
+}
+function serviceCheck(){
+ const m=checkFiles();identity();validate(m.plan);authValidate(authModuleHash().hash);
+ if(psql(DATABASE,'select schema_sha256 from farmi_native.auth_service_module where singleton;')!==serviceModule().hash)throw new Error('Manifiesto del servicio diferente.');
+ const permissions=psql(DATABASE,"select case when exists(select 1 from pg_roles where rolname='farmi_native_auth_service' and rolcanlogin and not rolinherit and not rolsuper and not rolcreaterole and not rolcreatedb and not rolreplication and not rolbypassrls) and pg_has_role('farmi_native_auth_service','farmi_native_auth_gateway','MEMBER') and not pg_has_role('farmi_native_auth_service','authenticated','MEMBER') and not pg_has_role('farmi_native_auth_service','service_role','MEMBER') and not has_table_privilege('farmi_native_auth_service','auth.users','SELECT') and not has_table_privilege('farmi_native_auth_service','farmi_native_auth.credentials','SELECT') and not has_table_privilege('farmi_native_auth_service','public.erp_state','UPDATE') then 1 else 0 end;");
+ if(permissions!=='1')throw new Error('Permisos del servicio inesperados.');
+ const password=servicePassword(),actual=serviceQuery(password,'farmi_native_auth.service_identity()');
+ if(actual?.database!==DATABASE||actual.plan!==m.plan||actual.user!==serviceRole)throw new Error('Identidad del servicio inesperada.');
+ verifyIdentity({...actual,user:OWNER,listen:HOST},realpathSync(data));
+ return password;
+}
+function servicePrepare(){
+ const m=checkFiles();identity();validate(m.plan);authValidate(authModuleHash().hash);
+ const {sql,hash}=serviceModule();
+ const present=psql(DATABASE,"select case when to_regclass('farmi_native.auth_service_module') is null then 0 else 1 end;");
+ if(present==='0'){
+  if(existsSync(serviceSecret)||psql(DATABASE,"select count(*) from pg_roles where rolname='farmi_native_auth_service';")!=='0')throw new Error('Servicio incompleto sin manifiesto; no se sobrescribe.');
+  const password=randomBytes(32).toString('hex');
+  writeFileSync(serviceSecret,password+'\n',{mode:0o600,flag:'wx'});
+  psql(DATABASE,sql+"\nalter role farmi_native_auth_service login password '"+password+"';\ncreate table farmi_native.auth_service_module(singleton boolean primary key check(singleton),schema_sha256 text not null);\ninsert into farmi_native.auth_service_module values(true,'"+hash+"');",{transaction:true});
+ }
+ serviceCheck();console.log('Servicio local preparado con rol de ejecución limitado.');
+}
+async function createAdmin(){
+ const m=checkFiles();identity();validate(m.plan);authValidate(authModuleHash().hash);
+ const username=process.argv[3]??'admin-local',email=normalizeUsername(username);
+ const password='Fl!'+randomBytes(18).toString('base64url')+'9',hash=await hashPassword(password),id=randomUUID();
+ // No update/upsert: once any credential/account exists, refuse a second bootstrap.
+ psql(DATABASE,"lock table auth.users,farmi_native_auth.credentials in share row exclusive mode;\n"+
+ "do $bootstrap$ begin if exists(select 1 from auth.users) or exists(select 1 from farmi_native_auth.credentials) then raise exception 'Ya existe una cuenta; no se sobrescribe';end if;end $bootstrap$;\n"+
+ "insert into auth.users(id,email,raw_app_meta_data) values ("+sqlText(id)+"::uuid,"+sqlText(email)+",'"+'{"farmi_active":true,"farmi_role":"Administrador"}'+"');\n"+
+ "insert into farmi_native_auth.credentials(user_id,password_hash) values("+sqlText(id)+"::uuid,"+sqlText(hash)+");",{transaction:true});
+ console.log('Usuario: '+email.split('@')[0]+'\nContraseña generada: '+password+'\nGuárdala de forma segura; no se volverá a mostrar.');
+}
+function serveAuth(){
+ const password=serviceCheck();
+ const query=expression=>serviceQuery(password,expression);
+ const store={
+  credential:email=>query("farmi_native_auth.credential_for("+sqlText(email)+")"),
+  issue:(id,hash,digest)=>query("farmi_native_auth.issue_session("+sqlText(id)+"::uuid,"+sqlText(hash)+","+sqlText(digest)+")"),
+  user:digest=>query("farmi_native_auth.session_user("+sqlText(digest)+")"),
+  revoke:digest=>query("to_jsonb(farmi_native_auth.revoke_session("+sqlText(digest)+"))")
+ };
+ const server=createAuthService(store);
+ server.on('error',()=>{console.error('No se pudo abrir el puerto local de autenticación.');process.exitCode=1;});
+ server.listen(SERVICE_PORT,SERVICE_HOST,()=>console.log('Autenticación Farmi Native: http://'+SERVICE_HOST+':'+SERVICE_PORT+' (piloto, no interfaz ERP).'));
+ for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>server.close());
+}
+async function main(){
+ switch(command){case 'start':start();break;case 'status':status();break;case 'stop':stop();break;case 'smoke':smoke();break;case 'auth-prepare':authPrepare();break;case 'auth-smoke':authSmoke();break;case 'auth-service-prepare':servicePrepare();break;case 'auth-admin':await createAdmin();break;case 'auth-serve':serveAuth();break;default:throw new Error('Comando de piloto no reconocido.');}
+}
+main().catch(e=>{console.error(e.message);process.exitCode=1;});

@@ -21,9 +21,12 @@
     "native:status": "node native/launcher.mjs status",
     "native:stop": "node native/launcher.mjs stop",
     "native:smoke": "node native/launcher.mjs smoke",
-    "native:test": "node --test native/native.test.mjs native/auth.test.mjs",
+    "native:test": "node --test native/native.test.mjs native/auth.test.mjs native/auth-service.test.mjs",
     "native:auth-prepare": "node native/launcher.mjs auth-prepare",
-    "native:auth-smoke": "node native/launcher.mjs auth-smoke"
+    "native:auth-smoke": "node native/launcher.mjs auth-smoke",
+    "native:auth-service-prepare": "node native/launcher.mjs auth-service-prepare",
+    "native:auth-admin": "node native/launcher.mjs auth-admin",
+    "native:auth-serve": "node native/launcher.mjs auth-serve"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
