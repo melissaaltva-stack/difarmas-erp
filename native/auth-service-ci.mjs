@@ -975,7 +975,7 @@ try{
   assert.ok((await page.locator('#debt-trial-history-values').textContent()).includes('EDGE-FICTICIO'));
   await page.locator('#debt-trial-receipt-open').click();await page.locator('#debt-trial-receipt-dialog[open]').waitFor();
   const debtPaper=page.locator('#debt-trial-receipt-preview');
-  assert.ok((await debtPaper.textContent()).includes('RECIBO DE PAGO FICTICIO'));assert.ok((await debtPaper.textContent()).includes('SIN VALIDEZ TRIBUTARIA'));assert.ok((await debtPaper.textContent()).includes('EDGE-FICTICIO'));assert.ok((await debtPaper.textContent()).includes('L 0.01'));assert.equal(await debtPaper.locator('tbody tr').count(),7);
+  assert.ok((await debtPaper.textContent()).includes('RECIBO DE PAGO FICTICIO'));assert.ok((await debtPaper.textContent()).includes('SIN VALIDEZ TRIBUTARIA'));assert.ok((await debtPaper.textContent()).includes('EDGE-FICTICIO'));assert.ok((await debtPaper.textContent()).includes('L 0.01'));assert.equal(await debtPaper.locator('tbody tr').count(),8);assert.ok((await debtPaper.textContent()).includes('Sin movimiento vinculado'));
   const debtPreviewText=await debtPaper.textContent();
   await page.evaluate(()=>{window.__debtReceiptPrints=[];window.print=()=>window.__debtReceiptPrints.push(document.getElementById('procurement-print-sheet').textContent);});
   await page.locator('#debt-trial-receipt-print').click();await page.waitForFunction(()=>window.__debtReceiptPrints.length===1);
@@ -994,7 +994,9 @@ try{
   const linkedShiftResponse=await ciApi('/erp/cash/current',{});assert.equal(linkedShiftResponse.status,200);const linkedShift=(await linkedShiftResponse.json()).shift;
   const seedCash=await ciApi('/erp/cash/entry-add',{synthetic:true,id:linkedShift.id,revision:linkedShift.revision,operation:randomUUID(),kind:'income',amount:1,concept:'Fondo ficticio Edge'});assert.equal(seedCash.status,200);
   await page.locator('#debt-trial-open').click();await page.locator('#debt-trial-view').waitFor();await page.locator('#debt-trial-amount').fill('0.01');await page.locator('#debt-trial-confirm').check();
-  await page.locator('#debt-trial-submit').click();await page.locator('#debt-trial-result').waitFor();await page.locator('#debt-trial-view').waitFor();
+  const bypass=await ciApi('/erp/finance/debt-trial',{action:'pay',synthetic:true,kind:'payable',id:trialCandidate.id,operation:randomUUID(),revision:trialState.revision,amount:0.01,method:'Efectivo',reference:''});assert.equal(bypass.status,409);
+  const linkedRequest=page.waitForRequest(req=>req.url().endsWith('/erp/finance/debt-trial-cash')&&req.method()==='POST');
+  await page.locator('#debt-trial-submit').click();const linkedPayload=(await linkedRequest).postDataJSON();await page.locator('#debt-trial-result').waitFor();await page.locator('#debt-trial-view').waitFor();
   assert.ok((await page.locator('#debt-trial-result-values').textContent()).includes('L 0.99'));
   await page.locator('#debt-trial-close').click();
   const linkedHistory=await ciApi('/erp/finance/debt-trial-history',{kind:'payable',id:trialCandidate.id,offset:0,payment:null});const linkedRecords=await linkedHistory.json();assert.equal(linkedRecords.total,2);
@@ -1002,7 +1004,16 @@ try{
   const wrongKindLink=await ciApi('/erp/finance/debt-trial-cash-link',{kind:'receivable',id:trialCandidate.id,payment:linkedRecords.records[0].id});assert.equal(wrongKindLink.status,404);
   await page.locator('#debt-trial-history-open').click();await page.locator('#debt-trial-history-results').waitFor();await page.locator('#debt-trial-history-rows tr').first().getByRole('button',{name:'Ver abono ficticio',exact:true}).click();await page.locator('#debt-trial-history-detail').waitFor();
   assert.ok((await page.locator('#debt-trial-history-values').textContent()).includes('L 0.99'));
-  await page.locator('#debt-trial-history-close').click();
+  await page.locator('#debt-trial-receipt-open').click();await page.locator('#debt-trial-receipt-dialog[open]').waitFor();
+  assert.ok((await debtPaper.textContent()).includes('Movimiento #'+linkedMovement.cashEntry.id));assert.ok((await debtPaper.textContent()).includes('L 0.99'));assert.equal(await debtPaper.locator('tbody tr').count(),10);
+  await page.locator('#debt-trial-receipt-close').click();await page.locator('#debt-trial-history-close').click();
+  const linkedCurrent=await ciApi('/erp/cash/current',{});const linkedOpen=(await linkedCurrent.json()).shift;
+  const linkedLedger=await ciApi('/erp/cash/entries',{id:linkedOpen.id,offset:0});const linkedTotals=(await linkedLedger.json()).totals;
+  assert.equal(linkedTotals.income,1);assert.equal(linkedTotals.expense,0.01);assert.equal(linkedTotals.balance,0.99);assert.equal(linkedTotals.count,2);
+  const linkedClose=await ciApi('/erp/cash/close',{synthetic:true,id:linkedOpen.id,revision:linkedOpen.revision,operation:randomUUID(),counted:0.99,reason:''});assert.equal(linkedClose.status,200);const linkedClosure=(await linkedClose.json()).closure;assert.equal(linkedClosure.expected,0.99);assert.equal(linkedClosure.difference,0);
+  const replayClosed=await ciApi('/erp/finance/debt-trial-cash',linkedPayload);assert.equal(replayClosed.status,200);const replayLinked=await replayClosed.json();assert.equal(replayLinked.duplicate,true);assert.equal(replayLinked.cashEntry.id,linkedMovement.cashEntry.id);
+  const postCloseHistory=await ciApi('/erp/finance/debt-trial-history',{kind:'payable',id:trialCandidate.id,offset:0,payment:null});assert.deepEqual(await postCloseHistory.json(),linkedRecords);
+  const closedLink=await ciApi('/erp/finance/debt-trial-cash-link',{kind:'payable',id:trialCandidate.id,payment:linkedRecords.records[0].id});assert.deepEqual(await closedLink.json(),linkedMovement);
   await page.locator('#debt-query').fill('NO_MATCH_FARMI_7cb3');assert.equal(await page.locator('#debt-results').isHidden(),true);assert.equal(await page.locator('#debt-detail').isHidden(),true);
   await page.locator('#debt-form').getByRole('button',{name:'Consultar',exact:true}).click();await page.locator('#debt-empty').waitFor();
   await page.locator('#debt-clear').click();await page.locator('#debt-results').waitFor();assert.equal(await page.locator('#debt-rows tr').count(),debtData.records.length);

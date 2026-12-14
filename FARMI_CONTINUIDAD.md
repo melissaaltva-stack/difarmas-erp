@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.10g, revisión integral de Finanzas piloto (14 diciembre 2026)
+
+- CI 49396308793 aprobada (historial de abonos). CI 49396841904 falló por SyntaxError Unexpected end of input en launcher; corregido en abc4669, cuya ejecución 49397251317 superó sintaxis y etapa SQL al consultar. Recibos 49396521052 aún en ejecución. Auditoría: se detectó que ruta HTTP anterior permitía efectivo sin caja; se bloquea cuando la integración está disponible, conservando consulta/transferencia y rutinas SQL piloto internas anteriores. Recibo ahora revalida y muestra vínculo, turno, saldo o ausencia de movimiento. Edge amplía casos de intento por ruta antigua, conciliación 1.00−0.01=0.99, cierre sin diferencia, reintento tras cierre sin duplicación y consulta histórica. CI nueva pendiente; impresión física y prueba concurrente real pendientes. No se toca ERP operativo, dinero real, Producción, Testing ni Docker. Próximo: validar ejecuciones y avanzar a respaldo/restauración Native.
+
+---
+
 ## Farmi Native — fase N03.10f.7b, interfaz de abonos con caja piloto (14 diciembre 2026)
 
 - Se corrige llave de cierre faltante en guardia de launcher de N03.10f.7a. La ventana consulta turno y revisión, muestra saldo de caja, exige turno válido para efectivo y bloquea insuficiencia/límite; usa ruta atómica para efectivo, transferencia independiente. Confirma movimiento vinculado, saldo posterior y reintento exacto. Nueva consulta autorizada de vínculo por pago, cuenta y tipo; historial muestra turno/movimiento y saldo o ausencia de vínculo histórico. Pruebas Edge añadidas con caja cero, fondo ficticio, egreso, transferencia y aislamiento por tipo. CI pendiente; no altera ERP original, inventario ni dinero real. Siguiente revisión integral de Finanzas piloto y respaldo/restauración Native. Producción, Testing y Docker intactos.

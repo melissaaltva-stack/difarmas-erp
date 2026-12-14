@@ -170,6 +170,8 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     const input=await body(req);const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
     const view=input.action==='view',pay=input.action==='pay';
     if(input.synthetic!==true||!['receivable','payable'].includes(input.kind)||!Number.isSafeInteger(input.id)||input.id<1||(!view&&!pay)||(view&&Object.keys(input).some(k=>!['action','synthetic','kind','id'].includes(k)))||(pay&&(!uuid(input.operation)||typeof input.revision!=='string'||!/^[0-9a-f]{64}$/.test(input.revision)||typeof input.amount!=='number'||!Number.isFinite(input.amount)||input.amount<=0||input.amount>1000000||Math.abs(input.amount*100-Math.round(input.amount*100))>0.000001||!['Efectivo','Transferencia'].includes(input.method)||typeof input.reference!=='string'||input.reference.trim().length>100||(input.method==='Transferencia'&&input.reference.trim().length<3)))){reply(res,400,{error:'Abono ficticio inválido'});return;}
+    // Once linked cash is available, the legacy HTTP route cannot create unlinked cash payments.
+    if(pay&&input.method==='Efectivo'&&typeof store.debtTrialCash==='function'){reply(res,409,{error:'El efectivo requiere el turno y la ruta de caja piloto.'});return;}
     const result=await store.debtTrial(hash,input.kind,input.id,view?null:input.operation,view?null:input.revision,view?null:input.amount,view?null:input.method,view?null:input.reference);
     if(!result){reply(res,401,{error:'Sesión no válida'});return;}
     if(result.denied){reply(res,403,{error:'Operación no autorizada'});return;}
