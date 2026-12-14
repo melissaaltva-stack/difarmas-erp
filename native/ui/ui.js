@@ -219,12 +219,12 @@ function resetPurchase(){
  appendBuyLot();updatePurchase();
 }
 function updatePurchase(){
- const credit=$('buy-method').value==='Crédito';$('buy-due-wrap').hidden=!credit;$('buy-due').required=credit;
+ const credit=$('buy-method').value==='Crédito';$('buy-due-wrap').hidden=!credit;$('buy-due').required=credit;$('buy-due').min=new Date().toISOString().slice(0,10);
  if(!credit)$('buy-due').value='';
  const quantity=[...$('buy-lots').querySelectorAll('[data-field=quantity]')].reduce((sum,el)=>sum+Math.max(0,Number(el.value)||0),0);
  const cost=Math.max(0,Number($('buy-cost').value)||0),total=quantity*cost;
  $('buy-quantity').textContent=String(quantity);$('buy-total').textContent=money(total);
- $('buy-average').textContent=buyProduct&&quantity>0?money((buyProduct.stock*buyProduct.cost+total)/(buyProduct.stock+quantity)):'—';
+ $('buy-average').textContent=buyProduct&&quantity>0&&cost>0?money((buyProduct.stock*buyProduct.cost+total)/(buyProduct.stock+quantity)):'—';
  $('buy-save').disabled=buyBusy||!buyProduct||!buySupplier;
  renumberBuyLots();
 }

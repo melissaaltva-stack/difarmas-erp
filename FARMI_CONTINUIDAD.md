@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.4b.1, corrección de prueba visual (14 diciembre 2026)
+
+- [CI 49331639304](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49331639304), job 151802137589: todas las etapas SQL y unitarias aprobadas; Edge falla antes de Nueva compra por strict mode violation (texto FEFO activo presente en panel de compras oculto y resumen de lotes). Base f8649359ad146c4b5ce6ac99b5a33c48720486d9, rama desktop/farmi-native-windows. Se acota el selector al resumen del diálogo visible; se amplía prueba de filas de lote y validación HTTP de la compra real desde pantalla (saldo 13, total 28, costo 12.16); ajuste de fecha mínima de deuda y estimación sin costo. Sin cambio en motor SQL, permisos ni manifiestos. CI pendiente; no se añade historial ni multiproducto hasta revalidar. Testing, Producción y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.4b, interfaz Nueva compra (14 diciembre 2026)
 
 - N03.4a aprobado en [CI 49330870189](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49330870189): SQL, HTTP y Edge completos. Base 0b94b4f5e97bc1a2b5de991ec3339dc0cad491f6, rama desktop/farmi-native-windows. Nueva pantalla de compras con búsqueda acotada de producto/proveedor, selección con revisiones, factura, pago, vencimiento de crédito, costo común, 1–5 lotes, total y costo promedio estimados, confirmación de servidor, protección de sesión y conflictos. Sin modificar motor SQL ni manifiestos. Edge incorpora compra a crédito de dos lotes y verifica inventario 13 y ambos lotes; nuevo CI pendiente. Restricción un producto FEFO activo sin ISV/descuentos; faltan historial visual, compra multiproducto, primera recepción, órdenes y contabilidad. No uso real. Testing, Producción y piloto Docker intactos.

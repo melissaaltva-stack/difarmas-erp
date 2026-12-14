@@ -76,7 +76,7 @@ try{
   await page.getByRole('button',{name:'Registrar apertura'}).click();
   await page.getByRole('row').filter({hasText:'Producto Edge editado'}).getByRole('cell',{name:'7',exact:true}).waitFor();
   await page.getByRole('button',{name:'Lotes',exact:true}).click();
-  await page.getByText('FEFO activo',{exact:false}).waitFor();
+  await page.locator('#lot-dialog[open] #lot-summary').filter({hasText:'FEFO activo'}).waitFor({state:'visible'});
   await page.getByRole('cell',{name:'EDGE-LOT-001',exact:true}).first().waitFor();
   assert.equal(await page.getByRole('button',{name:'Registrar apertura'}).isVisible(),false);
   await page.getByLabel('Cantidad de ajuste',{exact:true}).fill('2');
@@ -115,7 +115,7 @@ try{
   await page.getByLabel('Nombre del registro',{exact:true}).fill('Proveedor Edge ficticio');
   await page.getByRole('button',{name:'Guardar registro'}).click();
   await page.getByRole('cell',{name:'Proveedor Edge ficticio',exact:true}).waitFor();
-  // API-level purchase test; UI form is intentionally deferred.
+  // API-level purchase test, followed by a separate real browser receipt.
   const receiptLogin=await login(password);assert.equal(receiptLogin.status,200);
   const receiptToken=(await receiptLogin.json()).access_token;
   const receiptHeaders={Authorization:'Bearer '+receiptToken,'Content-Type':'application/json'};
@@ -137,6 +137,10 @@ try{
   await page.getByRole('button',{name:'Cerrar',exact:true}).click();
   // Real browser submission of a second receipt, through the purchase screen.
   await page.getByRole('button',{name:'Compras',exact:true}).click();
+  await page.locator('#purchase-panel').waitFor({state:'visible'});
+  assert.equal(await page.locator('#buy-save').isDisabled(),true);
+  assert.equal(await page.locator('#buy-lots .buy-lot').count(),1);
+  assert.equal(await page.locator('#buy-lots .buy-lot button').isDisabled(),true);
   await page.getByLabel('Buscar producto para compra',{exact:true}).fill('EDGE-NATIVE-001');
   await page.locator('#buy-product-search').getByRole('button',{name:'Buscar',exact:true}).click();
   await page.getByRole('button',{name:'EDGE-NATIVE-001 · Producto Edge editado',exact:true}).click();
@@ -153,11 +157,17 @@ try{
   await page.getByLabel('Vencimiento de lote 1',{exact:true}).fill(new Date(Date.now()+80*86400000).toISOString().slice(0,10));
   await page.getByLabel('Cantidad recibida 1',{exact:true}).fill('1');
   await page.getByRole('button',{name:'Agregar lote',exact:true}).click();
+  await page.getByRole('button',{name:'Agregar lote',exact:true}).click();
+  await page.locator('#buy-lots .buy-lot').nth(1).getByRole('button',{name:'Quitar',exact:true}).click();
+  assert.equal(await page.locator('#buy-lots .buy-lot').count(),2);
   await page.getByLabel('Código de lote 2',{exact:true}).fill('EDGE-UI-B');
   await page.getByLabel('Vencimiento de lote 2',{exact:true}).fill(new Date(Date.now()+100*86400000).toISOString().slice(0,10));
   await page.getByLabel('Cantidad recibida 2',{exact:true}).fill('1');
   assert.equal(await page.locator('#buy-total').textContent(),'L 28.00');
+  const receiptResponse=page.waitForResponse(response=>response.url()===base+'/erp/purchase/receive'&&response.request().method()==='POST');
   await page.getByRole('button',{name:'Registrar compra',exact:true}).click();
+  const uiReceipt=await receiptResponse;assert.equal(uiReceipt.status(),200,'UI receipt rejected');
+  const uiReceiptData=await uiReceipt.json();assert.equal(uiReceiptData.stock,13);assert.equal(uiReceiptData.total,28);assert.equal(uiReceiptData.averageCost,12.16);
   await page.locator('#buy-success').filter({hasText:'Existencias: 13'}).waitFor();
   await page.getByRole('button',{name:'Inventario',exact:true}).click();
   await page.getByRole('row').filter({hasText:'Producto Edge editado'}).getByRole('cell',{name:'13',exact:true}).waitFor();
