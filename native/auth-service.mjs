@@ -8,12 +8,12 @@ function reply(res,status,data){
  res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'",'Referrer-Policy':'no-referrer'});
  res.end(JSON.stringify(data));
 }
-async function body(req){
+async function body(req,maxBody=MAX_BODY){
  if(req.headers['content-type']?.split(';')[0].trim()!=='application/json')throw Object.assign(new Error('JSON requerido'),{status:415});
  const declared=req.headers['content-length'];
- if(declared!==undefined&&(!/^\d+$/.test(declared)||Number(declared)>MAX_BODY))throw Object.assign(new Error('Solicitud demasiado grande'),{status:413});
+ if(declared!==undefined&&(!/^\d+$/.test(declared)||Number(declared)>maxBody))throw Object.assign(new Error('Solicitud demasiado grande'),{status:413});
  let size=0;const chunks=[];
- for await(const c of req){size+=c.length;if(size>MAX_BODY)throw Object.assign(new Error('Solicitud demasiado grande'),{status:413});chunks.push(c);}
+ for await(const c of req){size+=c.length;if(size>maxBody)throw Object.assign(new Error('Solicitud demasiado grande'),{status:413});chunks.push(c);}
  try{const parsed=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!parsed||Array.isArray(parsed)||typeof parsed!=='object')throw Error();return parsed;}catch{throw Object.assign(new Error('JSON inválido'),{status:400});}
 }
 function digest(req){
@@ -53,6 +53,15 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     if(!result){reply(res,401,{error:'Sesión no válida'});return;}
     if(result.denied){reply(res,403,{error:'Operación no autorizada'});return;}
     if(result.invalid){reply(res,400,{error:'Filtro inválido'});return;}
+    reply(res,200,result);return;
+   }
+   if(req.method==='POST'&&req.url==='/erp/purchase/receive-multi'&&typeof store.purchaseReceiveMulti==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req,8192);
+    if(typeof input.revision!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(input.revision)||typeof input.personalRevision!=='string'||input.personalRevision.length>64||!Number.isFinite(Date.parse(input.personalRevision))||!input.fields||typeof input.fields!=='object'||Array.isArray(input.fields)){reply(res,400,{error:'Datos inválidos'});return;}
+    const result=await store.purchaseReceiveMulti(hash,input.revision,input.personalRevision,input.fields);
+    if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    for(const [key,status,message] of [['denied',403,'Operación no autorizada'],['missing',404,'Producto no encontrado'],['supplierMissing',409,'Proveedor no disponible'],['conflict',409,'Los registros cambiaron. Actualiza la información.'],['duplicate',409,'La factura del proveedor ya existe'],['duplicateProduct',400,'Producto repetido en la factura'],['duplicateLot',400,'Lote duplicado en la recepción'],['notEligible',409,'Producto no compatible con esta recepción piloto'],['unreconciled',409,'El stock no coincide con los lotes'],['expired',400,'El lote está vencido'],['invalid',400,'Datos de compra inválidos']])if(result[key]){reply(res,status,{error:message});return;}
     reply(res,200,result);return;
    }
    if(req.method==='POST'&&req.url==='/erp/purchase/receive'&&typeof store.purchaseReceive==='function'){
