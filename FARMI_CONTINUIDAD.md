@@ -1,3 +1,9 @@
+## Fase 54 — consolidación fiscal con reservas FEFO (14 diciembre 2026)
+
+- Base 53a114fb3afac4fa84d20078e66f1e041b9dbe21; rama feat/qa-farmi-81-revalidation. Build 49306655589 y seguridad 49306655659 aprobados (job 151712804192, todas las etapas incluyendo consolidación sin FEFO y restauración sintética); navegador 49306655535 en ejecución al consultar; Vercel success. Se añade escenario aislado, conservando el anterior: dos pedidos de un producto reservados en dos lotes con fechas diferentes, saldo inicial 4 y final 2, rechazo de asignaciones faltantes/duplicadas/fecha inválida, cliente/RTN incorrecto y doble descuento; verifica saldo por lote, kardex, correlativo único y vínculo fiscal, con rollback. Nuevo CI pendiente; no se presume validación FEFO hasta resultado. Sigue pendiente paridad de esquema y recuperación real independiente. No se toca Testing ni producción, no se activa fiscal.
+
+---
+
 ## Fase 53 — corrección de datos sintéticos de pedidos consolidados (14 diciembre 2026)
 
 - Base 31c29247f64c62ae58b82c4699d1a0a7b982a831; rama feat/qa-farmi-81-revalidation. Build 49184890821 y navegador 49184890860 aprobados; seguridad 49184890876, job 151306115218, falló con `Invalid pending order` en `farmi_validate_order_transfer`: el fixture generaba siete dígitos tras PED- y el contrato exige seis. Se corrige únicamente el número sintético a PED-997191/PED-997192, sin modificar validadores, permisos ni datos reales. Nuevo CI pendiente; no se acredita aún la consolidación fiscal, FEFO consolidado ni la paridad de esquema. Continúa pendiente verificar y restaurar el respaldo real en entorno independiente. Producción y Testing sin intervención directa; no se activa fiscal.
