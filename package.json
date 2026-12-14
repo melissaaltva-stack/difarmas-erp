@@ -94,7 +94,9 @@
     "native:finance-overview-prepare": "node native/launcher.mjs finance-overview-prepare",
     "native:finance-overview-smoke": "node native/launcher.mjs finance-overview-smoke",
     "native:cash-shift-prepare": "node native/launcher.mjs cash-shift-prepare",
-    "native:cash-shift-smoke": "node native/launcher.mjs cash-shift-smoke"
+    "native:cash-shift-smoke": "node native/launcher.mjs cash-shift-smoke",
+    "native:cash-entries-prepare": "node native/launcher.mjs cash-entries-prepare",
+    "native:cash-entries-smoke": "node native/launcher.mjs cash-entries-smoke"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",

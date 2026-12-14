@@ -131,6 +131,28 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     if(result.invalid){reply(res,400,{error:'Filtro inválido'});return;}
     reply(res,200,result);return;
    }
+   if(req.method==='POST'&&req.url==='/erp/cash/entries'&&typeof store.cashEntries==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req);const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
+    if(!uuid(input.id)||!Number.isInteger(input.offset)||input.offset<0||input.offset>1000000||input.offset%50!==0){reply(res,400,{error:'Consulta inválida'});return;}
+    const result=await store.cashEntries(hash,input.id,input.offset);if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    if(result.denied){reply(res,403,{error:'Operación no autorizada'});return;}
+    if(result.missing){reply(res,404,{error:'Turno no encontrado'});return;}
+    if(result.invalid){reply(res,400,{error:'Consulta inválida'});return;}
+    reply(res,200,result);return;
+   }
+   if(req.method==='POST'&&req.url==='/erp/cash/entry-add'&&typeof store.cashEntryAdd==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req);const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
+    if(input.synthetic!==true||![input.id,input.revision,input.operation].every(uuid)||!['income','expense'].includes(input.kind)||typeof input.amount!=='number'||!Number.isFinite(input.amount)||input.amount<=0||input.amount>1000000||Math.abs(input.amount*100-Math.round(input.amount*100))>0.000001||typeof input.concept!=='string'||input.concept.trim().length<3||input.concept.trim().length>120){reply(res,400,{error:'Movimiento ficticio inválido'});return;}
+    const result=await store.cashEntryAdd(hash,input.id,input.revision,input.operation,input.kind,input.amount,input.concept);
+    if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    if(result.denied){reply(res,403,{error:'Operación no autorizada'});return;}
+    if(result.missing){reply(res,404,{error:'Turno no encontrado'});return;}
+    if(result.invalid){reply(res,400,{error:'Movimiento inválido'});return;}
+    if(result.conflict||result.closed||result.duplicateConflict||result.insufficient||result.limitExceeded){reply(res,409,{error:result.insufficient?'Saldo ficticio insuficiente':result.limitExceeded?'Límite de saldo ficticio excedido':result.closed?'Turno cerrado':result.duplicateConflict?'Operación duplicada con otros datos':'La caja cambió. Actualiza antes de continuar.'});return;}
+    reply(res,200,result);return;
+   }
    if(req.method==='POST'&&req.url==='/erp/cash/current'&&typeof store.cashShiftCurrent==='function'){
     const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
     const input=await body(req);if(Object.keys(input).length){reply(res,400,{error:'Solicitud inválida'});return;}

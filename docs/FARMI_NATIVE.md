@@ -245,3 +245,7 @@ Turno independiente por cuenta administrador, saldo inicial de prueba, sin efect
 ## N03.10c.2 — Ventana Caja piloto
 
 Desde Finanzas → Caja piloto, consultar turno y abrir con saldo inicial ficticio y confirmación. Si una apertura no se confirma, actualizar antes de reintentar. Una caja abierta se recupera al volver a la ventana. No representa caja real ni modifica el ERP. Movimientos y cierre pendientes.
+
+## N03.10d.1 — Movimientos ficticios de caja
+
+Ingresos y egresos independientes de ventas, pagos o bancos. El saldo se calcula desde apertura y movimientos. No se admiten egresos que excedan saldo; los reintentos idénticos no duplican movimientos. Historial de solo lectura y revisión del turno. Interfaz y cierre pendientes; no usar con dinero real.

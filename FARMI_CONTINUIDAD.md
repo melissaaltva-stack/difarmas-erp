@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.10d.1, motor de movimientos de caja ficticia (14 diciembre 2026)
+
+- CI 49390941857 y 49391211277 fallaron por el mismo fixture sin invoiceNumber; corrección 916619c en CI 49391540820 aún en ejecución. Nuevo libro independiente, entradas inmutables por turno, ingresos/egresos positivos a centavos, concepto 3–120, revisión y UUID idempotente, bloqueo por cuenta y turno, saldo calculado desde apertura y movimientos, rechazo de egreso superior al saldo y límite de L1 millón. Consulta paginada 50, fecha y saldo después de cada movimiento, solo cuenta administradora. Sin efectos en ERP, ventas, bancos ni dinero real; sin edición/borrado. Smoke de saldo L250.50+100−50.25=L300.25, precisión, conflictos, duplicidad, permisos, aislamiento y rollback. HTTP preparado, interfaz y CI pendientes. Siguiente ventana de movimientos y cierre. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.10c.2, interfaz de apertura de caja ficticia (14 diciembre 2026)
 
 - CI 49390622693 falló SQLSTATE 22023: Invoice number is required, fixture financiero omitió invoiceNumber. Se agregan números ficticios únicos sin modificar triggers ni validadores. CI 49390941857 y 49391211277 en curso al consultar. Ventana Finanzas → Caja piloto: consulta turno vigente, saldo inicial con centavos, confirmación de datos ficticios, UUID de operación, recuperación por consulta ante resultado incierto, bloqueo doble apertura y reapertura de ventana mostrando turno. No integra dinero real ni altera resumen de caja no conciliada. Edge verifica apertura L250.50, duplicado 409, recuperación y separación de caja real; nueva CI pendiente. Siguiente movimientos y arqueo. Producción, Testing y piloto Docker intactos.
