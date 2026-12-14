@@ -18,3 +18,5 @@
 .buy-stage-actions{display:flex;justify-content:flex-end;margin-top:12px}#buy-staged-panel{margin-bottom:18px}#buy-staged-panel .table-wrap td:last-child{white-space:nowrap}#buy-stage{margin:0}
 
 .buy-breakdown{min-width:175px}.buy-breakdown p{display:flex;justify-content:space-between;gap:12px}.buy-breakdown .buy-total{display:block;text-align:right}#buy-staged-panel th{white-space:normal}
+
+#order-dialog{width:min(980px,95vw);max-height:90vh;overflow:auto;border:1px solid #d4e2de;border-radius:12px;padding:20px;color:#17252a}#order-dialog::backdrop{background:#102f2f88}#order-dialog h2,#order-dialog h3{margin:0 0 8px}#order-dialog .order-fields{grid-template-columns:repeat(4,minmax(0,1fr));align-items:end}#order-dialog .table-wrap td:last-child button+button{margin-left:4px}#order-dialog .table-wrap th{white-space:normal}#order-dialog #order-rows td:first-child{overflow-wrap:anywhere;min-width:120px}@media(max-width:820px){#order-dialog .order-fields{grid-template-columns:1fr 1fr}}@media(max-width:500px){#order-dialog .order-fields{grid-template-columns:1fr}}

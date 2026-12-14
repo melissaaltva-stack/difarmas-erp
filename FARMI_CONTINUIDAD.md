@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.5b, interfaz de órdenes de compra (14 diciembre 2026)
+
+- Motor órdenes [CI 49342627114](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49342627114) en ejecución al consultar. Base 4da48fabe745597bf73af4506eb1fe48afc4b04f, rama desktop/farmi-native-windows. Ventana independiente en Compras con buscadores, líneas de catálogo, cantidad/costo/ISV, totales, entrega/pago/notas, historial filtrable, detalle y cancelación explícita sin recepción. Edge crea orden 169 L, quita/reagrega línea, consulta/cancela y verifica saldos intactos. Nuevo CI pendiente. No cambia motor SQL. Recepción vinculada, solicitud de cotización, productos no registrados e impresión pendientes. No usar compra directa como recepción de orden. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.5a, motor de órdenes de compra (14 diciembre 2026)
 
 - Primera recepción [CI 49337395978](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49337395978) aprobado completo. Base b5c725c06520c8ea11dcfbe9fa2db901a32eb05b, rama desktop/farmi-native-windows. Módulo aditivo SQL/HTTP para crear orden confirmada con proveedor activo y hasta 20 productos distintos, fecha prevista, notas, forma de pago, ISV y total servidor; estructura existente purchaseLogistics/procurement. Consulta, detalle y cancelación de órdenes nativas sin recepción, solo cuenta administrativa y revisión. Commit solo planning, sin stock, compra ni deuda. Fixture sintético 169 L, aislamiento, rechazo y cancelación con rollback. CI pendiente; interfaz y recepción vinculada pendientes, también solicitudes, productos no registrados e impresión. Producción, Testing y piloto Docker intactos.
