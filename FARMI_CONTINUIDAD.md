@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.5c.1, recepción completa vinculada (14 diciembre 2026)
+
+- Motor órdenes [CI 49342627114](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49342627114) aprobado completo; interfaz CI 49343075453 SQL aprobado, Edge pendiente al consultar. Base a5a39cffa59af1a5c07de78b02bb270610399e8d, rama desktop/farmi-native-windows. Nuevo motor SQL/HTTP de recepción completa de orden nativa confirmada, 1–20 productos FEFO activos, hasta 40 lotes, seis meses mínimos, precios/cantidades/ISV/pago de orden, datos factura y lotes aportados. Dos commits centrales en misma transacción atómica para preparar factura y conciliar recepción, estado Recibida, compra/deuda/lotes/Kardex. Pruebas SQL sintéticas por 169 L, stock 12/7, costo 11.67/22.14, deuda, duplicidad, parcial/exceso, permiso/aislamiento y rollback. CI pendiente. UI/HTTP específicos pendientes. No recibe productos sin FEFO (historial de orden bloquea activación inicial), ni parcial ni cambios de precios; requiere etapa posterior. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.5b, interfaz de órdenes de compra (14 diciembre 2026)
 
 - Motor órdenes [CI 49342627114](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49342627114) en ejecución al consultar. Base 4da48fabe745597bf73af4506eb1fe48afc4b04f, rama desktop/farmi-native-windows. Ventana independiente en Compras con buscadores, líneas de catálogo, cantidad/costo/ISV, totales, entrega/pago/notas, historial filtrable, detalle y cancelación explícita sin recepción. Edge crea orden 169 L, quita/reagrega línea, consulta/cancela y verifica saldos intactos. Nuevo CI pendiente. No cambia motor SQL. Recepción vinculada, solicitud de cotización, productos no registrados e impresión pendientes. No usar compra directa como recepción de orden. Producción, Testing y piloto Docker intactos.

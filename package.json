@@ -53,7 +53,9 @@
     "native:initial-purchase-prepare": "node native/launcher.mjs initial-purchase-prepare",
     "native:initial-purchase-smoke": "node native/launcher.mjs initial-purchase-smoke",
     "native:purchase-order-prepare": "node native/launcher.mjs purchase-order-prepare",
-    "native:purchase-order-smoke": "node native/launcher.mjs purchase-order-smoke"
+    "native:purchase-order-smoke": "node native/launcher.mjs purchase-order-smoke",
+    "native:order-receipt-prepare": "node native/launcher.mjs order-receipt-prepare",
+    "native:order-receipt-smoke": "node native/launcher.mjs order-receipt-smoke"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
