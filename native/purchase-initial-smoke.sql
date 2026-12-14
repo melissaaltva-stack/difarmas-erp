@@ -3,7 +3,7 @@ do $test$
 declare a uuid:='a6500000-0000-4000-8000-000000000014';d text:=repeat('9',64);h text:='scrypt-v1$'||repeat('a',32)||'$'||repeat('b',128);
  fields jsonb:='{"code":"FIRST-A","name":"Producto ficticio A","laboratory":"Lab","category":"Prueba","presentation":"Caja","minStock":2,"cost":10,"retail":16.67,"wholesale":12.5,"taxRate":0}';
  supplier_fields jsonb:='{"code":"FIRST-SUP","name":"Proveedor ficticio","phone":"","rtn":"","email":"","address":"","active":true}';
- invoice_fields jsonb; item_a jsonb; item_b jsonb; product_a bigint; product_b bigint; purchase_id bigint; supplier_id bigint; v uuid; old_v uuid; pv timestamptz; old_pv timestamptz; r jsonb; snapshot jsonb; own_snapshot jsonb; audit_count bigint; today date:=(clock_timestamp() at time zone 'UTC')::date;
+ invoice_fields jsonb; candidate jsonb; tampered jsonb; fresh_lot jsonb; fresh_move jsonb; next_products jsonb; item_a jsonb; item_b jsonb; product_a bigint; product_b bigint; purchase_id bigint; supplier_id bigint; v uuid; old_v uuid; pv timestamptz; old_pv timestamptz; r jsonb; snapshot jsonb; own_snapshot jsonb; audit_count bigint; today date:=(clock_timestamp() at time zone 'UTC')::date;
 begin
  begin
   raise notice 'FARMI_LOT_PHASE: initial_fixture';
@@ -27,6 +27,33 @@ begin
   select count(*) into audit_count from private.farmi_inventory_audit;
   -- Without a real invoice, FEFO activation remains forbidden even with inventory permission.
   if private.farmi_native_first_receipt_ok(snapshot,own_snapshot,jsonb_build_object('products',snapshot->'products','fefoProductIds',coalesce(snapshot->'fefoProductIds','[]')||jsonb_build_array(product_a)),'{"farmi_active":true,"farmi_role":"Administrador"}',to_jsonb(product_a)) then raise exception 'Unlinked activation allowed';end if;
+  -- Exercise the adapted core validator independently of the HTTP/RPC engine.
+  raise notice 'FARMI_LOT_PHASE: initial_guard_tampering';
+  fresh_lot:=jsonb_build_object('id','first-negative-lot','productId',product_a,'lotCode','TEST-LINK','expiry',(today+60)::text,'receivedAt',clock_timestamp()::text,'supplier','Proveedor ficticio','unitCost',13,'quantityReceived',5,'quantityRemaining',5,'sourceReference','12345','opening',false);
+  fresh_move:=jsonb_build_object('id','first-negative-kardex','lotId','first-negative-lot','productId',product_a,'productName','Producto ficticio A','lotCode','TEST-LINK','expiry',(today+60)::text,'type','Compra','quantity',5,'stockBefore',0,'stockAfter',5,'unitCost',13,'reference','12345','date',clock_timestamp()::text);
+  select jsonb_agg(case when x->'id'=to_jsonb(product_a) then x||'{"stock":5,"cost":13}'::jsonb else x end order by ord) into next_products from jsonb_array_elements(snapshot->'products') with ordinality t(x,ord);
+  candidate:=jsonb_build_object('products',next_products,'fefoProductIds',coalesce(snapshot->'fefoProductIds','[]')||jsonb_build_array(product_a),'inventoryLots',coalesce(snapshot->'inventoryLots','[]')||jsonb_build_array(fresh_lot),'lotKardex',coalesce(snapshot->'lotKardex','[]')||jsonb_build_array(fresh_move),'purchases',coalesce(own_snapshot->'purchases','[]')||jsonb_build_array(jsonb_build_object('id',12345,'supplier','Proveedor ficticio','invoiceNumber','TEST-LINK','total',65,'paymentMethod','Transferencia')),'purchaseCostHistory',coalesce(own_snapshot->'purchaseCostHistory','[]')||jsonb_build_array(jsonb_build_object('id',12346,'purchaseId',12345,'productId',product_a,'supplier','Proveedor ficticio','unitCost',13,'quantity',5)));
+  if private.farmi_native_first_receipt_ok(snapshot,own_snapshot,candidate,'{"farmi_active":true,"farmi_role":"Administrador"}',to_jsonb(product_a)) is distinct from true then raise exception 'Positive guard fixture rejected';end if;
+  perform private.farmi_validate_fefo(own_snapshot,candidate,'{"farmi_active":true,"farmi_role":"Administrador"}');
+  if private.farmi_native_first_receipt_ok(snapshot,own_snapshot,candidate,'{"farmi_active":true,"farmi_role":"Solo lectura"}',to_jsonb(product_a)) is distinct from false then raise exception 'Unauthorized guard allowed';end if;
+  tampered:=jsonb_set(candidate,array['inventoryLots',jsonb_array_length(coalesce(snapshot->'inventoryLots','[]'))::text,'sourceReference'],'"OTHER"');
+  begin
+   perform private.farmi_validate_fefo(own_snapshot,tampered,'{"farmi_active":true,"farmi_role":"Administrador"}');
+   raise exception 'Tampered lot reference accepted';
+  exception when sqlstate '22023' then null;
+  end;
+  tampered:=jsonb_set(candidate,array['lotKardex',jsonb_array_length(coalesce(snapshot->'lotKardex','[]'))::text,'reference'],'"OTHER"');
+  begin
+   perform private.farmi_validate_fefo(own_snapshot,tampered,'{"farmi_active":true,"farmi_role":"Administrador"}');
+   raise exception 'Tampered Kardex reference accepted';
+  exception when sqlstate '22023' then null;
+  end;
+  tampered:=jsonb_set(candidate,array['purchaseCostHistory',jsonb_array_length(coalesce(own_snapshot->'purchaseCostHistory','[]'))::text,'quantity'],'4');
+  begin
+   perform private.farmi_validate_fefo(own_snapshot,tampered,'{"farmi_active":true,"farmi_role":"Administrador"}');
+   raise exception 'Tampered receipt quantity accepted';
+  exception when sqlstate '22023' then null;
+  end;
   execute 'set local role farmi_native_auth_gateway';
   raise notice 'FARMI_LOT_PHASE: initial_reject';
   if farmi_native_auth.purchase_receive_initial(d,v,pv,jsonb_set(invoice_fields,'{items,1,purchaseTaxRate}','12')) is distinct from '{"invalid":true}'::jsonb then raise exception 'Unsupported tax accepted';end if;

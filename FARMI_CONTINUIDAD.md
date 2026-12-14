@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.4f.2, interfaz primera recepción (14 diciembre 2026)
+
+- Motor primera recepción [CI 49336693343](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49336693343) aprobado completo. Base 7c890a6025b0b0caa6ca72bacc0aefaed80d2a17, rama desktop/farmi-native-windows. Nueva compra acepta producto FEFO activo o elegible nuevo; aviso de activación y ruta receive-initial al incluir cualquier producto nuevo, incluso sin impuesto/descuento. Edge verifica compra mixta L111, stock 5/12 y costos 13/22.50, historia y Kardex Compra único, sin apertura. Pruebas SQL adicionales del validador con candidato válido y alteraciones de referencias de lote/Kardex y cantidad de historial, permisos. CI pendiente, no modifica motores ni manifiestos. Producto debe existir en catálogo y no tener historial. Próximo: órdenes de compra tras revalidación; producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.4f.1, primera recepción directa FEFO (14 diciembre 2026)
 
 - ISV/descuento [CI 49335869631](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49335869631) aprobado completo. Base 02d2c8bd3b559b5e020c83e99ec71d73515c310c, rama desktop/farmi-native-windows. Módulo nativo aditivo adapta dos condiciones exactas de validador FEFO instalado con función privada que prueba stock cero sin historial, permisos inventario/compras, factura real, lotes Compra y conciliación de referencias/cantidad/costo; ningún bypass por parámetro de sesión, no apertura ficticia. Ruta receive-initial y motor priced adaptado, una transacción con activación FEFO, fixture rollback mixto y regresión de lotes y compra priced después de instalar. CI pendiente. Integración UI/HTTP y pruebas negativas adicionales del validador pendientes; no uso real. Testing, Producción y piloto Docker intactos.
