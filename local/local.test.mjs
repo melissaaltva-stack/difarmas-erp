@@ -27,3 +27,21 @@ test('plan immutable and detects tampering',()=>{
  writeFileSync(migration,'select 2;');assert.throws(()=>prepare(root),/alteradas/);assert.equal(readFileSync(migration,'utf8'),'select 2;');
  }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+test('pilot registry migration holds the lock until the trigger is installed', () => {
+ const root = mkdtempSync(join(tmpdir(), 'farmi-registry-'));
+ try {
+  const file = 'supabase/migrations/20261201000400_global_invoice_registry.sql';
+  const sql = readFileSync(file, 'utf8');
+  mkdirSync(join(root,'local'));
+  mkdirSync(join(root,'supabase','migrations'), {recursive:true});
+  writeFileSync(join(root,file),sql);
+  writeFileSync(join(root,'local','config.toml'),'project_id="farmi-local-pilot"');
+  writeFileSync(join(root,'local','migration-plan.json'),JSON.stringify({version:2,files:[file]}));
+  const dir = prepare(root);
+  const generated = readFileSync(join(dir,'supabase','migrations','20261214000001_global_invoice_registry.sql'),'utf8');
+  assert.match(generated,/^BEGIN;\s+[\s\S]*lock table public\.erp_state[\s\S]*create trigger farmi_enforce_invoice_registry[\s\S]*COMMIT;\s*$/i);
+  assert.equal(readFileSync(join(root,file),'utf8'),sql);
+  assert.equal(prepare(root),dir);
+ } finally { rmSync(root, {recursive:true,force:true}); }
+});

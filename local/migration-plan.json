@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "sourceCommit": "61a6f92835dfbf0bdde6e2d24ac41320f62b70a9",
   "files": [
     "supabase/migrations/202610170001_erp_state.sql",

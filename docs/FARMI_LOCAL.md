@@ -4,7 +4,7 @@
 
 ## Primera instalación (requiere internet)
 
-1. Instalar Git, Node.js 22 LTS, Docker Desktop con WSL2 y Supabase CLI compatible con PostgreSQL 17 (verificar git --version, node --version, docker info y supabase --version).
+1. Instalar Git, Node.js 22 LTS (22.12 o superior), Docker Desktop con WSL2 y Supabase CLI 2.122.1 con PostgreSQL 17 (verificar git --version, node --version, docker info y supabase --version).
 2. Clonar una carpeta independiente, nunca reutilizar la carpeta del ERP Online:
 
 ```powershell
@@ -15,7 +15,7 @@ npm run local:test
 npm run local:prepare
 ```
 
-La instalación del piloto usa npm 11 solo para este proyecto. No cambia la instalación global de npm.
+La instalación del piloto usa npm 11.21.3 con las versiones de package-lock.json y reinstala solo las dependencias en node_modules de esta copia. No cambia la instalación global de npm.
 
 3. Mantener el equipo aislado de redes no confiables y bloquear en firewall el acceso entrante a puertos Docker/Supabase y 4175. No autorizar redes públicas. La CLI puede publicar puertos en otras interfaces; localhost en el navegador no protege por sí solo todos los servicios.
 4. Abrir Docker Desktop, ejecutar npm run local:start (o local/INICIAR_FARMI_LOCAL.cmd). Primera vez descarga imágenes. Mantener consola abierta.

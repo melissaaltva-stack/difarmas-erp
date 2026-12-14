@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:browser": "playwright test",
-    "local:install": "npx --yes npm@11 install --no-audit --no-fund --loglevel=verbose",
+    "local:install": "npx --yes npm@11.21.3 ci --no-audit --no-fund",
     "local:prepare": "node scripts/farmi-local.mjs prepare",
     "local:start": "node scripts/farmi-local.mjs start",
     "local:admin": "node scripts/farmi-local.mjs admin",

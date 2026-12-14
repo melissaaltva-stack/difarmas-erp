@@ -23,12 +23,19 @@ function safeSource(root,path) {
  if(rel.startsWith('..'+sep)||isAbsolute(rel))throw new Error('Ruta SQL fuera del repositorio');
  return readFileSync(abs);
 }
+// Supabase CLI can execute each statement separately. The registry must
+// hold its ERP lock through the backfill and trigger creation in one transaction.
+function pilotSql(root, path) {
+ const raw = safeSource(root, path);
+ if (path !== 'supabase/migrations/20261201000400_global_invoice_registry.sql') return raw;
+ return Buffer.concat([Buffer.from('BEGIN;\n'), raw, Buffer.from('\nCOMMIT;\n')]);
+}
 export function prepare(root) {
  const plan=JSON.parse(readFileSync(join(root,'local','migration-plan.json'),'utf8'));
  if(!Array.isArray(plan.files)||new Set(plan.files).size!==plan.files.length)throw new Error('Plan duplicado o invalido');
  const dir=join(root,'.farmi-local'),sup=join(dir,'supabase'),migrations=join(sup,'migrations');
  const config=readFileSync(join(root,'local','config.toml'));
- const files=plan.files.map((p,i)=>({name:'20261214'+String(i+1).padStart(6,'0')+'_'+p.split('/').pop().replace(/^\d+_/,''),data:safeSource(root,p)}));
+ const files=plan.files.map((p,i)=>({name:'20261214'+String(i+1).padStart(6,'0')+'_'+p.split('/').pop().replace(/^\d+_/,''),data:pilotSql(root,p)}));
  const manifest=JSON.stringify({version:plan.version,config:sha(config),files:files.map(x=>({name:x.name,sha256:sha(x.data)}))},null,2)+'\n';
  const marker=join(dir,'manifest.json');
  if(existsSync(dir)){
