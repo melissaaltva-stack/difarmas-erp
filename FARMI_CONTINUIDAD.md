@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.5f.3a, motor de vinculación explícita (14 diciembre 2026)
+
+- Revalidación N03.5f.2 [CI 49350763667](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49350763667) aprobada. Base 3348caee3843d51c05b45a721ddc30402a414a95. Módulo aditivo SQL/HTTP vincula línea manual de solicitud abierta a producto existente compatible (nombre y concentración concatenados en nombre de catálogo, presentación, laboratorio, unidad exactos salvo mayúsculas/espacios externos), exige revisiones y rol administrador, rechaza coincidencias ambiguas, conserva UUID, descripción original, cantidad, ISV y ofertas; no cambia inventario. Fixture sintético vincula producto registrado con stock cero y convierte oferta de L201 sin movimientos. CI pendiente, no se declara aprobado. Alta separada con catálogo existente; interfaz de vinculación, prueba HTTP específica, unidades distintas de las admitidas por catálogo nativo y primera recepción mediante orden siguen pendientes. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — revalidación N03.5f.2 (14 diciembre 2026)
 
 - Motor manual [CI 49349334338](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49349334338) aprobado. Interfaz [CI 49349734515](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49349734515): pruebas SQL aprobadas; Edge falló por selector de Presentación ambiguo entre formulario manual y catálogo. Corrección `6618c6643cf62af4bb2fb9f6fe605d22d4b3e42e` limita todos los campos y el botón Añadir al diálogo manual, sin alterar motor ni interfaz. Revalidación pendiente. No declarar N03.5f.2 aprobada en Edge hasta verificar resultado. Próxima fase N03.5f.3: vinculación explícita con producto compatible existente o alta separada con stock cero, preservando UUID de línea y ofertas; impedir conversión mientras quede una línea sin vínculo. Primera recepción por orden sigue pendiente. Producción, Testing y piloto Docker sin cambios.
