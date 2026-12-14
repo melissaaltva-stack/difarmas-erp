@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, lstatSync, realpath
 import { join, dirname, resolve, isAbsolute } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { PORT,HOST,OWNER,DATABASE,cleanEnv,verifyIdentity,readSchema,serverIdentitySql,postgresStartStdio,sha256 } from './native-lib.mjs';
+import { PORT,HOST,OWNER,DATABASE,cleanEnv,verifyIdentity,readSchema,serverIdentitySql,postgresStartStdio,sha256,syntheticSmokeDiagnostics } from './native-lib.mjs';
 const root=dirname(dirname(fileURLToPath(import.meta.url)));
 const win=process.platform==='win32';
 const parent=win?process.env.LOCALAPPDATA:homedir();
@@ -19,12 +19,14 @@ const defaultBin=win?join(process.env.ProgramFiles||'C:\\Program Files','Postgre
 const bin=resolve(process.env.FARMI_PG_BIN||defaultBin);
 const env=cleanEnv();
 const command=process.argv[2]||'status';
-function run(name,args,{input,extraEnv={},allowed=[0],timeout=120000,stdio}={}){
+function run(name,args,{input,extraEnv={},allowed=[0],timeout=120000,stdio,syntheticDiagnostic=false}={}){
  const executable=join(bin,name+(win?'.exe':''));
  if(!existsSync(executable))throw new Error('No se encontró '+name+' de PostgreSQL 17. Instala los binarios oficiales.');
  const res=spawnSync(executable,args,{encoding:'utf8',input,env:{...env,...extraEnv},windowsHide:true,timeout,maxBuffer:16*1024*1024,...(stdio?{stdio}:{})});
  if(res.error||!allowed.includes(res.status)){
-  // Errors may include local data: never print SQL, passwords, or subprocess stderr.
+  // Detailed diagnostics are only enabled for the explicit, synthetic hosted CI fixture.
+  if(syntheticDiagnostic&&name==='psql'&&process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'&&command==='lot-smoke')for(const line of syntheticSmokeDiagnostics(res.stderr))console.error(line);
+  // Normal local errors may include data: never print SQL, passwords, or raw subprocess stderr.
   throw new Error(name+' falló ('+(res.error?.code||res.status||'sin código')+'). Conserva la carpeta local y revisa postgres.log. No se reinicia ni elimina la base.');
  }
  return res;
@@ -68,9 +70,9 @@ function prepare(){
  writeFileSync(marker,JSON.stringify({kind:'FARMI_NATIVE_PILOT',version:1,port:PORT,owner:OWNER,database:DATABASE,plan:schema.hash},null,2)+'\n',{mode:0o600,flag:'wx'});
  return schema;
 }
-function psql(db,sql,{transaction=false}={}){
+function psql(db,sql,{transaction=false,syntheticDiagnostic=false}={}){
  if(!['postgres',DATABASE].includes(db))throw new Error('Base ajena al piloto');
- return run('psql',['-X','--no-password','-h',HOST,'-p',String(PORT),'-U',OWNER,'-d',db,'-v','ON_ERROR_STOP=1','-qAt',...(transaction?['--single-transaction']:[]),'-f','-'],{input:sql,extraEnv:{PGPASSWORD:readFileSync(secret,'utf8').trim(),PGCONNECT_TIMEOUT:'5'}}).stdout.trim();
+ return run('psql',['-X','--no-password','-h',HOST,'-p',String(PORT),'-U',OWNER,'-d',db,'-v','ON_ERROR_STOP=1','-qAt',...(syntheticDiagnostic?['-v','VERBOSITY=verbose','-v','SHOW_CONTEXT=always']:[]),...(transaction?['--single-transaction']:[]),'-f','-'],{input:sql,syntheticDiagnostic,extraEnv:{PGPASSWORD:readFileSync(secret,'utf8').trim(),PGCONNECT_TIMEOUT:'5'}}).stdout.trim();
 }
 function identity(){
  const result=psql('postgres',serverIdentitySql);
@@ -303,7 +305,7 @@ function lotPrepare(){
  lotValidate();console.log('Apertura de lotes y consulta de Kardex preparadas.');
 }
 function lotSmoke(){
- serviceCheck();lotValidate();psql(DATABASE,readFileSync(join(root,'native','lot-opening-smoke.sql'),'utf8'),{transaction:true});console.log('Apertura, stock, Kardex, permisos y auditoría verificados con rollback.');
+ serviceCheck();lotValidate();psql(DATABASE,readFileSync(join(root,'native','lot-opening-smoke.sql'),'utf8'),{transaction:true,syntheticDiagnostic:process.argv.includes('--synthetic-ci-diagnostic')&&process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'});console.log('Apertura, stock, Kardex, permisos y auditoría verificados con rollback.');
 }
 async function main(){
  switch(command){case 'start':start();break;case 'status':status();break;case 'stop':stop();break;case 'smoke':smoke();break;case 'auth-prepare':authPrepare();break;case 'auth-smoke':authSmoke();break;case 'auth-service-prepare':servicePrepare();break;case 'auth-admin':await createAdmin();break;case 'auth-serve':serveAuth();break;case 'ui-prepare':uiPrepare();break;case 'ui-smoke':uiSmoke();break;case 'ui-serve':serveAuth(true);break;case 'inventory-search-prepare':inventorySearchPrepare();break;case 'inventory-search-smoke':inventorySearchSmoke();break;case 'catalog-prepare':catalogPrepare();break;case 'catalog-smoke':catalogSmoke();break;case 'lot-prepare':lotPrepare();break;case 'lot-smoke':lotSmoke();break;default:throw new Error('Comando de piloto no reconocido.');}

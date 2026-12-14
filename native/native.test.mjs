@@ -28,3 +28,16 @@ test('daemon launch does not capture inheritable pipe handles; identity uses hos
  assert.match(serverIdentitySql,/host\(inet_server_addr\(\)\)/);
  assert.doesNotMatch(serverIdentitySql,/inet_server_addr\(\)::text/);
 });
+
+test('synthetic diagnostics retain checkpoint and SQL error but omit raw statements and detail',async()=>{
+ const {syntheticSmokeDiagnostics}=await import('./native-lib.mjs');
+ const out=syntheticSmokeDiagnostics([
+  'psql:<stdin>:44: NOTICE:  00000: FARMI_LOT_PHASE: commit_opening',
+  'psql:<stdin>:44: ERROR:  22023: Invalid lot record',
+  'DETAIL: private fixture value',
+  'STATEMENT: select secret from test',
+  'CONTEXT: PL/pgSQL function private.farmi_validate_fefo(jsonb,jsonb,jsonb) line 19 at RAISE'
+ ].join('\n'));
+ assert.deepEqual(out,['Lot smoke phase: commit_opening','Synthetic SQL error at line 44 [22023]: Invalid lot record','SQL context: private.farmi_validate_fefo(jsonb,jsonb,jsonb) line 19']);
+ assert.ok(!out.join(' ').includes('secret'));
+});

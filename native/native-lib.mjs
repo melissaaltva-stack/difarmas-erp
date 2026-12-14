@@ -39,3 +39,19 @@ insert into farmi_native.installation values(true,'${hash}',now());
 `;
  return {hash,sql,count:scripts.length};
 }
+
+export function syntheticSmokeDiagnostics(stderr){
+ const lines=String(stderr??'').split(/\r?\n/);
+ // Only diagnostic headers and explicit test checkpoints; never SQL, DETAIL, HINT,
+ // query text, credentials, or multiline context.
+ const out=[];
+ for(const line of lines){
+  const phase=line.match(/^psql:<stdin>:\d+: NOTICE:\s+(?:[0-9A-Z]{5}:\s+)?FARMI_LOT_PHASE: ([a-z0-9_]+)$/);
+  if(phase){out.push('Lot smoke phase: '+phase[1]);continue;}
+  const err=line.match(/^psql:<stdin>:(\d+): ERROR:\s+([0-9A-Z]{5}):\s+(.+)$/);
+  if(err)out.push('Synthetic SQL error at line '+err[1]+' ['+err[2]+']: '+err[3].slice(0,240));
+  const context=line.match(/^CONTEXT:\s+PL\/pgSQL function ([a-zA-Z0-9_.(),\s]+) line (\d+) at (?:SQL statement|assignment|RAISE|IF|PERFORM|RETURN|EXECUTE)/);
+  if(context)out.push('SQL context: '+context[1]+' line '+context[2]);
+ }
+ return out.slice(-20);
+}

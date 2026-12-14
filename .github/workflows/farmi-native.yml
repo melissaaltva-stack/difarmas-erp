@@ -56,7 +56,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node native/launcher.mjs lot-prepare
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node native/launcher.mjs lot-smoke
+          node native/launcher.mjs lot-smoke --synthetic-ci-diagnostic
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Install locked browser test dependencies
         run: npm run local:install

@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.2c.1, diagnóstico de fallo de apertura (14 diciembre 2026)
+
+- [CI 49326435133](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49326435133), job 151783438412: 8/8 unitarias, inicio/reinicio, autenticación, búsqueda, catálogo y preparación de lotes aprobados. lot-smoke falló psql código 3 sin error SQL visible, Edge omitido. Base 6691db376a1bf32fe111eb8eb821a2a99af642aa, rama desktop/farmi-native-windows. Se añade diagnóstico explícito y limitado a fixture sintético de runner hospedado (SQLSTATE, mensaje de error acotado, función/línea y checkpoints); prueba de filtrado. No se cambia lot-opening.sql ni su manifiesto, no se presume causa, no se implementan ajustes adicionales antes de corregir. Nuevo CI pendiente. Testing, Producción y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.2c, primera apertura de lote y Kardex (14 diciembre 2026)
 
 - N03.2b aprobado en [CI 49325441718](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49325441718): SQL, arranque, autenticación, alta/edición y Edge exitosos. Base 3aa46a2480682aafb1083e9aa8bd2fc360f616d1, rama desktop/farmi-native-windows. Módulo aditivo administrador-only para apertura única de un lote inicial en producto nuevo sin stock ni historial, cantidad entera, vencimiento vigente y motivo; costo del catálogo, revisión de inventario y commit central atómico con movimiento general, Kardex, FEFO y auditoría. Consulta de hasta 100 lotes/movimientos, API fija y diálogo. SQL rollback y Edge incorporados; nuevo CI pendiente. No permite ajustes generales, aperturas multilote, compras, ventas ni consumo FEFO desde UI. No es ERP completo. Testing, Producción y piloto Docker intactos.
