@@ -1,3 +1,16 @@
+## Farmi Local — fase L02, preparación y acceso al piloto 0.2 (14 de diciembre de 2026)
+
+Rama `local/farmi-windows`. Base L01 `1275f565`. Guía en [docs/FARMI_LOCAL.md](docs/FARMI_LOCAL.md). Solo datos ficticios. Ningún cambio en Testing, Producción, Vercel o autorizaciones fiscales.
+
+- Se corrigió la instalación tras el error interno de npm `edgesOut`. El nuevo `local/PREPARAR_FARMI_LOCAL.cmd` verifica el plan y usa npm 11.21.3 con `package-lock.json`. El arranque comprueba el motor Docker local. El navegador usa la configuración local y lee el inventario sin pedir la función compacta ausente.
+- El inicio real con Supabase CLI 2.122.1 detectó que la migración 6 necesitaba una transacción explícita. Se corrigió la copia generada sin cambiar el SQL original. Se habilitó el acceso con contraseña manteniendo cerrado el registro público. `npm run local:upgrade-plan` admite el plan anterior verificado con servicios detenidos. Solo actualiza los archivos generados. Prueba adicional con L01 y finales de línea LF y CRLF en entorno aislado.
+- La ejecución 49313487690 confirmó la persistencia y reveló consultas 404 a tienda y respaldos de nube. Se retiraron del piloto. En 49314188138 la prueba se detuvo en el menú Clientes. Se corrigió el recorrido del submenú.
+- [Ejecución 49314968722](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49314968722) sobre `31d00b883dd3cddce0d9bf0b24c61fd5538136cc` aprobada en 4 de 4 trabajos. Windows y Linux compilaron con Node 22, 6 de 6 pruebas sin omisiones y preparación mediante el archivo CMD en Windows. En Linux se probaron las 43 migraciones en PostgreSQL 17, los controles de acceso y bloqueo de CAI, Supabase en Docker, rechazo de autorregistro y administrador duplicado, guardado y conflicto de revisión. Tras detener y volver a iniciar con el lanzador, una sesión nueva de Chrome recuperó el mismo cliente y revisión, recargó, mostró la fila en Registros de clientes y cerró sesión sin errores HTTP ni de interfaz en ese recorrido.
+
+**Próximo trabajo.** Probar Docker Desktop y WSL2 en Windows con el motor local, verificar un reinicio sin internet y preparar un respaldo cifrado con restauración independiente. Mantener las pruebas en datos ficticios. La persistencia tras reiniciar Docker no demuestra recuperación desde un respaldo. Pendientes también paridad de módulos, impresión física, actualización firmada y evaluación antes de cualquier uso en red.
+
+---
+
 ## Farmi Local — fase L01, piloto independiente (14 diciembre 2026)
 
 - Base 61a6f92835dfbf0bdde6e2d24ac41320f62b70a9; rama local/farmi-windows. Build 49309234282 y SQL 49309234341 aprobados en rama fiscal; navegador pendiente. Se prepara piloto Windows con plan SQL cerrado, Supabase local/PostgreSQL 17, scripts de preparación/inicio/administrador/detención y guardas loopback/clave pública/CAI. No copia datos reales ni activa fiscal. Despliegue Vercel desactivado en rama y CI propio. Pendiente comprobar CI, instalar y validar Auth/Docker en Windows, respaldos, actualizador firmado, paridad de módulos y endurecimiento para LAN. No se modifica Testing/Producción.
