@@ -265,3 +265,7 @@ Caja piloto → Arqueo y cierre de turno compara saldo esperado y contado fictic
 ## N03.10e.3 — Comprobante de arqueo ficticio
 
 Historial de cierres → Ver cierre → Vista previa de arqueo → Imprimir arqueo piloto. Se vuelve a leer el cierre antes de cada impresión; si el registro ya no está en la página, actualizar historial. Impresión mediante diálogo estándar de Windows/Edge, sin validez fiscal. No acredita efectivo real. Prueba física pendiente.
+
+## N03.10f.1 — Cuentas por cobrar y pagar
+
+Consulta de saldos existentes por cuenta, con búsqueda, filtros, vencimientos y detalle de historial registrado. CxC incorpora notas de crédito/débito; excesos y pagos no conciliados se identifican para revisión. No crea ni modifica deudas, notas o abonos. Interfaz y pagos piloto pendientes.

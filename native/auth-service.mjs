@@ -131,6 +131,17 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     if(result.invalid){reply(res,400,{error:'Filtro inválido'});return;}
     reply(res,200,result);return;
    }
+   if(req.method==='POST'&&req.url==='/erp/finance/debts'&&typeof store.debtAccounts==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req);const page=v=>Number.isInteger(v)&&v>=0&&v<=1000000&&v%50===0;
+    if(!['receivable','payable'].includes(input.kind)||typeof input.query!=='string'||input.query.length>100||!['all','pending','overdue','settled','undated','review'].includes(input.status)||!page(input.offset)||!page(input.historyOffset)||(input.id!==null&&(!Number.isSafeInteger(input.id)||input.id<1))){reply(res,400,{error:'Consulta de cuentas inválida'});return;}
+    const result=await store.debtAccounts(hash,input.kind,input.query,input.status,input.offset,input.id,input.historyOffset);
+    if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    if(result.denied){reply(res,403,{error:'Operación no autorizada'});return;}
+    if(result.invalid){reply(res,400,{error:'Consulta inválida'});return;}
+    if(result.missing){reply(res,404,{error:'Cuenta no encontrada'});return;}
+    reply(res,200,result);return;
+   }
    if(req.method==='POST'&&req.url==='/erp/cash/closures'&&typeof store.cashClosures==='function'){
     const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
     const input=await body(req);

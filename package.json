@@ -98,7 +98,9 @@
     "native:cash-entries-prepare": "node native/launcher.mjs cash-entries-prepare",
     "native:cash-entries-smoke": "node native/launcher.mjs cash-entries-smoke",
     "native:cash-closing-prepare": "node native/launcher.mjs cash-closing-prepare",
-    "native:cash-closing-smoke": "node native/launcher.mjs cash-closing-smoke"
+    "native:cash-closing-smoke": "node native/launcher.mjs cash-closing-smoke",
+    "native:debt-accounts-prepare": "node native/launcher.mjs debt-accounts-prepare",
+    "native:debt-accounts-smoke": "node native/launcher.mjs debt-accounts-smoke"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",

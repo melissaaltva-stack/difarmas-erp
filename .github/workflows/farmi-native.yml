@@ -196,6 +196,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node native/launcher.mjs cash-closing-smoke --synthetic-ci-diagnostic
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node native/launcher.mjs debt-accounts-prepare
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node native/launcher.mjs debt-accounts-smoke --synthetic-ci-diagnostic
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node native/launcher.mjs offer-edit-smoke --synthetic-ci-diagnostic
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node native/launcher.mjs order-receipt-smoke --synthetic-ci-diagnostic
