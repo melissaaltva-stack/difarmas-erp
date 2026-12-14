@@ -94,3 +94,9 @@ python3 scripts/verify_backup_export.py copia.json --expected-checksum "$HASH" -
 ```
 
 Puede usarse con stdin descifrado siguiendo el procedimiento GPG anterior. Las ventas históricas sin correlativo o los registros huérfanos se rechazan para revisión; no se corrigen ni se borran automáticamente. No subir la copia a GitHub/chat.
+
+## Recuperación — restauración de estado comercial vinculado al fiscal (13 diciembre 2026)
+
+- Base daefad57db6803e257fcdbf932c54276073bc817; rama feat/qa-farmi-81-revalidation. Build 49181753296 y seguridad 49181753254 aprobados (verificador de manifiesto incluido); navegador en curso. Testing SELECT: 0 exportaciones actuales, 27 respaldos históricos, 24 correlativos, fiscal ausente, último automático fallido. Se amplía restauración sintética V2 del subconjunto fiscal: reconstruye estados ERP, inventario compartido, roles de cuentas ficticias existentes y registro, compara filas exactas, verifica lectura histórica por cada titular y denegación cruzada tras restaurar. Conserva triggers de integridad; auditoría generada por recuperación no se equipara a historial restaurado. El fixture conserva un hueco deliberado del monitor. No restaura Auth real, Storage, auditoría completa ni acredita recuperación comercial real. CI nuevo pendiente. No aplica cambios a Testing/producción. Requerida descarga actualizada por administrador y restauración independiente real.
+
+---
