@@ -1,0 +1,56 @@
+-- Synthetic one-product/two-lot credit receipt, rollback and guard checks.
+do $test$
+declare a uuid:='a6500000-0000-4000-8000-000000000010';d text:=repeat('1',64);h text:='scrypt-v1$'||repeat('a',32)||'$'||repeat('b',128);
+ fields jsonb:='{"code":"BUY-TEST","name":"Producto ficticio","laboratory":"Lab","category":"Prueba","presentation":"Caja","minStock":2,"cost":10,"retail":16.67,"wholesale":12.5,"taxRate":0}';
+ supplier_fields jsonb:='{"code":"BUY-SUP","name":"Proveedor ficticio","phone":"","rtn":"","email":"","address":"","active":true}';
+ purchase_fields jsonb; product_id bigint; supplier_id bigint; purchase_id bigint; v uuid; old_v uuid; pv timestamptz; old_pv timestamptz; r jsonb; snapshot jsonb; own_snapshot jsonb; audit_count bigint; today date:=(clock_timestamp() at time zone 'UTC')::date;
+begin
+ begin
+  raise notice 'FARMI_LOT_PHASE: purchase_fixture';
+  insert into auth.users(id,email,raw_app_meta_data) values(a,'native-buy-smoke@users.farmi.invalid','{"farmi_active":true,"farmi_role":"Administrador"}');
+  insert into farmi_native_auth.credentials(user_id,password_hash) values(a,h);
+  execute 'set local role farmi_native_auth_gateway';
+  perform farmi_native_auth.issue_session(a,h,d);
+  v:=(farmi_native_auth.catalog_detail(d,null)->>'revision')::uuid;
+  r:=farmi_native_auth.catalog_save(d,null,v,fields);product_id:=(r->>'id')::bigint;v:=(r->>'revision')::uuid;
+  r:=farmi_native_auth.lot_open(d,product_id,v,jsonb_build_object('quantity',7,'lotCode','OPENING','expiry',(today+180)::text,'reason','Apertura ficticia'));v:=(r->>'revision')::uuid;
+  pv:=(farmi_native_auth.directory_page(d,'suppliers','',0)->>'revision')::timestamptz;
+  r:=farmi_native_auth.directory_save(d,'suppliers',null,pv,supplier_fields);supplier_id:=(r->>'id')::bigint;pv:=(r->>'revision')::timestamptz;
+  purchase_fields:=jsonb_build_object('supplierId',supplier_id,'invoiceNumber','SYN-INV-01','paymentMethod','Crédito','dueDate',(today+30)::text,'unitCost',14,'lots',jsonb_build_array(jsonb_build_object('lotCode','BUY-A','expiry',(today+60)::text,'quantity',3),jsonb_build_object('lotCode','BUY-B','expiry',(today+90)::text,'quantity',2)));
+  execute 'reset role';
+  select state into snapshot from private.farmi_shared_inventory where singleton;
+  select state into own_snapshot from public.erp_state where user_id=a;
+  select count(*) into audit_count from private.farmi_inventory_audit;
+  execute 'set local role farmi_native_auth_gateway';
+  raise notice 'FARMI_LOT_PHASE: reject_purchase';
+  if farmi_native_auth.purchase_receive(repeat('0',64),product_id,v,pv,purchase_fields) is not null then raise exception 'Anonymous purchase accepted';end if;
+  if farmi_native_auth.purchase_receive(d,product_id,v,pv,purchase_fields||'{"unitCost":-1}') is distinct from '{"invalid":true}'::jsonb then raise exception 'Negative cost accepted';end if;
+  if farmi_native_auth.purchase_receive(d,product_id,v,pv,purchase_fields||'{"supplierId":1}') is distinct from '{"supplierMissing":true}'::jsonb then raise exception 'Unknown supplier accepted';end if;
+  if farmi_native_auth.purchase_receive(d,product_id,v,pv,jsonb_set(purchase_fields,'{lots,0,expiry}','"2000-01-01"')) is distinct from '{"expired":true}'::jsonb then raise exception 'Expired lot accepted';end if;
+  if farmi_native_auth.purchase_receive(d,product_id,v,pv,purchase_fields||'{"total":1}') is distinct from '{"invalid":true}'::jsonb then raise exception 'Client total accepted';end if;
+  execute 'reset role';
+  if (select state from private.farmi_shared_inventory where singleton) is distinct from snapshot or (select state from public.erp_state where user_id=a) is distinct from own_snapshot then raise exception 'Invalid purchase mutated data';end if;
+  execute 'set local role farmi_native_auth_gateway';
+  raise notice 'FARMI_LOT_PHASE: commit_purchase';
+  old_v:=v;old_pv:=pv;r:=farmi_native_auth.purchase_receive(d,product_id,v,pv,purchase_fields);
+  purchase_id:=(r->>'id')::bigint;v:=(r->>'revision')::uuid;pv:=(r->>'personalRevision')::timestamptz;
+  if purchase_id is null or v is null or pv is null or r->>'stock' is distinct from '12' or (r->>'averageCost')::numeric is distinct from 11.67 or (r->>'total')::numeric is distinct from 70 then raise exception 'Purchase failed';end if;
+  if farmi_native_auth.purchase_receive(d,product_id,old_v,old_pv,purchase_fields) is distinct from '{"conflict":true}'::jsonb then raise exception 'Stale receipt accepted';end if;
+  if farmi_native_auth.purchase_receive(d,product_id,v,pv,purchase_fields) is distinct from '{"duplicate":true}'::jsonb then raise exception 'Duplicate invoice accepted';end if;
+  r:=farmi_native_auth.lot_detail(d,product_id);
+  if jsonb_array_length(r->'lots')<>3 or jsonb_array_length(r->'kardex')<>3 or (r->>'stock')::numeric<>12 then raise exception 'Receipt lot reconciliation failed';end if;
+  execute 'reset role';
+  raise notice 'FARMI_LOT_PHASE: check_purchase_history';
+  select state into own_snapshot from public.erp_state where user_id=a;
+  if jsonb_array_length(own_snapshot->'purchases')<>1 or jsonb_array_length(own_snapshot->'purchaseCostHistory')<>2 or jsonb_array_length(own_snapshot->'payables')<>1 or (own_snapshot->'payables'->0->>'total')::numeric is distinct from 70 or own_snapshot->'payables'->0->'paid' is distinct from '0'::jsonb or own_snapshot->'payables'->0->'purchaseId' is distinct from to_jsonb(purchase_id) or (select count(*) from private.farmi_inventory_audit)<>audit_count+1 then raise exception 'Purchase history or payable mismatch';end if;
+  select state into snapshot from private.farmi_shared_inventory where singleton;
+  update auth.users as actor_account set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Solo lectura"}' where actor_account.id=a;
+  execute 'set local role farmi_native_auth_gateway';
+  if farmi_native_auth.purchase_receive(d,product_id,v,pv,purchase_fields) is distinct from '{"denied":true}'::jsonb then raise exception 'Read-only receipt accepted';end if;
+  execute 'reset role';
+  if (select state from private.farmi_shared_inventory where singleton) is distinct from snapshot or (select state from public.erp_state where user_id=a) is distinct from own_snapshot then raise exception 'Rejected receipt changed data';end if;
+  raise exception using errcode='P7777',message='Rollback synthetic data';
+ exception when sqlstate 'P7777' then null;
+ end;
+ if exists(select 1 from auth.users as actor_account where actor_account.id=a) or exists(select 1 from public.erp_state where user_id=a) then raise exception 'Synthetic purchase persisted';end if;
+end $test$;

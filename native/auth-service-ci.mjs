@@ -115,6 +115,26 @@ try{
   await page.getByLabel('Nombre del registro',{exact:true}).fill('Proveedor Edge ficticio');
   await page.getByRole('button',{name:'Guardar registro'}).click();
   await page.getByRole('cell',{name:'Proveedor Edge ficticio',exact:true}).waitFor();
+  // API-level purchase test; UI form is intentionally deferred.
+  const receiptLogin=await login(password);assert.equal(receiptLogin.status,200);
+  const receiptToken=(await receiptLogin.json()).access_token;
+  const receiptHeaders={Authorization:'Bearer '+receiptToken,'Content-Type':'application/json'};
+  const api=(path,body)=>fetch(base+path,{method:'POST',headers:receiptHeaders,body:JSON.stringify(body)});
+  const inventoryPage=await (await api('/erp/inventory/search',{offset:0,query:'EDGE-NATIVE-001',stock:'all'})).json();
+  const product=inventoryPage.products[0];
+  const lotView=await (await api('/erp/lot/detail',{id:product.id})).json();
+  const vendors=await (await api('/erp/directory/page',{kind:'suppliers',query:'EDGE-SUPPLIER',offset:0})).json();
+  const purchaseBody={id:product.id,revision:lotView.revision,personalRevision:vendors.revision,fields:{supplierId:vendors.records[0].id,invoiceNumber:'EDGE-BUY-001',paymentMethod:'Transferencia',dueDate:'',unitCost:14,lots:[{lotCode:'EDGE-BUY-A',expiry:new Date(Date.now()+60*86400000).toISOString().slice(0,10),quantity:2},{lotCode:'EDGE-BUY-B',expiry:new Date(Date.now()+90*86400000).toISOString().slice(0,10),quantity:3}]}};
+  const receipt=await api('/erp/purchase/receive',purchaseBody);assert.equal(receipt.status,200);
+  const receiptData=await receipt.json();assert.equal(receiptData.stock,11);assert.equal(receiptData.averageCost,11.82);assert.equal(receiptData.total,70);
+  assert.equal((await api('/erp/purchase/receive',purchaseBody)).status,409);
+  assert.equal((await fetch(base+'/auth/logout',{method:'POST',headers:receiptHeaders})).status,200);
+  await page.getByRole('button',{name:'Inventario',exact:true}).click();
+  await page.getByRole('row').filter({hasText:'Producto Edge editado'}).getByRole('cell',{name:'11',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Lotes',exact:true}).click();
+  await page.getByRole('cell',{name:'EDGE-BUY-A',exact:true}).first().waitFor();
+  await page.getByRole('cell',{name:'EDGE-BUY-B',exact:true}).first().waitFor();
+  await page.getByRole('button',{name:'Cerrar',exact:true}).click();
   await page.getByRole('button',{name:'Cerrar sesión'}).click();
   await page.getByRole('heading',{name:'Iniciar sesión'}).waitFor();
   assert.equal(external.length,0,'Unexpected external request');assert.equal(errors.length,0,'Browser errors');
