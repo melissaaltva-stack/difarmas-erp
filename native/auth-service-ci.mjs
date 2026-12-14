@@ -33,6 +33,11 @@ try{
  const search=(headers,body)=>fetch(base+'/erp/inventory/search',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)});
  assert.equal((await search({}, {offset:0,query:'',stock:'all'})).status,401);
  const found=await search(head2,{offset:0,query:'sintético',stock:'low'});assert.equal(found.status,200);assert.equal((await found.json()).total,0);
+ const draftFields={rtn:'00000000000000',cai:'XXXXXX-XXXXXX-XXXXXX-XXXXXX-XXXXXX-XX',series:'998-998-01',rangeStart:'00000001',rangeEnd:'00000100',nextNumber:'00000001',expiry:new Date(Date.now()+30*86400000).toISOString().slice(0,10)};
+ const fiscal=(headers,fields)=>fetch(base+'/erp/fiscal/draft-check',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({fields})});
+ assert.equal((await fiscal({},draftFields)).status,401);
+ const draftResponse=await fiscal(head2,draftFields);assert.equal(draftResponse.status,200);const draft=await draftResponse.json();assert.equal(draft.issuanceEnabled,false);assert.equal(draft.authorized,false);assert.equal(draft.remaining,100);
+ assert.equal((await fiscal(head2,{...draftFields,nextNumber:'00000101'})).status,400);
  assert.equal((await search(head2,{offset:1,query:'',stock:'all'})).status,400);
  assert.equal((await search(head2,{offset:0,query:'',stock:'invalid'})).status,400);
  assert.equal((await fetch(base+'/auth/logout',{method:'POST',headers:head2})).status,200);
@@ -832,7 +837,7 @@ try{
   const ciToken=(await ciLogin.json()).access_token;
   const ciHeaders={Authorization:'Bearer '+ciToken,'Content-Type':'application/json'};
   const ciApi=(path,body)=>fetch(base+path,{method:'POST',headers:ciHeaders,body:JSON.stringify(body)});
-  const ciPreviewResponse=await ciApi('/erp/pos/preview',{revision:null,items:[{productId:product.id,quantity:2,priceMode:'wholesale'}]});assert.equal(ciPreviewResponse.status(),200);
+  const ciPreviewResponse=await ciApi('/erp/pos/preview',{revision:null,items:[{productId:product.id,quantity:2,priceMode:'wholesale'}]});assert.equal(ciPreviewResponse.status,200);
   const ciPreview=await ciPreviewResponse.json();
   const settled=spawnSync(process.execPath,['native/launcher.mjs','sales-ci-record','--synthetic-ci-sales'],{env,encoding:'utf8',timeout:120000,windowsHide:true,input:JSON.stringify({token:ciToken,revision:ciPreview.revision,operation:randomUUID(),productId:product.id,total:ciPreview.total})});
   assert.equal(settled.status,0,'Synthetic sale settlement failed');

@@ -131,6 +131,17 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     if(result.invalid){reply(res,400,{error:'Filtro inválido'});return;}
     reply(res,200,result);return;
    }
+   if(req.method==='POST'&&req.url==='/erp/fiscal/draft-check'&&typeof store.fiscalDraft==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req);
+    if(!input.fields||typeof input.fields!=='object'||Array.isArray(input.fields)){reply(res,400,{error:'Borrador inválido'});return;}
+    const result=await store.fiscalDraft(hash,input.fields);
+    if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    if(result.denied){reply(res,403,{error:'Operación no autorizada'});return;}
+    if(result.invalid){reply(res,400,{error:'Campo fiscal inválido',field:result.field});return;}
+    if(result.expired||result.exhausted||result.sequenceConflict){reply(res,409,{error:result.expired?'Fecha límite vencida':result.exhausted?'Rango agotado':'Correlativo ya utilizado o anterior al registro',minimumNext:result.minimumNext});return;}
+    reply(res,200,result);return;
+   }
    if(req.method==='POST'&&req.url==='/erp/pos/history'&&typeof store.salesHistory==='function'){
     const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
     const input=await body(req);

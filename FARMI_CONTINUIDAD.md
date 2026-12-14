@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.9h.1, validador de borrador fiscal (14 diciembre 2026)
+
+- CI integración 49387154985 falló por TypeError ciPreviewResponse.status is not a function en Edge; corregido uso de propiedad fetch. CI impresión 49387761298 en curso. Nuevo módulo SQL/HTTP de solo consulta para administrador: formato de RTN/CAI/serie según reglas históricas de Farmi, rango de 8 dígitos, correlativo dentro del rango, fecha válida y no vencida en Honduras, registro global (representaciones con/sin separador), agotamiento y vista previa del número. No guarda datos, no reserva correlativos, no emite documentos ni confirma autorización del SAR; el número de vista previa es solo informativo. Pruebas sintéticas de fechas, rango, duplicidad, agotamiento, permisos, no mutación y rollback, prueba HTTP. CI pendiente; siguiente interfaz de configuración de borrador y verificación fiscal formal. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.9g, comprobante no fiscal de venta piloto (14 diciembre 2026)
 
 - CI redondeo 49386575859 e historial 49386878404 aprobados. Integración de cobro 49387154985 en Edge al consultar. Se corrige uso de Response.status en la prueba fetch (propiedad, no método). Desde Historial → Ver venta piloto → Imprimir comprobante piloto, nueva vista previa carta de venta guardada; reconsulta autorizada por id al abrir e imprimir, comparación exacta del documento, conciliación de centavos por línea y totales, referencia/pago ficticios, advertencia NO FISCAL destacada. Usa hoja de impresión comercial aislada, diálogo estándar del navegador, no emite ni altera ventas, inventario ni caja. Edge verifica vista previa y contenido de impresión mediante stub y limpieza de hoja. Nueva CI pendiente, impresión física pendiente, Cobrar real deshabilitado. Producción, Testing y piloto Docker intactos.

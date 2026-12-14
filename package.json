@@ -84,7 +84,9 @@
     "native:trial-rounding-prepare": "node native/launcher.mjs trial-rounding-prepare",
     "native:trial-rounding-smoke": "node native/launcher.mjs trial-rounding-smoke",
     "native:sales-history-prepare": "node native/launcher.mjs sales-history-prepare",
-    "native:sales-history-smoke": "node native/launcher.mjs sales-history-smoke"
+    "native:sales-history-smoke": "node native/launcher.mjs sales-history-smoke",
+    "native:fiscal-draft-prepare": "node native/launcher.mjs fiscal-draft-prepare",
+    "native:fiscal-draft-smoke": "node native/launcher.mjs fiscal-draft-smoke"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
