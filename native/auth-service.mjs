@@ -35,6 +35,22 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     res.writeHead(200,{'Content-Type':asset.type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",'Referrer-Policy':'no-referrer'});
     res.end(asset.content);return;
    }
+   if(req.method==='POST'&&['/erp/lot/detail','/erp/lot/open'].includes(req.url)&&typeof store.lotDetail==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req);
+    if(!Number.isSafeInteger(input.id)||input.id<=0){reply(res,400,{error:'Producto inválido'});return;}
+    let result;
+    if(req.url.endsWith('/detail'))result=await store.lotDetail(hash,input.id);
+    else{
+     if(typeof input.revision!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(input.revision)||!input.fields||typeof input.fields!=='object'||Array.isArray(input.fields)){reply(res,400,{error:'Datos inválidos'});return;}
+     result=await store.lotOpen(hash,input.id,input.revision,input.fields);
+    }
+    if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    for(const [key,status,message] of [['denied',403,'Operación no autorizada'],['missing',404,'Producto no encontrado'],['conflict',409,'El inventario cambió. Vuelve a abrir el producto.'],['notEligible',409,'El producto ya tiene existencias o historial. No se puede repetir la apertura.'],['expired',400,'El lote está vencido'],['invalid',400,'Datos de lote inválidos']]){
+     if(result[key]){reply(res,status,{error:message});return;}
+    }
+    reply(res,200,result);return;
+   }
    if(req.method==='POST'&&['/erp/catalog/detail','/erp/catalog/save'].includes(req.url)&&typeof store.catalogDetail==='function'){
     const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
     const input=await body(req);

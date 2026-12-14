@@ -2,7 +2,7 @@
 // Access token lives only in this page's memory. Never localStorage, URL or logs.
 let token=null,offset=0,total=0,busy=false,query='',stock='all',generation=0;
 const $=id=>document.getElementById(id);
-let canEdit=false,editing=null,opening=false,saving=false;
+let canEdit=false,editing=null,opening=false,saving=false,lotContext=null;
 const textFields=['code','name','laboratory','category','presentation'],numberFields=['minStock','cost','retail','wholesale','taxRate'];
 function error(id,message){const el=$(id);el.textContent=message||'';el.hidden=!message;}
 async function request(path,{method='GET',body}={}){
@@ -14,7 +14,7 @@ async function request(path,{method='GET',body}={}){
  return data;
 }
 function clearSession(message=''){
- generation++;canEdit=false;editing=null;opening=false;saving=false;if($('product-dialog').open)$('product-dialog').close();$('product-form').reset();$('new-product').hidden=true;$('actions-heading').hidden=true;token=null;offset=0;total=0;busy=false;query='';stock='all';$('query').value='';$('stock-filter').value='all';$('products').replaceChildren();$('account').textContent='';$('total').textContent='';$('page').textContent='';error('inventory-error','');$('workspace').hidden=true;$('login-screen').hidden=false;$('password').value='';error('login-error',message);
+ generation++;lotContext=null;if($('lot-dialog').open)$('lot-dialog').close();$('lot-form').reset();$('lot-rows').replaceChildren();$('lot-moves').replaceChildren();canEdit=false;editing=null;opening=false;saving=false;if($('product-dialog').open)$('product-dialog').close();$('product-form').reset();$('new-product').hidden=true;$('actions-heading').hidden=true;token=null;offset=0;total=0;busy=false;query='';stock='all';$('query').value='';$('stock-filter').value='all';$('products').replaceChildren();$('account').textContent='';$('total').textContent='';$('page').textContent='';error('inventory-error','');$('workspace').hidden=true;$('login-screen').hidden=false;$('password').value='';error('login-error',message);
 }
 function row(values){
  const tr=document.createElement('tr');values.forEach((value,i)=>{const td=document.createElement('td');td.textContent=value==null?'—':String(value);if(i>=5)td.className='number';tr.append(td);});return tr;
@@ -29,7 +29,7 @@ async function loadInventory(wanted=offset){
   offset=data.offset;total=data.total;
   for(const p of data.products){
    const tr=row([p.code,p.name,p.laboratory,p.category,p.presentation,p.stock,p.minStock]);
-   if(canEdit){const td=document.createElement('td');if(!p.archived){const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='Editar';button.addEventListener('click',()=>openProduct(p.id));td.append(button);}tr.append(td);}
+   if(canEdit){const td=document.createElement('td');if(!p.archived){const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='Editar';button.addEventListener('click',()=>openProduct(p.id));td.append(button);const lots=document.createElement('button');lots.type='button';lots.className='secondary';lots.textContent='Lotes';lots.addEventListener('click',()=>openLots(p.id));td.append(lots);}tr.append(td);}
    $('products').append(tr);
   }
   $('empty').hidden=data.products.length!==0;
@@ -89,4 +89,34 @@ $('product-form').addEventListener('submit',async e=>{
   $('product-dialog').close();editing=null;await loadInventory(0);
  }catch(e){if(current===generation){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('product-error',e.message);}}
  finally{if(current===generation){saving=false;$('save-product').disabled=false;$('cancel-product').disabled=false;}}
+});
+
+async function openLots(id){
+ if(!token||!canEdit||busy||opening||saving||$('product-dialog').open||$('lot-dialog').open)return;
+ opening=true;const current=generation;
+ try{
+  const result=await request('/erp/lot/detail',{method:'POST',body:{id}});
+  if(current!==generation)return;
+  lotContext={id,revision:result.revision};$('lot-form').reset();$('lot-summary').textContent=result.name+' · Existencias: '+result.stock+(result.enabled?' · FEFO activo':' · FEFO no activado');
+  $('lot-rows').replaceChildren(...result.lots.map(l=>row([l.lotCode,l.expiry,l.quantityRemaining])));
+  $('lot-moves').replaceChildren(...result.kardex.map(l=>row([l.type,l.lotCode,l.quantity,l.reference])));
+  $('lot-empty').hidden=result.lots.length>0;
+  $('lot-opening').hidden=!result.eligible;$('lot-save').hidden=!result.eligible;
+  for(const key of ['lot-code','lot-expiry','lot-quantity','lot-reason'])$(key).required=result.eligible;
+  $('lot-save').disabled=false;$('lot-close').disabled=false;error('lot-error','');$('lot-dialog').showModal();
+ }catch(e){if(current===generation){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('inventory-error',e.message);}}
+ finally{if(current===generation)opening=false;}
+}
+$('lot-close').addEventListener('click',()=>{if(!saving)$('lot-dialog').close();});
+$('lot-dialog').addEventListener('cancel',e=>{if(saving)e.preventDefault();});
+$('lot-form').addEventListener('submit',async e=>{
+ e.preventDefault();if(!lotContext||saving||!token||$('lot-save').hidden)return;
+ const current=generation;const fields={lotCode:$('lot-code').value.trim(),expiry:$('lot-expiry').value,quantity:Number($('lot-quantity').value),reason:$('lot-reason').value.trim()};
+ saving=true;$('lot-save').disabled=true;$('lot-close').disabled=true;error('lot-error','');
+ try{
+  await request('/erp/lot/open',{method:'POST',body:{...lotContext,fields}});
+  if(current!==generation)return;
+  $('lot-dialog').close();lotContext=null;await loadInventory(0);
+ }catch(e){if(current===generation){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('lot-error',e.message);}}
+ finally{if(current===generation){saving=false;$('lot-save').disabled=false;$('lot-close').disabled=false;}}
 });

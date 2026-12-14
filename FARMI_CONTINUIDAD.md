@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.2c, primera apertura de lote y Kardex (14 diciembre 2026)
+
+- N03.2b aprobado en [CI 49325441718](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49325441718): SQL, arranque, autenticación, alta/edición y Edge exitosos. Base 3aa46a2480682aafb1083e9aa8bd2fc360f616d1, rama desktop/farmi-native-windows. Módulo aditivo administrador-only para apertura única de un lote inicial en producto nuevo sin stock ni historial, cantidad entera, vencimiento vigente y motivo; costo del catálogo, revisión de inventario y commit central atómico con movimiento general, Kardex, FEFO y auditoría. Consulta de hasta 100 lotes/movimientos, API fija y diálogo. SQL rollback y Edge incorporados; nuevo CI pendiente. No permite ajustes generales, aperturas multilote, compras, ventas ni consumo FEFO desde UI. No es ERP completo. Testing, Producción y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.2b, alta y edición de catálogo (14 diciembre 2026)
 
 - N03.1 y N03.2a aprobados en [CI 49324350466](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49324350466) y [CI 49324741751](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49324741751). Base 601e6a450af964af9ce60124f99d29470d11da08, rama desktop/farmi-native-windows. Se añade módulo SQL aditivo administrador-only con proyección de detalle, lista cerrada de campos, revisión compartida, código único, ID de servidor, stock inicial cero, protección de costo con stock y commit central/auditoría; API de rutas fijas y formulario compacto. Prueba SQL con rollback de alta/edición, permisos, revisión antigua, duplicado, stock e invariantes; prueba Edge de alta/edición. CI pendiente. No habilita movimientos/FEFO, compras, facturación, ni toda la interfaz React. Testing, Producción y piloto Docker intactos.

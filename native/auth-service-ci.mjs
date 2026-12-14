@@ -68,6 +68,18 @@ try{
   await page.getByLabel('Nombre',{exact:true}).fill('Producto Edge editado');
   await page.getByRole('button',{name:'Guardar producto'}).click();
   await page.getByRole('cell',{name:'Producto Edge editado',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Lotes',exact:true}).click();
+  await page.getByLabel('Código de lote',{exact:true}).fill('EDGE-LOT-001');
+  await page.getByLabel('Vencimiento',{exact:true}).fill(new Date(Date.now()+180*86400000).toISOString().slice(0,10));
+  await page.getByLabel('Cantidad inicial',{exact:true}).fill('7');
+  await page.getByLabel('Motivo',{exact:true}).fill('Conteo inicial ficticio');
+  await page.getByRole('button',{name:'Registrar apertura'}).click();
+  await page.getByRole('row').filter({hasText:'Producto Edge editado'}).getByRole('cell',{name:'7',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Lotes',exact:true}).click();
+  await page.getByText('FEFO activo',{exact:false}).waitFor();
+  await page.getByRole('cell',{name:'EDGE-LOT-001',exact:true}).first().waitFor();
+  assert.equal(await page.getByRole('button',{name:'Registrar apertura'}).isVisible(),false);
+  await page.getByRole('button',{name:'Cerrar',exact:true}).click();
   await page.getByRole('button',{name:'Cerrar sesión'}).click();
   await page.getByRole('heading',{name:'Iniciar sesión'}).waitFor();
   assert.equal(external.length,0,'Unexpected external request');assert.equal(errors.length,0,'Browser errors');

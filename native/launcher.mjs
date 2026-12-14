@@ -198,7 +198,7 @@ async function createAdmin(){
 }
 function serveAuth(withUi=false){
  const password=serviceCheck();
- if(withUi){uiValidate();inventorySearchValidate();catalogValidate();}
+ if(withUi){uiValidate();inventorySearchValidate();catalogValidate();lotValidate();}
  const query=expression=>serviceQuery(password,expression);
  const store={
   credential:email=>query("farmi_native_auth.credential_for("+sqlText(email)+")"),
@@ -219,6 +219,8 @@ function serveAuth(withUi=false){
   const idSql=id=>{if(id===null)return 'null::bigint';if(!Number.isSafeInteger(id)||id<=0)throw new Error('Producto inválido');return String(id)+'::bigint';};
   store.catalogDetail=(digest,id)=>query("farmi_native_auth.catalog_detail("+sqlText(digest)+","+idSql(id)+")");
   store.catalogSave=(digest,id,revision,fields)=>query("farmi_native_auth.catalog_save("+sqlText(digest)+","+idSql(id)+","+sqlText(revision)+"::uuid,"+sqlText(JSON.stringify(fields))+"::jsonb)");
+  store.lotDetail=(digest,id)=>query("farmi_native_auth.lot_detail("+sqlText(digest)+","+idSql(id)+")");
+  store.lotOpen=(digest,id,revision,fields)=>query("farmi_native_auth.lot_open("+sqlText(digest)+","+idSql(id)+","+sqlText(revision)+"::uuid,"+sqlText(JSON.stringify(fields))+"::jsonb)");
   assets=Object.fromEntries([['/','index.html','text/html; charset=utf-8'],['/ui.css','ui.css','text/css; charset=utf-8'],['/ui.js','ui.js','text/javascript; charset=utf-8']].map(([route,file,type])=>[route,{type,content:readFileSync(join(root,'native','ui',file))}]));
  }
  const server=createAuthService(store,{assets});
@@ -286,7 +288,24 @@ function catalogPrepare(){
 function catalogSmoke(){
  serviceCheck();catalogValidate();psql(DATABASE,readFileSync(join(root,'native','catalog-write-smoke.sql'),'utf8'),{transaction:true});console.log('Alta, edición, conflicto y auditoría de catálogo verificados con rollback.');
 }
+function lotModule(){
+ const sql=readFileSync(join(root,'native','lot-opening.sql'),'utf8').replace(/\r\n/g,'\n');return {sql,hash:sha256(sql)};
+}
+function lotValidate(){
+ if(psql(DATABASE,'select schema_sha256 from farmi_native.lot_module where singleton;')!==lotModule().hash)throw new Error('Manifiesto de lotes diferente.');
+}
+function lotPrepare(){
+ serviceCheck();uiValidate();inventorySearchValidate();catalogValidate();const {sql,hash}=lotModule();
+ if(psql(DATABASE,"select case when to_regclass('farmi_native.lot_module') is null then 0 else 1 end;")==='0'){
+  if(psql(DATABASE,"select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='farmi_native_auth' and p.proname in ('lot_detail','lot_open');")!=='0')throw new Error('Lotes previos sin manifiesto.');
+  psql(DATABASE,sql+"\ncreate table farmi_native.lot_module(singleton boolean primary key check(singleton),schema_sha256 text not null);\ninsert into farmi_native.lot_module values(true,'"+hash+"');",{transaction:true});
+ }
+ lotValidate();console.log('Apertura de lotes y consulta de Kardex preparadas.');
+}
+function lotSmoke(){
+ serviceCheck();lotValidate();psql(DATABASE,readFileSync(join(root,'native','lot-opening-smoke.sql'),'utf8'),{transaction:true});console.log('Apertura, stock, Kardex, permisos y auditoría verificados con rollback.');
+}
 async function main(){
- switch(command){case 'start':start();break;case 'status':status();break;case 'stop':stop();break;case 'smoke':smoke();break;case 'auth-prepare':authPrepare();break;case 'auth-smoke':authSmoke();break;case 'auth-service-prepare':servicePrepare();break;case 'auth-admin':await createAdmin();break;case 'auth-serve':serveAuth();break;case 'ui-prepare':uiPrepare();break;case 'ui-smoke':uiSmoke();break;case 'ui-serve':serveAuth(true);break;case 'inventory-search-prepare':inventorySearchPrepare();break;case 'inventory-search-smoke':inventorySearchSmoke();break;case 'catalog-prepare':catalogPrepare();break;case 'catalog-smoke':catalogSmoke();break;default:throw new Error('Comando de piloto no reconocido.');}
+ switch(command){case 'start':start();break;case 'status':status();break;case 'stop':stop();break;case 'smoke':smoke();break;case 'auth-prepare':authPrepare();break;case 'auth-smoke':authSmoke();break;case 'auth-service-prepare':servicePrepare();break;case 'auth-admin':await createAdmin();break;case 'auth-serve':serveAuth();break;case 'ui-prepare':uiPrepare();break;case 'ui-smoke':uiSmoke();break;case 'ui-serve':serveAuth(true);break;case 'inventory-search-prepare':inventorySearchPrepare();break;case 'inventory-search-smoke':inventorySearchSmoke();break;case 'catalog-prepare':catalogPrepare();break;case 'catalog-smoke':catalogSmoke();break;case 'lot-prepare':lotPrepare();break;case 'lot-smoke':lotSmoke();break;default:throw new Error('Comando de piloto no reconocido.');}
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});
