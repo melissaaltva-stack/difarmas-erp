@@ -208,6 +208,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node native/launcher.mjs debt-trial-history-smoke --synthetic-ci-diagnostic
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node native/launcher.mjs debt-trial-cash-prepare
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node native/launcher.mjs debt-trial-cash-smoke --synthetic-ci-diagnostic
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node native/launcher.mjs offer-edit-smoke --synthetic-ci-diagnostic
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node native/launcher.mjs order-receipt-smoke --synthetic-ci-diagnostic

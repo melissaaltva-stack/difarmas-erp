@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.10f.7a, motor atómico de abonos y caja piloto (14 diciembre 2026)
+
+- CI 49395745237, 49396308793 y 49396521052 en ejecución al consultar. Ruta SQL/HTTP nueva de efectivo vinculada explícitamente a turno y revisión; bloquea deuda y caja por administrador en orden fijo, valida saldo de ambos, guarda abono y movimiento de caja en una transacción con vínculo único, reintento exacto incluso tras cierre, rechazo de turno cerrado/ajeno, saldo insuficiente, operación reutilizada y revisión antigua. Cobro ingreso, pago egreso; cierre usa el libro existente. Transferencias y simulaciones antiguas quedan independientes, sin migración retroactiva. Smoke verifica saldos, aislamiento y cierre. CI pendiente; siguiente N03.10f.7b conexión de ventana, consulta de vínculo y pruebas Edge. No modifica ERP original, inventario ni caja real. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.10f.6, recibos de abonos ficticios (14 diciembre 2026)
 
 - CI 49395745237 y 49396308793 en ejecución al consultar. Desde historial → detalle → Ver recibo / reimprimir, vista previa carta y diálogo estándar de impresión Windows/Edge; verifica nuevamente sesión, cuenta, tipo y registro inmutable antes de previsualizar e imprimir. Recibo no fiscal, identifica registro, operación, cuenta, fecha Honduras, método, referencia, saldo anterior, importe y saldo posterior. Usa ID de cuenta, no nombre actual del titular porque el libro histórico no guarda ese nombre. No emite correlativo fiscal, no altera saldos ni crea otro abono al reimprimir. Edge verifica contenido, igualdad vista/impresión simulada, reimpresión y ausencia de cambios; CI pendiente, impresión física pendiente. Siguiente integración atómica con caja exclusivamente ficticia. Producción, Testing y Docker intactos.

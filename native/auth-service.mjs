@@ -142,6 +142,18 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     if(result.missing){reply(res,404,{error:'Abono ficticio no encontrado'});return;}
     reply(res,200,result);return;
    }
+   if(req.method==='POST'&&req.url==='/erp/finance/debt-trial-cash'&&typeof store.debtTrialCash==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req);const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
+    if(input.synthetic!==true||input.method!=='Efectivo'||!['receivable','payable'].includes(input.kind)||!Number.isSafeInteger(input.id)||input.id<1||![input.operation,input.shift,input.shiftRevision].every(uuid)||typeof input.revision!=='string'||!/^[0-9a-f]{64}$/.test(input.revision)||typeof input.amount!=='number'||!Number.isFinite(input.amount)||input.amount<=0||input.amount>1000000||Math.abs(input.amount*100-Math.round(input.amount*100))>0.000001||typeof input.reference!=='string'||input.reference.trim().length>100){reply(res,400,{error:'Abono de caja ficticia inválido'});return;}
+    const result=await store.debtTrialCash(hash,input.kind,input.id,input.operation,input.revision,input.amount,input.reference,input.shift,input.shiftRevision);
+    if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    if(result.denied){reply(res,403,{error:'Operación no autorizada'});return;}
+    if(result.invalid){reply(res,400,{error:'Abono ficticio inválido'});return;}
+    if(result.missing||result.missingShift){reply(res,404,{error:result.missingShift?'Turno de caja no encontrado':'Cuenta no encontrada'});return;}
+    if(result.closed||result.cashConflict||result.insufficient||result.limitExceeded||result.conflict||result.duplicateConflict||result.exceedsBalance||result.review||result.sourceChanged){reply(res,409,{error:result.closed?'Turno cerrado':result.insufficient?'Saldo ficticio de caja insuficiente':result.limitExceeded?'Límite de caja excedido':result.exceedsBalance?'Importe supera el saldo ficticio':result.review||result.sourceChanged?'Cuenta requiere revisión':result.duplicateConflict?'Operación duplicada con otros datos':'Actualiza el saldo y el turno de caja.'});return;}
+    reply(res,200,result);return;
+   }
    if(req.method==='POST'&&req.url==='/erp/finance/debt-trial'&&typeof store.debtTrial==='function'){
     const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
     const input=await body(req);const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
