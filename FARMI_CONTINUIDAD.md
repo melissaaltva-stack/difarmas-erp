@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.5g.1, primera recepción completa de orden (14 diciembre 2026)
+
+- Interfaz vinculación [CI 49354957772](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49354957772) aún en ejecución al consultar. Base 63b557f22973052a3c152bac8156e0fee89890b7. Módulo nativo aditivo: recepción completa de orden confirmada admite producto nuevo stock cero cuando su único antecedente es esa orden de su cuenta. Guard FEFO privado verifica factura real, orden preparada/recibida, producto, lote, cantidad, costo y referencia; conserva las demás validaciones y no usa flags de bypass. Activa FEFO en misma transacción; no apertura ficticia. Fixture mixto L169, stock 5/7, costos 14/22.14, deuda única, rechazo de recepción directa y otra orden previa, rollback; CI añade regresiones de recepción normal y directa inicial. Nuevo CI pendiente. UI de recepción inicial y primeras entregas parciales pendientes. Sin cambios en Producción, Testing ni piloto Docker.
+
+---
+
 ## Farmi Native — fase N03.5f.3b, interfaz de vinculación (14 diciembre 2026)
 
 - Motor [CI 49353610054](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49353610054) aprobado. Base 8329108db50cb09069653048d3ce0800cc0e762c. Ventana desde detalle de SC abierta: búsqueda de coincidencias exactas, selección y confirmación; alta separada de ficha con stock/costo cero, código y precios editables, comprobación previa de coincidencias, confirmación posterior de vínculo, sin pérdida de ofertas. Alta nativa solo Unidad y nombre compuesto hasta 120 caracteres; otras unidades requieren ficha compatible existente o ampliación posterior. Si alta se guarda y vínculo no se confirma, la ficha permanece explícitamente en catálogo. Edge amplía flujo manual con alta, vínculo, oferta L32 conservada, conversión y stock cero. CI pendiente; no se declara aprobado. No cambia SQL ni habilita primera recepción mediante orden. Producción, Testing y piloto Docker intactos.
