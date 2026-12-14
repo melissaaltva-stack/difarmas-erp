@@ -7,7 +7,7 @@ permissions:
 jobs:
   native-postgres:
     runs-on: windows-2025
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -42,7 +42,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node native/launcher.mjs auth-service-prepare
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node native/auth-service-ci.mjs
+          node native/launcher.mjs ui-prepare
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node native/launcher.mjs ui-smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install locked browser test dependencies
+        run: npm run local:install
+      - name: Verify native UI in Windows Edge
+        run: node native/auth-service-ci.mjs
       - name: Show safe native startup diagnostics (synthetic runner only)
         if: failure()
         run: |

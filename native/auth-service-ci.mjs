@@ -9,7 +9,7 @@ assert.equal(created.status,0,'First bootstrap failed');
 const password=created.stdout.match(/Contraseña generada: ([^\r\n]+)/)?.[1];
 assert.ok(password,'Generated credential missing');
 assert.notEqual(cmd('auth-admin').status,0,'Second bootstrap accepted');
-const server=spawn(process.execPath,['native/launcher.mjs','auth-serve'],{env,stdio:'ignore',windowsHide:true});
+const server=spawn(process.execPath,['native/launcher.mjs','ui-serve'],{env,stdio:'ignore',windowsHide:true});
 const base='http://127.0.0.1:56433';
 try{
  let ready=false;
@@ -23,5 +23,31 @@ try{
  assert.equal((await fetch(base+'/auth/session',{headers})).status,200);
  assert.equal((await fetch(base+'/auth/logout',{method:'POST',headers})).status,200);
  assert.equal((await fetch(base+'/auth/session',{headers})).status,401);
- console.log('Native HTTP auth: bootstrap once, password, session, logout verified.');
+ assert.equal((await fetch(base+'/erp/inventory?offset=0')).status,401);
+ const login2=await login(password);assert.equal(login2.status,200);
+ const token2=(await login2.json()).access_token;
+ const head2={Authorization:'Bearer '+token2};
+ const inventory=await fetch(base+'/erp/inventory?offset=0',{headers:head2});assert.equal(inventory.status,200);assert.equal((await inventory.json()).total,0);
+ assert.equal((await fetch(base+'/erp/inventory?offset=1',{headers:head2})).status,400);
+ assert.equal((await fetch(base+'/auth/logout',{method:'POST',headers:head2})).status,200);
+ assert.equal((await fetch(base+'/erp/inventory?offset=0',{headers:head2})).status,401);
+ // Real Windows Edge, same-origin UI served by the native process.
+ const {chromium}=await import('@playwright/test');
+ const browser=await chromium.launch({channel:'msedge',headless:true});
+ try{
+  const page=await browser.newPage();const external=[],errors=[];
+  page.on('request',req=>{if(!req.url().startsWith(base+'/'))external.push(req.url());});
+  page.on('pageerror',()=>errors.push('pageerror'));
+  await page.goto(base);
+  await page.getByLabel('Nombre de usuario').fill('admin-local');
+  await page.getByLabel('Contraseña',{exact:true}).fill(password);
+  await page.getByRole('button',{name:'Entrar a FARMI'}).click();
+  await page.getByText('No hay productos registrados.',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Actualizar'}).click();
+  await page.getByText('No hay productos registrados.',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Cerrar sesión'}).click();
+  await page.getByRole('heading',{name:'Iniciar sesión'}).waitFor();
+  assert.equal(external.length,0,'Unexpected external request');assert.equal(errors.length,0,'Browser errors');
+ }finally{await browser.close();}
+ console.log('Native HTTP and Edge: login, projected inventory, logout and no external requests verified.');
 }finally{server.kill();}

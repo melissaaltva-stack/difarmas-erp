@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es-HN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#12443c"><title>Farmi Native · Piloto</title><link rel="stylesheet" href="/ui.css"><script src="/ui.js" defer></script></head>
+<body>
+<main id="login-screen" class="login-layout">
+ <section class="brand-panel"><div class="wordmark">Farmi<span>.</span></div><div><p class="eyebrow">DIFARMÁS · FARMI NATIVE</p><h1>Tu negocio,<br>bajo control.</h1><p>Versión de escritorio sin Docker · PostgreSQL local</p></div><p class="muted">Piloto independiente · Solo datos ficticios</p></section>
+ <form id="login" class="login-card">
+  <div class="symbol" aria-hidden="true">F.</div><p class="eyebrow">FARMI NATIVE · PILOTO</p><h2>Iniciar sesión</h2><p class="subtitle">Usa tu cuenta de administrador local.</p>
+  <label for="username">Nombre de usuario</label><input id="username" autocomplete="username" maxlength="31" placeholder="admin-local" required>
+  <label for="password">Contraseña</label><input id="password" type="password" autocomplete="current-password" maxlength="128" required>
+  <p id="login-error" class="error" role="alert" hidden></p><button id="submit" class="primary" type="submit">Entrar a FARMI</button><small>No se conecta a servicios en la nube.</small>
+ </form>
+</main>
+<div id="workspace" class="workspace" hidden>
+ <aside><div class="wordmark small">Farmi<span>.</span></div><p class="eyebrow">OPERACIÓN</p><nav aria-label="Módulos"><span class="active-nav">Inventario</span></nav><small>Versión nativa · Piloto</small></aside>
+ <main class="content"><header><div><p class="eyebrow">FARMI NATIVE</p><h1>Inventario</h1></div><div class="account"><span id="account"></span><button id="logout" type="button" class="secondary">Cerrar sesión</button></div></header>
+ <div class="notice" role="status">Solo lectura · Datos ficticios · Facturación fiscal deshabilitada</div>
+ <section class="panel"><div class="toolbar"><div><h2>Productos registrados</h2><p id="total" class="subtitle"></p></div><button id="refresh" type="button" class="secondary">Actualizar</button></div>
+ <p id="inventory-error" class="error" role="alert" hidden></p>
+ <div class="table-wrap"><table><thead><tr><th>Código</th><th>Producto</th><th class="number">Existencia</th></tr></thead><tbody id="products"></tbody></table></div>
+ <p id="empty" class="empty" hidden>No hay productos registrados.</p><div class="pager"><button id="previous" class="secondary" type="button">Anterior</button><span id="page"></span><button id="next" class="secondary" type="button">Siguiente</button></div></section>
+ </main>
+</div>
+<noscript>Farmi requiere JavaScript.</noscript>
+</body></html>

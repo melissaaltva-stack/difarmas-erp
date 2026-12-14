@@ -196,8 +196,9 @@ async function createAdmin(){
  "insert into farmi_native_auth.credentials(user_id,password_hash) values("+sqlText(id)+"::uuid,"+sqlText(hash)+");",{transaction:true});
  console.log('Usuario: '+email.split('@')[0]+'\nContraseña generada: '+password+'\nGuárdala de forma segura; no se volverá a mostrar.');
 }
-function serveAuth(){
+function serveAuth(withUi=false){
  const password=serviceCheck();
+ if(withUi)uiValidate();
  const query=expression=>serviceQuery(password,expression);
  const store={
   credential:email=>query("farmi_native_auth.credential_for("+sqlText(email)+")"),
@@ -205,12 +206,42 @@ function serveAuth(){
   user:digest=>query("farmi_native_auth.session_user("+sqlText(digest)+")"),
   revoke:digest=>query("to_jsonb(farmi_native_auth.revoke_session("+sqlText(digest)+"))")
  };
- const server=createAuthService(store);
+ let assets=null;
+ if(withUi){
+  store.inventory=(digest,offset)=>{
+   if(!Number.isInteger(offset)||offset<0||offset>1000000)throw new Error('Página inválida');
+   return query("farmi_native_auth.inventory_page("+sqlText(digest)+","+offset+")");
+  };
+  assets=Object.fromEntries([['/','index.html','text/html; charset=utf-8'],['/ui.css','ui.css','text/css; charset=utf-8'],['/ui.js','ui.js','text/javascript; charset=utf-8']].map(([route,file,type])=>[route,{type,content:readFileSync(join(root,'native','ui',file))}]));
+ }
+ const server=createAuthService(store,{assets});
  server.on('error',()=>{console.error('No se pudo abrir el puerto local de autenticación.');process.exitCode=1;});
- server.listen(SERVICE_PORT,SERVICE_HOST,()=>console.log('Autenticación Farmi Native: http://'+SERVICE_HOST+':'+SERVICE_PORT+' (piloto, no interfaz ERP).'));
+ server.listen(SERVICE_PORT,SERVICE_HOST,()=>console.log('Autenticación Farmi Native: http://'+SERVICE_HOST+':'+SERVICE_PORT+' (piloto local).'));
  for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>server.close());
 }
+function uiModule(){
+ const sql=readFileSync(join(root,'native','ui-schema.sql'),'utf8').replace(/\r\n/g,'\n');
+ return {sql,hash:sha256(sql)};
+}
+function uiValidate(){
+ if(psql(DATABASE,'select schema_sha256 from farmi_native.ui_module where singleton;')!==uiModule().hash)throw new Error('Manifiesto de interfaz diferente.');
+}
+function uiPrepare(){
+ serviceCheck();
+ const {sql,hash}=uiModule();
+ const present=psql(DATABASE,"select case when to_regclass('farmi_native.ui_module') is null then 0 else 1 end;");
+ if(present==='0'){
+  if(psql(DATABASE,"select case when to_regprocedure('farmi_native_auth.inventory_page(text,integer)') is null then 0 else 1 end;")!=='0')throw new Error('Módulo previo no identificado.');
+  psql(DATABASE,sql+"\ncreate table farmi_native.ui_module(singleton boolean primary key check(singleton),schema_sha256 text not null);\ninsert into farmi_native.ui_module values(true,'"+hash+"');",{transaction:true});
+ }
+ uiValidate();console.log('Interfaz local: esquema de lectura preparado.');
+}
+function uiSmoke(){
+ serviceCheck();uiValidate();
+ psql(DATABASE,readFileSync(join(root,'native','ui-smoke.sql'),'utf8'),{transaction:true});
+ console.log('Proyección de inventario, permisos y rollback aprobados.');
+}
 async function main(){
- switch(command){case 'start':start();break;case 'status':status();break;case 'stop':stop();break;case 'smoke':smoke();break;case 'auth-prepare':authPrepare();break;case 'auth-smoke':authSmoke();break;case 'auth-service-prepare':servicePrepare();break;case 'auth-admin':await createAdmin();break;case 'auth-serve':serveAuth();break;default:throw new Error('Comando de piloto no reconocido.');}
+ switch(command){case 'start':start();break;case 'status':status();break;case 'stop':stop();break;case 'smoke':smoke();break;case 'auth-prepare':authPrepare();break;case 'auth-smoke':authSmoke();break;case 'auth-service-prepare':servicePrepare();break;case 'auth-admin':await createAdmin();break;case 'auth-serve':serveAuth();break;case 'ui-prepare':uiPrepare();break;case 'ui-smoke':uiSmoke();break;case 'ui-serve':serveAuth(true);break;default:throw new Error('Comando de piloto no reconocido.');}
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});

@@ -26,7 +26,10 @@
     "native:auth-smoke": "node native/launcher.mjs auth-smoke",
     "native:auth-service-prepare": "node native/launcher.mjs auth-service-prepare",
     "native:auth-admin": "node native/launcher.mjs auth-admin",
-    "native:auth-serve": "node native/launcher.mjs auth-serve"
+    "native:auth-serve": "node native/launcher.mjs auth-serve",
+    "native:ui-prepare": "node native/launcher.mjs ui-prepare",
+    "native:ui-smoke": "node native/launcher.mjs ui-smoke",
+    "native:ui-serve": "node native/launcher.mjs ui-serve"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",

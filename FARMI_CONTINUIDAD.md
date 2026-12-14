@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.1, acceso visual e inventario de lectura (14 diciembre 2026)
+
+- N02.2 aprobado en [CI 49323205105](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49323205105). Base d440baed5a6fb3ab0395fd4dad2afaeed03a7ec1, rama desktop/farmi-native-windows. N03.1 incorpora pantalla inicial con estilo Farmi, servido por API loopback sin recursos externos, token solo en memoria, logout revocable y vista de inventario paginada (50 filas, proyección id/código/nombre/existencia). Módulo SQL aditivo con sesión vigente y autorización, rol gateway sin acceso directo, pruebas sintéticas con rollback, HTTP y Windows Edge. Nuevo CI pendiente. No es el ERP React completo; no hay ventas/compras/escrituras ni facturación fiscal. Prueba de desconexión física, administración, respaldos, actualización e instalador pendientes. Ningún cambio en bases reales, Testing, Producción o piloto Docker.
+
+---
+
 ## Farmi Native — fase N02.2, servicio local y primer administrador (14 diciembre 2026)
 
 - N02.1 aprobado: [CI 49322631670](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49322631670), job 151769822547, pruebas de autenticación, SQL y reinicio sin Docker. Base e5868c14ae333a8a943a4322264bda54193793ad, rama desktop/farmi-native-windows. N02.2 incorpora rol de conexión limitado separado del gateway NOLOGIN, secreto aleatorio fuera de Git, manifiesto aditivo, primer administrador sin sobrescritura, servicio HTTP loopback 56433 con rutas fijas, tokens Bearer, rechazo de origen/tamaño y límite de intentos en memoria. Pruebas unitarias HTTP y flujo real de login, duplicado, sesión y revocación en Windows sintético incorporadas; CI pendiente. No expone RPC comercial ni conecta UI. Limitador no persiste al reinicio; separación OS de secretos y recuperación de credenciales pendientes. No se alteran esquemas N01/N02.1 ni bases reales. Testing, Producción y piloto Docker intactos.
