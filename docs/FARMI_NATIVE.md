@@ -137,3 +137,7 @@ Motor recepción completa CI 49343573538 aprobado; interfaz CI 49344002698 SQL a
 ### N03.5c.2 / N03.5d.1 — corrección de prueba Edge
 
 CI 49344002698 falló antes de arrancar Edge por redeclaración léxica de receiptResponse en auth-service-ci.mjs; SQL de recepción completa aprobado. Se aísla el escenario nuevo en un bloque léxico y añade node --check para los cuatro archivos JS/MJS antes de CI. Revalidación pendiente, motor parcial de e0ca001 pendiente.
+
+## N03.5d.2 — interfaz de entregas parciales (en validación)
+
+Motor parcial CI 49344629433 SQL aprobado, revalidación de sintaxis CI 49344738402 aprobada, Edge pendiente al consultar. Conserva recepción completa y añade Recibir entrega parcial/Continuar recepción. Consulta saldo por línea, lotes opcionales en productos no entregados, impide exceso y entrega vacía. Primera entrega exige importe real de factura igual al total y confirmación explícita de que cubre todo el pedido; posteriores bloquean factura, fecha, vencimiento de pago e importe. Referencia única por entrega, API parcial, revisiones y bloqueo ante conflicto sin reintento automático. Edge prueba dos entregas de orden L169, rechazo de importe de factura parcial, cantidades pendientes 2/3 y cierre 30/18 en inventario, misma compra y una factura en historial. CI pendiente, sin cambios SQL. No admite varias facturas o recepción sin factura, ni productos sin FEFO. Solo piloto.

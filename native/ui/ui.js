@@ -526,7 +526,8 @@ async function loadOrderPage(wanted=0,refresh=false){
   for(const doc of data.records){
    const tr=row([doc.number,doc.supplier,doc.status,doc.expectedDate||'—',money(doc.total)]),td=document.createElement('td');
    td.append(orderButton('Ver orden',()=>loadOrderDetail(doc.id)));
-   if(doc.canCancel){td.append(orderButton('Recibir orden',()=>openOrderReceipt(doc.id)));td.append(orderButton('Cancelar orden',()=>cancelOrder(doc,data.revision)));}
+   if(doc.canCancel){td.append(orderButton('Recibir orden',()=>openOrderReceipt(doc.id)));td.append(orderButton('Recibir entrega parcial',()=>openOrderReceipt(doc.id,true)));td.append(orderButton('Cancelar orden',()=>cancelOrder(doc,data.revision)));}
+   else if(doc.status==='Recepción parcial')td.append(orderButton('Continuar recepción',()=>openOrderReceipt(doc.id,true)));
    tr.append(td);$('order-rows').append(tr);
   }
   $('order-count').textContent=data.total+' órdenes · Cuenta local';$('order-empty').hidden=data.records.length!==0;$('order-page').textContent='Página '+(Math.floor(data.offset/50)+1)+' de '+Math.max(1,Math.ceil(data.total/50));
@@ -607,6 +608,9 @@ function resetOrderReceipt(){
  receiptContext=null;receiptStale=false;
  if($('order-receipt-dialog').open)$('order-receipt-dialog').close();
  $('order-receipt-form').reset();$('order-receipt-lines').replaceChildren();$('order-receipt-meta').textContent='';$('order-receipt-total').textContent='';$('order-receipt-count').textContent='';$('order-receipt-due-wrap').hidden=true;$('order-receipt-due').required=false;error('order-receipt-error','');$('order-receipt-save').disabled=true;
+ $('order-partial-fields').hidden=true;$('order-delivery-ref').required=false;$('order-invoice-total').required=false;$('order-invoice-confirm').required=false;$('order-invoice-confirm-wrap').hidden=true;
+ for(const id of ['order-receipt-invoice','order-receipt-date','order-receipt-due','order-invoice-total'])$(id).readOnly=false;
+ $('order-receipt-heading').textContent='Recibir orden';$('order-receipt-save').textContent='Confirmar recepción completa';$('order-receipt-notice').textContent='Recepción completa · Productos con FEFO activo · Vencimiento mínimo de seis meses. Los costos, cantidades e ISV proceden de la orden confirmada.';
 }
 function receiptRows(){return [...$('order-receipt-lines').querySelectorAll('.receipt-product')];}
 function receiptLotCount(){return $('order-receipt-lines').querySelectorAll('.buy-lot').length;}
@@ -626,12 +630,12 @@ function appendReceiptLot(section,quantity=''){
   if(key==='quantity'){input.min='1';input.max=section.dataset.quantity;input.step='1';input.value=String(quantity);}
   wrapper.append(input);item.append(wrapper);
  }
- item.append(orderButton('Quitar lote',()=>{if(buyBusy||list.children.length<=1)return;item.remove();updateReceiptControls();}));
+ item.append(orderButton('Quitar lote',()=>{if(buyBusy||receiptStale||(!receiptContext?.partial&&list.children.length<=1))return;item.remove();updateReceiptControls();}));
  list.append(item);updateReceiptControls();
 }
 function updateReceiptControls(){
  if(!receiptContext){$('order-receipt-save').disabled=true;return;}
- const count=receiptLotCount();let ready=true;
+ const count=receiptLotCount(),partial=receiptContext.partial;let ready=count>0;
  for(const section of receiptRows()){
   const lots=[...section.querySelectorAll('.buy-lot')],expected=Number(section.dataset.quantity);
   let quantity=0;const keys=new Set();
@@ -643,22 +647,33 @@ function updateReceiptControls(){
    const key=JSON.stringify([code.toLowerCase(),expiry.value]);
    if(!code||!expiry.value||expiry.value<expiry.min||!Number.isSafeInteger(qty)||qty<1||keys.has(key))ready=false;
    keys.add(key);quantity+=Number.isSafeInteger(qty)&&qty>0?qty:0;
-   lot.querySelector('button').disabled=buyBusy||receiptStale||lots.length===1;
+   lot.querySelector('button').disabled=buyBusy||receiptStale||(!partial&&lots.length===1);
   }
-  section.querySelector('.receipt-balance').textContent='Cantidad distribuida: '+quantity+' de '+expected;
+  section.querySelector('.receipt-balance').textContent=partial?'Solicitadas: '+section.dataset.ordered+' · Recibidas anteriormente: '+section.dataset.received+' · Pendientes: '+expected+' · Esta entrega: '+quantity+' · Restarán: '+(expected-quantity):'Cantidad distribuida: '+quantity+' de '+expected;
   section.querySelector('.receipt-add').disabled=buyBusy||receiptStale||lots.length>=5||count>=40;
-  if(quantity!==expected)ready=false;
+  if(partial?quantity>expected:quantity!==expected)ready=false;
  }
  $('order-receipt-count').textContent=count+' lotes de un máximo de 40';
- $('order-receipt-save').disabled=buyBusy||receiptStale||!ready||!$('order-receipt-invoice').value.trim()||!$('order-receipt-date').value||($('order-receipt-due').required&&!$('order-receipt-due').value);
+ const invoiceReady=!partial||($('order-delivery-ref').value.trim()&&$('order-invoice-total').value!==''&&Number($('order-invoice-total').value)===receiptContext.doc.total&&(receiptContext.registered||$('order-invoice-confirm').checked));
+ $('order-receipt-save').disabled=buyBusy||receiptStale||!ready||!invoiceReady||!$('order-receipt-invoice').value.trim()||!$('order-receipt-date').value||($('order-receipt-due').required&&!$('order-receipt-due').value);
 }
-async function openOrderReceipt(id){
+async function openOrderReceipt(id,partial=false){
  if(!token||buyBusy||!$('order-dialog').open)return;
  const session=generation,view=buyView;resetOrderReceipt();error('order-error','');buyLock(true);
  try{
-  const {order:doc,revision:personalRevision}=await request('/erp/purchase-order/detail',{method:'POST',body:{id}});
-  if(!orderAlive(session,view))return;
-  if(doc.status!=='Confirmada'||!personalRevision||!doc.lines.length||doc.lines.length>20)throw Error('La orden ya no está disponible para recepción.');
+  let doc,personalRevision,registered=false,progress=null;
+  if(partial){
+   progress=await request('/erp/purchase-order/progress',{method:'POST',body:{id}});
+   if(!orderAlive(session,view))return;
+   personalRevision=progress.revision;registered=progress.invoiceRegistered===true;
+   if(!['Confirmada','Recepción parcial'].includes(progress.status)||registered!==(progress.status==='Recepción parcial'))throw Error('La orden no está disponible para entregas parciales.');
+   doc={...progress,total:progress.invoiceTotal,lines:progress.lines.filter(line=>line.pending>0).map(line=>({...line,quantity:line.pending,unit:'Unidad'}))};
+  }else{
+   const detail=await request('/erp/purchase-order/detail',{method:'POST',body:{id}});
+   if(!orderAlive(session,view))return;
+   doc=detail.order;personalRevision=detail.revision;
+  }
+  if((!partial&&doc.status!=='Confirmada')||!personalRevision||!doc.lines.length||doc.lines.length>20)throw Error('La orden ya no está disponible para recepción.');
   let revision=null;
   for(const line of doc.lines){
    if(!Number.isSafeInteger(line.productId)||!Number.isSafeInteger(line.quantity)||line.quantity<1)throw Error('La orden contiene líneas incompatibles con esta recepción.');
@@ -669,19 +684,29 @@ async function openOrderReceipt(id){
    revision=lots.revision;
   }
   if(!revision)throw Error('No se pudo verificar el inventario.');
-  receiptContext={id,revision,personalRevision,doc};
+  receiptContext={id,revision,personalRevision,doc,partial,registered};
   $('order-receipt-meta').textContent=doc.number+' · '+doc.supplier+' · '+doc.paymentMethod;
   $('order-receipt-total').textContent=money(doc.total);
   const today=new Date().toISOString().slice(0,10);
   $('order-receipt-date').max=today;$('order-receipt-date').value=today;
   $('order-receipt-due-wrap').hidden=doc.paymentMethod!=='Crédito';$('order-receipt-due').required=doc.paymentMethod==='Crédito';$('order-receipt-due').min=today;
+  if(partial){
+   $('order-receipt-heading').textContent='Recibir entrega parcial';$('order-receipt-save').textContent='Registrar entrega';
+   $('order-receipt-notice').textContent=registered?'Factura ya registrada. Esta entrega solo actualiza existencias y cantidades pendientes.':'Solo si existe una factura real por el total de la orden: se registrará la factura completa y, si es crédito, toda la deuda. El inventario aumentará únicamente por las unidades recibidas. Lotes con FEFO activo y seis meses mínimos.';
+   $('order-partial-fields').hidden=false;$('order-delivery-ref').required=true;$('order-invoice-total').required=true;
+   $('order-invoice-confirm-wrap').hidden=registered;$('order-invoice-confirm').required=!registered;
+   if(registered){
+    $('order-receipt-invoice').value=progress.invoiceNumber;$('order-receipt-date').value=progress.invoiceDate;$('order-receipt-due').value=progress.dueDate||'';$('order-receipt-due').min=progress.invoiceDate;$('order-invoice-total').value=String(progress.invoiceTotal);
+    for(const id of ['order-receipt-invoice','order-receipt-date','order-receipt-due','order-invoice-total'])$(id).readOnly=true;
+   }
+  }
   for(const line of doc.lines){
-   const section=document.createElement('section');section.className='buy-section receipt-product';section.dataset.productId=String(line.productId);section.dataset.quantity=String(line.quantity);
+   const section=document.createElement('section');section.className='buy-section receipt-product';section.dataset.productId=String(line.productId);section.dataset.quantity=String(line.quantity);section.dataset.ordered=String(line.ordered??line.quantity);section.dataset.received=String(line.received??0);
    const title=document.createElement('h3');title.textContent=line.name+' · '+line.quantity+' '+line.unit+' · '+money(line.unitCost)+' / unidad · ISV '+(line.purchaseTaxRate??0)+' %';
    const balance=document.createElement('p');balance.className='subtitle receipt-balance';
    const list=document.createElement('div');list.className='buy-lots receipt-lots';
    const add=orderButton('Añadir lote a producto',()=>{if(!buyBusy&&!receiptStale)appendReceiptLot(section);});add.classList.add('receipt-add');
-   section.append(title,balance,list,add);$('order-receipt-lines').append(section);appendReceiptLot(section,line.quantity);
+   section.append(title,balance,list,add);$('order-receipt-lines').append(section);if(!partial)appendReceiptLot(section,line.quantity);
   }
   $('order-receipt-dialog').showModal();
  }catch(e){if(orderAlive(session,view)){resetOrderReceipt();orderFailure(e,session,view);}}
@@ -702,14 +727,16 @@ $('order-receipt-form').addEventListener('submit',async e=>{
  updateReceiptControls();if($('order-receipt-save').disabled||!$('order-receipt-form').reportValidity())return;
  const session=generation,view=buyView,ctx=receiptContext;let done=false;error('order-receipt-error','');$('order-success').hidden=true;
  const items=receiptRows().map(section=>({productId:Number(section.dataset.productId),lots:[...section.querySelectorAll('.buy-lot')].map(lot=>({lotCode:lot.querySelector('[data-field=code]').value.trim(),expiry:lot.querySelector('[data-field=expiry]').value,quantity:Number(lot.querySelector('[data-field=quantity]').value)}))}));
- const body={revision:ctx.revision,personalRevision:ctx.personalRevision,fields:{orderId:ctx.id,invoiceNumber:$('order-receipt-invoice').value.trim(),invoiceDate:$('order-receipt-date').value,dueDate:ctx.doc.paymentMethod==='Crédito'?$('order-receipt-due').value:'',items}};
+ const fields={orderId:ctx.id,invoiceNumber:$('order-receipt-invoice').value.trim(),invoiceDate:$('order-receipt-date').value,dueDate:ctx.doc.paymentMethod==='Crédito'?$('order-receipt-due').value:'',items:ctx.partial?items.filter(item=>item.lots.length>0):items};
+ if(ctx.partial){fields.invoiceTotal=Number($('order-invoice-total').value);fields.deliveryReference=$('order-delivery-ref').value.trim();}
+ const body={revision:ctx.revision,personalRevision:ctx.personalRevision,fields};
  buyLock(true);
  try{
-  const result=await request('/erp/purchase-order/receive',{method:'POST',body});
+  const result=await request(ctx.partial?'/erp/purchase-order/receive-partial':'/erp/purchase-order/receive',{method:'POST',body});
   if(!orderAlive(session,view)||receiptContext!==ctx)return;
-  if(result.status!=='Recibida'||result.orderId!==ctx.id)throw Error('No se confirmó la recepción de esta orden.');
+  if((ctx.partial?!['Recepción parcial','Recibida'].includes(result.status):result.status!=='Recibida')||result.orderId!==ctx.id)throw Error('No se confirmó la recepción de esta orden.');
   markPurchaseStale();if(orderSupplier||orderProduct||orderDraft.length)orderStale=true;
-  resetOrderReceipt();$('order-success').textContent='Orden recibida · '+ctx.doc.number+' · '+money(result.total)+' · Compra '+result.id;$('order-success').hidden=false;done=true;
+  resetOrderReceipt();$('order-success').textContent=ctx.partial?'Entrega registrada · '+ctx.doc.number+' · '+result.status+' · Factura '+money(result.invoiceTotal)+' · Compra '+result.id+(result.invoiceRegisteredNow?' · Factura registrada':' · Sin duplicar factura ni deuda'):'Orden recibida · '+ctx.doc.number+' · '+money(result.total)+' · Compra '+result.id;$('order-success').hidden=false;done=true;
  }catch(e){if(orderAlive(session,view)&&receiptContext===ctx){
   if(e.status===401)clearSession('Tu sesión ya no está disponible.');
   else{if(e.status===409||!e.status||e.status>=500)receiptStale=true;error('order-receipt-error',e.message+(receiptStale?' Verifica el historial y abre nuevamente la recepción antes de repetir.':''));}

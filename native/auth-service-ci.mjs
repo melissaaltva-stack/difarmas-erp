@@ -426,6 +426,67 @@ try{
   await second.getByRole('cell',{name:'15',exact:true}).waitFor();
   await fresh.getByRole('cell',{name:'5',exact:true}).waitFor();
   }
+  {
+   // One full supplier invoice, two physical deliveries; preserve the complete-receipt regression.
+   await page.getByRole('button',{name:'Compras',exact:true}).click();
+   await page.getByRole('button',{name:'Órdenes de compra',exact:true}).click();
+   await orderProduct('EDGE-NATIVE-001','Producto Edge editado',5,14,15);
+   await orderProduct('EDGE-NATIVE-002','Producto Edge segundo',3,25,18);
+   await page.getByLabel('Buscar proveedor para orden',{exact:true}).fill('EDGE-SUPPLIER');
+   await page.locator('#order-supplier-search').getByRole('button',{name:'Buscar',exact:true}).click();
+   await page.locator('#order-supplier-results').getByRole('button',{name:'EDGE-SUPPLIER · Proveedor Edge ficticio',exact:true}).click();
+   await page.getByRole('combobox',{name:'Pago previsto',exact:true}).selectOption('Crédito');
+   const created=page.waitForResponse(response=>response.url()===base+'/erp/purchase-order/create'&&response.request().method()==='POST');
+   await page.getByRole('button',{name:'Guardar orden',exact:true}).click();
+   const cr=await created;assert.equal(cr.status(),200);const oc3=await cr.json(),oc3Row=page.locator('#order-rows tr').filter({hasText:oc3.number});
+   await oc3Row.getByRole('button',{name:'Recibir entrega parcial',exact:true}).click();
+   await page.locator('#order-receipt-dialog[open]').waitFor();
+   const sections=page.locator('#order-receipt-lines .receipt-product'),expiry=new Date(Date.now()+365*86400000).toISOString().slice(0,10);
+   assert.equal(await sections.count(),2);
+   await sections.nth(0).getByRole('button',{name:'Añadir lote a producto',exact:true}).click();
+   await sections.nth(0).getByLabel('Lote 1',{exact:true}).fill('EDGE-PART-A1');
+   await sections.nth(0).getByLabel('Vencimiento 1',{exact:true}).fill(expiry);
+   await sections.nth(0).getByLabel('Cantidad 1',{exact:true}).fill('3');
+   await page.getByLabel('Factura de la orden',{exact:true}).fill('EDGE-PARTIAL-001');
+   await page.getByLabel('Vencimiento de pago',{exact:true}).fill(new Date(Date.now()+30*86400000).toISOString().slice(0,10));
+   await page.getByLabel('Referencia de entrega',{exact:true}).fill('EDGE-DEL-1');
+   await page.getByLabel('Importe real de la factura completa (L)',{exact:true}).fill('48.30');
+   await page.locator('#order-invoice-confirm').check();
+   assert.equal(await page.locator('#order-receipt-save').isDisabled(),true);
+   await page.getByLabel('Importe real de la factura completa (L)',{exact:true}).fill('169');
+   const first=page.waitForResponse(response=>response.url()===base+'/erp/purchase-order/receive-partial'&&response.request().method()==='POST');
+   await page.getByRole('button',{name:'Registrar entrega',exact:true}).click();
+   const fr=await first;assert.equal(fr.status(),200);const part=await fr.json();
+   assert.equal(part.status,'Recepción parcial');assert.equal(part.invoiceRegisteredNow,true);assert.equal(part.invoiceTotal,169);assert.equal(part.products[0].stock,28);assert.equal(part.pending[0].pending,2);assert.equal(part.pending[1].pending,3);
+   await oc3Row.getByRole('cell',{name:'Recepción parcial',exact:true}).waitFor();
+   assert.equal(await oc3Row.getByRole('button',{name:'Cancelar orden',exact:true}).count(),0);
+   await oc3Row.getByRole('button',{name:'Continuar recepción',exact:true}).click();
+   await page.locator('#order-receipt-dialog[open]').waitFor();
+   assert.equal(await page.locator('#order-receipt-invoice').inputValue(),'EDGE-PARTIAL-001');
+   assert.equal(await page.locator('#order-receipt-invoice').evaluate(el=>el.readOnly),true);
+   assert.equal(await page.locator('#order-invoice-total').inputValue(),'169');
+   await sections.nth(0).locator('.receipt-balance').filter({hasText:'Pendientes: 2'}).waitFor();
+   await sections.nth(1).locator('.receipt-balance').filter({hasText:'Pendientes: 3'}).waitFor();
+   for(const [index,code,qty] of [[0,'EDGE-PART-A2',2],[1,'EDGE-PART-B1',3]]){
+    await sections.nth(index).getByRole('button',{name:'Añadir lote a producto',exact:true}).click();
+    await sections.nth(index).getByLabel('Lote 1',{exact:true}).fill(code);
+    await sections.nth(index).getByLabel('Vencimiento 1',{exact:true}).fill(expiry);
+    await sections.nth(index).getByLabel('Cantidad 1',{exact:true}).fill(String(qty));
+   }
+   await page.getByLabel('Referencia de entrega',{exact:true}).fill('EDGE-DEL-2');
+   const last=page.waitForResponse(response=>response.url()===base+'/erp/purchase-order/receive-partial'&&response.request().method()==='POST');
+   await page.getByRole('button',{name:'Registrar entrega',exact:true}).click();
+   const lr=await last;assert.equal(lr.status(),200);const final=await lr.json();assert.equal(final.id,part.id);assert.equal(final.invoiceRegisteredNow,false);assert.equal(final.status,'Recibida');assert.equal(final.products[0].stock,30);assert.equal(final.products[1].stock,18);assert.ok(final.pending.every(p=>p.pending===0));
+   await oc3Row.getByRole('cell',{name:'Recibida',exact:true}).waitFor();
+   assert.equal(await oc3Row.getByRole('button',{name:'Continuar recepción',exact:true}).count(),0);
+   await page.getByRole('button',{name:'Cerrar órdenes',exact:true}).click();
+   await page.getByRole('button',{name:'Historial de compras',exact:true}).click();
+   await page.locator('#hist-rows').getByRole('row').filter({hasText:'EDGE-PARTIAL-001'}).getByRole('cell',{name:'L 169.00',exact:true}).waitFor();
+   assert.equal(await page.locator('#hist-rows').getByRole('cell',{name:'EDGE-PARTIAL-001',exact:true}).count(),1);
+   await page.getByRole('button',{name:'Inventario',exact:true}).click();
+   await page.getByRole('row').filter({hasText:'Producto Edge editado'}).getByRole('cell',{name:'30',exact:true}).waitFor();
+   await second.getByRole('cell',{name:'18',exact:true}).waitFor();
+  }
   await page.getByRole('button',{name:'Cerrar sesión'}).click();
   await page.getByRole('heading',{name:'Iniciar sesión'}).waitFor();
   assert.equal(external.length,0,'Unexpected external request');assert.equal(errors.length,0,'Browser errors');

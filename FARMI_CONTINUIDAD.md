@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.5d.2, interfaz entregas parciales (14 diciembre 2026)
+
+- Motor parcial [CI 49344629433](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49344629433) SQL aprobado, sintaxis [CI 49344738402](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49344738402) aprobada; Edge pendiente al consultar. Base 5d044e60c5fcf87b0f89e288551f89f7914e7eec, rama desktop/farmi-native-windows. Botones Recibir entrega parcial/Continuar recepción, saldo por línea, lotes solo entregados, referencia por entrega, factura real total confirmada explícitamente en primera entrega y bloqueada en posteriores, rechazo exceso/entrega vacía, bloqueo conflicto. Edge prueba 2 entregas por L169, saldo pendiente 2/3, final 30/18, misma compra e historial único. CI pendiente; no modifica motor SQL ni ruta completa. No múltiples facturas, entrega sin factura, primera recepción mediante orden ni uso real. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Corrección de prueba Edge — 14 diciembre 2026
 
 - CI 49344002698: SQL aprobado; Edge no iniciado por SyntaxError receiptResponse duplicada. Aislamiento léxico del caso de recepción de orden y comprobación node --check temprana de JS/MJS. Sin cambios SQL. Revalidar junto al motor parcial de e0ca00143889f9fd9f47f8954e137f09d2679a26. Producción y Testing intactos.
