@@ -376,6 +376,7 @@ try{
   await ocRow.getByRole('cell',{name:'Cancelada',exact:true}).waitFor();
   assert.equal(await ocRow.getByRole('button',{name:'Cancelar orden',exact:true}).count(),0);
   assert.equal(await ocRow.getByRole('button',{name:'Recibir orden',exact:true}).count(),0);
+  {
   // A second confirmed order is received through its own linked receipt, not direct purchases.
   await orderProduct('EDGE-NATIVE-001','Producto Edge editado',5,14,15);
   await orderProduct('EDGE-NATIVE-002','Producto Edge segundo',3,25,18);
@@ -424,6 +425,7 @@ try{
   await page.getByRole('row').filter({hasText:'Producto Edge editado'}).getByRole('cell',{name:'25',exact:true}).waitFor();
   await second.getByRole('cell',{name:'15',exact:true}).waitFor();
   await fresh.getByRole('cell',{name:'5',exact:true}).waitFor();
+  }
   await page.getByRole('button',{name:'Cerrar sesión'}).click();
   await page.getByRole('heading',{name:'Iniciar sesión'}).waitFor();
   assert.equal(external.length,0,'Unexpected external request');assert.equal(errors.length,0,'Browser errors');

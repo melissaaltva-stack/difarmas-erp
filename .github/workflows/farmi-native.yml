@@ -13,6 +13,16 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
+      - name: Check native JavaScript syntax
+        run: |
+          node --check native/auth-service-ci.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check native/ui/ui.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check native/auth-service.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check native/launcher.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - run: node --test native/native.test.mjs native/auth.test.mjs native/auth-service.test.mjs
       - name: Native PostgreSQL 17 initialization and migration
         run: node native/launcher.mjs start
