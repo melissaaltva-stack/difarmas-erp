@@ -225,3 +225,7 @@ Al abrir Configuración fiscal se carga el borrador propio. Comprobar valida los
 ## N03.9h.4a — Auditoría de borradores
 
 La auditoría registra cambios efectivos desde la instalación del módulo, en la misma transacción del borrador. No incluye CAI, RTN ni tokens. Consulta paginada por cuenta de administrador; sin edición ni borrado por el gateway. No reconstruye cambios anteriores, no es un registro de emisión fiscal ni demuestra autorización SAR.
+
+## N03.9h.4b — Historial fiscal visual
+
+Desde Configuración fiscal → Historial de cambios fiscales, se consultan eventos de creación/modificación de borradores ficticios. El detalle muestra campos modificados, valores anterior/nuevo y revisiones. Solo lectura; no incluye CAI ni RTN ni acredita emisión fiscal. Al cerrar se conserva el formulario.

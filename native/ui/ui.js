@@ -20,6 +20,7 @@ let posPaymentContext=null,posPaymentBusy=false;
 let posHistoryBusy=false,posHistoryFilters=null,posHistoryOffset=0,posHistoryTotal=0,posHistoryVersion=0;
 let posSavedSale=null,posReceiptContext=null,posReceiptBusy=false;
 let fiscalBusy=false,fiscalVersion=0,fiscalRevision=null,fiscalLoaded=false,fiscalVerified=null,fiscalBaseline=null;
+let fiscalAuditBusy=false,fiscalAuditVersion=0,fiscalAuditOffset=0,fiscalAuditTotal=0;
 let linkContext=null,linkSelected=null,linkStale=false;
 const money=n=>'L '+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const textFields=['code','name','laboratory','category','presentation'],numberFields=['minStock','cost','retail','wholesale','taxRate'];
@@ -1682,7 +1683,7 @@ function fiscalControls(){
  $('fiscal-save').disabled=fiscalBusy||!fiscalLoaded||!syntheticFiscal(f)||fiscalVerified!==fiscalKey(f);
 }
 function resetFiscal(){
- fiscalVersion++;if($('fiscal-dialog').open)$('fiscal-dialog').close();
+ resetFiscalAudit();fiscalVersion++;if($('fiscal-dialog').open)$('fiscal-dialog').close();
  fiscalBusy=false;fiscalRevision=null;fiscalLoaded=false;fiscalBaseline=null;$('fiscal-form').reset();$('fiscal-storage-status').textContent='';clearFiscalResult();
 }
 function fiscalDirty(){const f=readFiscalFields();return fiscalBaseline!==null?fiscalKey(f)!==fiscalBaseline:Object.values(f).some(Boolean);}
@@ -1742,3 +1743,54 @@ $('fiscal-save').addEventListener('click',async()=>{
  }catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else{fiscalLoaded=false;clearFiscalResult();$('fiscal-storage-status').textContent='Guardado no confirmado. Carga el borrador antes de reintentar.';error('fiscal-error',e.message);}}}
  finally{if(alive()){fiscalBusy=false;fiscalControls();}}
 });
+
+const fiscalAuditNames={series:'Serie de facturación',rangeStart:'Rango inicial',rangeEnd:'Rango final',nextNumber:'Próximo correlativo',expiry:'Fecha límite'};
+function clearFiscalAuditDetail(){
+ $('fiscal-audit-detail').hidden=true;$('fiscal-audit-revision').textContent='';$('fiscal-audit-values').replaceChildren();
+}
+function fiscalAuditControls(){
+ for(const el of $('fiscal-audit-dialog').querySelectorAll('button'))el.disabled=fiscalAuditBusy;
+ $('fiscal-audit-prev').disabled=fiscalAuditBusy||fiscalAuditOffset===0;
+ $('fiscal-audit-next').disabled=fiscalAuditBusy||fiscalAuditOffset+50>=fiscalAuditTotal;
+}
+function resetFiscalAudit(){
+ fiscalAuditVersion++;if($('fiscal-audit-dialog').open)$('fiscal-audit-dialog').close();
+ fiscalAuditBusy=false;fiscalAuditOffset=0;fiscalAuditTotal=0;$('fiscal-audit-rows').replaceChildren();$('fiscal-audit-summary').textContent='';$('fiscal-audit-page').textContent='';$('fiscal-audit-empty').hidden=true;clearFiscalAuditDetail();error('fiscal-audit-error','');fiscalAuditControls();
+}
+function fiscalAuditEventValid(e){
+ const keys=Object.keys(fiscalAuditNames);
+ return e&&Number.isSafeInteger(e.id)&&e.id>0&&['created','updated'].includes(e.action)&&typeof e.revision==='string'&&typeof e.occurredAt==='string'&&Number.isFinite(Date.parse(e.occurredAt))&&Array.isArray(e.changes)&&e.changes.length>0&&e.changes.every(k=>Object.hasOwn(fiscalAuditNames,k))&&e.summary&&e.summary.after&&keys.every(k=>typeof e.summary.after[k]==='string')&&(e.action==='created'?e.summary.before===null:e.summary.before&&keys.every(k=>typeof e.summary.before[k]==='string'));
+}
+function showFiscalAuditDetail(e){
+ if(fiscalAuditBusy||!$('fiscal-audit-dialog').open||!fiscalAuditEventValid(e))return;
+ clearFiscalAuditDetail();$('fiscal-audit-revision').textContent='Revisión anterior: '+(e.previousRevision||'—')+' · Nueva revisión: '+e.revision;
+ for(const k of Object.keys(fiscalAuditNames).filter(k=>e.changes.includes(k))){
+  $('fiscal-audit-values').append(row([fiscalAuditNames[k],e.summary.before?.[k]??'—',e.summary.after[k]]));
+ }
+ $('fiscal-audit-detail').hidden=false;
+}
+async function loadFiscalAudit(offset=0){
+ if(!token||!canEdit||fiscalAuditBusy||!$('fiscal-audit-dialog').open)return;
+ const session=generation,version=fiscalAuditVersion,alive=()=>session===generation&&version===fiscalAuditVersion&&$('fiscal-audit-dialog').open;
+ fiscalAuditBusy=true;clearFiscalAuditDetail();$('fiscal-audit-rows').replaceChildren();$('fiscal-audit-empty').hidden=true;$('fiscal-audit-summary').textContent='Consultando historial…';$('fiscal-audit-page').textContent='';error('fiscal-audit-error','');fiscalAuditControls();
+ try{
+  const result=await request('/erp/fiscal/draft-audit',{method:'POST',body:{offset}});
+  if(!alive())return;
+  if(result.mode!=='draft-audit-only'||result.issuanceEnabled!==false||result.offset!==offset||!Number.isSafeInteger(result.total)||result.total<0||!Array.isArray(result.records)||result.records.length>50||!result.records.every(fiscalAuditEventValid))throw Error('No se confirmó el historial fiscal.');
+  fiscalAuditOffset=offset;fiscalAuditTotal=result.total;
+  for(const e of result.records){
+   const date=new Date(e.occurredAt).toLocaleString('es-HN',{timeZone:'America/Tegucigalpa',dateStyle:'short',timeStyle:'short'});
+   const tr=row([date,e.action==='created'?'Creación':'Modificación',e.changes.map(k=>fiscalAuditNames[k]).join(', ')]);
+   const td=document.createElement('td');td.append(orderButton('Ver cambio fiscal',()=>showFiscalAuditDetail(e)));tr.append(td);$('fiscal-audit-rows').append(tr);
+  }
+  $('fiscal-audit-summary').textContent=result.total+' cambios registrados · Hora de Honduras';$('fiscal-audit-page').textContent='Página '+(Math.floor(offset/50)+1)+' de '+Math.max(1,Math.ceil(result.total/50));$('fiscal-audit-empty').hidden=result.records.length!==0;
+ }catch(e){if(alive()){fiscalAuditOffset=0;fiscalAuditTotal=0;$('fiscal-audit-rows').replaceChildren();$('fiscal-audit-summary').textContent='No se pudo consultar.';if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('fiscal-audit-error',e.message);}}
+ finally{if(alive()){fiscalAuditBusy=false;fiscalAuditControls();}}
+}
+$('fiscal-audit-open').addEventListener('click',()=>{if(!token||!canEdit||fiscalBusy||!$('fiscal-dialog').open||$('fiscal-audit-dialog').open)return;resetFiscalAudit();$('fiscal-audit-dialog').showModal();void loadFiscalAudit(0);});
+$('fiscal-audit-close').addEventListener('click',()=>{if(!fiscalAuditBusy)resetFiscalAudit();});
+$('fiscal-audit-dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();if(!fiscalAuditBusy)resetFiscalAudit();});
+$('fiscal-audit-refresh').addEventListener('click',()=>void loadFiscalAudit(0));
+$('fiscal-audit-prev').addEventListener('click',()=>void loadFiscalAudit(Math.max(0,fiscalAuditOffset-50)));
+$('fiscal-audit-next').addEventListener('click',()=>void loadFiscalAudit(fiscalAuditOffset+50));
+$('fiscal-audit-detail-close').addEventListener('click',clearFiscalAuditDetail);
