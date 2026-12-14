@@ -1,3 +1,7 @@
+# FARMI LOCAL — piloto independiente
+
+[Guía de instalación Windows](docs/FARMI_LOCAL.md). Solo datos ficticios. No desplegar en nube.
+
 # Farmi v1.0.0
 
 ERP web para la gestión integral de Farmi.

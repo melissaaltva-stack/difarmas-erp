@@ -1,0 +1,37 @@
+name: Farmi Local pilot
+on:
+  push:
+    branches: ['local/**']
+permissions:
+  contents: read
+jobs:
+  local-pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: disposable-test-only
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm run local:test
+      - run: npm run local:prepare
+      - name: Apply exact local allowlist to empty disposable PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          cid="${{ job.services.postgres.id }}"
+          docker exec -i "$cid" psql -U postgres -v ON_ERROR_STOP=1 -d postgres < supabase/tests/bootstrap_test_database.sql
+          for file in .farmi-local/supabase/migrations/*.sql; do
+            echo "Validating $file"
+            docker exec -i "$cid" psql -U postgres --single-transaction -v ON_ERROR_STOP=1 -d postgres < "$file"
+          done
+          docker exec -i "$cid" psql -U postgres --single-transaction -v ON_ERROR_STOP=1 -d postgres < local/sql/smoke.sql
+      - run: npm install
+      - run: npm run build

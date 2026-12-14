@@ -102,7 +102,7 @@ function normalizeSnapshot(value: unknown): ErpSnapshot {
 // Keep the last server revision observed by this browser session. Conditional
 // updates prevent an older tab/device from silently replacing a newer snapshot.
 const lastSeenRevision = new Map<string, string>();
-export const sharedInventoryEnabled = () => import.meta.env.VITE_FARMI_SHARED_INVENTORY==='true';
+export const sharedInventoryEnabled = () => true;
 export async function getCentralInvoiceNumber(kind:'standard'|'pos'):Promise<{number:string;sequence:number}>{
  const {data,error}=await requireSupabase().rpc('farmi_next_invoice_number',{p_kind:kind});
  if(error)throw new Error(error.message);
