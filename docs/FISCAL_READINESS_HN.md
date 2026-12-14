@@ -207,3 +207,9 @@ No sobrescribir archivos existentes; verificar salida exitosa de ambos comandos 
 - Base 53a114fb3afac4fa84d20078e66f1e041b9dbe21; rama feat/qa-farmi-81-revalidation. Build 49306655589 y seguridad 49306655659 aprobados (job 151712804192, todas las etapas incluyendo consolidación sin FEFO y restauración sintética); navegador 49306655535 en ejecución al consultar; Vercel success. Se añade escenario aislado, conservando el anterior: dos pedidos de un producto reservados en dos lotes con fechas diferentes, saldo inicial 4 y final 2, rechazo de asignaciones faltantes/duplicadas/fecha inválida, cliente/RTN incorrecto y doble descuento; verifica saldo por lote, kardex, correlativo único y vínculo fiscal, con rollback. Nuevo CI pendiente; no se presume validación FEFO hasta resultado. Sigue pendiente paridad de esquema y recuperación real independiente. No se toca Testing ni producción, no se activa fiscal.
 
 ---
+
+## Fase 55 — conciliación de historial de esquema (14 diciembre 2026)
+
+- Base 2200df3f8cd27e6f6acfa772eff4b130eb378b7b; rama feat/qa-farmi-81-revalidation. Seguridad 49307546555 aprobada (job 151715984401, todas las etapas, incluida consolidación FEFO); build 49307546568 aprobado, navegador 49307546502 en ejecución al consultar. Testing solo lectura: 99 migraciones, 8 coincidencias por versión, 33 por nombre, 1 alias candidato, 1 fixture, 56 pendientes (34 con ruta candidata por nombre, 22 sin ruta por nombre). Se registra matriz completa y huellas de cinco funciones en docs/FISCAL_SCHEMA_RECONCILIATION.md. No se equipara nombre a contenido ni se presume paridad. Prioridad: transacciones comerciales, grants, respaldos. Pendiente recuperación real independiente. No se ejecutan migraciones ni se cambia Testing/producción ni se activa fiscal.
+
+---
