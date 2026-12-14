@@ -615,7 +615,7 @@ function resetOrderReceipt(){
  $('order-receipt-form').reset();$('order-receipt-lines').replaceChildren();$('order-receipt-meta').textContent='';$('order-receipt-total').textContent='';$('order-receipt-count').textContent='';$('order-receipt-due-wrap').hidden=true;$('order-receipt-due').required=false;error('order-receipt-error','');$('order-receipt-save').disabled=true;
  $('order-partial-fields').hidden=true;$('order-delivery-ref').required=false;$('order-invoice-total').required=false;$('order-invoice-confirm').required=false;$('order-invoice-confirm-wrap').hidden=true;
  for(const id of ['order-receipt-invoice','order-receipt-date','order-receipt-due','order-invoice-total'])$(id).readOnly=false;
- $('order-receipt-heading').textContent='Recibir orden';$('order-receipt-save').textContent='Confirmar recepción completa';$('order-receipt-notice').textContent='Recepción completa · Productos con FEFO activo · Vencimiento mínimo de seis meses. Los costos, cantidades e ISV proceden de la orden confirmada.';
+ $('order-receipt-heading').textContent='Recibir orden';$('order-receipt-save').textContent='Confirmar recepción completa';$('order-receipt-notice').textContent='Recepción completa · Productos con FEFO activo o primera entrada elegible · Vencimiento mínimo de seis meses. Los costos, cantidades e ISV proceden de la orden confirmada.';
 }
 function receiptRows(){return [...$('order-receipt-lines').querySelectorAll('.receipt-product')];}
 function receiptLotCount(){return $('order-receipt-lines').querySelectorAll('.buy-lot').length;}
@@ -679,17 +679,22 @@ async function openOrderReceipt(id,partial=false){
    doc=detail.order;personalRevision=detail.revision;
   }
   if((!partial&&doc.status!=='Confirmada')||!personalRevision||!doc.lines.length||doc.lines.length>20)throw Error('La orden ya no está disponible para recepción.');
-  let revision=null;
+  let revision=null;const initialProducts=new Set();
   for(const line of doc.lines){
    if(!Number.isSafeInteger(line.productId)||!Number.isSafeInteger(line.quantity)||line.quantity<1)throw Error('La orden contiene líneas incompatibles con esta recepción.');
    const lots=await request('/erp/lot/detail',{method:'POST',body:{id:line.productId}});
    if(!orderAlive(session,view))return;
-   if(!lots.enabled)throw Error('El producto '+line.name+' no tiene FEFO activo. La primera recepción mediante orden todavía no está disponible.');
+   if(!lots.enabled){
+    if(partial)throw Error('El producto '+line.name+' requiere primera recepción completa antes de admitir entregas parciales.');
+    if(lots.stock!==0||!Array.isArray(lots.lots)||lots.lots.length||!Array.isArray(lots.kardex)||lots.kardex.length)throw Error('El producto '+line.name+' tiene existencias o historial de lotes sin FEFO activo. No es elegible para una primera recepción.');
+    initialProducts.add(line.productId);
+   }
    if(revision&&revision!==lots.revision)throw Error('El inventario cambió durante la consulta. Abre la recepción nuevamente.');
    revision=lots.revision;
   }
   if(!revision)throw Error('No se pudo verificar el inventario.');
   receiptContext={id,revision,personalRevision,doc,partial,registered};
+  if(initialProducts.size)$('order-receipt-notice').textContent='Primera recepción completa: '+initialProducts.size+' producto(s) con stock cero. El servidor verificará que su único antecedente sea esta orden y activará FEFO al confirmar. No se crea una apertura ficticia. Vencimiento mínimo de seis meses.';
   $('order-receipt-meta').textContent=doc.number+' · '+doc.supplier+' · '+doc.paymentMethod;
   $('order-receipt-total').textContent=money(doc.total);
   const today=new Date().toISOString().slice(0,10);
@@ -707,7 +712,7 @@ async function openOrderReceipt(id,partial=false){
   }
   for(const line of doc.lines){
    const section=document.createElement('section');section.className='buy-section receipt-product';section.dataset.productId=String(line.productId);section.dataset.quantity=String(line.quantity);section.dataset.ordered=String(line.ordered??line.quantity);section.dataset.received=String(line.received??0);
-   const title=document.createElement('h3');title.textContent=line.name+' · '+line.quantity+' '+line.unit+' · '+money(line.unitCost)+' / unidad · ISV '+(line.purchaseTaxRate??0)+' %';
+   const title=document.createElement('h3');title.textContent=line.name+' · '+line.quantity+' '+line.unit+' · '+money(line.unitCost)+' / unidad · ISV '+(line.purchaseTaxRate??0)+' %'+(initialProducts.has(line.productId)?' · Primera recepción':'');
    const balance=document.createElement('p');balance.className='subtitle receipt-balance';
    const list=document.createElement('div');list.className='buy-lots receipt-lots';
    const add=orderButton('Añadir lote a producto',()=>{if(!buyBusy&&!receiptStale)appendReceiptLot(section);});add.classList.add('receipt-add');

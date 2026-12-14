@@ -177,3 +177,7 @@ Conversión UI CI 49348899589 aprobada; motor manual CI 49349334338 en ejecució
 ## N03.5f.3b — vinculación desde solicitud (en validación)
 
 Desde Ver solicitud, Vincular producto permite seleccionar una coincidencia de catálogo y confirmar. Registrar producto crea ficha separada con stock y costo cero; después se confirma el vínculo. El alta nativa admite Unidad y nombre compuesto de hasta 120 caracteres; no se convierten unidades automáticamente. Si no se confirma, la ficha permanece en catálogo. Las ofertas conservan sus identificadores. CI pendiente; primera recepción por orden aún no admitida para FEFO inicial.
+
+## N03.5g.2 — primera recepción completa por orden (validación visual pendiente)
+
+En Órdenes de compra → Recibir orden, un producto nuevo con stock cero y sin lotes/Kardex puede iniciar recepción completa; el servidor verifica que no exista otro antecedente comercial incompatible y activa FEFO en la misma transacción de compra. Primera entrega parcial de un producto sin FEFO permanece bloqueada. Los costos e ISV provienen de la orden confirmada. La prueba SQL de N03.5g.1 pasó; Edge pendiente de revalidación.

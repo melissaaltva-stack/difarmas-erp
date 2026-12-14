@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.5g.2, interfaz primera recepción completa (14 diciembre 2026)
+
+- CI 49354957772 y 49355489935 fallaron en Edge por etiquetas duplicadas Precio detalle/mayoreo entre ficha de catálogo y alta desde solicitud. Motor SQL de primera recepción aprobado en [CI 49355489935](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49355489935), incluidos regresiones normal y directa inicial. Se acotan selectores de precios al diálogo de producto. UI permite recepción completa de producto con stock cero y sin lotes/Kardex, con comprobación definitiva de elegibilidad en servidor; primera parcial permanece bloqueada. Edge agrega flujo cotización L32 → alta → vínculo → orden → recepción real de 4 a L8 → FEFO y lote; verifica rechazo de primera parcial. CI nuevo pendiente; no se declara interfaz aprobada. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.5g.1, primera recepción completa de orden (14 diciembre 2026)
 
 - Interfaz vinculación [CI 49354957772](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49354957772) aún en ejecución al consultar. Base 63b557f22973052a3c152bac8156e0fee89890b7. Módulo nativo aditivo: recepción completa de orden confirmada admite producto nuevo stock cero cuando su único antecedente es esa orden de su cuenta. Guard FEFO privado verifica factura real, orden preparada/recibida, producto, lote, cantidad, costo y referencia; conserva las demás validaciones y no usa flags de bypass. Activa FEFO en misma transacción; no apertura ficticia. Fixture mixto L169, stock 5/7, costos 14/22.14, deuda única, rechazo de recepción directa y otra orden previa, rollback; CI añade regresiones de recepción normal y directa inicial. Nuevo CI pendiente. UI de recepción inicial y primeras entregas parciales pendientes. Sin cambios en Producción, Testing ni piloto Docker.
