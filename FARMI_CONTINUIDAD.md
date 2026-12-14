@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.9h.2, interfaz de borrador fiscal (14 diciembre 2026)
+
+- CI 49387761298 falló por ciPreviewResponse.status (corregido en 4886014); CI 49388079972 falló SQLSTATE 42702 por referencia k ambigua en fiscal_draft. Se califica la columna fields.field_name; módulo nuevo aún no aprobado, cambio de hash exige revisar cualquier instalación previa del borrador antes de migrar (no se modifica ninguna base existente aquí). Ventana Configuración fiscal para administrador, campos de texto preservan ceros, fecha límite, vista previa, cantidad restante, días y aviso de vencimiento próximo. Consulta local, sin guardar CAI/RTN o reservar número, limpia datos y resultados al cerrar o editar, emisión deshabilitada. Edge prueba borrador válido, rango inválido y limpieza; CI pendiente. Impresión y registro integrado aún pendientes de revalidación. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.9h.1, validador de borrador fiscal (14 diciembre 2026)
 
 - CI integración 49387154985 falló por TypeError ciPreviewResponse.status is not a function en Edge; corregido uso de propiedad fetch. CI impresión 49387761298 en curso. Nuevo módulo SQL/HTTP de solo consulta para administrador: formato de RTN/CAI/serie según reglas históricas de Farmi, rango de 8 dígitos, correlativo dentro del rango, fecha válida y no vencida en Honduras, registro global (representaciones con/sin separador), agotamiento y vista previa del número. No guarda datos, no reserva correlativos, no emite documentos ni confirma autorización del SAR; el número de vista previa es solo informativo. Pruebas sintéticas de fechas, rango, duplicidad, agotamiento, permisos, no mutación y rollback, prueba HTTP. CI pendiente; siguiente interfaz de configuración de borrador y verificación fiscal formal. Producción, Testing y piloto Docker intactos.

@@ -209,3 +209,7 @@ La prueba Edge en GitHub Actions hospedado guarda una venta ficticia usando el m
 ## N03.9g — Comprobante piloto
 
 En el detalle de una venta piloto guardada, Imprimir comprobante piloto abre una vista previa carta con referencia interna, productos, subtotales, ISV y pago ficticio. Se comprueba identidad y conciliación de importes al abrir e imprimir. El documento está marcado NO FISCAL y usa el diálogo de impresión estándar; no es factura SAR ni acredita pago real. Impresión física pendiente.
+
+## N03.9h.2 — Configuración fiscal (borrador)
+
+El administrador puede comprobar datos ficticios de RTN, CAI, serie, rango y fecha límite. La consulta local devuelve una vista previa del número y disponibilidad según el registro local. No guarda datos, no reserva números, no certifica autorización SAR. Al cerrar se limpia el formulario. La emisión fiscal sigue deshabilitada.

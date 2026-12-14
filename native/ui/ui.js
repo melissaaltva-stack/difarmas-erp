@@ -19,6 +19,7 @@ let posDraft=[],posPreview=null,posBusy=false,posSearch=null,posOffset=0,posTota
 let posPaymentContext=null,posPaymentBusy=false;
 let posHistoryBusy=false,posHistoryFilters=null,posHistoryOffset=0,posHistoryTotal=0,posHistoryVersion=0;
 let posSavedSale=null,posReceiptContext=null,posReceiptBusy=false;
+let fiscalBusy=false,fiscalVersion=0;
 let linkContext=null,linkSelected=null,linkStale=false;
 const money=n=>'L '+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const textFields=['code','name','laboratory','category','presentation'],numberFields=['minStock','cost','retail','wholesale','taxRate'];
@@ -32,7 +33,7 @@ async function request(path,{method='GET',body}={}){
  return data;
 }
 function clearSession(message=''){
- generation++;resetPos();$('nav-pos').hidden=true;buyView++;buyBusy=false;resetPurchase();buyLock(false);$('purchase-panel').hidden=true;$('nav-purchases').hidden=true;dirGeneration++;directoryKind=null;dirOffset=0;dirTotal=0;dirRevision=null;dirBusy=false;dirEdit=null;dirQuery='';$('dir-query').value='';$('dir-rows').replaceChildren();$('dir-form').reset();if($('dir-dialog').open)$('dir-dialog').close();$('dir-new').disabled=false;$('dir-save').disabled=false;$('dir-cancel').disabled=false;$('directory-panel').hidden=true;$('inventory-panel').hidden=false;$('module-title').textContent='Inventario';$('nav-customers').hidden=true;$('nav-suppliers').hidden=true;lotContext=null;if($('lot-dialog').open)$('lot-dialog').close();$('lot-form').reset();$('lot-rows').replaceChildren();$('lot-moves').replaceChildren();canEdit=false;editing=null;opening=false;saving=false;if($('product-dialog').open)$('product-dialog').close();$('product-form').reset();$('new-product').hidden=true;$('actions-heading').hidden=true;token=null;offset=0;total=0;busy=false;query='';stock='all';$('query').value='';$('stock-filter').value='all';$('products').replaceChildren();$('account').textContent='';$('total').textContent='';$('page').textContent='';error('inventory-error','');$('workspace').hidden=true;$('login-screen').hidden=false;$('password').value='';error('login-error',message);
+ generation++;resetFiscal();$('nav-fiscal').hidden=true;resetPos();$('nav-pos').hidden=true;buyView++;buyBusy=false;resetPurchase();buyLock(false);$('purchase-panel').hidden=true;$('nav-purchases').hidden=true;dirGeneration++;directoryKind=null;dirOffset=0;dirTotal=0;dirRevision=null;dirBusy=false;dirEdit=null;dirQuery='';$('dir-query').value='';$('dir-rows').replaceChildren();$('dir-form').reset();if($('dir-dialog').open)$('dir-dialog').close();$('dir-new').disabled=false;$('dir-save').disabled=false;$('dir-cancel').disabled=false;$('directory-panel').hidden=true;$('inventory-panel').hidden=false;$('module-title').textContent='Inventario';$('nav-customers').hidden=true;$('nav-suppliers').hidden=true;lotContext=null;if($('lot-dialog').open)$('lot-dialog').close();$('lot-form').reset();$('lot-rows').replaceChildren();$('lot-moves').replaceChildren();canEdit=false;editing=null;opening=false;saving=false;if($('product-dialog').open)$('product-dialog').close();$('product-form').reset();$('new-product').hidden=true;$('actions-heading').hidden=true;token=null;offset=0;total=0;busy=false;query='';stock='all';$('query').value='';$('stock-filter').value='all';$('products').replaceChildren();$('account').textContent='';$('total').textContent='';$('page').textContent='';error('inventory-error','');$('workspace').hidden=true;$('login-screen').hidden=false;$('password').value='';error('login-error',message);
 }
 function row(values){
  const tr=document.createElement('tr');values.forEach((value,i)=>{const td=document.createElement('td');td.textContent=value==null?'—':String(value);if(i>=5)td.className='number';tr.append(td);});return tr;
@@ -60,7 +61,7 @@ $('login').addEventListener('submit',async event=>{
  event.preventDefault();$('submit').disabled=true;error('login-error','');
  try{
   const data=await request('/auth/login',{method:'POST',body:{username:$('username').value,password:$('password').value}});
-  token=data.access_token;canEdit=data.user.app_metadata.farmi_role==='Administrador';$('nav-customers').hidden=!canEdit;$('nav-suppliers').hidden=!canEdit;$('nav-purchases').hidden=!canEdit;$('nav-pos').hidden=!canEdit;$('new-product').hidden=!canEdit;$('actions-heading').hidden=!canEdit;$('account').textContent=(data.user.email||'').split('@')[0]+' · '+data.user.app_metadata.farmi_role;
+  token=data.access_token;canEdit=data.user.app_metadata.farmi_role==='Administrador';$('nav-customers').hidden=!canEdit;$('nav-suppliers').hidden=!canEdit;$('nav-purchases').hidden=!canEdit;$('nav-pos').hidden=!canEdit;$('nav-fiscal').hidden=!canEdit;$('new-product').hidden=!canEdit;$('actions-heading').hidden=!canEdit;$('account').textContent=(data.user.email||'').split('@')[0]+' · '+data.user.app_metadata.farmi_role;
   $('password').value='';$('login-screen').hidden=true;$('workspace').hidden=false;await loadInventory(0);
  }catch(e){clearSession(e.message||'No se pudo iniciar sesión.');}
  finally{$('submit').disabled=false;}
@@ -1664,4 +1665,35 @@ $('pos-receipt-print').addEventListener('click',async()=>{
   try{window.print();}finally{document.body.classList.remove('procurement-printing');$('procurement-print-sheet').hidden=true;$('procurement-print-sheet').replaceChildren();}
  }catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('pos-receipt-error',e.message);}}
  finally{if(alive()){posReceiptBusy=false;$('pos-receipt-close').disabled=false;$('pos-receipt-print').disabled=false;}}
+});
+
+function clearFiscalResult(){
+ $('fiscal-result').hidden=true;for(const id of ['fiscal-state','fiscal-preview','fiscal-remaining','fiscal-days','fiscal-asof'])$(id).textContent='';error('fiscal-error','');
+}
+function fiscalControls(){for(const el of $('fiscal-dialog').querySelectorAll('input,button'))el.disabled=fiscalBusy;}
+function resetFiscal(){
+ fiscalVersion++;if($('fiscal-dialog').open)$('fiscal-dialog').close();
+ fiscalBusy=false;$('fiscal-form').reset();clearFiscalResult();fiscalControls();
+}
+$('nav-fiscal').addEventListener('click',()=>{
+ if(!token||!canEdit||busy||opening||saving||dirBusy||buyBusy||document.querySelector('dialog[open]'))return;
+ resetFiscal();$('fiscal-dialog').showModal();$('fiscal-rtn').focus();
+});
+$('fiscal-close').addEventListener('click',()=>{if(!fiscalBusy)resetFiscal();});
+$('fiscal-dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();if(!fiscalBusy)resetFiscal();});
+$('fiscal-clear').addEventListener('click',()=>{if(!fiscalBusy){$('fiscal-form').reset();clearFiscalResult();}});
+$('fiscal-form').addEventListener('input',clearFiscalResult);
+$('fiscal-form').addEventListener('submit',async e=>{
+ e.preventDefault();if(!token||!canEdit||fiscalBusy||!$('fiscal-dialog').open||!$('fiscal-form').reportValidity())return;
+ const fields={rtn:$('fiscal-rtn').value.trim(),cai:$('fiscal-cai').value.trim().toUpperCase(),series:$('fiscal-series').value.trim(),rangeStart:$('fiscal-start').value.trim(),rangeEnd:$('fiscal-end').value.trim(),nextNumber:$('fiscal-next').value.trim(),expiry:$('fiscal-expiry').value};
+ const session=generation,version=fiscalVersion,alive=()=>session===generation&&version===fiscalVersion&&$('fiscal-dialog').open;
+ clearFiscalResult();fiscalBusy=true;fiscalControls();
+ try{
+  const result=await request('/erp/fiscal/draft-check',{method:'POST',body:{fields}});
+  if(!alive())return;
+  if(result.mode!=='draft-only'||result.authorized!==false||result.issuanceEnabled!==false||result.registryChecked!==true||!Number.isSafeInteger(result.remaining)||result.remaining<1||!Number.isSafeInteger(result.daysRemaining)||result.daysRemaining<0||typeof result.nextPreview!=='string')throw Error('No se confirmó el borrador.');
+  $('fiscal-state').textContent='Comprobación interna correcta · Emisión deshabilitada';$('fiscal-preview').textContent=result.nextPreview;$('fiscal-remaining').textContent=result.remaining.toLocaleString('es-HN');$('fiscal-days').textContent=String(result.daysRemaining);$('fiscal-asof').textContent='Fecha límite: '+result.expiry+' · Consultado: '+result.asOf+' · '+(result.daysRemaining<=30?'Vencimiento próximo.':'Fecha vigente para la comprobación.');
+  $('fiscal-result').hidden=false;
+ }catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('fiscal-error',e.message);}}
+ finally{if(alive()){fiscalBusy=false;fiscalControls();}}
 });

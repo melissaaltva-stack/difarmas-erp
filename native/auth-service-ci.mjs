@@ -54,6 +54,16 @@ try{
   await page.getByLabel('Contraseña',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Entrar a FARMI'}).click();
   await page.getByText('No hay productos registrados.',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Configuración fiscal',exact:true}).click();
+  await page.locator('#fiscal-dialog[open]').waitFor();
+  await page.locator('#fiscal-rtn').fill(draftFields.rtn);await page.locator('#fiscal-cai').fill(draftFields.cai);await page.locator('#fiscal-series').fill(draftFields.series);
+  await page.locator('#fiscal-start').fill(draftFields.rangeStart);await page.locator('#fiscal-end').fill(draftFields.rangeEnd);await page.locator('#fiscal-next').fill(draftFields.nextNumber);await page.locator('#fiscal-expiry').fill(draftFields.expiry);
+  await page.locator('#fiscal-check').click();await page.locator('#fiscal-result').waitFor();
+  assert.equal(await page.locator('#fiscal-preview').textContent(),'998-998-01-00000001');assert.equal(await page.locator('#fiscal-remaining').textContent(),'100');
+  await page.locator('#fiscal-next').fill('00000101');assert.equal(await page.locator('#fiscal-result').isHidden(),true);
+  await page.locator('#fiscal-check').click();await page.locator('#fiscal-error').filter({hasText:'Campo fiscal inválido'}).waitFor();
+  await page.locator('#fiscal-close').click();assert.equal(await page.locator('#fiscal-cai').inputValue(),'');
+  await page.getByRole('button',{name:'Configuración fiscal',exact:true}).click();assert.equal(await page.locator('#fiscal-rtn').inputValue(),'');await page.locator('#fiscal-close').click();
   await page.getByLabel('Buscar productos').fill('prueba');
   await page.getByRole('combobox',{name:'Existencias',exact:true}).selectOption('zero');
   await page.getByRole('button',{name:'Buscar',exact:true}).click();

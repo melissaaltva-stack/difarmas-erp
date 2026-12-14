@@ -4,7 +4,7 @@ returns jsonb language plpgsql immutable set search_path='' as $$
 declare k text; v text; expiry date; lo bigint; hi bigint; n bigint;
 begin
  if jsonb_typeof(p_fields) is distinct from 'object' or octet_length(p_fields::text)>2048 or p_day is null or not isfinite(p_day) then return '{"invalid":true}';end if;
- if exists(select 1 from jsonb_object_keys(p_fields) k where k not in ('rtn','cai','series','rangeStart','rangeEnd','nextNumber','expiry')) then return '{"invalid":true}';end if;
+ if exists(select 1 from jsonb_object_keys(p_fields) as fields(field_name) where fields.field_name not in ('rtn','cai','series','rangeStart','rangeEnd','nextNumber','expiry')) then return '{"invalid":true}';end if;
  foreach k in array array['rtn','cai','series','rangeStart','rangeEnd','nextNumber','expiry'] loop
   if jsonb_typeof(p_fields->k) is distinct from 'string' or char_length(p_fields->>k)>64 then return jsonb_build_object('invalid',true,'field',k);end if;
  end loop;
