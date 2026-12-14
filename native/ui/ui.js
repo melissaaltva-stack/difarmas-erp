@@ -24,6 +24,8 @@ let fiscalAuditBusy=false,fiscalAuditVersion=0,fiscalAuditOffset=0,fiscalAuditTo
 let financeBusy=false,financeVersion=0;
 let cashBusy=false,cashVersion=0,cashLoaded=false,cashShift=null,cashPending=null;
 let cashLedgerLoaded=false,cashLedgerOffset=0,cashLedgerTotals=null,cashEntryPending=null;
+let cashReconcileBusy=false,cashReconcileVersion=0,cashReconcileContext=null,cashReconcilePending=null,cashReconcileDone=false,cashReconcileStale=false;
+let cashHistoryBusy=false,cashHistoryVersion=0,cashHistoryOffset=0,cashHistoryTotal=0;
 let linkContext=null,linkSelected=null,linkStale=false;
 const money=n=>'L '+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const textFields=['code','name','laboratory','category','presentation'],numberFields=['minStock','cost','retail','wholesale','taxRate'];
@@ -1857,13 +1859,16 @@ function cashControls(){
  $('cash-entry-next').disabled=cashBusy||!cashLedgerLoaded||cashLedgerOffset+50>=(cashLedgerTotals?.count??0);
  $('cash-entry-retry').disabled=cashBusy||cashEntryPending===null;
  $('cash-close').disabled=cashBusy||cashEntryPending!==null;
+ $('cash-refresh').disabled=cashBusy||cashEntryPending!==null;
+ $('cash-reconcile-open').disabled=blocked||!cashShift;
+ $('cash-history-open').disabled=cashBusy||cashEntryPending!==null;
 }
 function clearCashView(){
  clearCashLedger();
  $('cash-opening-form').hidden=true;$('cash-shift-view').hidden=true;$('cash-opening-value').textContent='—';$('cash-opened-at').textContent='—';$('cash-shift-id').textContent='';error('cash-error','');
 }
 function resetCashDialog(){
- cashVersion++;if($('cash-dialog').open)$('cash-dialog').close();
+ resetCashReconcile();resetCashHistory();cashVersion++;if($('cash-dialog').open)$('cash-dialog').close();
  cashBusy=false;cashLoaded=false;cashShift=null;cashPending=null;cashEntryPending=null;$('cash-entry-form').reset();$('cash-entry-status').textContent='';$('cash-entry-recovery').hidden=true;$('cash-opening-form').reset();$('cash-status').textContent='';clearCashView();cashControls();
 }
 function verifyCashResponse(r){
@@ -1881,7 +1886,7 @@ function showCashShift(s){
  }
 }
 async function loadCashShift(){
- if(!token||!canEdit||cashBusy||!$('cash-dialog').open)return;
+ if(!token||!canEdit||cashBusy||cashEntryPending||!$('cash-dialog').open)return;
  const session=generation,version=cashVersion,alive=()=>session===generation&&version===cashVersion&&$('cash-dialog').open;
  cashBusy=true;cashLoaded=false;clearCashView();$('cash-status').textContent='Consultando caja local…';cashControls();
  try{
@@ -1981,3 +1986,113 @@ $('cash-entry-form').addEventListener('submit',e=>{e.preventDefault();void submi
 $('cash-entry-retry').addEventListener('click',()=>void submitCashEntry(true));
 $('cash-entry-prev').addEventListener('click',()=>void pageCashLedger(Math.max(0,cashLedgerOffset-50)));
 $('cash-entry-next').addEventListener('click',()=>void pageCashLedger(cashLedgerOffset+50));
+
+function cashDate(value){return new Date(value).toLocaleString('es-HN',{timeZone:'America/Tegucigalpa',dateStyle:'short',timeStyle:'short'});}
+function validCashCount(v){return v!==''&&financeAmountValid(Number(v))&&Number(v)<=1000000&&Math.abs(Number(v)*100-Math.round(Number(v)*100))<=0.000001;}
+function cashDiffLabel(n){return n===0?'Sin diferencia':n<0?'Faltante: '+money(Math.abs(n)):'Sobrante: '+money(n);}
+function verifyCashClosure(r){
+ const s=r?.shift,c=r?.closure,uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
+ if(!s||!c||s.synthetic!==true||c.synthetic!==true||s.status!=='closed'||!uuid(s.id)||!uuid(s.revision)||c.shiftId!==s.id||!Number.isFinite(Date.parse(s.openedAt))||!Number.isFinite(Date.parse(s.closedAt))||s.closedAt!==c.closedAt||Date.parse(s.closedAt)<Date.parse(s.openedAt)||!financeAmountValid(s.openingAmount)||s.openingAmount>1000000||!financeAmountValid(c.expected)||c.expected>1000000||!financeAmountValid(c.counted)||c.counted>1000000||typeof c.difference!=='number'||!Number.isFinite(c.difference)||Math.round(c.difference*100)!==Math.round(c.counted*100)-Math.round(c.expected*100)||typeof c.reason!=='string'||c.reason.length>240||(c.difference!==0&&c.reason.length<3))throw Error('Cierre piloto no verificable.');
+ const t=verifyLedgerTotals(c.totals,s);if(Math.round(t.balance*100)!==Math.round(c.expected*100))throw Error('Cierre no conciliado.');
+ return {s,c};
+}
+function resetCashReconcile(){
+ cashReconcileVersion++;if($('cash-reconcile-dialog').open)$('cash-reconcile-dialog').close();
+ cashReconcileBusy=false;cashReconcileContext=null;cashReconcilePending=null;cashReconcileDone=false;cashReconcileStale=false;
+ $('cash-reconcile-form').reset();$('cash-reconcile-form').hidden=false;$('cash-reconcile-result').hidden=true;$('cash-reconcile-retry').hidden=true;
+ for(const id of ['cash-reconcile-opening','cash-reconcile-income','cash-reconcile-expense','cash-reconcile-expected','cash-closed-expected','cash-closed-counted','cash-closed-difference'])$(id).textContent='—';
+ for(const id of ['cash-reconcile-difference','cash-reconcile-status','cash-closed-reason','cash-closed-at'])$(id).textContent='';
+ error('cash-reconcile-error','');cashReconcileControls();
+}
+function cashReconcileControls(){
+ for(const el of $('cash-reconcile-form').querySelectorAll('input,button'))el.disabled=cashReconcileBusy||!!cashReconcilePending||cashReconcileDone||cashReconcileStale;
+ const raw=$('cash-reconcile-counted').value,valid=validCashCount(raw),diff=valid&&cashReconcileContext?Math.round(Number(raw)*100)-Math.round(cashReconcileContext.totals.balance*100):null;
+ $('cash-reconcile-difference').textContent=diff===null?'':cashDiffLabel(diff/100);
+ $('cash-reconcile-reason').required=diff!==null&&diff!==0;
+ $('cash-reconcile-submit').disabled=cashReconcileBusy||!!cashReconcilePending||cashReconcileDone||cashReconcileStale||!valid||!cashReconcileContext||!$('cash-reconcile-confirm').checked||(diff!==null&&diff!==0&&$('cash-reconcile-reason').value.trim().length<3);
+ $('cash-reconcile-close').disabled=cashReconcileBusy||!!cashReconcilePending;
+ $('cash-reconcile-retry').disabled=cashReconcileBusy||!cashReconcilePending;
+}
+function closeCashReconcile(){
+ if(cashReconcileBusy||cashReconcilePending)return;
+ const refresh=cashReconcileDone||cashReconcileStale;
+ resetCashReconcile();if(refresh)void loadCashShift();
+}
+$('cash-reconcile-open').addEventListener('click',()=>{
+ if(!token||!canEdit||cashBusy||cashEntryPending||!cashLedgerLoaded||!cashShift||!$('cash-dialog').open)return;
+ resetCashReconcile();cashReconcileContext={shift:{...cashShift},totals:{...cashLedgerTotals}};
+ $('cash-reconcile-opening').textContent=money(cashShift.openingAmount);$('cash-reconcile-income').textContent=money(cashLedgerTotals.income);$('cash-reconcile-expense').textContent=money(cashLedgerTotals.expense);$('cash-reconcile-expected').textContent=money(cashLedgerTotals.balance);
+ $('cash-reconcile-dialog').showModal();cashReconcileControls();
+});
+$('cash-reconcile-close').addEventListener('click',closeCashReconcile);
+$('cash-reconcile-dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();closeCashReconcile();});
+$('cash-reconcile-form').addEventListener('input',()=>{error('cash-reconcile-error','');cashReconcileControls();});
+async function submitCashReconcile(retry=false){
+ if(!token||!canEdit||cashReconcileBusy||!cashReconcileContext||cashReconcileDone||cashReconcileStale||!$('cash-reconcile-dialog').open)return;
+ const ctx=cashReconcileContext;
+ if(!retry){
+  if(cashReconcilePending||!$('cash-reconcile-confirm').checked||!$('cash-reconcile-form').reportValidity()||!validCashCount($('cash-reconcile-counted').value))return;
+  const counted=Number($('cash-reconcile-counted').value),reason=$('cash-reconcile-reason').value.trim();
+  if(reason.length>240||/[\x00-\x1f\x7f]/.test(reason)||(Math.round(counted*100)!==Math.round(ctx.totals.balance*100)&&reason.length<3)){error('cash-reconcile-error','Indica el motivo de la diferencia.');return;}
+  cashReconcilePending={id:ctx.shift.id,revision:ctx.shift.revision,operation:crypto.randomUUID(),counted,reason,synthetic:true};
+ }else if(!cashReconcilePending)return;
+ const payload=cashReconcilePending,session=generation,version=cashReconcileVersion,alive=()=>session===generation&&version===cashReconcileVersion&&$('cash-reconcile-dialog').open;
+ cashReconcileBusy=true;cashReconcileControls();error('cash-reconcile-error','');$('cash-reconcile-status').textContent='Registrando cierre ficticio…';
+ try{
+  const result=await request('/erp/cash/close',{method:'POST',body:payload});
+  if(!alive())return;
+  if(result.mode!=='synthetic-cash-only'||result.realCashEnabled!==false||typeof result.duplicate!=='boolean')throw Error('Cierre no confirmado.');
+  const {s,c}=verifyCashClosure(result);
+  if(s.id!==payload.id||c.counted!==payload.counted||c.reason!==payload.reason||c.expected!==ctx.totals.balance)throw Error('El arqueo confirmado no coincide.');
+  cashReconcilePending=null;cashReconcileDone=true;$('cash-reconcile-retry').hidden=true;$('cash-reconcile-form').hidden=true;
+  $('cash-closed-expected').textContent=money(c.expected);$('cash-closed-counted').textContent=money(c.counted);$('cash-closed-difference').textContent=cashDiffLabel(c.difference);$('cash-closed-reason').textContent='Motivo: '+(c.reason||'Sin diferencia');$('cash-closed-at').textContent='Cierre (Honduras): '+cashDate(c.closedAt);
+  $('cash-reconcile-result').hidden=false;$('cash-reconcile-status').textContent='Cierre ficticio confirmado.';
+  cashLoaded=false;cashShift=null;clearCashView();$('cash-status').textContent='Turno cerrado. Actualizando al regresar.';cashControls();
+ }catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else{
+  if([400,403,404,409].includes(e.status)){cashReconcilePending=null;cashReconcileStale=true;$('cash-reconcile-retry').hidden=true;$('cash-reconcile-status').textContent='Cierre rechazado. Cierra la ventana y actualiza la caja.';}
+  else{$('cash-reconcile-retry').hidden=false;$('cash-reconcile-status').textContent='Resultado incierto. Confirma el mismo intento.';}
+  error('cash-reconcile-error',e.message);
+ }}}
+ finally{if(alive()){cashReconcileBusy=false;cashReconcileControls();}}
+}
+$('cash-reconcile-form').addEventListener('submit',e=>{e.preventDefault();void submitCashReconcile();});
+$('cash-reconcile-retry').addEventListener('click',()=>void submitCashReconcile(true));
+function clearCashHistoryDetail(){
+ $('cash-history-detail').hidden=true;$('cash-history-id').textContent='';$('cash-history-values').replaceChildren();$('cash-history-reason').textContent='';
+}
+function cashHistoryControls(){
+ for(const el of $('cash-history-dialog').querySelectorAll('button'))el.disabled=cashHistoryBusy;
+ $('cash-history-prev').disabled=cashHistoryBusy||cashHistoryOffset===0;
+ $('cash-history-next').disabled=cashHistoryBusy||cashHistoryOffset+50>=cashHistoryTotal;
+}
+function resetCashHistory(){
+ cashHistoryVersion++;if($('cash-history-dialog').open)$('cash-history-dialog').close();
+ cashHistoryBusy=false;cashHistoryOffset=0;cashHistoryTotal=0;$('cash-history-rows').replaceChildren();$('cash-history-summary').textContent='';$('cash-history-page').textContent='';$('cash-history-empty').hidden=true;clearCashHistoryDetail();error('cash-history-error','');cashHistoryControls();
+}
+function showCashHistoryDetail(r){
+ if(cashHistoryBusy||!$('cash-history-dialog').open)return;
+ const {s,c}=verifyCashClosure(r);clearCashHistoryDetail();$('cash-history-id').textContent='Turno: '+s.id+' · Apertura: '+cashDate(s.openedAt);
+ for(const [label,value] of [['Saldo inicial',money(s.openingAmount)],['Ingresos',money(c.totals.income)],['Egresos',money(c.totals.expense)],['Movimientos',String(c.totals.count)],['Esperado',money(c.expected)],['Contado',money(c.counted)],['Diferencia',cashDiffLabel(c.difference)]]){
+  const div=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;div.append(dt,dd);$('cash-history-values').append(div);
+ }
+ $('cash-history-reason').textContent='Motivo: '+(c.reason||'Sin diferencia');$('cash-history-detail').hidden=false;
+}
+async function loadCashHistory(offset=0){
+ if(!token||!canEdit||cashHistoryBusy||!$('cash-history-dialog').open)return;
+ const session=generation,version=cashHistoryVersion,alive=()=>session===generation&&version===cashHistoryVersion&&$('cash-history-dialog').open;
+ cashHistoryBusy=true;clearCashHistoryDetail();$('cash-history-rows').replaceChildren();$('cash-history-empty').hidden=true;$('cash-history-summary').textContent='Consultando cierres…';$('cash-history-page').textContent='';error('cash-history-error','');cashHistoryControls();
+ try{
+  const r=await request('/erp/cash/closures',{method:'POST',body:{offset}});if(!alive())return;
+  if(r.mode!=='synthetic-cash-only'||r.realCashEnabled!==false||r.offset!==offset||!financeCountValid(r.total)||!Array.isArray(r.records)||r.records.length!==Math.min(50,Math.max(0,r.total-offset)))throw Error('Historial de cierres no confirmado.');
+  for(const record of r.records){const {c}=verifyCashClosure(record),tr=row([cashDate(c.closedAt),money(c.expected),money(c.counted),cashDiffLabel(c.difference)]),td=document.createElement('td');td.append(orderButton('Ver cierre de caja',()=>showCashHistoryDetail(record)));tr.append(td);$('cash-history-rows').append(tr);}
+  cashHistoryOffset=offset;cashHistoryTotal=r.total;$('cash-history-summary').textContent=r.total+' cierres piloto registrados';$('cash-history-page').textContent='Página '+(Math.floor(offset/50)+1)+' de '+Math.max(1,Math.ceil(r.total/50));$('cash-history-empty').hidden=r.records.length!==0;
+ }catch(e){if(alive()){cashHistoryOffset=0;cashHistoryTotal=0;$('cash-history-rows').replaceChildren();$('cash-history-summary').textContent='No se pudo consultar.';if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('cash-history-error',e.message);}}
+ finally{if(alive()){cashHistoryBusy=false;cashHistoryControls();}}
+}
+$('cash-history-open').addEventListener('click',()=>{if(!token||!canEdit||cashBusy||cashEntryPending||!$('cash-dialog').open)return;resetCashHistory();$('cash-history-dialog').showModal();void loadCashHistory(0);});
+$('cash-history-close').addEventListener('click',()=>{if(!cashHistoryBusy)resetCashHistory();});
+$('cash-history-dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();if(!cashHistoryBusy)resetCashHistory();});
+$('cash-history-refresh').addEventListener('click',()=>void loadCashHistory(0));
+$('cash-history-prev').addEventListener('click',()=>void loadCashHistory(Math.max(0,cashHistoryOffset-50)));
+$('cash-history-next').addEventListener('click',()=>void loadCashHistory(cashHistoryOffset+50));
+$('cash-history-detail-close').addEventListener('click',clearCashHistoryDetail);

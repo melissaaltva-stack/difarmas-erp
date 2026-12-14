@@ -257,3 +257,7 @@ La ventana Caja piloto presenta saldo calculado, ingresos, egresos e historial. 
 ## N03.10e.1 — Arqueo y cierre ficticio
 
 El motor compara saldo esperado del libro con efectivo contado ficticio. Una diferencia exige motivo. Cierre transaccional, idempotente y de solo lectura posterior; se permite nueva apertura. Historial independiente del ERP y sin dinero real. Interfaz pendiente.
+
+## N03.10e.2 — Interfaz de arqueo y cierres
+
+Caja piloto → Arqueo y cierre de turno compara saldo esperado y contado ficticio. Una diferencia exige motivo y confirmación. Tras cierre se recupera el estado actual y se puede abrir otro turno. Historial de cierres muestra diferencias y detalles, solo lectura. No usar dinero real.
