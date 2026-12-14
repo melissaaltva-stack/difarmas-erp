@@ -86,7 +86,9 @@
     "native:sales-history-prepare": "node native/launcher.mjs sales-history-prepare",
     "native:sales-history-smoke": "node native/launcher.mjs sales-history-smoke",
     "native:fiscal-draft-prepare": "node native/launcher.mjs fiscal-draft-prepare",
-    "native:fiscal-draft-smoke": "node native/launcher.mjs fiscal-draft-smoke"
+    "native:fiscal-draft-smoke": "node native/launcher.mjs fiscal-draft-smoke",
+    "native:fiscal-store-prepare": "node native/launcher.mjs fiscal-store-prepare",
+    "native:fiscal-store-smoke": "node native/launcher.mjs fiscal-store-smoke"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",

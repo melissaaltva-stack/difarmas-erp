@@ -131,6 +131,23 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     if(result.invalid){reply(res,400,{error:'Filtro inválido'});return;}
     reply(res,200,result);return;
    }
+   if(req.method==='POST'&&req.url==='/erp/fiscal/draft-read'&&typeof store.fiscalDraftRead==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req);if(Object.keys(input).length){reply(res,400,{error:'Solicitud inválida'});return;}
+    const result=await store.fiscalDraftRead(hash);if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    if(result.denied){reply(res,403,{error:'Operación no autorizada'});return;}
+    reply(res,200,result);return;
+   }
+   if(req.method==='POST'&&req.url==='/erp/fiscal/draft-save'&&typeof store.fiscalDraftSave==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req);
+    if((input.revision!==null&&(typeof input.revision!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(input.revision)))||!input.fields||typeof input.fields!=='object'||Array.isArray(input.fields)){reply(res,400,{error:'Borrador inválido'});return;}
+    const result=await store.fiscalDraftSave(hash,input.revision,input.fields);if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    if(result.denied){reply(res,403,{error:'Operación no autorizada'});return;}
+    if(result.syntheticOnly||result.invalid){reply(res,400,{error:result.syntheticOnly?'Solo se permiten identificadores ficticios de prueba':'Campo fiscal inválido',field:result.field});return;}
+    if(result.conflict||result.expired||result.exhausted||result.sequenceConflict){reply(res,409,{error:result.conflict?'El borrador cambió. Vuelve a cargarlo.':result.expired?'Fecha límite vencida':result.exhausted?'Rango agotado':'Correlativo anterior al registro'});return;}
+    reply(res,200,result);return;
+   }
    if(req.method==='POST'&&req.url==='/erp/fiscal/draft-check'&&typeof store.fiscalDraft==='function'){
     const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
     const input=await body(req);

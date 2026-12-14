@@ -213,3 +213,7 @@ En el detalle de una venta piloto guardada, Imprimir comprobante piloto abre una
 ## N03.9h.2 — Configuración fiscal (borrador)
 
 El administrador puede comprobar datos ficticios de RTN, CAI, serie, rango y fecha límite. La consulta local devuelve una vista previa del número y disponibilidad según el registro local. No guarda datos, no reserva números, no certifica autorización SAR. Al cerrar se limpia el formulario. La emisión fiscal sigue deshabilitada.
+
+## N03.9h.3a — Borradores fiscales persistentes
+
+Módulo de almacenamiento separado, acceso por administrador y cuenta propia, revisiones y revalidación al guardar. Solo datos ficticios (RTN ceros, CAI X, serie 998-998-01). No es almacenamiento de autorizaciones reales, ni reserva, ni emisión. Interfaz de guardado pendiente.

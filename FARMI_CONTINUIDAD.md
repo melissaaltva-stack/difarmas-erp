@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.9h.3a, persistencia de borradores fiscales ficticios (14 diciembre 2026)
+
+- CI 49388782312 en etapa SQL al consultar. Módulo privado separado del ERP, RLS, sin privilegios directos de gateway; lectura y guardado por sesión de administrador y cuenta propia, revisión UUID y bloqueo por cuenta, revalidación fiscal antes de guardar, no-op conserva revisión. Solo permite RTN/CAI/serie ficticios definidos; no almacena autorizaciones reales ni modifica settings, correlativos, registro de facturas o emisión. Pruebas SQL de creación, lectura, actualización, conflicto, rechazo de identificador real, aislamiento, permisos y rollback. HTTP local preparado; interfaz de cargar/guardar pendiente y nueva CI pendiente. No se afirma cifrado en reposo. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.9h.2, interfaz de borrador fiscal (14 diciembre 2026)
 
 - CI 49387761298 falló por ciPreviewResponse.status (corregido en 4886014); CI 49388079972 falló SQLSTATE 42702 por referencia k ambigua en fiscal_draft. Se califica la columna fields.field_name; módulo nuevo aún no aprobado, cambio de hash exige revisar cualquier instalación previa del borrador antes de migrar (no se modifica ninguna base existente aquí). Ventana Configuración fiscal para administrador, campos de texto preservan ceros, fecha límite, vista previa, cantidad restante, días y aviso de vencimiento próximo. Consulta local, sin guardar CAI/RTN o reservar número, limpia datos y resultados al cerrar o editar, emisión deshabilitada. Edge prueba borrador válido, rango inválido y limpieza; CI pendiente. Impresión y registro integrado aún pendientes de revalidación. Producción, Testing y piloto Docker intactos.
