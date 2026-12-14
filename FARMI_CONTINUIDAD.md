@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.4b, interfaz Nueva compra (14 diciembre 2026)
+
+- N03.4a aprobado en [CI 49330870189](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49330870189): SQL, HTTP y Edge completos. Base 0b94b4f5e97bc1a2b5de991ec3339dc0cad491f6, rama desktop/farmi-native-windows. Nueva pantalla de compras con búsqueda acotada de producto/proveedor, selección con revisiones, factura, pago, vencimiento de crédito, costo común, 1–5 lotes, total y costo promedio estimados, confirmación de servidor, protección de sesión y conflictos. Sin modificar motor SQL ni manifiestos. Edge incorpora compra a crédito de dos lotes y verifica inventario 13 y ambos lotes; nuevo CI pendiente. Restricción un producto FEFO activo sin ISV/descuentos; faltan historial visual, compra multiproducto, primera recepción, órdenes y contabilidad. No uso real. Testing, Producción y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.4a, motor de compra directa (14 diciembre 2026)
 
 - N03.3.1 aprobado en [CI 49328888021](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49328888021): SQL y Edge completos, ajustes y directorios validados. Base eaba7119dc68643754c31291cc5db19765fba7c9, rama desktop/farmi-native-windows. Nuevo módulo aditivo de recepción directa administrador-only: un producto físico ya FEFO, hasta cinco lotes con costo común, sin ISV/descuentos/fracciones, proveedor activo de la cuenta. Cálculo servidor de total/costo ponderado, lotes, movimientos, Kardex, historial, compra y CxP para crédito; validación de revisiones, factura duplicada y vencimiento, commit central. Ruta HTTP fija, prueba SQL rollback, prueba HTTP y consulta visual posterior. CI pendiente. Formulario de compras, recepción de varios productos, primera recepción sin apertura, impuestos, órdenes, contabilidad y pagos pendientes. No se modifican módulos previos ni Testing, Producción o piloto Docker.
