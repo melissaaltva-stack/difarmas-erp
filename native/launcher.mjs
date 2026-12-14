@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, lstatSync, realpath
 import { join, dirname, resolve, isAbsolute } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { PORT,HOST,OWNER,DATABASE,cleanEnv,verifyIdentity,readSchema,serverIdentitySql,postgresStartStdio } from './native-lib.mjs';
+import { PORT,HOST,OWNER,DATABASE,cleanEnv,verifyIdentity,readSchema,serverIdentitySql,postgresStartStdio,sha256 } from './native-lib.mjs';
 const root=dirname(dirname(fileURLToPath(import.meta.url)));
 const win=process.platform==='win32';
 const parent=win?process.env.LOCALAPPDATA:homedir();
@@ -113,6 +113,31 @@ function smoke(){
  psql(DATABASE,readFileSync(join(root,'native','smoke.sql'),'utf8'),{transaction:true});
  console.log('Prueba SQL de permisos, escritura y rollback aprobada.');
 }
+// Separate additive module: never rewrite the N01 manifest or existing accounts.
+function authModuleHash(){
+ const sql=readFileSync(join(root,'native','auth-schema.sql'),'utf8').replace(/\r\n/g,'\n');
+ return {sql,hash:sha256(sql)};
+}
+function authPrepare(){
+ const m=checkFiles();identity();validate(m.plan);
+ const {sql,hash}=authModuleHash();
+ const exists=psql(DATABASE,"select case when to_regclass('farmi_native.auth_module') is null then 0 else 1 end;");
+ if(exists==='0'){
+  const conflicts=psql(DATABASE,"select case when exists(select 1 from pg_namespace where nspname='farmi_native_auth') or exists(select 1 from pg_roles where rolname='farmi_native_auth_gateway') then 1 else 0 end;");
+  if(conflicts!=='0')throw new Error('Módulo de autenticación previo sin manifiesto; no se sobrescribe.');
+  psql(DATABASE,sql+"\ncreate table farmi_native.auth_module(singleton boolean primary key check(singleton),schema_sha256 text not null);\ninsert into farmi_native.auth_module values(true,'"+hash+"');",{transaction:true});
+ }
+ authValidate(hash);
+ console.log('Núcleo de autenticación local preparado. Aún no hay servicio de login ni usuarios permanentes.');
+}
+function authValidate(hash){
+ if(psql(DATABASE,'select schema_sha256 from farmi_native.auth_module where singleton;')!==hash)throw new Error('El módulo de autenticación cambió; requiere actualización revisada.');
+}
+function authSmoke(){
+ const m=checkFiles();identity();validate(m.plan);authValidate(authModuleHash().hash);
+ psql(DATABASE,readFileSync(join(root,'native','auth-smoke.sql'),'utf8'),{transaction:true});
+ console.log('Pruebas de límites de autenticación y sesiones aprobadas; datos sintéticos revertidos.');
+}
 try{
- switch(command){case 'start':start();break;case 'status':status();break;case 'stop':stop();break;case 'smoke':smoke();break;default:throw new Error('Usa start, status, stop o smoke.');}
+ switch(command){case 'start':start();break;case 'status':status();break;case 'stop':stop();break;case 'smoke':smoke();break;case 'auth-prepare':authPrepare();break;case 'auth-smoke':authSmoke();break;default:throw new Error('Usa start, status, stop, smoke, auth-prepare o auth-smoke.');}
 }catch(e){console.error(e.message);process.exitCode=1;}

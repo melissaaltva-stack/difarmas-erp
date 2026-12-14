@@ -1,3 +1,9 @@
+## Farmi Native — fase N02.1, núcleo de autenticación local (14 diciembre 2026)
+
+- N01.1 aprobado: [CI Windows 49321677998](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49321677998), job 151766401949, inicio, migración, escritura/rollback, stop/restart y stop final exitosos sin Docker. Base a1ed5816b7c404edf2d3afde463b3cd58a527de7, rama desktop/farmi-native-windows. N02.1 incorpora scrypt con sal y verificación de tiempo constante, tokens opacos/digest, esquema aditivo con manifiesto independiente, roles sin login y funciones privadas para lookup, emisión, consulta y revocación; pruebas de cambio de contraseña, rol, expiración, desactivación, permisos y rollback. CI nuevo pendiente. No se crea usuario permanente, API HTTP ni login de UI. El servicio de confianza y la limitación de intentos siguen pendientes; la función de emisión no verifica por sí misma la contraseña. No se cambian bases reales, Testing, Producción ni piloto Docker.
+
+---
+
 ## Farmi Native — fase N01.1, corrección de inicio nativo (14 diciembre 2026)
 
 - Base 053e21face1b92b32e854cc23ea0fac5af895b86, rama desktop/farmi-native-windows. Ejecución 49319913961: 3/3 pruebas de aislamiento, entorno y manifiesto aprobadas; inicio pg_ctl ETIMEDOUT y detención bloqueada por identidad. Logs de limpieza muestran procesos postgres huérfanos, consistente con herencia de pipes en Windows; no se ha confirmado causa definitiva. Se elimina captura de pipes al arrancar pg_ctl (log PostgreSQL en archivo), se normaliza dirección inet mediante host(inet_server_addr()) sin relajar validación de host, puerto, usuario, versión ni directorio. Se agrega prueba del contrato de stdio/SQL y diagnóstico restringido en CI sintético. Revalidación pendiente; no se conecta UI ni se implementa login en esta corrección. No se toca Producción, Testing ni piloto Docker.

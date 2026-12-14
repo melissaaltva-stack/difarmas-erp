@@ -25,3 +25,7 @@ CI de Windows utiliza los binarios PostgreSQL 17 nativos preinstalados en el run
 ## Corrección N01.1
 
 El primer CI Windows detectó ETIMEDOUT de pg_ctl y bloqueo de identidad al detener. El lanzador inicia el proceso sin capturar tuberías de salida heredables; conserva el log local y comprueba la IP con host(inet_server_addr()). No se debilita la verificación de identidad ni se borran datos. Pendiente revalidar arranque y reinicio en CI.
+
+## N02.1 — núcleo de autenticación (en validación)
+
+N01 aprobado en CI Windows 49321677998. El nuevo módulo explícito `npm run native:auth-prepare` instala un esquema independiente con manifiesto, credenciales scrypt con sal individual, sesiones opacas de ocho horas (solo huella SHA-256 persistida), revocación y validación de actividad/rol/credencial actuales. `npm run native:auth-smoke` verifica límites de acceso y caducidad con rollback. El rol gateway sigue NOLOGIN y no pertenece a authenticated; no existe servicio HTTP, provisionamiento de usuarios permanentes ni sesión real desde la interfaz. La función de emisión supone una KDF verificada por un proceso de confianza, que todavía debe integrarse; no exponerla al navegador. Pendientes: API con límites de intentos, administración segura, credencial de ejecución limitada y pruebas end-to-end. No modifica N01 ni habilita fiscal.
