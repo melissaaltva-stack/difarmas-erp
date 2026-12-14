@@ -837,7 +837,7 @@ try{
   const settled=spawnSync(process.execPath,['native/launcher.mjs','sales-ci-record','--synthetic-ci-sales'],{env,encoding:'utf8',timeout:120000,windowsHide:true,input:JSON.stringify({token:ciToken,revision:ciPreview.revision,operation:randomUUID(),productId:product.id,total:ciPreview.total})});
   assert.equal(settled.status,0,'Synthetic sale settlement failed');
   const ciSale=JSON.parse(settled.stdout.trim());assert.equal(ciSale.total,ciPreview.total);assert.equal(ciSale.duplicate,false);
-  const stored=await ciApi('/erp/pos/history',{query:ciSale.number,kind:'factura_estandar',offset:0,id:null});assert.equal(stored.status(),200);const saved=await stored.json();assert.equal(saved.total,1);assert.equal(saved.records[0].id,ciSale.id);
+  const stored=await ciApi('/erp/pos/history',{query:ciSale.number,kind:'factura_estandar',offset:0,id:null});assert.equal(stored.status,200);const saved=await stored.json();assert.equal(saved.total,1);assert.equal(saved.records[0].id,ciSale.id);
   const detail=await (await ciApi('/erp/pos/history',{query:'',kind:'all',offset:0,id:ciSale.id})).json();assert.equal(detail.sale.payment,'Transferencia');assert.equal(detail.sale.paymentDetail.reference,'CI-FICTICIA-001');assert.equal(detail.sale.items[0].quantity,2);
   await page.getByRole('button',{name:'Actualizar',exact:true}).click();
   await page.getByRole('row').filter({hasText:'Producto Edge editado'}).getByRole('cell',{name:'28',exact:true}).waitFor();
@@ -846,6 +846,19 @@ try{
   await page.locator('#pos-history-rows tr').filter({hasText:ciSale.number}).getByRole('button',{name:'Ver venta piloto',exact:true}).click();
   await page.locator('#pos-history-number').filter({hasText:'PILOTO NO FISCAL'}).waitFor();
   await page.locator('#pos-history-payment').filter({hasText:'CI-FICTICIA-001'}).waitFor();
+  await page.locator('#pos-receipt-open').click();
+  await page.locator('#pos-receipt-dialog[open]').waitFor();
+  const receiptPreview=page.locator('#pos-receipt-preview');
+  await receiptPreview.getByText('PILOTO · NO FISCAL · SIN VALIDEZ TRIBUTARIA',{exact:true}).waitFor();
+  assert.ok((await receiptPreview.textContent()).includes(ciSale.number));assert.ok((await receiptPreview.textContent()).includes('CI-FICTICIA-001'));
+  assert.equal(await receiptPreview.locator('tbody tr').count(),1);
+  await page.evaluate(()=>{window.__farmiReceiptSnapshot=null;window.print=()=>{window.__farmiReceiptSnapshot=document.getElementById('procurement-print-sheet').textContent;};});
+  await page.locator('#pos-receipt-print').click();
+  await page.waitForFunction(()=>window.__farmiReceiptSnapshot!==null);
+  const printed=await page.evaluate(()=>window.__farmiReceiptSnapshot);
+  assert.ok(printed.includes(ciSale.number)&&printed.includes('SIN VALIDEZ TRIBUTARIA')&&printed.includes('CI-FICTICIA-001'));
+  assert.equal(await page.locator('#procurement-print-sheet').isHidden(),true);
+  await page.locator('#pos-receipt-close').click();
   await page.locator('#pos-history-close').click();
   await page.locator('#pos-close').click();
   await fetch(base+'/auth/logout',{method:'POST',headers:ciHeaders});

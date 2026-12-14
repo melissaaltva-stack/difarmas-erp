@@ -205,3 +205,7 @@ Desde POS Venta se consulta Historial de ventas, con filtros por número/product
 ## N03.9f.2 — Integración sintética de ventas
 
 La prueba Edge en GitHub Actions hospedado guarda una venta ficticia usando el motor privado al final del flujo, consulta el historial y verifica descuento único de stock. El comando requiere condiciones sintéticas y no está expuesto al HTTP; no se usa en instalaciones de clientes. Cobrar real permanece deshabilitado.
+
+## N03.9g — Comprobante piloto
+
+En el detalle de una venta piloto guardada, Imprimir comprobante piloto abre una vista previa carta con referencia interna, productos, subtotales, ISV y pago ficticio. Se comprueba identidad y conciliación de importes al abrir e imprimir. El documento está marcado NO FISCAL y usa el diálogo de impresión estándar; no es factura SAR ni acredita pago real. Impresión física pendiente.

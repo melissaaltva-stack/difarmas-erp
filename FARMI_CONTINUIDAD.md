@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.9g, comprobante no fiscal de venta piloto (14 diciembre 2026)
+
+- CI redondeo 49386575859 e historial 49386878404 aprobados. Integración de cobro 49387154985 en Edge al consultar. Se corrige uso de Response.status en la prueba fetch (propiedad, no método). Desde Historial → Ver venta piloto → Imprimir comprobante piloto, nueva vista previa carta de venta guardada; reconsulta autorizada por id al abrir e imprimir, comparación exacta del documento, conciliación de centavos por línea y totales, referencia/pago ficticios, advertencia NO FISCAL destacada. Usa hoja de impresión comercial aislada, diálogo estándar del navegador, no emite ni altera ventas, inventario ni caja. Edge verifica vista previa y contenido de impresión mediante stub y limpieza de hoja. Nueva CI pendiente, impresión física pendiente, Cobrar real deshabilitado. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.9f.2, integración de cobro sintético con historial (14 diciembre 2026)
 
 - CI simulación 49386248894 completado con éxito. Redondeo 49386575859 superó SQL y estaba instalando dependencias de navegador; historial 49386878404 aún en ejecución. Se añade comando de integración exclusivamente para runner Windows hospedado de GitHub, con bandera explícita, identidad de clúster nativo, cuenta única admin-local sintética, catálogo EDGE- y ausencia de ventas/CAI. Lee token por stdin, revalida carrito y registra una venta estándar de transferencia ficticia mediante motor privado, en transacción única con comprobación de reintento idempotente. No añade endpoint HTTP ni permiso de escritura a gateway; usuario normal sigue en simulación. Edge comprueba venta persistida en la base desechable, historial por número y detalle, pago, stock 30→28 y ausencia de duplicados. Nueva CI pendiente; no se ha ejecutado en PC del usuario. Producción, Testing y piloto Docker intactos.

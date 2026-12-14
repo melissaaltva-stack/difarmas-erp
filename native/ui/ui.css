@@ -49,3 +49,5 @@
 #pos-payment-dialog{width:min(580px,94vw);max-height:90vh;overflow:auto;border:1px solid #d4e2de;border-radius:12px;padding:20px;color:#17252a}#pos-payment-dialog::backdrop{background:#102f2f88}.pos-payment-totals{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}.pos-payment-totals>div{border:1px solid #d4e2de;border-radius:8px;padding:12px}.pos-payment-totals p{margin:0 0 6px}#pos-payment-form .account{margin-top:12px;justify-content:flex-end}
 
 #pos-history-dialog{width:min(980px,95vw);max-height:92vh;overflow:auto;border:1px solid #d4e2de;border-radius:12px;padding:20px;color:#17252a}#pos-history-dialog::backdrop{background:#102f2f88}#pos-history-dialog th,#pos-history-dialog td{padding:7px 6px;font-size:12px}#pos-history-detail{margin-top:12px}
+
+#pos-receipt-dialog{width:min(920px,95vw);max-height:92vh;overflow:auto;border:1px solid #d4e2de;border-radius:12px;padding:20px;color:#17252a}#pos-receipt-dialog::backdrop{background:#102f2f88}.pos-receipt-warning{border:2px solid #293b37;padding:10px;font-weight:750;text-align:center;break-inside:avoid;color:#182b28}.pos-receipt-paper .procurement-identity{max-width:60%}

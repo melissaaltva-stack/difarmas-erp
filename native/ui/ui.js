@@ -18,6 +18,7 @@ let suggestionsOffset=0,suggestionsTotal=0,suggestionsFilters=null;
 let posDraft=[],posPreview=null,posBusy=false,posSearch=null,posOffset=0,posTotal=0;
 let posPaymentContext=null,posPaymentBusy=false;
 let posHistoryBusy=false,posHistoryFilters=null,posHistoryOffset=0,posHistoryTotal=0,posHistoryVersion=0;
+let posSavedSale=null,posReceiptContext=null,posReceiptBusy=false;
 let linkContext=null,linkSelected=null,linkStale=false;
 const money=n=>'L '+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const textFields=['code','name','laboratory','category','presentation'],numberFields=['minStock','cost','retail','wholesale','taxRate'];
@@ -1545,7 +1546,7 @@ $('pos-payment-form').addEventListener('submit',async e=>{
 });
 
 function historyDetailClear(){
- $('pos-history-detail').hidden=true;$('pos-history-number').textContent='';$('pos-history-meta').textContent='';$('pos-history-items').replaceChildren();$('pos-history-payment').textContent='';
+ resetPosReceipt();posSavedSale=null;$('pos-history-detail').hidden=true;$('pos-history-number').textContent='';$('pos-history-meta').textContent='';$('pos-history-items').replaceChildren();$('pos-history-payment').textContent='';
 }
 function posHistoryControls(){
  for(const el of $('pos-history-dialog').querySelectorAll('input,select,button'))el.disabled=posHistoryBusy;
@@ -1573,7 +1574,7 @@ async function loadPosHistory(wanted=0,refresh=false,id=null){
    $('pos-history-number').textContent=s.number+' · PILOTO NO FISCAL';$('pos-history-meta').textContent=saleTrialType(s.type)+' · '+s.payment+' · Total '+money(s.total);
    for(const i of s.items)$('pos-history-items').append(row([i.name+' · '+i.code,i.quantity,money(i.unitPrice),money(i.subtotal),money(i.tax),money(i.total)]));
    const p=s.paymentDetail;$('pos-history-payment').textContent=p?'Pago piloto: '+money(p.received)+' · Cambio '+money(p.change)+(p.reference?' · Referencia ficticia: '+p.reference:''):'Sin desglose de pago guardado.';
-   $('pos-history-detail').hidden=false;
+   posSavedSale=s;$('pos-history-detail').hidden=false;
   }else{
    if(!Array.isArray(result.records)||result.offset!==wanted||!Number.isSafeInteger(result.total))throw Error('Historial no confirmado.');
    posHistoryOffset=result.offset;posHistoryTotal=result.total;
@@ -1594,3 +1595,73 @@ $('pos-history-form').addEventListener('submit',e=>{e.preventDefault();void load
 $('pos-history-prev').addEventListener('click',()=>loadPosHistory(Math.max(0,posHistoryOffset-50)));
 $('pos-history-next').addEventListener('click',()=>loadPosHistory(posHistoryOffset+50));
 $('pos-history-detail-close').addEventListener('click',historyDetailClear);
+
+function receiptCents(n){
+ if(typeof n!=='number'||!Number.isFinite(n)||n<0||n>1000000000000||Math.abs(n*100-Math.round(n*100))>0.02)throw Error('Importe guardado no verificable.');
+ return BigInt(Math.round(n*100));
+}
+function resetPosReceipt(){
+ posReceiptContext=null;posReceiptBusy=false;
+ if($('pos-receipt-dialog').open)$('pos-receipt-dialog').close();
+ $('pos-receipt-preview').replaceChildren();error('pos-receipt-error','');
+ $('pos-receipt-close').disabled=false;$('pos-receipt-print').disabled=false;
+}
+function buildPosReceipt(s){
+ if(s?.trial!==true||!Number.isSafeInteger(s.id)||typeof s.number!=='string'||!s.number||!Array.isArray(s.items)||s.items.length<1||s.items.length>30||!['minorista','mayorista','factura_estandar'].includes(s.type)||!['Efectivo','Transferencia'].includes(s.payment))throw Error('Venta piloto no verificable.');
+ const paper=printElement('article',undefined,'procurement-paper pos-receipt-paper');
+ paper.append(printElement('p','PILOTO · NO FISCAL · SIN VALIDEZ TRIBUTARIA','pos-receipt-warning'));
+ const header=printElement('header',undefined,'procurement-header'),brand=printElement('div'),id=printElement('div',undefined,'procurement-identity');
+ brand.append(printElement('h2','DIFARMÁS'),printElement('p','Farmi Native · Entorno de prueba'));
+ id.append(printElement('h2','COMPROBANTE PILOTO'),printElement('p','Referencia interna: '+s.number));header.append(brand,id);paper.append(header);
+ paper.append(printElement('p','Fecha: '+String(s.date||'').slice(0,10)+' · '+saleTrialType(s.type)+' · '+s.payment));
+ const table=printElement('table'),head=printElement('thead'),hr=printElement('tr'),body=printElement('tbody');
+ for(const col of ['Producto','Cantidad','Precio/u.','Subtotal','ISV','Importe'])hr.append(printElement('th',col));head.append(hr);
+ let net=0n,tax=0n,total=0n;
+ for(const i of s.items){
+  if(!Number.isSafeInteger(i.quantity)||i.quantity<1||typeof i.name!=='string'||typeof i.code!=='string')throw Error('Línea de venta no verificable.');
+  const price=receiptCents(i.unitPrice),sub=receiptCents(i.subtotal),isv=receiptCents(i.tax),sum=receiptCents(i.total);
+  if(price*BigInt(i.quantity)!==sub||sub+isv!==sum)throw Error('Los importes de la línea no coinciden.');
+  net+=sub;tax+=isv;total+=sum;
+  body.append(row([i.name+' · '+i.code,i.quantity,money(i.unitPrice),money(i.subtotal),money(i.tax),money(i.total)]));
+ }
+ if(net!==receiptCents(s.subtotal)||tax!==receiptCents(s.tax)||total!==receiptCents(s.total)||net+tax!==total)throw Error('Los totales guardados no coinciden.');
+ table.append(head,body);paper.append(table);
+ const totals=printElement('dl',undefined,'procurement-totals');
+ for(const [label,value] of [['Subtotal',s.subtotal],['ISV',s.tax],['Total',s.total]]){const item=printElement('div');item.append(printElement('dt',label),printElement('dd',money(value)));totals.append(item);}paper.append(totals);
+ if(s.paymentDetail){
+  const p=s.paymentDetail,received=receiptCents(p.received),change=receiptCents(p.change);
+  if(received-change!==total||(s.payment==='Transferencia'&&(change!==0n||typeof p.reference!=='string'||!p.reference.trim())))throw Error('Desglose de pago no verificable.');
+  paper.append(printElement('p','Pago ficticio: '+money(p.received)+' · Cambio: '+money(p.change)));
+  if(p.reference)paper.append(printElement('p','Referencia ficticia: '+p.reference));
+ }else paper.append(printElement('p','Sin desglose de pago guardado.'));
+ paper.append(printElement('p','DOCUMENTO DE PRUEBA. No es factura SAR, no acredita pago real y no tiene validez tributaria.','pos-receipt-warning'));
+ return paper;
+}
+$('pos-receipt-open').addEventListener('click',async()=>{
+ if(!token||posHistoryBusy||posReceiptBusy||!posSavedSale||!$('pos-history-dialog').open||$('pos-history-detail').hidden)return;
+ const selected=posSavedSale,session=generation,version=posHistoryVersion,alive=()=>session===generation&&version===posHistoryVersion&&posSavedSale===selected&&$('pos-history-dialog').open;
+ resetPosReceipt();posHistoryBusy=true;posHistoryControls();error('pos-history-error','');
+ try{
+  const result=await request('/erp/pos/history',{method:'POST',body:{query:'',kind:'all',offset:0,id:selected.id}});
+  if(!alive())return;
+  if(result.sale?.id!==selected.id||JSON.stringify(result.sale)!==JSON.stringify(selected))throw Error('El documento cambió. Vuelve a abrir el detalle.');
+  $('pos-receipt-preview').append(buildPosReceipt(result.sale));posReceiptContext={sale:result.sale,session,version};$('pos-receipt-dialog').showModal();
+ }catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('pos-history-error',e.message);}}
+ finally{if(alive()){posHistoryBusy=false;posHistoryControls();}}
+});
+$('pos-receipt-close').addEventListener('click',()=>{if(!posReceiptBusy)resetPosReceipt();});
+$('pos-receipt-dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();if(!posReceiptBusy)resetPosReceipt();});
+$('pos-receipt-print').addEventListener('click',async()=>{
+ if(!token||posReceiptBusy||!posReceiptContext||!$('pos-receipt-dialog').open)return;
+ const ctx=posReceiptContext,alive=()=>ctx.session===generation&&ctx.version===posHistoryVersion&&posReceiptContext===ctx&&$('pos-receipt-dialog').open;
+ posReceiptBusy=true;$('pos-receipt-close').disabled=true;$('pos-receipt-print').disabled=true;error('pos-receipt-error','');
+ try{
+  const result=await request('/erp/pos/history',{method:'POST',body:{query:'',kind:'all',offset:0,id:ctx.sale.id}});
+  if(!alive())return;
+  if(result.sale?.id!==ctx.sale.id||JSON.stringify(result.sale)!==JSON.stringify(ctx.sale))throw Error('El documento cambió. Cierra y vuelve a abrir la vista previa.');
+  const paper=buildPosReceipt(result.sale);
+  $('procurement-print-sheet').replaceChildren(paper);$('procurement-print-sheet').hidden=false;document.body.classList.add('procurement-printing');
+  try{window.print();}finally{document.body.classList.remove('procurement-printing');$('procurement-print-sheet').hidden=true;$('procurement-print-sheet').replaceChildren();}
+ }catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('pos-receipt-error',e.message);}}
+ finally{if(alive()){posReceiptBusy=false;$('pos-receipt-close').disabled=false;$('pos-receipt-print').disabled=false;}}
+});
