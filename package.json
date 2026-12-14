@@ -90,7 +90,9 @@
     "native:fiscal-store-prepare": "node native/launcher.mjs fiscal-store-prepare",
     "native:fiscal-store-smoke": "node native/launcher.mjs fiscal-store-smoke",
     "native:fiscal-audit-prepare": "node native/launcher.mjs fiscal-audit-prepare",
-    "native:fiscal-audit-smoke": "node native/launcher.mjs fiscal-audit-smoke"
+    "native:fiscal-audit-smoke": "node native/launcher.mjs fiscal-audit-smoke",
+    "native:finance-overview-prepare": "node native/launcher.mjs finance-overview-prepare",
+    "native:finance-overview-smoke": "node native/launcher.mjs finance-overview-smoke"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",

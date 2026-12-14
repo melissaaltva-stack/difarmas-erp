@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.10a, resumen financiero de solo lectura (14 diciembre 2026)
+
+- Inicia Finanzas: módulo SQL/HTTP por cuenta administrador, período de hasta 366 días y fecha Honduras, ventas exclusivamente nativeTrial separadas de compras registradas por método, ISV de ventas y cuentas por pagar vigentes de todas las fechas (saldo y vencido). No representa caja conciliada, flujo real, utilidad neta ni libro fiscal; cashBalance=null. No altera registros. Excluye estados de cancelación conocidos y valida importes en centavos; datos históricos incompatibles fallan cerrados. Fixture sintético separado de ventas, compras y deudas, período, exclusión de ventas no piloto/anuladas, aislamiento, rollback. CI anteriores aún en curso al consultar; CI nueva pendiente. Siguiente interfaz de Finanzas y posteriormente libro de caja separado, sin usar importes piloto como efectivo real. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.9h.4b, interfaz de auditoría fiscal (14 diciembre 2026)
 
 - CI 49389264752 completado con éxito (persistencia fiscal SQL y Edge); 49389684896 y 49389964809 aún en ejecución al consultar. Nueva ventana Historial de cambios fiscales desde configuración, consulta paginada y fecha/hora de Honduras, creación/modificación y detalle antes/después, revisiones y campos permitidos, sin CAI ni RTN, sin edición ni eliminación. Conserva formulario al cerrar historial y limpia detalle. Edge guarda y modifica borrador ficticio, comprueba dos eventos, cambio de correlativo 00000001→00000002, cierre y ausencia de pérdida de formulario. CI nueva pendiente. Emisión fiscal y cobro real deshabilitados; siguiente revisión de controles para salida del piloto y comienzo de Finanzas. Producción, Testing y piloto Docker intactos.

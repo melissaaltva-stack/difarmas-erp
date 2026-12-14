@@ -229,3 +229,7 @@ La auditoría registra cambios efectivos desde la instalación del módulo, en l
 ## N03.9h.4b — Historial fiscal visual
 
 Desde Configuración fiscal → Historial de cambios fiscales, se consultan eventos de creación/modificación de borradores ficticios. El detalle muestra campos modificados, valores anterior/nuevo y revisiones. Solo lectura; no incluye CAI ni RTN ni acredita emisión fiscal. Al cerrar se conserva el formulario.
+
+## N03.10a — Finanzas: resumen de registros
+
+El resumen por período y cuenta separa ventas piloto, compras registradas y saldo actual de proveedores (todas las fechas). No es saldo de caja ni estado de resultados. La fecha es local de Honduras y las operaciones de consulta no modifican datos. Interfaz y libro de caja pendientes.
