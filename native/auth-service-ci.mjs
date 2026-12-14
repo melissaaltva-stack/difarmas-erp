@@ -807,6 +807,17 @@ try{
   await page.locator('#pos-payment-status').filter({hasText:'sin confirmación bancaria'}).waitFor();
   await page.locator('#pos-payment-close').click();
   assert.equal(await page.locator('#pos-payment-ref').inputValue(),'');
+  await page.locator('#pos-history-open').click();
+  await page.locator('#pos-history-dialog[open]').waitFor();
+  await page.locator('#pos-history-empty').waitFor();
+  assert.equal(await page.locator('#pos-history-rows tr').count(),0);
+  await page.locator('#pos-history-query').fill('EDGE-NATIVE-001');
+  await page.locator('#pos-history-kind').selectOption('factura_estandar');
+  const historyResponse=page.waitForResponse(response=>response.url()===base+'/erp/pos/history'&&response.request().method()==='POST');
+  await page.getByRole('button',{name:'Consultar ventas',exact:true}).click();
+  const hs=await historyResponse;assert.equal(hs.status(),200);assert.equal((await hs.json()).total,0);
+  await page.locator('#pos-history-close').click();
+  assert.equal(await page.locator('#pos-count').textContent(),'1 productos');
   await posRow.getByRole('spinbutton').fill('1000000');
   assert.equal(await page.locator('#pos-total').textContent(),'—');
   const insufficient=page.waitForResponse(response=>response.url()===base+'/erp/pos/preview'&&response.request().method()==='POST');

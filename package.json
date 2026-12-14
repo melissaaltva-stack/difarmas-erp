@@ -82,7 +82,9 @@
     "native:standard-trial-prepare": "node native/launcher.mjs standard-trial-prepare",
     "native:standard-trial-smoke": "node native/launcher.mjs standard-trial-smoke",
     "native:trial-rounding-prepare": "node native/launcher.mjs trial-rounding-prepare",
-    "native:trial-rounding-smoke": "node native/launcher.mjs trial-rounding-smoke"
+    "native:trial-rounding-smoke": "node native/launcher.mjs trial-rounding-smoke",
+    "native:sales-history-prepare": "node native/launcher.mjs sales-history-prepare",
+    "native:sales-history-smoke": "node native/launcher.mjs sales-history-smoke"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",

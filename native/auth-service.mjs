@@ -131,6 +131,17 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     if(result.invalid){reply(res,400,{error:'Filtro inválido'});return;}
     reply(res,200,result);return;
    }
+   if(req.method==='POST'&&req.url==='/erp/pos/history'&&typeof store.salesHistory==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req);
+    if(typeof input.query!=='string'||[...input.query].length>100||!['all','minorista','mayorista','factura_estandar'].includes(input.kind)||!Number.isInteger(input.offset)||input.offset<0||input.offset>1000000||input.offset%50!==0||(input.id!==null&&(!Number.isSafeInteger(input.id)||input.id<1))){reply(res,400,{error:'Filtros inválidos'});return;}
+    const result=await store.salesHistory(hash,input.query.trim(),input.kind,input.offset,input.id);
+    if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    if(result.denied){reply(res,403,{error:'Operación no autorizada'});return;}
+    if(result.invalid){reply(res,400,{error:'Filtros inválidos'});return;}
+    if(result.missing){reply(res,404,{error:'Venta no encontrada'});return;}
+    reply(res,200,result);return;
+   }
    if(req.method==='POST'&&req.url==='/erp/pos/preview'&&typeof store.posPreview==='function'){
     const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
     const input=await body(req,12288);

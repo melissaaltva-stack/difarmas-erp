@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.9f.1, historial de ventas piloto (14 diciembre 2026)
+
+- CI 49386029299 completado con éxito (POS/estándar transaccional y Edge); redondeo 49386575859 y simulación 49386248894 pendientes al consultar. Módulo de lectura de ventas guardadas marcado nativeTrial, cuenta propia administrador, búsqueda número/producto, tipo, paginación 50, detalle de líneas, ISV, total y desglose de pago si existe. No expone costos ni operaciones de otras cuentas. Nueva ventana Historial de ventas dentro de POS; no incluye simulaciones, no emite ni altera documentos, Cobrar permanece deshabilitado. Smoke con venta piloto real sintética en transacción revertida, detalle, aislamiento entre cuentas y ausencia de mutaciones; Edge verifica historial vacío después de simular, filtros y conservación del carrito. CI nuevo pendiente. Siguiente: validar redondeo e historial y preparar ejecución piloto estrictamente aislada, no fiscal. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.9e.3, redondeo ISV piloto (14 diciembre 2026)
 
 - CI 49386029299 superó la etapa SQL que fallaba anteriormente, incluyendo ventas POS y estándar sintéticas; Edge aún pendiente al consultar. Módulo local aditivo trial-rounding con comprobación estricta de fragmentos de funciones, redondeo a dos decimales por línea únicamente en facturas estándar piloto de administrador sintético con configuración PILOTO- sin CAI. Regla histórica exacta preservada en los demás documentos. No se modifican archivos de migraciones compartidas ni se expone el motor de escritura. Fixtures con 2 x L16.69: 15% ISV L5.01 total L38.39; 18% ISV L6.01 total L39.39, rechazo de impuesto manipulado y de aplicar redondeo a documento sin marca piloto; rollback. CI nuevo pendiente; interfaz simulación 49386248894 en curso al consultar. Cobro real y SAR siguen deshabilitados. Producción, Testing y piloto Docker intactos.

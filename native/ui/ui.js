@@ -17,6 +17,7 @@ let printContext=null,orderPrintId=null,requestPrintId=null;
 let suggestionsOffset=0,suggestionsTotal=0,suggestionsFilters=null;
 let posDraft=[],posPreview=null,posBusy=false,posSearch=null,posOffset=0,posTotal=0;
 let posPaymentContext=null,posPaymentBusy=false;
+let posHistoryBusy=false,posHistoryFilters=null,posHistoryOffset=0,posHistoryTotal=0,posHistoryVersion=0;
 let linkContext=null,linkSelected=null,linkStale=false;
 const money=n=>'L '+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const textFields=['code','name','laboratory','category','presentation'],numberFields=['minStock','cost','retail','wholesale','taxRate'];
@@ -1435,7 +1436,7 @@ function renderPos(){
  $('pos-count').textContent=posDraft.length+' productos';$('pos-empty').hidden=posDraft.length!==0;posControls();
 }
 function resetPos(){
- resetPosPayment();if($('pos-dialog').open)$('pos-dialog').close();
+ resetPosHistory();resetPosPayment();if($('pos-dialog').open)$('pos-dialog').close();
  posBusy=false;posDraft=[];posPreview=null;posSearch=null;posOffset=0;posTotal=0;$('pos-search').reset();$('pos-results').replaceChildren();$('pos-search-summary').textContent='';$('pos-page').textContent='';error('pos-error','');invalidatePos();renderPos();
 }
 function closePos(){
@@ -1542,3 +1543,54 @@ $('pos-payment-form').addEventListener('submit',async e=>{
   if(alive()){if(err.status===401)clearSession('Tu sesión ya no está disponible.');else if(err.status===409){resetPosPayment();invalidatePos();posControls();error('pos-error','El inventario cambió. Verifica el carrito nuevamente.');}else error('pos-payment-error',err.message);}
  }finally{if(alive()){posPaymentBusy=false;for(const el of $('pos-payment-dialog').querySelectorAll('input,select,button'))el.disabled=false;}}
 });
+
+function historyDetailClear(){
+ $('pos-history-detail').hidden=true;$('pos-history-number').textContent='';$('pos-history-meta').textContent='';$('pos-history-items').replaceChildren();$('pos-history-payment').textContent='';
+}
+function posHistoryControls(){
+ for(const el of $('pos-history-dialog').querySelectorAll('input,select,button'))el.disabled=posHistoryBusy;
+ $('pos-history-prev').disabled=posHistoryBusy||!posHistoryFilters||posHistoryOffset===0;
+ $('pos-history-next').disabled=posHistoryBusy||!posHistoryFilters||posHistoryOffset+50>=posHistoryTotal;
+}
+function resetPosHistory(){
+ posHistoryVersion++;if($('pos-history-dialog').open)$('pos-history-dialog').close();
+ posHistoryBusy=false;posHistoryFilters=null;posHistoryOffset=0;posHistoryTotal=0;$('pos-history-form').reset();$('pos-history-rows').replaceChildren();$('pos-history-summary').textContent='';$('pos-history-page').textContent='';$('pos-history-empty').hidden=true;historyDetailClear();error('pos-history-error','');posHistoryControls();
+}
+function saleTrialType(t){return ({minorista:'Detalle',mayorista:'Mayor',factura_estandar:'Estándar'})[t]||'—';}
+async function loadPosHistory(wanted=0,refresh=false,id=null){
+ if(!token||posHistoryBusy||!$('pos-history-dialog').open)return;
+ if(refresh)posHistoryFilters={query:$('pos-history-query').value.trim(),kind:$('pos-history-kind').value};
+ if(!posHistoryFilters)return;
+ const session=generation,version=posHistoryVersion,filters=posHistoryFilters,alive=()=>session===generation&&version===posHistoryVersion&&$('pos-history-dialog').open;
+ posHistoryBusy=true;error('pos-history-error','');historyDetailClear();
+ if(id===null){$('pos-history-rows').replaceChildren();$('pos-history-summary').textContent='Consultando…';$('pos-history-empty').hidden=true;$('pos-history-page').textContent='';}
+ posHistoryControls();
+ try{
+  const result=await request('/erp/pos/history',{method:'POST',body:{...filters,offset:wanted,id}});
+  if(!alive())return;
+  if(id!==null){
+   const s=result.sale;if(!s||s.id!==id||s.trial!==true||!Array.isArray(s.items))throw Error('Detalle no confirmado.');
+   $('pos-history-number').textContent=s.number+' · PILOTO NO FISCAL';$('pos-history-meta').textContent=saleTrialType(s.type)+' · '+s.payment+' · Total '+money(s.total);
+   for(const i of s.items)$('pos-history-items').append(row([i.name+' · '+i.code,i.quantity,money(i.unitPrice),money(i.subtotal),money(i.tax),money(i.total)]));
+   const p=s.paymentDetail;$('pos-history-payment').textContent=p?'Pago piloto: '+money(p.received)+' · Cambio '+money(p.change)+(p.reference?' · Referencia ficticia: '+p.reference:''):'Sin desglose de pago guardado.';
+   $('pos-history-detail').hidden=false;
+  }else{
+   if(!Array.isArray(result.records)||result.offset!==wanted||!Number.isSafeInteger(result.total))throw Error('Historial no confirmado.');
+   posHistoryOffset=result.offset;posHistoryTotal=result.total;
+   for(const s of result.records){
+    if(s.trial!==true)throw Error('Documento no piloto.');
+    const tr=row([s.number,String(s.date||'').slice(0,10),saleTrialType(s.type),s.payment,money(s.tax),money(s.total)]);
+    const td=document.createElement('td');td.append(orderButton('Ver venta piloto',()=>loadPosHistory(posHistoryOffset,false,s.id)));tr.append(td);$('pos-history-rows').append(tr);
+   }
+   $('pos-history-summary').textContent=result.total+' ventas piloto guardadas';$('pos-history-page').textContent='Página '+(Math.floor(wanted/50)+1)+' de '+Math.max(1,Math.ceil(result.total/50));$('pos-history-empty').hidden=result.records.length!==0;
+  }
+ }catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else{if(id===null){posHistoryFilters=null;posHistoryTotal=0;posHistoryOffset=0;$('pos-history-rows').replaceChildren();$('pos-history-summary').textContent='No se pudo consultar.';}error('pos-history-error',e.message);}}}
+ finally{if(alive()){posHistoryBusy=false;posHistoryControls();}}
+}
+$('pos-history-open').addEventListener('click',()=>{if(!token||posBusy||!$('pos-dialog').open||$('pos-history-dialog').open)return;resetPosHistory();$('pos-history-dialog').showModal();void loadPosHistory(0,true);});
+$('pos-history-close').addEventListener('click',()=>{if(!posHistoryBusy)resetPosHistory();});
+$('pos-history-dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();if(!posHistoryBusy)resetPosHistory();});
+$('pos-history-form').addEventListener('submit',e=>{e.preventDefault();void loadPosHistory(0,true);});
+$('pos-history-prev').addEventListener('click',()=>loadPosHistory(Math.max(0,posHistoryOffset-50)));
+$('pos-history-next').addEventListener('click',()=>loadPosHistory(posHistoryOffset+50));
+$('pos-history-detail-close').addEventListener('click',historyDetailClear);

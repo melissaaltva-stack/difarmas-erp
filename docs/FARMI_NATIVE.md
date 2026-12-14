@@ -197,3 +197,7 @@ Desde el menú POS Venta, administrador puede buscar productos disponibles, aña
 ## N03.9e.2 — Simulación de cobro
 
 Después de verificar un carrito se puede abrir Simular cobro, elegir efectivo o transferencia ficticia y comprobar cambio e importe. La confirmación reconsulta el carrito sin reserva de stock; si cambia la revisión exige verificar nuevamente. No realiza transacciones ni confirma fondos bancarios. Cobrar real permanece deshabilitado.
+
+## N03.9f.1 — Historial de ventas piloto
+
+Desde POS Venta se consulta Historial de ventas, con filtros por número/producto y tipo, paginación y detalle. Solo ventas piloto guardadas de la cuenta local; simulaciones no se registran. No incluye edición, anulación, emisión fiscal ni cobro. La prueba SQL crea y revierte una venta sintética.
