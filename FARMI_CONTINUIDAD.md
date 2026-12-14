@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.6b, edición e historial de ofertas (14 diciembre 2026)
+
+- Motor N03.6a CI 49382444540 aún en ejecución al consultar; etapa SQL superada. Interfaz reutiliza formulario con proveedor fijo, motivo obligatorio, validación de líneas y recálculo. Historial de solo lectura por oferta y cuenta mediante SQL/HTTP aditivo, accesible desde solicitud y orden convertida; conserva versiones con importe, líneas, autor ID, fecha y motivo. Pruebas SQL de proyección/aislamiento y Edge de edición L169→L146 e historial. CI nuevo pendiente. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.6a, motor de edición de ofertas (14 diciembre 2026)
 
 - Vinculación y primera recepción completa [CI 49358484991](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49358484991) aprobadas. Base d8b97274fdc6f023dc1c6c336dfb7b55d01ac42f. Edición SQL/HTTP aditiva de oferta existente en solicitud abierta, conserva UUID/proveedor, exige revisión personal y motivo de 3–240 caracteres, valida todas las líneas, guarda instantánea anterior con autor/fecha/motivo, limita a diez revisiones, rechaza cambios nulos y solicitudes convertidas/canceladas. Comparación usa datos vigentes y proyecta versión/recuento; conversión conserva instantáneas y usa precio vigente. Fixture verifica L169→L146, ranking, aislamiento, rechazo de cambios inválidos, conversión con precio nuevo, rollback e inventario intacto. CI pendiente, interfaz y consulta de revisiones pendientes. Primera recepción parcial de producto nuevo sigue pendiente. Producción, Testing y piloto Docker intactos.

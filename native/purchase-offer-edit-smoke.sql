@@ -94,6 +94,8 @@ begin
   if farmi_native_auth.purchase_offer_edit(d,ident,pv,jsonb_set(edit_fields,'{lines,0,unitCost}','-1')) is distinct from '{"invalid":true}'::jsonb then raise exception 'Invalid edit accepted';end if;
   r:=farmi_native_auth.purchase_offer_edit(d,ident,pv,edit_fields);pv:=(r->>'personalRevision')::timestamptz;
   if r->>'id' is distinct from first_offer::text or (r#>>'{offer,total}')::numeric is distinct from 146 or r#>'{offer,version}' is distinct from '2'::jsonb then raise exception 'Edited total or version mismatch';end if;
+  r:=farmi_native_auth.purchase_offer_history(d,ident,first_offer);
+  if (r#>>'{current,total}')::numeric is distinct from 146 or (r#>>'{revisions,0,offer,total}')::numeric is distinct from 169 or r#>>'{revisions,0,reason}' is distinct from 'Actualización de precio' or farmi_native_auth.purchase_offer_history(other_digest,ident,first_offer) is distinct from '{"missing":true}'::jsonb then raise exception 'Offer revision projection mismatch';end if;
   r:=farmi_native_auth.purchase_offer_compare(d,ident);
   if jsonb_array_length(r->'offers')<>3 or (r->>'bestTotal')::numeric is distinct from 146 or r#>>'{offers,0,id}' is distinct from first_offer::text or r#>'{offers,0,revisionCount}' is distinct from '1'::jsonb then raise exception 'Edited ranking mismatch';end if;
   if farmi_native_auth.purchase_offer_edit(d,ident,pv,edit_fields) is distinct from '{"unchanged":true}'::jsonb then raise exception 'No-op created revision';end if;

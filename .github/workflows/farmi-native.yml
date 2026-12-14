@@ -142,6 +142,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node native/launcher.mjs offer-edit-prepare
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node native/launcher.mjs offer-history-prepare
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node native/launcher.mjs offer-edit-smoke --synthetic-ci-diagnostic
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node native/launcher.mjs order-receipt-smoke --synthetic-ci-diagnostic

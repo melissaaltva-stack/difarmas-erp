@@ -44,6 +44,16 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     for(const [key,status,message] of [['denied',403,'Operación no autorizada'],['missing',404,'Solicitud no encontrada'],['offerMissing',404,'Oferta no encontrada'],['conflict',409,'Los registros cambiaron. Actualiza la información.'],['supplierMissing',409,'Proveedor no disponible'],['productChanged',409,'El producto o su presentación cambió. Revisa la solicitud.'],['notEligible',409,'Solicitud no disponible para conversión'],['incomplete',400,'La oferta no cubre toda la solicitud'],['invalid',400,'Datos de conversión inválidos']])if(result[key]){reply(res,status,{error:message});return;}
     reply(res,200,result);return;
    }
+   if(req.method==='POST'&&req.url==='/erp/purchase-offer/history'&&typeof store.purchaseOfferHistory==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req);const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
+    if(!uuid(input.id)||!uuid(input.offerId)){reply(res,400,{error:'Datos inválidos'});return;}
+    const result=await store.purchaseOfferHistory(hash,input.id,input.offerId);
+    if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    if(result.denied){reply(res,403,{error:'Operación no autorizada'});return;}
+    if(result.missing||result.offerMissing){reply(res,404,{error:'Oferta no encontrada'});return;}
+    reply(res,200,result);return;
+   }
    if(req.method==='POST'&&['/erp/purchase-offer/compare','/erp/purchase-offer/add','/erp/purchase-offer/edit'].includes(req.url)&&typeof store.purchaseOfferCompare==='function'){
     const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
     const input=await body(req,req.url.endsWith('/compare')?MAX_BODY:8192);

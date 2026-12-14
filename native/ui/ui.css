@@ -34,3 +34,5 @@
 #rfq-manual-dialog{width:min(720px,94vw);max-height:88vh;overflow:auto;border:1px solid #d4e2de;border-radius:12px;padding:20px;color:#17252a}#rfq-manual-dialog::backdrop{background:#102f2f88}#rfq-manual-dialog .order-fields{grid-template-columns:repeat(2,minmax(0,1fr))}#rfq-manual-open{margin-top:8px}@media(max-width:500px){#rfq-manual-dialog .order-fields{grid-template-columns:1fr}}
 
 #rfq-link-dialog{width:min(720px,94vw);max-height:88vh;overflow:auto;border:1px solid #d4e2de;border-radius:12px;padding:20px;color:#17252a}#rfq-link-dialog::backdrop{background:#102f2f88}#rfq-link-dialog .buy-footer{gap:10px}#rfq-link-new{margin-top:12px}#rfq-link-source{overflow-wrap:anywhere}
+
+#offer-history-dialog{width:min(820px,94vw);max-height:88vh;overflow:auto;border:1px solid #d4e2de;border-radius:12px;padding:20px;color:#17252a}#offer-history-dialog::backdrop{background:#102f2f88}#offer-history-list section{margin-top:12px}#offer-edit-reason-wrap{display:block;margin:10px 0}#offer-edit-reason-wrap[hidden]{display:none}#offer-edit-reason{width:100%;margin-top:6px}

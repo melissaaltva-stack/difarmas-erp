@@ -555,6 +555,18 @@ try{
    await incomplete.getByRole('button',{name:'Ver oferta',exact:true}).click();
    await page.locator('#offer-detail-heading').filter({hasText:'Proveedor Edge C'}).waitFor();
    assert.equal(await page.locator('#offer-detail-rows tr').count(),2);
+   await page.locator('#offer-rows tr').filter({hasText:'Proveedor Edge ficticio'}).getByRole('button',{name:'Editar oferta',exact:true}).click();
+   await page.locator('#offer-input-rows tr').nth(0).locator('[data-field=cost]').fill('10');
+   assert.equal(await page.locator('#offer-save').isDisabled(),true);
+   await page.locator('#offer-edit-reason').fill('Actualización de precio');
+   const editedResponse=page.waitForResponse(response=>response.url()===base+'/erp/purchase-offer/edit'&&response.request().method()==='POST');
+   await page.getByRole('button',{name:'Guardar cambios de oferta',exact:true}).click();
+   const er=await editedResponse;assert.equal(er.status(),200);const edited=await er.json();assert.equal(edited.id,oa.id);assert.equal(edited.offer.total,146);
+   await page.locator('#offer-best').filter({hasText:'L 146.00'}).waitFor();
+   await page.locator('#offer-rows tr').filter({hasText:'Proveedor Edge ficticio'}).getByRole('button',{name:'Historial de cambios',exact:true}).click();
+   await page.locator('#offer-history-list').filter({hasText:'L 169.00'}).waitFor();
+   await page.locator('#offer-history-list').filter({hasText:'Actualización de precio'}).waitFor();
+   await page.locator('#offer-history-close').click();
    await page.getByRole('button',{name:'Cerrar ofertas',exact:true}).click();
    await scRow.getByRole('cell',{name:'3',exact:true}).waitFor();
    await page.getByLabel('Buscar solicitud',{exact:true}).fill('Producto Edge segundo');
