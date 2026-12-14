@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.9h.4a, auditoría de borradores fiscales (14 diciembre 2026)
+
+- CI 49388782312 aprobado integralmente (validador fiscal, venta integrada e impresión simulada); 49389264752 superó SQL de persistencia, Edge en curso; 49389684896 aún en SQL. Nuevo módulo aditivo de auditoría local: trigger transaccional sobre creación/actualización efectiva de borrador, revisiones anterior/nueva, fecha, campos cambiados y valores anteriores/nuevos de serie/rango/correlativo/fecha límite; sin CAI, RTN ni tokens. Tabla privada con RLS, sin permisos directos del gateway, consulta por cuenta administrador, páginas de 50, sin endpoint de edición/borrado. Registros existentes antes de instalar el módulo no se reconstruyen. Pruebas SQL de creación, cambio, no-op, conflicto, aislamiento, permisos, no mutación del registro fiscal y rollback. HTTP preparado; interfaz de historial y CI pendientes. No emisión, reserva ni autorización fiscal real. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.9h.3b, interfaz de persistencia fiscal ficticia (14 diciembre 2026)
 
 - CI 49388782312 en Edge y 49389264752 en SQL al consultar. Ventana fiscal carga borrador propio al abrir, permite recargar, comprobar y guardar solo identificadores ficticios tras verificación exacta de campos, revisión UUID y nueva validación SQL. Cambios invalidan resultado; conflicto o guardado incierto bloquea reintentos hasta recargar. Confirma descarte de cambios y limpia el formulario al cerrar; Limpiar no borra el borrador guardado. Pruebas Edge guardado, invalidación, recarga y reapertura. Nueva CI pendiente, sin emisión ni almacenamiento de CAI real. Producción, Testing y piloto Docker intactos.

@@ -221,3 +221,7 @@ Módulo de almacenamiento separado, acceso por administrador y cuenta propia, re
 ## N03.9h.3b — Cargar y guardar borrador fiscal ficticio
 
 Al abrir Configuración fiscal se carga el borrador propio. Comprobar valida los campos y Guardar borrador solo se habilita con datos ficticios verificados. Los cambios invalidan la comprobación. Cargar borrador descarta cambios previa confirmación; Limpiar formulario no elimina el registro. Ante conflicto, recargar antes de guardar. La emisión sigue deshabilitada.
+
+## N03.9h.4a — Auditoría de borradores
+
+La auditoría registra cambios efectivos desde la instalación del módulo, en la misma transacción del borrador. No incluye CAI, RTN ni tokens. Consulta paginada por cuenta de administrador; sin edición ni borrado por el gateway. No reconstruye cambios anteriores, no es un registro de emisión fiscal ni demuestra autorización SAR.
