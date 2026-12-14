@@ -2335,10 +2335,11 @@ let trialHistCtx=null,trialHistBusy=false,trialHistVersion=0,trialHistOffset=0,t
 const th=id=>$('debt-trial-history-'+id);
 function trialHistControls(){
  for(const el of th('dialog').querySelectorAll('button'))el.disabled=trialHistBusy;
+ $('debt-trial-receipt-open').disabled=trialHistBusy||!trialHistSelected;
  for(const id of ['prev','prev-top'])th(id).disabled=trialHistBusy||trialHistOffset===0;
  for(const id of ['next','next-top'])th(id).disabled=trialHistBusy||trialHistOffset+50>=trialHistTotal;
 }
-function clearTrialHistDetail(){trialHistSelected=null;th('detail').hidden=true;th('values').replaceChildren();}
+function clearTrialHistDetail(){resetDebtTrialReceipt();trialHistSelected=null;th('detail').hidden=true;th('values').replaceChildren();}
 function clearTrialHistList(){
  clearTrialHistDetail();trialHistOffset=0;trialHistTotal=0;th('results').hidden=true;th('rows').replaceChildren();th('empty').hidden=true;
  for(const id of ['paid','count'])th(id).textContent='—';
@@ -2396,4 +2397,60 @@ th('dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation(
 th('refresh').addEventListener('click',()=>void loadTrialHist());
 for(const id of ['prev','prev-top'])th(id).addEventListener('click',()=>void loadTrialHist(Math.max(0,trialHistOffset-50)));
 for(const id of ['next','next-top'])th(id).addEventListener('click',()=>void loadTrialHist(trialHistOffset+50));
-th('detail-close').addEventListener('click',clearTrialHistDetail);
+th('detail-close').addEventListener('click',()=>{clearTrialHistDetail();trialHistControls();});
+
+ 
+// N03.10f.6: receipt uses the same immutable ledger record for preview and printing.
+let trialReceiptCtx=null,trialReceiptBusy=false;
+const trc=id=>$('debt-trial-receipt-'+id);
+function resetDebtTrialReceipt(){
+ trialReceiptCtx=null;trialReceiptBusy=false;if(trc('dialog').open)trc('dialog').close();
+ trc('preview').replaceChildren();error('debt-trial-receipt-error','');trc('close').disabled=false;trc('print').disabled=false;
+}
+function buildDebtTrialReceipt(p,ctx){
+ verifyTrialHistPayment(p,ctx);
+ const paper=printElement('article',undefined,'procurement-paper pos-receipt-paper debt-trial-receipt-paper');
+ paper.append(printElement('p','PILOTO · NO FISCAL · SIN VALIDEZ TRIBUTARIA','pos-receipt-warning'));
+ const header=printElement('header',undefined,'procurement-header'),brand=printElement('div'),id=printElement('div',undefined,'procurement-identity');
+ brand.append(printElement('h2','DIFARMÁS'),printElement('p','Farmi Native · Entorno de prueba'));
+ id.append(printElement('h2',p.kind==='receivable'?'RECIBO DE COBRO FICTICIO':'RECIBO DE PAGO FICTICIO'),printElement('p','Registro de prueba: #'+p.id));
+ header.append(brand,id);paper.append(header);
+ paper.append(printElement('p','Fecha del registro (Honduras): '+cashDate(p.occurredAt)),printElement('p','Operación: '+p.operation));
+ // Historical party name is not stored in the ledger. Print only the immutable account identifier.
+ const table=printElement('table'),head=printElement('thead'),hr=printElement('tr'),body=printElement('tbody');
+ for(const col of ['Concepto','Detalle'])hr.append(printElement('th',col));head.append(hr);
+ for(const values of [['Tipo de cuenta',p.kind==='receivable'?'Cuenta por cobrar':'Cuenta por pagar'],['Cuenta de origen','#'+p.accountId],['Método ficticio',p.method],['Referencia ficticia',p.reference||'—'],['Saldo anterior ficticio',money(p.balanceBefore)],['Importe del abono ficticio',money(p.amount)],['Saldo posterior ficticio',money(p.balanceAfter)]])body.append(row(values));
+ table.append(head,body);paper.append(table);
+ paper.append(printElement('p','DOCUMENTO DE PRUEBA. No acredita pago real, movimiento bancario, ingreso o egreso de caja ni autorización fiscal.','pos-receipt-warning'));
+ return paper;
+}
+async function rereadDebtTrialReceipt(expected,ctx){
+ const r=await request('/erp/finance/debt-trial-history',{method:'POST',body:{kind:ctx.kind,id:ctx.id,offset:0,payment:expected.id}});
+ verifyTrialHistEnvelope(r,ctx);verifyTrialHistPayment(r.payment,ctx);
+ if(JSON.stringify(r.payment)!==JSON.stringify(expected))throw Error('El registro no coincide. Actualiza el historial antes de imprimir.');
+ return r.payment;
+}
+trc('open').addEventListener('click',async()=>{
+ if(!token||!canEdit||trialHistBusy||trialReceiptBusy||!trialHistCtx||!trialHistSelected||!th('dialog').open||th('detail').hidden)return;
+ const ctx=trialHistCtx,selected=trialHistSelected,session=generation,version=trialHistVersion,alive=()=>trialHistAlive(ctx,version,session)&&trialHistSelected===selected;
+ resetDebtTrialReceipt();trialHistBusy=true;trialHistControls();error('debt-trial-history-error','');
+ try{
+  const p=await rereadDebtTrialReceipt(selected,ctx);if(!alive())return;
+  trc('preview').append(buildDebtTrialReceipt(p,ctx));trialReceiptCtx={ctx,selected,session,version};trc('dialog').showModal();
+ }catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('debt-trial-history-error',e.message);}}
+ finally{if(alive()){trialHistBusy=false;trialHistControls();}}
+});
+trc('close').addEventListener('click',()=>{if(!trialReceiptBusy)resetDebtTrialReceipt();});
+trc('dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();if(!trialReceiptBusy)resetDebtTrialReceipt();});
+trc('print').addEventListener('click',async()=>{
+ if(!token||!canEdit||trialReceiptBusy||!trialReceiptCtx||!trc('dialog').open)return;
+ const c=trialReceiptCtx,alive=()=>trialReceiptCtx===c&&trialHistAlive(c.ctx,c.version,c.session)&&trialHistSelected===c.selected&&trc('dialog').open;
+ trialReceiptBusy=true;trc('close').disabled=true;trc('print').disabled=true;error('debt-trial-receipt-error','');
+ try{
+  const p=await rereadDebtTrialReceipt(c.selected,c.ctx);if(!alive())return;
+  const paper=buildDebtTrialReceipt(p,c.ctx);
+  $('procurement-print-sheet').replaceChildren(paper);$('procurement-print-sheet').hidden=false;document.body.classList.add('procurement-printing');
+  try{window.print();}finally{document.body.classList.remove('procurement-printing');$('procurement-print-sheet').hidden=true;$('procurement-print-sheet').replaceChildren();}
+ }catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('debt-trial-receipt-error',e.message);}}
+ finally{if(alive()){trialReceiptBusy=false;trc('close').disabled=false;trc('print').disabled=false;}}
+});

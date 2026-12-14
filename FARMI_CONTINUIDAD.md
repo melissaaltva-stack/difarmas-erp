@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.10f.6, recibos de abonos ficticios (14 diciembre 2026)
+
+- CI 49395745237 y 49396308793 en ejecución al consultar. Desde historial → detalle → Ver recibo / reimprimir, vista previa carta y diálogo estándar de impresión Windows/Edge; verifica nuevamente sesión, cuenta, tipo y registro inmutable antes de previsualizar e imprimir. Recibo no fiscal, identifica registro, operación, cuenta, fecha Honduras, método, referencia, saldo anterior, importe y saldo posterior. Usa ID de cuenta, no nombre actual del titular porque el libro histórico no guarda ese nombre. No emite correlativo fiscal, no altera saldos ni crea otro abono al reimprimir. Edge verifica contenido, igualdad vista/impresión simulada, reimpresión y ausencia de cambios; CI pendiente, impresión física pendiente. Siguiente integración atómica con caja exclusivamente ficticia. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.10f.5, historial de abonos ficticios (14 diciembre 2026)
 
 - CI 49395277620 y 49395745237 en ejecución al consultar. Consulta inmutable por administrador, cuenta y tipo; 50 registros por página, totales, fecha Honduras, método, referencia, saldo anterior/posterior y operación. Ventana separada desde detalle de CxC/CxP, consulta de detalle nuevamente autorizada, limpieza por sesión. Smoke SQL con 51 registros, paginación, aislamiento y rollback; Edge consulta abono ficticio de transferencia. CI pendiente. Siguiente impresión de recibos ficticios; caja aún independiente. Producción, Testing y Docker intactos.
