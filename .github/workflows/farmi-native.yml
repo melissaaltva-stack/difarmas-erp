@@ -280,11 +280,15 @@ jobs:
           $duplicate = Start-Process -FilePath (Join-Path $package 'runtime\node.exe') -ArgumentList ('"' + (Join-Path $package 'package-install.mjs') + '" --install') -Wait -PassThru -NoNewWindow
           if ($duplicate.ExitCode -ne 1) { throw 'Expected existing-program rejection not confirmed' }
           Compress-Archive -Path (Join-Path $package '*') -DestinationPath (Join-Path $env:RUNNER_TEMP 'Farmi-Native-Pilot-win-x64.zip')
-          Write-Output 'Package assembled locally in disposable runner; no artifact uploaded.'
+          $extracted = Join-Path $env:RUNNER_TEMP 'farmi-native-extracted'
+          Expand-Archive -LiteralPath (Join-Path $env:RUNNER_TEMP 'Farmi-Native-Pilot-win-x64.zip') -DestinationPath $extracted
+          & (Join-Path $extracted 'runtime\node.exe') (Join-Path $extracted 'package-install.mjs') --verify
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Output 'Package assembled, extracted and verified in disposable runner; no artifact uploaded.'
           exit 0
       - name: Verify new Windows installation in separate synthetic profile
         run: |
-          $package = Join-Path $env:RUNNER_TEMP 'farmi-native-package'
+          $package = Join-Path $env:RUNNER_TEMP 'farmi-native-extracted'
           node native/first-run-ci.mjs "$package"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Show safe native startup diagnostics (synthetic runner only)

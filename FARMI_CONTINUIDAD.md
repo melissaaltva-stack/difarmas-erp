@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.15a, matriz de aceptación y persistencia de instalación (14 diciembre 2026)
+
+- CI 49402996040/49403288339 fallaron por el mismo código esperado de reinstalación; logs confirman ZIP, programa instalado, integridad, estado PostgreSQL y rechazo. 49404231202 en ejecución con corrección N03.14b. Añade native/ACCEPTANCE.md con evidencia histórica y bloqueos; workflow extrae ZIP y verifica, first-run desde paquete extraído prueba alteración, producto ficticio persistente tras cierre HTTP y PostgreSQL/reinicio, acceso Edge con red externa bloqueada y respaldo. desktop-run termina HTTP si se cierra stdin o falla bind, no detiene DB. Pruebas nuevas pendientes. Sin paquete descargable ni aprobación operativa, firma y PC real pendientes. Próximo revisar resultados de CI, corregir bloqueos y completar auditoría. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.14b, programación de respaldo y cierre HTTP (14 diciembre 2026)
 
 - CI 49402428772/49402732598 fallaron tras rechazo esperado de reinstalación; logs confirman paquete construido/copias y rechazo, paso PowerShell conservaba exit 1. Corrige usando Start-Process y validación exacta de código 1, exit 0 tras ZIP. 49402996040/49403288339 pendientes. GUI Respaldos permite consultar tarea propia, programar 18:00 y retirar mediante PowerShell fijo/Node empaquetado, sin cambiar política. Cierre HTTP mediante stdin, espera salida y deja PostgreSQL activo; CI verifica cierre. No registra tareas ni prueba logon real. Próximo revisar resultados de CI y auditoría N03.15; sin distribución pública. Producción, Testing y Docker intactos.

@@ -1211,14 +1211,19 @@ function desktopRun(){
  posTrialValidate();standardTrialValidate();trialRoundingValidate();
  const server=serveAuth(true,true,()=>console.log('FARMI_DESKTOP_READY'));
  // Parent launcher can request HTTP shutdown; PostgreSQL is not stopped.
- let pending='';
+ let pending='',closing=false;
+ const shutdown=()=>{
+  if(closing)return;closing=true;
+  process.stdin.pause();process.stdin.removeAllListeners('data');
+  server.close(()=>{process.stdin.destroy();});
+ };
+ server.once('error',()=>{process.stdin.destroy();});
  process.stdin.setEncoding('utf8');
+ process.stdin.once('end',shutdown);
  process.stdin.on('data',chunk=>{
   pending+=chunk;if(pending.length>128){pending='';return;}
-  if(pending.split(/\r?\n/).slice(0,-1).includes('FARMI_DESKTOP_STOP')){
-   process.stdin.pause();process.stdin.removeAllListeners('data');
-   server.close(()=>{process.stdin.destroy();});
-  }else if(pending.includes('\n'))pending=pending.slice(pending.lastIndexOf('\n')+1);
+  if(pending.split(/\r?\n/).slice(0,-1).includes('FARMI_DESKTOP_STOP'))shutdown();
+  else if(pending.includes('\n'))pending=pending.slice(pending.lastIndexOf('\n')+1);
  });
 }
 
