@@ -18,9 +18,3 @@ jobs:
           node-version: 22.23.5
       - name: Prepare native Windows dependencies
         run: ./desktop/prepare.ps1
-      - name: Record locked dependencies
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: Desktop-lock
-          path: desktop/package-lock.json
-          retention-days: 1
