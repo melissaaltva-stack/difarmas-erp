@@ -15,3 +15,15 @@ El archivo contiene la base de datos completa, incluidos datos sensibles y crede
 ## Restauración aislada de verificación (N03.11b)
 
 `node native/launcher.mjs backup-restore-check [identificador]` verifica un paquete local de confianza y restaura una copia en PostgreSQL 17 temporal, puerto 56434, bajo el directorio privado de Farmi. No reemplaza la base activa ni inicia la interfaz. Recrea roles de compatibilidad sin LOGIN, comprueba plan, controles y tablas principales, detiene y elimina el clúster temporal, y guarda `restore-proof-*.json` junto al respaldo (huella del archivo, tablas recuperadas y comprobaciones). El manifiesto de respaldo permanece inmutable; la evidencia es independiente. En CI sintética, `--compare-synthetic-source` compara recuentos y huellas contra el origen sin escrituras. Fuera de CI no se compara una base activa con un respaldo anterior. No restaura contraseñas globales, servicio de autenticación ni instalación completa; la recuperación operativa sigue pendiente. Los archivos contienen datos sensibles: usa exclusivamente respaldos propios y confiables. No importar dumps externos; un archivo PostgreSQL puede contener código ejecutable. Si la detención falla, conserva el directorio temporal para revisión. No borres un clúster en ejecución.
+
+## Programación diaria Windows (N03.11c)
+
+Desde PowerShell, como el usuario de Windows que utiliza Farmi, con la instalación local ya preparada y Node/PostgreSQL 17 disponibles:
+
+```powershell
+.\native\backup-schedule.ps1 -Action Preview -At 18:00
+.\native\backup-schedule.ps1 -Action Install -At 18:00
+.\native\backup-schedule.ps1 -Action Status
+```
+
+La tarea usa el Programador de tareas de Windows, sin administrador adicional ni contraseña guardada, con el usuario conectado. A las 18:00 (hora local de Windows, editable) inicia el ciclo diario y permite intentos cada hora, al iniciar sesión y cuando una ejecución omitida pueda recuperarse. Si PostgreSQL está detenido, el comando falla de forma segura: no inicia ni detiene el clúster. La siguiente ejecución con Farmi activo puede crear la copia del día; no reconstruye estados de días pasados. `backup-daily` evita duplicados de fecha de Honduras y verifica el archivo existente. `-Action Remove` retira únicamente la tarea reconocida, no los respaldos. `-PgBin` permite indicar una ruta absoluta alternativa. Las rutas del ejecutable y del repositorio quedan fijadas en la tarea: reinstala la programación si cambias la ubicación. Si la política de PowerShell impide ejecutar scripts, revisa la política con el administrador de Windows; no se deshabilita desde el script. CI comprueba XML y comando en base sintética, no instala la tarea. Aún requiere instalarla y probarla en el equipo de destino. No hay retención automática ni copia externa/cifrada todavía.

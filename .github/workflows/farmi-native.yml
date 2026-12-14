@@ -238,6 +238,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node native/launcher.mjs backup-restore-check --compare-synthetic-source
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify native scheduled backup configuration (no task registered)
+        run: |
+          & powershell.exe -NoProfile -File native/backup-schedule.test.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $pg = $env:FARMI_PG_BIN
+          if (-not $pg) { $pg = Join-Path $env:ProgramFiles 'PostgreSQL\17\bin' }
+          $homeDir = Join-Path $env:LOCALAPPDATA 'DIFARMAS-FarmiNativePilot-v1'
+          node native/launcher.mjs backup-scheduled "$pg" "$homeDir"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Show safe native startup diagnostics (synthetic runner only)
         if: failure()
         run: |

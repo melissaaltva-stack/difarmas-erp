@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.11c, programación diaria Windows (14 diciembre 2026)
+
+- CI 49397524364, 49397887896 y 49398219308 en ejecución al consultar. Script backup-schedule.ps1 con Preview/Install/Status/Remove, tarea exclusiva por SID con InteractiveToken/LeastPrivilege, 18:00 local editable, repetición horaria, inicio de sesión, StartWhenAvailable y reintentos; rutas absolutas y sin contraseñas en argumentos, no sobrescribe tareas ajenas. Comando backup-scheduled verifica usuario/ruta y usa backup-daily, sin iniciar/detener PostgreSQL ni reconstruir días pasados. CI verifica XML sin registrar tareas y ejecuta comando en clúster sintético. No se instaló tarea en PC real; pruebas pendientes. Próximo N03.11d protección de respaldo, política de retención y copia externa segura. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.11b, restauración aislada de verificación (14 diciembre 2026)
 
 - CI 49397251317, 49397524364, 49397887896 aún en ejecución al consultar. Comando backup-restore-check: valida copia local y huella, copia a directorio temporal privado, initdb PostgreSQL 17 con credencial efímera y puerto 56434, verifica identidad antes de SQL/pg_restore, recrea roles NOLOGIN, restaura en transacción, valida plan y permisos, calcula huellas de tablas principales y registra evidencia separada; detiene y elimina solo clúster temporal. CI sintética compara huellas de origen en reposo y restauración; pruebas unitarias de identidad, roles y nombres permitidos. No es recuperación operativa completa, no habilita login ni sustituye base, no restaura roles globales/credenciales originales. CI pendiente. Próximo N03.11c programación diaria Windows; cifrado, copia externa y restauración operativa aún pendientes. Producción, Testing y Docker intactos.
