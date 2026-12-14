@@ -129,7 +129,10 @@ try {
   await synced();
   await page.reload();
   await synced();
-  await page.locator('button.nav[aria-label="Clientes"]').click();
+  const customers = page.getByRole('button', {name:'Clientes', exact:true});
+  if (await customers.getAttribute('aria-expanded') !== 'true') await customers.click();
+  await page.locator('#customers-subnav').getByRole('button', {name:'Registros de clientes', exact:true}).click();
+  await page.locator('.topbar').getByRole('heading', {name:'Registros de clientes', exact:true}).waitFor();
   await page.locator('tr.customer-clickable-row').filter({hasText:customer.name}).waitFor();
   console.log('OK cliente recuperado visible en Registros de clientes');
   await page.locator('.topbar .signout').click();
