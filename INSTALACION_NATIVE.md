@@ -8,3 +8,7 @@ Requisitos previos: Windows x64, PostgreSQL 17 oficial instalado en la ruta pred
 4. Ejecuta `Farmi.exe` en la carpeta instalada. Opcionalmente, desde PowerShell ejecuta `CREAR_ACCESO_DIRECTO.ps1` para crear un acceso directo (no sobrescribe). Si la política de ejecución bloquea el script, consulta a tu administrador; no se modifica la política automáticamente.
 
 La base permanece en `%LOCALAPPDATA%\DIFARMAS-FarmiNativePilot-v1`; el programa y sus datos están separados. No se implementa desinstalación, actualización del binario, instalación automática de PostgreSQL/.NET ni recuperación de instalaciones incompletas. La preparación nueva y la interfaz gráfica deben validarse en Windows real. No se proporciona un instalador firmado ni se publica un paquete en el repositorio público.
+
+## Primer inicio (N03.13c)
+
+El lanzador distingue ausencia de base y directorio incompleto sin intentar repararlos ni crear usuarios. El botón Carpeta abre los archivos instalados para ejecutar los comandos de preparación y administrador; después utiliza Reintentar. CI ejecuta una instalación nueva desde el paquete en un perfil temporal, sin utilizar la base sintética anterior: instala archivos, prepara módulos, genera administrador, rechaza duplicación, detiene y vuelve a iniciar PostgreSQL desde el lanzador backend, comprueba login, inventario vacío y respaldo. Solo se elimina el perfil de prueba si se confirma detención; no se distribuye ningún archivo. Pendiente comprobar GUI y acceso directo en PC real.

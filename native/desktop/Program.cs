@@ -43,6 +43,12 @@ internal sealed class LauncherForm : Form
         var heading = new Label { Text = "Farmi Native", Dock = DockStyle.Top, Height = 49, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 19F, FontStyle.Bold), ForeColor = Color.FromArgb(18, 68, 60) };
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 51, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(12, 8, 12, 8) };
         buttons.Controls.Add(open); buttons.Controls.Add(retry);
+        var folder = new Button { Text = "Carpeta", AutoSize = true }; buttons.Controls.Add(folder);
+        folder.Click += (_, _) =>
+        {
+            try { Process.Start(new ProcessStartInfo(AppContext.BaseDirectory) { UseShellExecute = true }); }
+            catch { status.Text = "No se pudo abrir la carpeta del programa."; }
+        };
         var close = new Button { Text = "Cerrar", AutoSize = true }; buttons.Controls.Add(close);
         Controls.Add(status); Controls.Add(buttons); Controls.Add(heading);
         open.Click += (_, _) => OpenBrowser();
@@ -68,6 +74,19 @@ internal sealed class LauncherForm : Form
         if (!File.Exists(node) || !File.Exists(launcher))
         {
             status.Text = "Instalación incompleta. Se requieren los archivos de Farmi y su runtime local."; retry.Enabled = true; return;
+        }
+        var dataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DIFARMAS-FarmiNativePilot-v1");
+        if (!Directory.Exists(dataRoot))
+        {
+            status.Text = "Primera instalación: prepara la base local y crea tu administrador desde la carpeta de Farmi.";
+            retry.Enabled = true;
+            return;
+        }
+        if (!File.Exists(Path.Combine(dataRoot, "installation.json")))
+        {
+            status.Text = "Instalación de datos incompleta. Requiere revisión; no se reinicializará.";
+            retry.Enabled = true;
+            return;
         }
         try
         {
