@@ -130,3 +130,9 @@ Las huellas se usarán como referencia, no certifican equivalencia CI. Las funci
 | 20261212172334 | consolidate_pending_orders_into_one_invoice | Fixture CI | supabase/tests/testing_consolidated_orders_baseline.sql |
 | 20261213202546 | testing_verified_backup_export | Pendiente | Sin ruta por nombre |
 | 20261213204542 | testing_current_verified_backup_export | Pendiente | Sin ruta por nombre |
+
+## Fase 56 — límites de acceso comercial y respaldos (14 diciembre 2026)
+
+- Base bf7231ef3bdbbc5d2a55f563ac3915aaef54b996; rama feat/qa-farmi-81-revalidation. Testing solo lectura: 18 funciones inspeccionadas, ninguna ejecutable por anon; 8 tablas con RLS, 7 privadas sin SELECT/INSERT/UPDATE/DELETE autenticado; erp_state permite SELECT/INSERT/UPDATE autenticado bajo políticas de titularidad, actividad y rol (Solo lectura excluido de escritura), sin DELETE. Los cinco RPC públicos de respaldo consultados incluyen llamada al guard de administrador (comprobación textual, no prueba de ejecución). Los deltas de catálogo, compra y producto compartido referencian el commit público; delta POS usa otra ruta cubierta por wrapper propio. Testing concede EXECUTE a service_role en commit compartido y delta POS; candidato fiscal lo revoca y conserva authenticated. Se añade aserción de límites para ambos RPC y las dos exportaciones verificadas; no se cambia ningún grant real. Pendiente identificar dependencias legítimas de service_role y reproducir deltas de catálogo/compra en CI antes de habilitar fiscal. No se acredita paridad ni recuperación real. Producción y Testing sin intervención directa. Nuevo CI pendiente.
+
+---

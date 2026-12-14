@@ -132,6 +132,15 @@ begin
  if backup_data->'fiscal_runtime' is distinct from (select jsonb_agg(to_jsonb(x) order by singleton) from private.farmi_fiscal_runtime x) or backup_data->'fiscal_versions' is distinct from (select jsonb_agg(to_jsonb(x) order by id) from private.farmi_fiscal_authorization_versions x) or backup_data->'fiscal_snapshots' is distinct from (select jsonb_agg(to_jsonb(x) order by invoice_number) from private.farmi_internal_fiscal_snapshots x) or backup_data->'fiscal_credit_drafts' is distinct from (select jsonb_agg(to_jsonb(x) order by id) from private.farmi_internal_credit_note_drafts x) or backup_data->'fiscal_debit_drafts' is distinct from (select jsonb_agg(to_jsonb(x) order by id) from private.farmi_internal_debit_note_drafts x) then raise exception 'Fiscal backup omitted populated records';end if;
  if not (backup_data ?& array['erp_state','shared_inventory','account_workspaces','invoice_registry','inventory_audit','commercial_audit','collection_receipts','hr_employees','hr_attendance','hr_leave_requests','account_roles']) then raise exception 'Legacy backup fields missing';end if;
  if has_function_privilege('authenticated','private.farmi_make_backup(text,uuid)','EXECUTE') or has_function_privilege('anon','private.farmi_make_backup(text,uuid)','EXECUTE') or has_function_privilege('service_role','private.farmi_make_backup(text,uuid)','EXECUTE') then raise exception 'Backup private function exposed';end if;
+ -- The fiscal entrypoints intentionally have a narrower role boundary than live Testing.
+ if exists(select 1 from unnest(array[
+  'public.farmi_shared_inventory_commit(uuid,timestamptz,jsonb)',
+  'public.farmi_save_pos_sale_delta(uuid,timestamptz,jsonb,jsonb)',
+  'public.farmi_download_backup_verified(uuid)',
+  'public.farmi_export_current_backup_verified()'
+ ]) as funcs(function_name) where not has_function_privilege('authenticated',funcs.function_name,'EXECUTE')
+  or has_function_privilege('anon',funcs.function_name,'EXECUTE')
+  or has_function_privilege('service_role',funcs.function_name,'EXECUTE')) then raise exception 'Fiscal public entrypoint role boundary differs' using errcode='42501';end if;
  -- Verify a fresh independent V2 export, even with fiscal records populated.
  -- Do not persist a second copy or modify existing stored backups.
  select count(*) into stored_count from private.farmi_backups;
