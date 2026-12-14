@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.6a, motor de edición de ofertas (14 diciembre 2026)
+
+- Vinculación y primera recepción completa [CI 49358484991](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49358484991) aprobadas. Base d8b97274fdc6f023dc1c6c336dfb7b55d01ac42f. Edición SQL/HTTP aditiva de oferta existente en solicitud abierta, conserva UUID/proveedor, exige revisión personal y motivo de 3–240 caracteres, valida todas las líneas, guarda instantánea anterior con autor/fecha/motivo, limita a diez revisiones, rechaza cambios nulos y solicitudes convertidas/canceladas. Comparación usa datos vigentes y proyecta versión/recuento; conversión conserva instantáneas y usa precio vigente. Fixture verifica L169→L146, ranking, aislamiento, rechazo de cambios inválidos, conversión con precio nuevo, rollback e inventario intacto. CI pendiente, interfaz y consulta de revisiones pendientes. Primera recepción parcial de producto nuevo sigue pendiente. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.5g.2, interfaz primera recepción completa (14 diciembre 2026)
 
 - CI 49354957772 y 49355489935 fallaron en Edge por etiquetas duplicadas Precio detalle/mayoreo entre ficha de catálogo y alta desde solicitud. Motor SQL de primera recepción aprobado en [CI 49355489935](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49355489935), incluidos regresiones normal y directa inicial. Se acotan selectores de precios al diálogo de producto. UI permite recepción completa de producto con stock cero y sin lotes/Kardex, con comprobación definitiva de elegibilidad en servidor; primera parcial permanece bloqueada. Edge agrega flujo cotización L32 → alta → vínculo → orden → recepción real de 4 a L8 → FEFO y lote; verifica rechazo de primera parcial. CI nuevo pendiente; no se declara interfaz aprobada. Producción, Testing y piloto Docker intactos.

@@ -69,7 +69,9 @@
     "native:request-link-prepare": "node native/launcher.mjs request-link-prepare",
     "native:request-link-smoke": "node native/launcher.mjs request-link-smoke",
     "native:initial-order-prepare": "node native/launcher.mjs initial-order-prepare",
-    "native:initial-order-smoke": "node native/launcher.mjs initial-order-smoke"
+    "native:initial-order-smoke": "node native/launcher.mjs initial-order-smoke",
+    "native:offer-edit-prepare": "node native/launcher.mjs offer-edit-prepare",
+    "native:offer-edit-smoke": "node native/launcher.mjs offer-edit-smoke"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
