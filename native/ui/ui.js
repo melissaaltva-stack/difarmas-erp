@@ -23,6 +23,7 @@ let fiscalBusy=false,fiscalVersion=0,fiscalRevision=null,fiscalLoaded=false,fisc
 let fiscalAuditBusy=false,fiscalAuditVersion=0,fiscalAuditOffset=0,fiscalAuditTotal=0;
 let financeBusy=false,financeVersion=0;
 let cashBusy=false,cashVersion=0,cashLoaded=false,cashShift=null,cashPending=null;
+let cashLedgerLoaded=false,cashLedgerOffset=0,cashLedgerTotals=null,cashEntryPending=null;
 let linkContext=null,linkSelected=null,linkStale=false;
 const money=n=>'L '+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const textFields=['code','name','laboratory','category','presentation'],numberFields=['minStock','cost','retail','wholesale','taxRate'];
@@ -1847,15 +1848,23 @@ $('finance-today').addEventListener('click',()=>{if(!financeBusy){financePeriod(
 $('finance-month').addEventListener('click',()=>{if(!financeBusy){financePeriod(true);void loadFinance();}});
 
 function cashControls(){
- for(const el of $('cash-dialog').querySelectorAll('button,input'))el.disabled=cashBusy;
+ for(const el of $('cash-dialog').querySelectorAll('button,input,select'))el.disabled=cashBusy;
  $('cash-opening-submit').disabled=cashBusy||!cashLoaded||cashShift!==null||!$('cash-opening-confirm').checked;
+ const blocked=cashBusy||!cashLedgerLoaded||cashEntryPending!==null;
+ for(const el of $('cash-entry-form').querySelectorAll('input,select,button'))el.disabled=blocked;
+ $('cash-entry-submit').disabled=blocked||!$('cash-entry-confirm').checked;
+ $('cash-entry-prev').disabled=cashBusy||!cashLedgerLoaded||cashLedgerOffset===0;
+ $('cash-entry-next').disabled=cashBusy||!cashLedgerLoaded||cashLedgerOffset+50>=(cashLedgerTotals?.count??0);
+ $('cash-entry-retry').disabled=cashBusy||cashEntryPending===null;
+ $('cash-close').disabled=cashBusy||cashEntryPending!==null;
 }
 function clearCashView(){
+ clearCashLedger();
  $('cash-opening-form').hidden=true;$('cash-shift-view').hidden=true;$('cash-opening-value').textContent='—';$('cash-opened-at').textContent='—';$('cash-shift-id').textContent='';error('cash-error','');
 }
 function resetCashDialog(){
  cashVersion++;if($('cash-dialog').open)$('cash-dialog').close();
- cashBusy=false;cashLoaded=false;cashShift=null;cashPending=null;$('cash-opening-form').reset();$('cash-status').textContent='';clearCashView();cashControls();
+ cashBusy=false;cashLoaded=false;cashShift=null;cashPending=null;cashEntryPending=null;$('cash-entry-form').reset();$('cash-entry-status').textContent='';$('cash-entry-recovery').hidden=true;$('cash-opening-form').reset();$('cash-status').textContent='';clearCashView();cashControls();
 }
 function verifyCashResponse(r){
  if(r?.mode!=='synthetic-cash-only'||r.realCashEnabled!==false)throw Error('Caja piloto no confirmada.');
@@ -1877,14 +1886,14 @@ async function loadCashShift(){
  cashBusy=true;cashLoaded=false;clearCashView();$('cash-status').textContent='Consultando caja local…';cashControls();
  try{
   const result=await request('/erp/cash/current',{method:'POST',body:{}});
-  if(!alive())return;const s=verifyCashResponse(result);if(s!==null)cashPending=null;showCashShift(s);
+  if(!alive())return;const s=verifyCashResponse(result);if(s!==null)cashPending=null;showCashShift(s);if(s!==null)await fetchCashLedger(s.id,0,alive);
  }catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else{$('cash-status').textContent='No se confirmó la caja. Actualiza antes de operar.';error('cash-error',e.message);}}}
  finally{if(alive()){cashBusy=false;cashControls();}}
 }
 $('cash-open-dialog').addEventListener('click',()=>{if(!token||!canEdit||financeBusy||!$('finance-dialog').open||$('cash-dialog').open)return;resetCashDialog();$('cash-dialog').showModal();void loadCashShift();});
 $('cash-refresh').addEventListener('click',()=>void loadCashShift());
-$('cash-close').addEventListener('click',()=>{if(!cashBusy)resetCashDialog();});
-$('cash-dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();if(!cashBusy)resetCashDialog();});
+$('cash-close').addEventListener('click',()=>{if(!cashBusy&&!cashEntryPending)resetCashDialog();});
+$('cash-dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();if(!cashBusy&&!cashEntryPending)resetCashDialog();});
 $('cash-opening-form').addEventListener('input',()=>{error('cash-error','');cashControls();});
 $('cash-opening-form').addEventListener('submit',async e=>{
  e.preventDefault();if(!token||!canEdit||cashBusy||!cashLoaded||cashShift!==null||!$('cash-dialog').open||!$('cash-opening-form').reportValidity()||!$('cash-opening-confirm').checked)return;
@@ -1898,7 +1907,77 @@ $('cash-opening-form').addEventListener('submit',async e=>{
   const result=await request('/erp/cash/open',{method:'POST',body:{...cashPending,synthetic:true}});
   if(!alive())return;const s=verifyCashResponse(result);
   if(!s||s.openingAmount!==amount)throw Error('No se confirmó el saldo inicial.');
-  cashPending=null;$('cash-opening-form').reset();showCashShift(s);
+  cashPending=null;$('cash-opening-form').reset();showCashShift(s);await fetchCashLedger(s.id,0,alive);
  }catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else{cashLoaded=false;clearCashView();$('cash-status').textContent='Apertura no confirmada. Actualiza caja antes de reintentar.';error('cash-error',e.message);}}}
  finally{if(alive()){cashBusy=false;cashControls();}}
 });
+
+function clearCashLedger(){
+ cashLedgerLoaded=false;cashLedgerOffset=0;cashLedgerTotals=null;
+ $('cash-ledger').hidden=true;for(const id of ['cash-income','cash-expense','cash-balance'])$(id).textContent='—';
+ $('cash-entry-rows').replaceChildren();$('cash-entry-page').textContent='';$('cash-entry-empty').hidden=true;
+}
+function verifyLedgerTotals(t,s){
+ if(!t||![t.income,t.expense,t.balance].every(financeAmountValid)||!financeCountValid(t.count)||t.balance>1000000||Math.round(s.openingAmount*100)+Math.round(t.income*100)-Math.round(t.expense*100)!==Math.round(t.balance*100))throw Error('Saldo de caja no verificable.');
+ return t;
+}
+function verifyLedgerEntry(e){
+ return e&&Number.isSafeInteger(e.id)&&e.id>0&&['income','expense'].includes(e.kind)&&financeAmountValid(e.amount)&&e.amount>0&&typeof e.concept==='string'&&e.concept.length>=3&&e.concept.length<=120&&financeAmountValid(e.balanceAfter)&&e.balanceAfter<=1000000&&Number.isFinite(Date.parse(e.occurredAt));
+}
+async function fetchCashLedger(id,offset,alive){
+ const r=await request('/erp/cash/entries',{method:'POST',body:{id,offset}});
+ if(!alive())return;
+ const s=verifyCashResponse(r);
+ if(!s||s.id!==id||r.offset!==offset||!Array.isArray(r.records)||r.records.length>50||!r.records.every(verifyLedgerEntry))throw Error('Historial de caja no confirmado.');
+ const t=verifyLedgerTotals(r.totals,s);
+ if(r.records.length!==Math.min(50,Math.max(0,t.count-offset)))throw Error('Página de movimientos incompleta.');
+ for(let i=0;i<r.records.length-1;i++){const e=r.records[i],previous=r.records[i+1];if(e.id<=previous.id||Math.round(previous.balanceAfter*100)+(e.kind==='income'?1:-1)*Math.round(e.amount*100)!==Math.round(e.balanceAfter*100))throw Error('Historial de caja no conciliado.');}
+ if(offset===0&&r.records.length&&Math.round(r.records[0].balanceAfter*100)!==Math.round(t.balance*100))throw Error('Saldo final no conciliado.');
+ cashShift=s;cashLedgerTotals=t;cashLedgerOffset=offset;cashLedgerLoaded=true;
+ $('cash-income').textContent=money(t.income);$('cash-expense').textContent=money(t.expense);$('cash-balance').textContent=money(t.balance);
+ $('cash-entry-rows').replaceChildren();
+ for(const e of r.records){const date=new Date(e.occurredAt).toLocaleString('es-HN',{timeZone:'America/Tegucigalpa',dateStyle:'short',timeStyle:'short'});$('cash-entry-rows').append(row([date,e.kind==='income'?'Ingreso':'Egreso',e.concept,money(e.amount),money(e.balanceAfter)]));}
+ $('cash-entry-page').textContent='Página '+(Math.floor(offset/50)+1)+' de '+Math.max(1,Math.ceil(t.count/50))+' · '+t.count+' movimientos';
+ $('cash-entry-empty').hidden=r.records.length!==0;$('cash-ledger').hidden=false;
+ $('cash-entry-recovery').hidden=cashEntryPending===null;
+}
+async function pageCashLedger(offset){
+ if(cashBusy||!cashShift||!$('cash-dialog').open)return;
+ const session=generation,version=cashVersion,id=cashShift.id,alive=()=>session===generation&&version===cashVersion&&$('cash-dialog').open;
+ cashBusy=true;cashLedgerLoaded=false;cashControls();error('cash-error','');
+ try{await fetchCashLedger(id,offset,alive);}
+ catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else{clearCashLedger();error('cash-error',e.message+' Actualiza caja.');}}}
+ finally{if(alive()){cashBusy=false;cashControls();}}
+}
+async function submitCashEntry(retry=false){
+ if(!token||!canEdit||cashBusy||!cashShift||!$('cash-dialog').open)return;
+ if(!retry){
+  if(!cashLedgerLoaded||cashEntryPending||!$('cash-entry-confirm').checked||!$('cash-entry-form').reportValidity())return;
+  const amount=Number($('cash-entry-amount').value),kind=$('cash-entry-kind').value,concept=$('cash-entry-concept').value.trim();
+  if(!financeAmountValid(amount)||amount<=0||amount>1000000||Math.abs(amount*100-Math.round(amount*100))>0.000001||!['income','expense'].includes(kind)||concept.length<3||concept.length>120||/[\x00-\x1f\x7f]/.test(concept)){error('cash-error','Movimiento ficticio inválido.');return;}
+  if(kind==='expense'&&Math.round(amount*100)>Math.round(cashLedgerTotals.balance*100)){error('cash-error','Saldo ficticio insuficiente.');return;}
+  cashEntryPending={id:cashShift.id,revision:cashShift.revision,operation:crypto.randomUUID(),kind,amount,concept,synthetic:true};
+ }else if(!cashEntryPending)return;
+ const payload=cashEntryPending,session=generation,version=cashVersion,alive=()=>session===generation&&version===cashVersion&&$('cash-dialog').open;
+ cashBusy=true;cashControls();error('cash-error','');$('cash-entry-status').textContent='Registrando movimiento ficticio…';
+ try{
+  const result=await request('/erp/cash/entry-add',{method:'POST',body:payload});
+  if(!alive())return;
+  const s=verifyCashResponse(result),e=result.entry;
+  if(!s||s.id!==payload.id||!verifyLedgerEntry(e)||e.kind!==payload.kind||e.amount!==payload.amount||e.concept!==payload.concept||typeof result.duplicate!=='boolean')throw Error('Movimiento no confirmado.');
+  verifyLedgerTotals(result.totals,s);
+  cashEntryPending=null;cashShift=s;cashLedgerLoaded=false;$('cash-entry-recovery').hidden=true;$('cash-entry-form').reset();$('cash-entry-status').textContent='Movimiento ficticio confirmado.';
+  try{await fetchCashLedger(s.id,0,alive);}catch(err){if(alive()){if(err.status===401)clearSession('Tu sesión ya no está disponible.');else{clearCashLedger();error('cash-error','Movimiento confirmado; actualiza para consultar el saldo.');}}}
+ }catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else{
+  cashLedgerLoaded=false;
+  if([400,403,404,409].includes(e.status)){cashEntryPending=null;$('cash-entry-recovery').hidden=true;$('cash-entry-status').textContent='Movimiento rechazado. Actualiza caja antes de continuar.';}
+  else{$('cash-entry-recovery').hidden=false;$('cash-entry-status').textContent='Resultado incierto. Confirma el mismo intento.';}
+  error('cash-error',e.message);
+ }}}
+ finally{if(alive()){cashBusy=false;cashControls();}}
+}
+$('cash-entry-form').addEventListener('input',()=>{error('cash-error','');cashControls();});
+$('cash-entry-form').addEventListener('submit',e=>{e.preventDefault();void submitCashEntry();});
+$('cash-entry-retry').addEventListener('click',()=>void submitCashEntry(true));
+$('cash-entry-prev').addEventListener('click',()=>void pageCashLedger(Math.max(0,cashLedgerOffset-50)));
+$('cash-entry-next').addEventListener('click',()=>void pageCashLedger(cashLedgerOffset+50));

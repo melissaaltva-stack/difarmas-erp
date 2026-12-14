@@ -912,8 +912,15 @@ try{
   assert.equal(await page.locator('#cash-opening-form').isHidden(),true);
   const cashRead=await ciApi('/erp/cash/current',{});assert.equal(cashRead.status,200);const cashResult=await cashRead.json();assert.equal(cashResult.shift.openingAmount,250.50);assert.equal(cashResult.realCashEnabled,false);
   const duplicateOpen=await ciApi('/erp/cash/open',{synthetic:true,operation:randomUUID(),amount:100});assert.equal(duplicateOpen.status,409);
-  await page.locator('#cash-close').click();await page.locator('#cash-open-dialog').click();await page.locator('#cash-shift-view').waitFor();
-  assert.equal(await page.locator('#cash-opening-value').textContent(),'L 250.50');await page.locator('#cash-close').click();
+  await page.locator('#cash-ledger').waitFor();assert.equal(await page.locator('#cash-balance').textContent(),'L 250.50');
+  await page.locator('#cash-entry-amount').fill('100');await page.locator('#cash-entry-concept').fill('Ingreso ficticio Edge');await page.locator('#cash-entry-confirm').check();await page.locator('#cash-entry-submit').click();
+  await page.locator('#cash-balance').filter({hasText:'L 350.50'}).waitFor();
+  await page.locator('#cash-entry-kind').selectOption('expense');await page.locator('#cash-entry-amount').fill('50.25');await page.locator('#cash-entry-concept').fill('Egreso ficticio Edge');await page.locator('#cash-entry-confirm').check();await page.locator('#cash-entry-submit').click();
+  await page.locator('#cash-balance').filter({hasText:'L 300.25'}).waitFor();assert.equal(await page.locator('#cash-entry-rows tr').count(),2);
+  await page.locator('#cash-entry-kind').selectOption('expense');await page.locator('#cash-entry-amount').fill('400');await page.locator('#cash-entry-concept').fill('Egreso sin saldo');await page.locator('#cash-entry-confirm').check();await page.locator('#cash-entry-submit').click();await page.locator('#cash-error').filter({hasText:'Saldo ficticio insuficiente'}).waitFor();
+  assert.equal(await page.locator('#cash-balance').textContent(),'L 300.25');
+  await page.locator('#cash-close').click();await page.locator('#cash-open-dialog').click();await page.locator('#cash-ledger').waitFor();
+  assert.equal(await page.locator('#cash-opening-value').textContent(),'L 250.50');assert.equal(await page.locator('#cash-balance').textContent(),'L 300.25');assert.equal(await page.locator('#cash-entry-rows tr').count(),2);await page.locator('#cash-close').click();
   assert.equal(await page.locator('#finance-cash-balance').textContent(),'No conciliado');
   await page.locator('#finance-close').click();assert.equal(await page.locator('#finance-sales-total').textContent(),'—');
   await fetch(base+'/auth/logout',{method:'POST',headers:ciHeaders});

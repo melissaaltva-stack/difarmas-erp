@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.10d.2, interfaz de movimientos de caja ficticia (14 diciembre 2026)
+
+- CI 49391540820 superó etapa SQL de Finanzas y apertura, aún pendiente Edge al consultar. CI 49391924551 en SQL. Ventana Caja piloto integra ingreso/egreso, concepto, confirmación ficticia, saldo e historial paginado, valores confirmados y conciliados con PostgreSQL, revisión del turno y UUID idempotente. Ante error incierto conserva payload exacto y bloquea nuevas operaciones hasta confirmar el intento; rechazo explícito exige actualizar. Edge prueba L250.50 + L100 - L50.25 = L300.25, rechazo de egreso L400, persistencia al reabrir, separación de caja real. Nueva CI pendiente, arqueo y cierre siguientes. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.10d.1, motor de movimientos de caja ficticia (14 diciembre 2026)
 
 - CI 49390941857 y 49391211277 fallaron por el mismo fixture sin invoiceNumber; corrección 916619c en CI 49391540820 aún en ejecución. Nuevo libro independiente, entradas inmutables por turno, ingresos/egresos positivos a centavos, concepto 3–120, revisión y UUID idempotente, bloqueo por cuenta y turno, saldo calculado desde apertura y movimientos, rechazo de egreso superior al saldo y límite de L1 millón. Consulta paginada 50, fecha y saldo después de cada movimiento, solo cuenta administradora. Sin efectos en ERP, ventas, bancos ni dinero real; sin edición/borrado. Smoke de saldo L250.50+100−50.25=L300.25, precisión, conflictos, duplicidad, permisos, aislamiento y rollback. HTTP preparado, interfaz y CI pendientes. Siguiente ventana de movimientos y cierre. Producción, Testing y piloto Docker intactos.

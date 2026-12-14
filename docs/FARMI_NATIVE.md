@@ -249,3 +249,7 @@ Desde Finanzas → Caja piloto, consultar turno y abrir con saldo inicial fictic
 ## N03.10d.1 — Movimientos ficticios de caja
 
 Ingresos y egresos independientes de ventas, pagos o bancos. El saldo se calcula desde apertura y movimientos. No se admiten egresos que excedan saldo; los reintentos idénticos no duplican movimientos. Historial de solo lectura y revisión del turno. Interfaz y cierre pendientes; no usar con dinero real.
+
+## N03.10d.2 — Interfaz de movimientos de caja
+
+La ventana Caja piloto presenta saldo calculado, ingresos, egresos e historial. Registrar requiere concepto, importe y confirmación de datos ficticios. Ante resultado incierto confirma el mismo intento sin duplicarlo. No se admiten egresos mayores al saldo. Cierre y arqueo pendientes; caja real no habilitada.
