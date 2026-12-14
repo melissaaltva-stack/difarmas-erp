@@ -10,7 +10,7 @@ revoke all on private.farmi_native_debt_cash_links from public,anon,authenticate
 create function farmi_native_auth.debt_trial_cash_pay(p_digest text,p_kind text,p_id bigint,p_synthetic boolean,p_operation uuid,p_revision text,p_amount numeric,p_reference text,p_shift uuid,p_shift_revision uuid)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare u jsonb;actor uuid;prior private.farmi_native_debt_trial_payments%rowtype;l private.farmi_native_debt_cash_links%rowtype;s private.farmi_native_cash_shifts%rowtype;e private.farmi_native_cash_entries%rowtype;
- debt jsonb;cash jsonb;cash_kind text;concept text;balance numeric;payment_id bigint;
+ debt jsonb;cash jsonb;cash_kind text;concept text;balance numeric;v_payment_id bigint;
 begin
  u:=farmi_native_auth.session_user(p_digest);
  if u is null then return null;end if;
@@ -45,12 +45,12 @@ begin
  if balance>1000000 then return '{"limitExceeded":true}';end if;
  debt:=farmi_native_auth.debt_trial_payment(p_digest,p_kind,p_id,true,p_operation,p_revision,p_amount,'Efectivo',p_reference);
  if debt->'duplicate' is distinct from 'false'::jsonb then return debt;end if;
- payment_id:=(debt#>>'{payment,id}')::bigint;
+ v_payment_id:=(debt#>>'{payment,id}')::bigint;
  cash:=farmi_native_auth.cash_entry_add(p_digest,p_shift,p_shift_revision,p_operation,cash_kind,p_amount,concept);
  -- Any unexpected cash rejection raises, rolling back the preceding debt insert as well.
  if cash->'duplicate' is distinct from 'false'::jsonb or cash#>'{entry,balanceAfter}' is distinct from to_jsonb(balance) or cash#>'{entry,amount}' is distinct from to_jsonb(p_amount) then raise exception 'Atomic debt cash write rejected';end if;
  insert into private.farmi_native_debt_cash_links(payment_id,cash_entry_id,shift_id,requested_shift_revision)
- values(payment_id,(cash#>>'{entry,id}')::bigint,p_shift,p_shift_revision);
+ values(v_payment_id,(cash#>>'{entry,id}')::bigint,p_shift,p_shift_revision);
  return jsonb_build_object('mode','synthetic-debt-cash','realPaymentsEnabled',false,'pilotCashAffected',true,'duplicate',false,'payment',debt->'payment','shiftId',p_shift,'cashEntry',cash->'entry');
 end $$;
 revoke all on function farmi_native_auth.debt_trial_cash_pay(text,text,bigint,boolean,uuid,text,numeric,text,uuid,uuid) from public,anon,authenticated,service_role;
