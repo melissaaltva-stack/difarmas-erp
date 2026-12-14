@@ -142,6 +142,17 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     if(result.missing){reply(res,404,{error:'Abono ficticio no encontrado'});return;}
     reply(res,200,result);return;
    }
+   if(req.method==='POST'&&req.url==='/erp/finance/debt-trial-cash-link'&&typeof store.debtTrialCashLink==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req);const id=v=>Number.isSafeInteger(v)&&v>0;
+    if(!['receivable','payable'].includes(input.kind)||!id(input.id)||!id(input.payment)){reply(res,400,{error:'Consulta de vínculo inválida'});return;}
+    const result=await store.debtTrialCashLink(hash,input.kind,input.id,input.payment);
+    if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    if(result.denied){reply(res,403,{error:'Operación no autorizada'});return;}
+    if(result.invalid){reply(res,400,{error:'Consulta inválida'});return;}
+    if(result.missing){reply(res,404,{error:'Abono ficticio no encontrado'});return;}
+    reply(res,200,result);return;
+   }
    if(req.method==='POST'&&req.url==='/erp/finance/debt-trial-cash'&&typeof store.debtTrialCash==='function'){
     const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
     const input=await body(req);const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);

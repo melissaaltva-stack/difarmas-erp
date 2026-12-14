@@ -2242,6 +2242,7 @@ $('debt-history-next').addEventListener('click',()=>{if(debtSelected!==null)void
 
  
 // N03.10f.4: trial payment UI. Original account history and balances remain read-only.
+let debtTrialCashSnapshot=null,debtTrialCashMessage='';
 let debtTrialContext=null,debtTrialView=null,debtTrialPending=null,debtTrialBusy=false,debtTrialVersion=0;
 function debtTrialCents(n){return Math.round(n*100);}
 function debtTrialAmount(){
@@ -2254,14 +2255,16 @@ function debtTrialControls(){
  $('debt-trial-reference').required=method==='Transferencia';$('debt-trial-reference').minLength=method==='Transferencia'?3:0;
  for(const el of $('debt-trial-form').querySelectorAll('input,select,button'))el.disabled=blocked||!ready;
  const valid=ready&&amount!==null&&debtTrialCents(amount)<=debtTrialCents(debtTrialView.balance)&&['Efectivo','Transferencia'].includes(method)&&ref.length<=100&&!/[\x00-\x1f\x7f]/.test(ref)&&(method!=='Transferencia'||ref.length>=3);
- $('debt-trial-submit').disabled=blocked||!valid||!$('debt-trial-confirm').checked;
+ const cashOk=method!=='Efectivo'||(debtTrialCashSnapshot!==null&&amount!==null&&(debtTrialContext?.kind==='payable'?debtTrialCents(amount)<=debtTrialCents(debtTrialCashSnapshot.balance):debtTrialCents(debtTrialCashSnapshot.balance)+debtTrialCents(amount)<=100000000));
+ $('debt-trial-cash-status').textContent=method==='Transferencia'?'Transferencia ficticia: no afecta caja.':debtTrialCashSnapshot?'Caja piloto abierta: '+money(debtTrialCashSnapshot.balance)+(amount!==null&&!cashOk?' · Saldo o límite de caja insuficiente.':''):debtTrialCashMessage||'Consulta el turno de caja piloto.';
+ $('debt-trial-submit').disabled=blocked||!valid||!cashOk||!$('debt-trial-confirm').checked;
  $('debt-trial-exact').disabled=blocked||!ready||debtTrialView.balance>1000000;
  $('debt-trial-after').textContent=valid?money((debtTrialCents(debtTrialView.balance)-debtTrialCents(amount))/100):'—';
  $('debt-trial-close').disabled=blocked;$('debt-trial-refresh').disabled=blocked;
  $('debt-trial-retry').hidden=debtTrialPending===null;$('debt-trial-retry').disabled=debtTrialBusy;
 }
 function clearDebtTrialView(){
- debtTrialView=null;$('debt-trial-view').hidden=true;for(const id of ['debt-trial-source','debt-trial-paid','debt-trial-balance','debt-trial-after'])$(id).textContent='—';$('debt-trial-form').reset();
+ debtTrialCashSnapshot=null;debtTrialCashMessage='';debtTrialView=null;$('debt-trial-view').hidden=true;for(const id of ['debt-trial-source','debt-trial-paid','debt-trial-balance','debt-trial-after'])$(id).textContent='—';$('debt-trial-form').reset();
 }
 function resetDebtTrial(){
  debtTrialVersion++;debtTrialContext=null;debtTrialPending=null;debtTrialBusy=false;
@@ -2279,7 +2282,21 @@ function debtTrialAlive(ctx,version,session){return ctx===debtTrialContext&&vers
 async function fetchDebtTrialView(ctx,alive){
  const r=await request('/erp/finance/debt-trial',{method:'POST',body:{action:'view',synthetic:true,kind:ctx.kind,id:ctx.id}});
  if(!alive())return;
- verifyDebtTrialView(r,ctx);debtTrialView=r;
+ verifyDebtTrialView(r,ctx);
+ debtTrialCashSnapshot=null;debtTrialCashMessage='';
+ try{
+  const c=await request('/erp/cash/current',{method:'POST',body:{}});if(!alive())return;
+  const s=verifyCashResponse(c);
+  if(!s)debtTrialCashMessage='No hay turno abierto. Abre caja piloto para usar efectivo.';
+  else{
+   const ledger=await request('/erp/cash/entries',{method:'POST',body:{id:s.id,offset:0}});if(!alive())return;
+   const shift=verifyCashResponse(ledger);
+   if(!shift||shift.id!==s.id||shift.revision!==s.revision)throw Error('Turno cambió; actualiza saldo.');
+   const totals=verifyLedgerTotals(ledger.totals,shift);
+   debtTrialCashSnapshot={id:shift.id,revision:shift.revision,balance:totals.balance};
+  }
+ }catch(e){if(!alive())return;if(e.status===401)throw e;debtTrialCashMessage='Caja no confirmada. Actualiza para usar efectivo.';}
+ debtTrialView=r;
  for(const [id,n] of [['debt-trial-source',r.sourceBalance],['debt-trial-paid',r.simulatedPaid],['debt-trial-balance',r.balance]])$(id).textContent=money(n);
  $('debt-trial-view').hidden=false;$('debt-trial-amount').max=String(Math.min(1000000,r.balance));$('debt-trial-status').textContent=r.balance===0?'Cuenta liquidada en el piloto.':'Saldo ficticio consultado.';
 }
@@ -2297,15 +2314,20 @@ async function submitDebtTrial(retry=false){
   if(debtTrialPending||!debtTrialView||!$('debt-trial-confirm').checked||!$('debt-trial-form').reportValidity())return;
   debtTrialControls();if($('debt-trial-submit').disabled)return;
   debtTrialPending={action:'pay',synthetic:true,kind:ctx.kind,id:ctx.id,revision:debtTrialView.revision,operation:crypto.randomUUID(),amount:debtTrialAmount(),method:$('debt-trial-method').value,reference:$('debt-trial-reference').value.trim()};
+  if(debtTrialPending.method==='Efectivo'){if(!debtTrialCashSnapshot){debtTrialPending=null;return;}debtTrialPending.shift=debtTrialCashSnapshot.id;debtTrialPending.shiftRevision=debtTrialCashSnapshot.revision;}
  }else if(!debtTrialPending)return;
  const payload=debtTrialPending;
  debtTrialBusy=true;debtTrialControls();error('debt-trial-error','');$('debt-trial-status').textContent='Registrando abono ficticio…';$('debt-trial-result').hidden=true;$('debt-trial-result-values').replaceChildren();
  try{
-  const r=await request('/erp/finance/debt-trial',{method:'POST',body:payload});if(!alive())return;
-  verifyDebtTrialMode(r);const p=r.payment;
+  const cashLinked=payload.method==='Efectivo';
+  const r=await request(cashLinked?'/erp/finance/debt-trial-cash':'/erp/finance/debt-trial',{method:'POST',body:payload});if(!alive())return;
+  if(cashLinked){
+   if(!r||r.mode!=='synthetic-debt-cash'||r.realPaymentsEnabled!==false||r.pilotCashAffected!==true||r.shiftId!==payload.shift||!verifyLedgerEntry(r.cashEntry)||r.cashEntry.kind!==(ctx.kind==='receivable'?'income':'expense')||r.cashEntry.amount!==payload.amount||!debtTrialCashSnapshot||debtTrialCents(r.cashEntry.balanceAfter)!==debtTrialCents(debtTrialCashSnapshot.balance)+(ctx.kind==='receivable'?1:-1)*debtTrialCents(payload.amount))throw Error('Movimiento de caja no confirmado.');
+  }else verifyDebtTrialMode(r);
+  const p=r.payment;
   if(!p||p.synthetic!==true||p.operation!==payload.operation||p.kind!==payload.kind||p.accountId!==payload.id||p.amount!==payload.amount||p.method!==payload.method||p.reference!==payload.reference||typeof r.duplicate!=='boolean'||!Number.isSafeInteger(p.id)||p.id<1||![p.balanceBefore,p.balanceAfter].every(financeAmountValid)||debtTrialCents(p.balanceBefore)-debtTrialCents(p.amount)!==debtTrialCents(p.balanceAfter)||!debtTrialView||debtTrialCents(p.balanceBefore)!==debtTrialCents(debtTrialView.balance))throw Error('Abono no confirmado.');
   debtTrialPending=null;clearDebtTrialView();
-  for(const [label,value] of [['Registro ficticio','#'+p.id],['Método',p.method],['Importe',money(p.amount)],['Saldo anterior',money(p.balanceBefore)],['Saldo posterior',money(p.balanceAfter)]]){
+  for(const [label,value] of [['Registro ficticio','#'+p.id],['Método',p.method],['Importe',money(p.amount)],['Saldo anterior',money(p.balanceBefore)],['Saldo posterior',money(p.balanceAfter)],...(cashLinked?[['Movimiento de caja piloto','#'+r.cashEntry.id],['Saldo de caja tras movimiento',money(r.cashEntry.balanceAfter)]]:[['Caja piloto','Sin movimiento']])]){
    const div=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;div.append(dt,dd);$('debt-trial-result-values').append(div);
   }
   $('debt-trial-result').hidden=false;$('debt-trial-status').textContent='Abono ficticio confirmado.';
@@ -2384,6 +2406,11 @@ async function loadTrialHistDetail(expected){
   for(const [label,value] of [['Registro ficticio','#'+p.id],['Operación',p.operation],['Fecha (Honduras)',cashDate(p.occurredAt)],['Método',p.method],['Referencia',p.reference||'—'],['Importe',money(p.amount)],['Saldo anterior',money(p.balanceBefore)],['Saldo posterior',money(p.balanceAfter)]]){
    const div=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;div.append(dt,dd);th('values').append(div);
   }
+  const link=await request('/erp/finance/debt-trial-cash-link',{method:'POST',body:{kind:ctx.kind,id:ctx.id,payment:p.id}});
+  if(!alive())return;
+  if(!link||link.mode!=='synthetic-debt-cash-link'||link.realPaymentsEnabled!==false||link.paymentId!==p.id||typeof link.linked!=='boolean'||(link.linked&&(!verifyLedgerEntry(link.cashEntry)||link.cashEntry.amount!==p.amount||link.cashEntry.kind!==(ctx.kind==='receivable'?'income':'expense')||p.method!=='Efectivo'||typeof link.shiftId!=='string')))throw Error('Vínculo de caja no confirmado.');
+  const fields=link.linked?[['Movimiento de caja piloto','#'+link.cashEntry.id],['Turno',link.shiftId],['Saldo de caja tras movimiento',money(link.cashEntry.balanceAfter)]]:[['Caja piloto','Sin movimiento vinculado']];
+  for(const [label,value] of fields){const div=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;div.append(dt,dd);th('values').append(div);}
   trialHistSelected=p;th('detail').hidden=false;
  }catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('debt-trial-history-error',e.message);}}
  finally{if(alive()){trialHistBusy=false;trialHistControls();}}

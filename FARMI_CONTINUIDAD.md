@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.10f.7b, interfaz de abonos con caja piloto (14 diciembre 2026)
+
+- Se corrige llave de cierre faltante en guardia de launcher de N03.10f.7a. La ventana consulta turno y revisión, muestra saldo de caja, exige turno válido para efectivo y bloquea insuficiencia/límite; usa ruta atómica para efectivo, transferencia independiente. Confirma movimiento vinculado, saldo posterior y reintento exacto. Nueva consulta autorizada de vínculo por pago, cuenta y tipo; historial muestra turno/movimiento y saldo o ausencia de vínculo histórico. Pruebas Edge añadidas con caja cero, fondo ficticio, egreso, transferencia y aislamiento por tipo. CI pendiente; no altera ERP original, inventario ni dinero real. Siguiente revisión integral de Finanzas piloto y respaldo/restauración Native. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.10f.7a, motor atómico de abonos y caja piloto (14 diciembre 2026)
 
 - CI 49395745237, 49396308793 y 49396521052 en ejecución al consultar. Ruta SQL/HTTP nueva de efectivo vinculada explícitamente a turno y revisión; bloquea deuda y caja por administrador en orden fijo, valida saldo de ambos, guarda abono y movimiento de caja en una transacción con vínculo único, reintento exacto incluso tras cierre, rechazo de turno cerrado/ajeno, saldo insuficiente, operación reutilizada y revisión antigua. Cobro ingreso, pago egreso; cierre usa el libro existente. Transferencias y simulaciones antiguas quedan independientes, sin migración retroactiva. Smoke verifica saldos, aislamiento y cierre. CI pendiente; siguiente N03.10f.7b conexión de ventana, consulta de vínculo y pruebas Edge. No modifica ERP original, inventario ni caja real. Producción, Testing y Docker intactos.
