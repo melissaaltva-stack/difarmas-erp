@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.5e.4a, conversión de oferta (14 diciembre 2026)
+
+- Motor ofertas [CI 49346657781](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49346657781) aprobado completo; interfaz [CI 49347081046](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49347081046) pendiente al consultar. Base 14e4de24c390c89b90b323fba116194ecc20a145, rama desktop/farmi-native-windows. Módulo SQL/HTTP aditivo convierte SC en misma OC confirmada, oferta completa y proveedor/productos compatibles, precios/ISV derivados del servidor, fecha y pago explícitos. Conserva SC, identidad, líneas y todas las ofertas; detail_v2 proyecta costos elegidos e historial. No stock/compra/deuda hasta recepción. Fixture oferta B153.96, rechazo incompleta/duplicidad/ajeno/conflicto, una OC, recepción con FEFO activo y deuda 153.96, stock 12/7, rollback. CI pendiente; UI, edición de ofertas, productos manuales y primera recepción por orden pendientes. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.5e.3b, interfaz de ofertas (14 diciembre 2026)
 
 - Solicitudes [CI 49346178146](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49346178146) aprobado completo; motor ofertas [CI 49346657781](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49346657781) en ejecución al consultar. Base 050637dc2fcdb5437fe86449be5c589f54f6db16, rama desktop/farmi-native-windows. Ventana Ofertas, proveedor activo sin oferta, costo antes de ISV/disponibilidad por línea, fecha/notas, comparación completa y detalle con diferencias, revisiones y bloqueo ante conflicto. Edge añade A 169, B 153.96, C incompleta, verifica ranking/diferencia 15.04 y ausencia de cambios de stock/órdenes. CI pendiente, no cambia SQL. Conversión, edición, productos manuales e impresión pendientes. Producción, Testing y piloto Docker intactos.

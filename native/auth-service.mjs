@@ -35,6 +35,15 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     res.writeHead(200,{'Content-Type':asset.type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",'Referrer-Policy':'no-referrer'});
     res.end(asset.content);return;
    }
+   if(req.method==='POST'&&req.url==='/erp/purchase-offer/convert'&&typeof store.purchaseOfferConvert==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req);
+    if(typeof input.id!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(input.id)||typeof input.personalRevision!=='string'||input.personalRevision.length>64||!Number.isFinite(Date.parse(input.personalRevision))||!input.fields||typeof input.fields!=='object'||Array.isArray(input.fields)){reply(res,400,{error:'Datos inválidos'});return;}
+    const result=await store.purchaseOfferConvert(hash,input.id,input.personalRevision,input.fields);
+    if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    for(const [key,status,message] of [['denied',403,'Operación no autorizada'],['missing',404,'Solicitud no encontrada'],['offerMissing',404,'Oferta no encontrada'],['conflict',409,'Los registros cambiaron. Actualiza la información.'],['supplierMissing',409,'Proveedor no disponible'],['productChanged',409,'El producto o su presentación cambió. Revisa la solicitud.'],['notEligible',409,'Solicitud no disponible para conversión'],['incomplete',400,'La oferta no cubre toda la solicitud'],['invalid',400,'Datos de conversión inválidos']])if(result[key]){reply(res,status,{error:message});return;}
+    reply(res,200,result);return;
+   }
    if(req.method==='POST'&&['/erp/purchase-offer/compare','/erp/purchase-offer/add'].includes(req.url)&&typeof store.purchaseOfferCompare==='function'){
     const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
     const input=await body(req,req.url.endsWith('/add')?8192:MAX_BODY);

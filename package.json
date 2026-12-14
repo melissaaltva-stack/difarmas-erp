@@ -61,7 +61,9 @@
     "native:purchase-request-prepare": "node native/launcher.mjs purchase-request-prepare",
     "native:purchase-request-smoke": "node native/launcher.mjs purchase-request-smoke",
     "native:purchase-offer-prepare": "node native/launcher.mjs purchase-offer-prepare",
-    "native:purchase-offer-smoke": "node native/launcher.mjs purchase-offer-smoke"
+    "native:purchase-offer-smoke": "node native/launcher.mjs purchase-offer-smoke",
+    "native:offer-convert-prepare": "node native/launcher.mjs offer-convert-prepare",
+    "native:offer-convert-smoke": "node native/launcher.mjs offer-convert-smoke"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
