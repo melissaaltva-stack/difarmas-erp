@@ -173,3 +173,7 @@ Motor conversión CI 49347685433 aprobado; UI CI 49348899589 en ejecución al co
 ## N03.5f.2 — interfaz de productos no registrados (en validación)
 
 Conversión UI CI 49348899589 aprobada; motor manual CI 49349334338 en ejecución al consultar. Formulario modal Producto no registrado dentro de solicitudes, nombre/concentración/presentación/laboratorio/unidad/cantidad/ISV, líneas mixtas o manuales, duplicados por descripción y eliminación individual. Solicitud manual sin costo de catálogo, revisión de inventario actual para solicitud exclusivamente manual; identificación clara en historial y ofertas por descripción, conversión oculta si hay línea sin vincular, sin alta de inventario. Edge prueba dos concentraciones, duplicidad, quitar una, solicitud exclusivamente manual, oferta L32 y ausencia de alta. CI pendiente, sin cambios SQL. Vinculación explícita, edición de ofertas, impresión y primera recepción por orden pendientes.
+
+## N03.5f.3b — vinculación desde solicitud (en validación)
+
+Desde Ver solicitud, Vincular producto permite seleccionar una coincidencia de catálogo y confirmar. Registrar producto crea ficha separada con stock y costo cero; después se confirma el vínculo. El alta nativa admite Unidad y nombre compuesto de hasta 120 caracteres; no se convierten unidades automáticamente. Si no se confirma, la ficha permanece en catálogo. Las ofertas conservan sus identificadores. CI pendiente; primera recepción por orden aún no admitida para FEFO inicial.
