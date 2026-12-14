@@ -25,7 +25,7 @@ function run(name,args,{input,extraEnv={},allowed=[0],timeout=120000,stdio,synth
  const res=spawnSync(executable,args,{encoding:'utf8',input,env:{...env,...extraEnv},windowsHide:true,timeout,maxBuffer:16*1024*1024,...(stdio?{stdio}:{})});
  if(res.error||!allowed.includes(res.status)){
   // Detailed diagnostics are only enabled for the explicit, synthetic hosted CI fixture.
-  if(syntheticDiagnostic&&name==='psql'&&process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'&&['lot-smoke','adjustment-smoke','purchase-smoke'].includes(command))for(const line of syntheticSmokeDiagnostics(res.stderr))console.error(line);
+  if(syntheticDiagnostic&&name==='psql'&&process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'&&['lot-smoke','adjustment-smoke','purchase-smoke','history-smoke'].includes(command))for(const line of syntheticSmokeDiagnostics(res.stderr))console.error(line);
   // Normal local errors may include data: never print SQL, passwords, or raw subprocess stderr.
   throw new Error(name+' falló ('+(res.error?.code||res.status||'sin código')+'). Conserva la carpeta local y revisa postgres.log. No se reinicia ni elimina la base.');
  }
@@ -200,7 +200,7 @@ async function createAdmin(){
 }
 function serveAuth(withUi=false){
  const password=serviceCheck();
- if(withUi){uiValidate();inventorySearchValidate();catalogValidate();lotValidate();adjustmentValidate();directoryValidate();purchaseValidate();}
+ if(withUi){uiValidate();inventorySearchValidate();catalogValidate();lotValidate();adjustmentValidate();directoryValidate();purchaseValidate();historyValidate();}
  const query=expression=>serviceQuery(password,expression);
  const store={
   credential:email=>query("farmi_native_auth.credential_for("+sqlText(email)+")"),
@@ -230,6 +230,10 @@ function serveAuth(withUi=false){
   };
   store.directorySave=(digest,kind,id,revision,fields)=>query("farmi_native_auth.directory_save("+sqlText(digest)+","+sqlText(kind)+","+idSql(id)+","+(revision===null?'null::timestamptz':sqlText(revision)+"::timestamptz")+","+sqlText(JSON.stringify(fields))+"::jsonb)");
   store.purchaseReceive=(digest,id,revision,personalRevision,fields)=>query("farmi_native_auth.purchase_receive("+sqlText(digest)+","+idSql(id)+","+sqlText(revision)+"::uuid,"+sqlText(personalRevision)+"::timestamptz,"+sqlText(JSON.stringify(fields))+"::jsonb)");
+  store.purchaseHistory=(digest,kind,supplier,product,invoice,offset)=>{
+   if(!Number.isInteger(offset)||offset<0||offset>1000000||offset%50!==0)throw new Error('Página inválida');
+   return query("farmi_native_auth.purchase_history("+[digest,kind,supplier,product,invoice].map(sqlText).join(",")+","+offset+")");
+  };
   assets=Object.fromEntries([['/','index.html','text/html; charset=utf-8'],['/ui.css','ui.css','text/css; charset=utf-8'],['/ui.js','ui.js','text/javascript; charset=utf-8']].map(([route,file,type])=>[route,{type,content:readFileSync(join(root,'native','ui',file))}]));
  }
  const server=createAuthService(store,{assets});
@@ -365,7 +369,24 @@ function purchasePrepare(){
 function purchaseSmoke(){
  serviceCheck();purchaseValidate();psql(DATABASE,readFileSync(join(root,'native','purchase-receipt-smoke.sql'),'utf8'),{transaction:true,syntheticDiagnostic:process.argv.includes('--synthetic-ci-diagnostic')&&process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'});console.log('Compra, costo ponderado, lotes, deuda y auditoría verificados con rollback.');
 }
+function historyModule(){
+ const sql=readFileSync(join(root,'native','purchase-history.sql'),'utf8').replace(/\r\n/g,'\n');return {sql,hash:sha256(sql)};
+}
+function historyValidate(){
+ if(psql(DATABASE,'select schema_sha256 from farmi_native.history_module where singleton;')!==historyModule().hash)throw new Error('Manifiesto de historial diferente.');
+}
+function historyPrepare(){
+ serviceCheck();uiValidate();inventorySearchValidate();catalogValidate();lotValidate();adjustmentValidate();directoryValidate();purchaseValidate();const {sql,hash}=historyModule();
+ if(psql(DATABASE,"select case when to_regclass('farmi_native.history_module') is null then 0 else 1 end;")==='0'){
+  if(psql(DATABASE,"select case when to_regprocedure('farmi_native_auth.purchase_history(text,text,text,text,text,integer)') is null then 0 else 1 end;")!=='0')throw new Error('Historial previo sin manifiesto.');
+  psql(DATABASE,sql+"\ncreate table farmi_native.history_module(singleton boolean primary key check(singleton),schema_sha256 text not null);\ninsert into farmi_native.history_module values(true,'"+hash+"');",{transaction:true});
+ }
+ historyValidate();console.log('Historial de compras preparado.');
+}
+function historySmoke(){
+ serviceCheck();historyValidate();psql(DATABASE,readFileSync(join(root,'native','purchase-history-smoke.sql'),'utf8'),{transaction:true,syntheticDiagnostic:process.argv.includes('--synthetic-ci-diagnostic')&&process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'});console.log('Historial, filtros, paginación, permisos y aislamiento verificados con rollback.');
+}
 async function main(){
- switch(command){case 'start':start();break;case 'status':status();break;case 'stop':stop();break;case 'smoke':smoke();break;case 'auth-prepare':authPrepare();break;case 'auth-smoke':authSmoke();break;case 'auth-service-prepare':servicePrepare();break;case 'auth-admin':await createAdmin();break;case 'auth-serve':serveAuth();break;case 'ui-prepare':uiPrepare();break;case 'ui-smoke':uiSmoke();break;case 'ui-serve':serveAuth(true);break;case 'inventory-search-prepare':inventorySearchPrepare();break;case 'inventory-search-smoke':inventorySearchSmoke();break;case 'catalog-prepare':catalogPrepare();break;case 'catalog-smoke':catalogSmoke();break;case 'lot-prepare':lotPrepare();break;case 'lot-smoke':lotSmoke();break;case 'adjustment-prepare':adjustmentPrepare();break;case 'adjustment-smoke':adjustmentSmoke();break;case 'directory-prepare':directoryPrepare();break;case 'directory-smoke':directorySmoke();break;case 'purchase-prepare':purchasePrepare();break;case 'purchase-smoke':purchaseSmoke();break;default:throw new Error('Comando de piloto no reconocido.');}
+ switch(command){case 'start':start();break;case 'status':status();break;case 'stop':stop();break;case 'smoke':smoke();break;case 'auth-prepare':authPrepare();break;case 'auth-smoke':authSmoke();break;case 'auth-service-prepare':servicePrepare();break;case 'auth-admin':await createAdmin();break;case 'auth-serve':serveAuth();break;case 'ui-prepare':uiPrepare();break;case 'ui-smoke':uiSmoke();break;case 'ui-serve':serveAuth(true);break;case 'inventory-search-prepare':inventorySearchPrepare();break;case 'inventory-search-smoke':inventorySearchSmoke();break;case 'catalog-prepare':catalogPrepare();break;case 'catalog-smoke':catalogSmoke();break;case 'lot-prepare':lotPrepare();break;case 'lot-smoke':lotSmoke();break;case 'adjustment-prepare':adjustmentPrepare();break;case 'adjustment-smoke':adjustmentSmoke();break;case 'directory-prepare':directoryPrepare();break;case 'directory-smoke':directorySmoke();break;case 'purchase-prepare':purchasePrepare();break;case 'purchase-smoke':purchaseSmoke();break;case 'history-prepare':historyPrepare();break;case 'history-smoke':historySmoke();break;default:throw new Error('Comando de piloto no reconocido.');}
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});

@@ -41,7 +41,9 @@
     "native:directory-prepare": "node native/launcher.mjs directory-prepare",
     "native:directory-smoke": "node native/launcher.mjs directory-smoke",
     "native:purchase-prepare": "node native/launcher.mjs purchase-prepare",
-    "native:purchase-smoke": "node native/launcher.mjs purchase-smoke"
+    "native:purchase-smoke": "node native/launcher.mjs purchase-smoke",
+    "native:history-prepare": "node native/launcher.mjs history-prepare",
+    "native:history-smoke": "node native/launcher.mjs history-smoke"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",

@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.4c.1, historial de compras y costos (14 diciembre 2026)
+
+- [CI 49332803201](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49332803201): etapas SQL y unitarias aprobadas, Edge pendiente al consultar. Base c5a6ffc3fb8acdcfb6e16c5222b3be14347463a4, rama desktop/farmi-native-windows. Se añade historial independiente de solo lectura por cuenta administrativa, facturas y líneas de costo, filtros proveedor/producto/factura, paginación de 50, proyección limitada, API fija y sección de Compras. Pruebas SQL con dos cuentas, rollback y Edge tras compra. Motor transaccional anterior intacto, nuevo CI pendiente. No se incorporan compras multiproducto, alertas, comparación automática, impuestos, descuentos, pagos ni órdenes. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.4b.1, corrección de prueba visual (14 diciembre 2026)
 
 - [CI 49331639304](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49331639304), job 151802137589: todas las etapas SQL y unitarias aprobadas; Edge falla antes de Nueva compra por strict mode violation (texto FEFO activo presente en panel de compras oculto y resumen de lotes). Base f8649359ad146c4b5ce6ac99b5a33c48720486d9, rama desktop/farmi-native-windows. Se acota el selector al resumen del diálogo visible; se amplía prueba de filas de lote y validación HTTP de la compra real desde pantalla (saldo 13, total 28, costo 12.16); ajuste de fecha mínima de deuda y estimación sin costo. Sin cambio en motor SQL, permisos ni manifiestos. CI pendiente; no se añade historial ni multiproducto hasta revalidar. Testing, Producción y piloto Docker intactos.

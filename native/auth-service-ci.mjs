@@ -169,6 +169,16 @@ try{
   const uiReceipt=await receiptResponse;assert.equal(uiReceipt.status(),200,'UI receipt rejected');
   const uiReceiptData=await uiReceipt.json();assert.equal(uiReceiptData.stock,13);assert.equal(uiReceiptData.total,28);assert.equal(uiReceiptData.averageCost,12.16);
   await page.locator('#buy-success').filter({hasText:'Existencias: 13'}).waitFor();
+  await page.getByRole('button',{name:'Historial de compras',exact:true}).click();
+  await page.locator('#hist-rows').getByRole('cell',{name:'EDGE-BUY-002',exact:true}).waitFor();
+  await page.locator('#hist-rows').getByRole('cell',{name:'EDGE-BUY-001',exact:true}).waitFor();
+  await page.getByRole('combobox',{name:'Tipo de historial',exact:true}).selectOption('costs');
+  await page.locator('#hist-product').fill('EDGE-NATIVE-001');
+  await page.locator('#hist-invoice').fill('EDGE-BUY-002');
+  await page.getByRole('button',{name:'Consultar historial',exact:true}).click();
+  await page.locator('#buy-history-count').filter({hasText:'2 registros'}).waitFor();
+  assert.equal(await page.locator('#hist-rows tr').count(),2);
+  assert.equal(await page.locator('#hist-rows').getByRole('cell',{name:'L 14.00',exact:true}).count(),2);
   await page.getByRole('button',{name:'Inventario',exact:true}).click();
   await page.getByRole('row').filter({hasText:'Producto Edge editado'}).getByRole('cell',{name:'13',exact:true}).waitFor();
   await page.getByRole('button',{name:'Lotes',exact:true}).click();
