@@ -131,6 +131,23 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     if(result.invalid){reply(res,400,{error:'Filtro inválido'});return;}
     reply(res,200,result);return;
    }
+   if(req.method==='POST'&&req.url==='/erp/cash/current'&&typeof store.cashShiftCurrent==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req);if(Object.keys(input).length){reply(res,400,{error:'Solicitud inválida'});return;}
+    const result=await store.cashShiftCurrent(hash);if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    if(result.denied){reply(res,403,{error:'Operación no autorizada'});return;}
+    reply(res,200,result);return;
+   }
+   if(req.method==='POST'&&req.url==='/erp/cash/open'&&typeof store.cashShiftOpen==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req);
+    if(input.synthetic!==true||typeof input.operation!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(input.operation)||typeof input.amount!=='number'||!Number.isFinite(input.amount)||input.amount<0||input.amount>1000000||Math.abs(input.amount*100-Math.round(input.amount*100))>0.000001){reply(res,400,{error:'Apertura ficticia inválida'});return;}
+    const result=await store.cashShiftOpen(hash,input.operation,input.amount);if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    if(result.denied){reply(res,403,{error:'Operación no autorizada'});return;}
+    if(result.invalid){reply(res,400,{error:'Importe inválido'});return;}
+    if(result.duplicateConflict||result.alreadyOpen){reply(res,409,{error:result.alreadyOpen?'Ya existe una caja piloto abierta':'La operación ya se registró con otro importe'});return;}
+    reply(res,200,result);return;
+   }
    if(req.method==='POST'&&req.url==='/erp/finance/overview'&&typeof store.financeOverview==='function'){
     const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
     const input=await body(req);

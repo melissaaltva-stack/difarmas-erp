@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.10c.1, apertura de caja piloto (14 diciembre 2026)
+
+- CI auditoría 49389964809 y 49390242192 aprobadas; Finanzas 49390622693/49390941857 en ejecución al consultar. Módulo privado de turnos de caja ficticia, cuenta administrador, importe inicial en centavos incluso cero, UUID de operación, revisión y fecha; bloqueo transaccional por cuenta e índice único de caja abierta. Reintento idéntico recupera turno, distinto importe o segunda apertura rechazada. HTTP local requiere synthetic:true; lectura de turno actual. Sin afectar ERP, ventas, inventario, caja real ni cuentas bancarias. Pruebas SQL de permisos, idempotencia, apertura cero, aislamiento y rollback. CI nueva pendiente, interfaz apertura y movimientos/cierre pendientes. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.10b, interfaz de Finanzas (14 diciembre 2026)
 
 - CI 49389684896 aprobada (interfaz fiscal persistente); CI auditoría 49389964809/49390242192 y resumen 49390622693 en curso al consultar. Ventana Finanzas exclusiva de administrador, período hoy/mes/fechas personalizadas, consulta PostgreSQL, ventas piloto y pagos ficticios, compras por método, cuentas por pagar actuales de todas las fechas y saldo vencido, indicador de sobrepago; caja explícitamente no conciliada. Verifica conciliación de importes proyectados, limpia resultados al cambiar filtros/cerrar, no modifica registros. Edge comprueba venta sintética registrada, transferencia, compras/deudas, período inválido y limpieza. Nueva CI pendiente. Siguiente libro de caja piloto separado y apertura/ingresos/egresos/cierre. Producción, Testing y piloto Docker intactos.

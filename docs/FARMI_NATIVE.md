@@ -237,3 +237,7 @@ El resumen por período y cuenta separa ventas piloto, compras registradas y sal
 ## N03.10b — Interfaz Finanzas
 
 Finanzas presenta ventas piloto y compras registradas del período, métodos de pago y cuentas por pagar actuales (todas las fechas). Permite hoy, mes o rango personalizado. Los importes no son caja conciliada ni dinero real; no modifica registros. El libro de caja será un módulo separado.
+
+## N03.10c.1 — Apertura de caja ficticia
+
+Turno independiente por cuenta administrador, saldo inicial de prueba, sin efecto en caja real, ERP ni ventas. UUID de operación y una sola apertura vigente por cuenta. Interfaz, movimientos y cierre pendientes; no usar para operación comercial.

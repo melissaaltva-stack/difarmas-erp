@@ -92,7 +92,9 @@
     "native:fiscal-audit-prepare": "node native/launcher.mjs fiscal-audit-prepare",
     "native:fiscal-audit-smoke": "node native/launcher.mjs fiscal-audit-smoke",
     "native:finance-overview-prepare": "node native/launcher.mjs finance-overview-prepare",
-    "native:finance-overview-smoke": "node native/launcher.mjs finance-overview-smoke"
+    "native:finance-overview-smoke": "node native/launcher.mjs finance-overview-smoke",
+    "native:cash-shift-prepare": "node native/launcher.mjs cash-shift-prepare",
+    "native:cash-shift-smoke": "node native/launcher.mjs cash-shift-smoke"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
