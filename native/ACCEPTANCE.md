@@ -26,3 +26,7 @@ Regla de cierre: exigir CI verde sobre el mismo commit candidato, revisar prueba
 ## N03.15b — revisión de pruebas y alcance de paquete
 
 CI 49404231202 y 49404598706 en curso al consultar; pasos de sintaxis y unitarios aprobados en ambos, no hay resultado final. Se corrige el selector de login de first-run-ci para usar el botón existente Entrar a FARMI, se añade logout y prueba de colisión HTTP (listener ajeno no se reemplaza, no emite señal listo). El constructor y verificador comparten lista exacta de archivos permitidos y plan, rechazan extras incluso si se regeneran hashes, metadatos inesperados o archivos faltantes. Prueba negativa en copia temporal del ZIP extraído, sin datos reales. Sigue pendiente evidencia del candidato completo y PC físico. Esta lista de archivos no sustituye firma de código ni garantiza seguridad frente a un paquete malicioso que modifique el propio verificador.
+
+## N03.15c — preparación reproducible del candidato
+
+CI 49404231202, 49404598706 y 49404928612 en curso al consultar; ninguna concluyó instalación completa. Sin nuevos fallos finales confirmados. Se añade build-pilot.ps1 (build-only, revisión exacta, checkout limpio, destino nuevo separado, ZIP verificado tras extracción y recibo SHA-256 sin afirmar firma/CI), y PC_PILOT_CHECKLIST.md con 13 casos manuales y reglas de aceptación. No se ejecutó el script en Windows ni se distribuyó ZIP. La aprobación exige CI verde y prueba física; no confundir construcción con autorización operativa.

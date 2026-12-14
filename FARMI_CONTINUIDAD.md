@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.15c, candidato reproducible y protocolo de PC piloto (14 diciembre 2026)
+
+- CI 49404231202, 49404598706 y 49404928612 en ejecución; todavía no llegaron a instalación completa al consultar. Sin nuevos fallos finales confirmados. Añade native/build-pilot.ps1: SHA esperado, checkout limpio, requisitos SDK/Node, vista previa, construcción local aislada, ZIP extraído verificado, recibo SHA-256, destino nuevo fuera del repo/programa/datos; no instala ni publica. native/PC_PILOT_CHECKLIST.md detalla 13 casos físicos y evidencia. Script no ejecutado en Windows en esta revisión; no hay ZIP descargable, firma ni autorización operativa. Próximo comprobar CI final, corregir fallos y autorizar ensayo privado solo tras evidencia. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.15b, revisión de auditoría y alcance de paquete (14 diciembre 2026)
 
 - CI 49404231202 y 49404598706 en ejecución, sintaxis/unitarias aprobadas; sin resultados finales. Corregido selector first-run login según HTML y prueba Edge previa (Entrar a FARMI), logout explícito. Añade prueba de colisión HTTP con listener ajeno, exige error sin señal listo ni sustituir listener. Constructor/verificador comparten lista exacta de archivos permitidos y plan; rechazan extras con hashes regenerados y metadatos inesperados, prueba en copia temporal de ZIP extraído. Sin firma Authenticode ni publicación, validación nueva pendiente. Siguiente revisar CI y casos manuales antes de liberar candidato. Producción, Testing y Docker intactos.

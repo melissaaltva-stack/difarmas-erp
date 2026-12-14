@@ -25,3 +25,7 @@ En Farmi.exe instalado, una vez que el servicio está verificado, se habilita la
 ## Respaldos y cierre (N03.14b)
 
 Botón Respaldos en lanzador disponible tras arranque validado. Consulta tarea propia, permite confirmar programación diaria 18:00 con reintentos o retirarla, usa Node empaquetado y PowerShell del sistema sin modificar política. No habilita por defecto. El cierre normal solicita al proceso HTTP propio terminar por stdin y espera confirmación; deja PostgreSQL activo. Si no confirma, conserva la ventana para reintentar. CI verifica cierre HTTP y base aún disponible; prueba de tarea sigue sin registrar tarea real. Corrección del paso de CI: rechazo previsto de duplicado se evalúa con Start-Process y se termina con exit 0 solo tras verificaciones/ZIP. Pruebas y GUI pendientes.
+
+## Construcción local reproducible (N03.15c)
+
+Desde checkout independiente y limpio de la revisión candidata, utilizar native/build-pilot.ps1 con ExpectedCommit (SHA completo), OutputDirectory (existente y separado del repo/programa/datos), NodeLicense (licencia oficial Node 22 local). Preview solo verifica requisitos y rutas. Sin Preview construye en directorio temporal, comprueba ZIP extraído, registra commit y SHA-256 y entrega carpeta nueva sin publicar. Requiere SDK .NET 8, Git y Node 22 x64. No instala ni toca base; no certifica CI ni firma del paquete. Consultar PC_PILOT_CHECKLIST.md antes del ensayo en PC.
