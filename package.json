@@ -80,7 +80,9 @@
     "native:pos-trial-prepare": "node native/launcher.mjs pos-trial-prepare",
     "native:pos-trial-smoke": "node native/launcher.mjs pos-trial-smoke",
     "native:standard-trial-prepare": "node native/launcher.mjs standard-trial-prepare",
-    "native:standard-trial-smoke": "node native/launcher.mjs standard-trial-smoke"
+    "native:standard-trial-smoke": "node native/launcher.mjs standard-trial-smoke",
+    "native:trial-rounding-prepare": "node native/launcher.mjs trial-rounding-prepare",
+    "native:trial-rounding-smoke": "node native/launcher.mjs trial-rounding-smoke"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",

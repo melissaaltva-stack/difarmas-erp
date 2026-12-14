@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.9e.3, redondeo ISV piloto (14 diciembre 2026)
+
+- CI 49386029299 superó la etapa SQL que fallaba anteriormente, incluyendo ventas POS y estándar sintéticas; Edge aún pendiente al consultar. Módulo local aditivo trial-rounding con comprobación estricta de fragmentos de funciones, redondeo a dos decimales por línea únicamente en facturas estándar piloto de administrador sintético con configuración PILOTO- sin CAI. Regla histórica exacta preservada en los demás documentos. No se modifican archivos de migraciones compartidas ni se expone el motor de escritura. Fixtures con 2 x L16.69: 15% ISV L5.01 total L38.39; 18% ISV L6.01 total L39.39, rechazo de impuesto manipulado y de aplicar redondeo a documento sin marca piloto; rollback. CI nuevo pendiente; interfaz simulación 49386248894 en curso al consultar. Cobro real y SAR siguen deshabilitados. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.9e.2, simulación visual de cobro (14 diciembre 2026)
 
 - CI 49385769815 y 49386029299 siguen en ejecución al consultar; no se confirma aún la corrección del fallo de pos-trial-smoke. Se incorpora botón separado Simular cobro, únicamente tras verificar carrito. Efectivo con importe recibido y cambio en centavos, transferencia exacta y referencia ficticia, reconsulta POS de solo lectura por revisión antes de mostrar confirmación, invalida carrito si cambia, limpia referencias al cerrar. Cobrar sigue deshabilitado. No se llama a motor transaccional ni se modifica caja, ventas o inventario. Edge incluye pruebas insuficiente, cambio L10, transferencia y limpieza. Nuevo CI pendiente; precisión histórica ISV y registro definitivo pendientes. Producción, Testing y piloto Docker intactos.
