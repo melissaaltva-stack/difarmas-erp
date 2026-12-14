@@ -23,7 +23,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check native/launcher.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - run: node --test native/native.test.mjs native/auth.test.mjs native/auth-service.test.mjs
+          node --check native/backup-lib.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - run: node --test native/native.test.mjs native/auth.test.mjs native/auth-service.test.mjs native/backup-lib.test.mjs
       - name: Native PostgreSQL 17 initialization and migration
         run: node native/launcher.mjs start
       - name: Verify native SQL access and rollback
@@ -224,6 +226,14 @@ jobs:
         run: npm run local:install
       - name: Verify native UI in Windows Edge
         run: node native/auth-service-ci.mjs
+      - name: Verify native local logical backup (synthetic database only)
+        run: |
+          node native/launcher.mjs backup-daily
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node native/launcher.mjs backup-daily
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node native/launcher.mjs backup-verify
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Show safe native startup diagnostics (synthetic runner only)
         if: failure()
         run: |

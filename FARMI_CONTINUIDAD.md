@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.11a, núcleo de respaldos locales (14 diciembre 2026)
+
+- CI 49397251317 y 49397524364 en ejecución al consultar; recibos 49396521052 aprobados previamente. Implementa backup-create, backup-daily (una copia por fecha Honduras) y backup-verify: pg_dump custom de base local PostgreSQL 17 identificada, directorio protegido, publicación de paquete temporal, tamaño SHA-256 y catálogo pg_restore, bloqueo entre comandos, sin eliminación de copias completadas. Unit tests de fecha, idempotencia, corrupción, rutas y fallos; CI Windows crea y verifica copia sintética después de Edge, sin subir archivos. No está cifrado; incluye base y datos sensibles, no roles globales, secretos de conexión ni archivos de instalación. No equivale a restauración verificada, programación automática aún pendiente. Siguiente N03.11b restauración aislada y N03.11c programación Windows. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.10g, revisión integral de Finanzas piloto (14 diciembre 2026)
 
 - CI 49396308793 aprobada (historial de abonos). CI 49396841904 falló por SyntaxError Unexpected end of input en launcher; corregido en abc4669, cuya ejecución 49397251317 superó sintaxis y etapa SQL al consultar. Recibos 49396521052 aún en ejecución. Auditoría: se detectó que ruta HTTP anterior permitía efectivo sin caja; se bloquea cuando la integración está disponible, conservando consulta/transferencia y rutinas SQL piloto internas anteriores. Recibo ahora revalida y muestra vínculo, turno, saldo o ausencia de movimiento. Edge amplía casos de intento por ruta antigua, conciliación 1.00−0.01=0.99, cierre sin diferencia, reintento tras cierre sin duplicación y consulta histórica. CI nueva pendiente; impresión física y prueba concurrente real pendientes. No se toca ERP operativo, dinero real, Producción, Testing ni Docker. Próximo: validar ejecuciones y avanzar a respaldo/restauración Native.
