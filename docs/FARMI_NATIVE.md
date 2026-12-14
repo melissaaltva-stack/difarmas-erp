@@ -201,3 +201,7 @@ Después de verificar un carrito se puede abrir Simular cobro, elegir efectivo o
 ## N03.9f.1 — Historial de ventas piloto
 
 Desde POS Venta se consulta Historial de ventas, con filtros por número/producto y tipo, paginación y detalle. Solo ventas piloto guardadas de la cuenta local; simulaciones no se registran. No incluye edición, anulación, emisión fiscal ni cobro. La prueba SQL crea y revierte una venta sintética.
+
+## N03.9f.2 — Integración sintética de ventas
+
+La prueba Edge en GitHub Actions hospedado guarda una venta ficticia usando el motor privado al final del flujo, consulta el historial y verifica descuento único de stock. El comando requiere condiciones sintéticas y no está expuesto al HTTP; no se usa en instalaciones de clientes. Cobrar real permanece deshabilitado.

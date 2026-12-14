@@ -1,5 +1,6 @@
 // Windows CI: fresh synthetic cluster only. Never print generated credentials.
 import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
 import {spawn,spawnSync} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
 const env={...process.env};
@@ -826,6 +827,28 @@ try{
   page.once('dialog',dialog=>dialog.accept());await page.locator('#pos-close').click();
   await page.getByRole('button',{name:'Inventario',exact:true}).click();
   await page.getByRole('row').filter({hasText:'Producto Edge editado'}).getByRole('cell',{name:'30',exact:true}).waitFor();
+  // Only here, after the read-only UI assertions: settle a synthetic payment in the disposable CI cluster.
+  const ciLogin=await login(password);assert.equal(ciLogin.status,200);
+  const ciToken=(await ciLogin.json()).access_token;
+  const ciHeaders={Authorization:'Bearer '+ciToken,'Content-Type':'application/json'};
+  const ciApi=(path,body)=>fetch(base+path,{method:'POST',headers:ciHeaders,body:JSON.stringify(body)});
+  const ciPreviewResponse=await ciApi('/erp/pos/preview',{revision:null,items:[{productId:product.id,quantity:2,priceMode:'wholesale'}]});assert.equal(ciPreviewResponse.status(),200);
+  const ciPreview=await ciPreviewResponse.json();
+  const settled=spawnSync(process.execPath,['native/launcher.mjs','sales-ci-record','--synthetic-ci-sales'],{env,encoding:'utf8',timeout:120000,windowsHide:true,input:JSON.stringify({token:ciToken,revision:ciPreview.revision,operation:randomUUID(),productId:product.id,total:ciPreview.total})});
+  assert.equal(settled.status,0,'Synthetic sale settlement failed');
+  const ciSale=JSON.parse(settled.stdout.trim());assert.equal(ciSale.total,ciPreview.total);assert.equal(ciSale.duplicate,false);
+  const stored=await ciApi('/erp/pos/history',{query:ciSale.number,kind:'factura_estandar',offset:0,id:null});assert.equal(stored.status(),200);const saved=await stored.json();assert.equal(saved.total,1);assert.equal(saved.records[0].id,ciSale.id);
+  const detail=await (await ciApi('/erp/pos/history',{query:'',kind:'all',offset:0,id:ciSale.id})).json();assert.equal(detail.sale.payment,'Transferencia');assert.equal(detail.sale.paymentDetail.reference,'CI-FICTICIA-001');assert.equal(detail.sale.items[0].quantity,2);
+  await page.getByRole('button',{name:'Actualizar',exact:true}).click();
+  await page.getByRole('row').filter({hasText:'Producto Edge editado'}).getByRole('cell',{name:'28',exact:true}).waitFor();
+  await page.getByRole('button',{name:'POS Venta',exact:true}).click();
+  await page.locator('#pos-history-open').click();
+  await page.locator('#pos-history-rows tr').filter({hasText:ciSale.number}).getByRole('button',{name:'Ver venta piloto',exact:true}).click();
+  await page.locator('#pos-history-number').filter({hasText:'PILOTO NO FISCAL'}).waitFor();
+  await page.locator('#pos-history-payment').filter({hasText:'CI-FICTICIA-001'}).waitFor();
+  await page.locator('#pos-history-close').click();
+  await page.locator('#pos-close').click();
+  await fetch(base+'/auth/logout',{method:'POST',headers:ciHeaders});
   await page.getByRole('button',{name:'Cerrar sesión'}).click();
   await page.getByRole('heading',{name:'Iniciar sesión'}).waitFor();
   assert.equal(external.length,0,'Unexpected external request');assert.equal(errors.length,0,'Browser errors');
