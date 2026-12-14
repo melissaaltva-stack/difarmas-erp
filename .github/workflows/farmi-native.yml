@@ -255,6 +255,10 @@ jobs:
           $homeDir = Join-Path $env:LOCALAPPDATA 'DIFARMAS-FarmiNativePilot-v1'
           node native/launcher.mjs backup-scheduled "$pg" "$homeDir"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify native desktop startup (synthetic database only)
+        run: node native/desktop-ci.mjs
+      - name: Build Windows desktop launcher (framework-dependent)
+        run: dotnet build native/desktop/Farmi.csproj -c Release
       - name: Show safe native startup diagnostics (synthetic runner only)
         if: failure()
         run: |
