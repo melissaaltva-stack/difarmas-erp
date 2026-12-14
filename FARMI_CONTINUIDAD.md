@@ -1,3 +1,9 @@
+## Farmi Native — fase N01, PostgreSQL nativo sin Docker (14 diciembre 2026)
+
+- Base b8d8fb97a73612f0fd65154079929f9eddd58787; rama desktop/farmi-native-windows. Se conserva rama local/farmi-windows y se separa el objetivo de escritorio. N01 añade clúster dedicado de PostgreSQL 17, puerto 56432, SCRAM y carpeta de usuario, identidad del servidor comprobada, plan de 43 scripts del piloto más bootstrap de compatibilidad sin usuarios, manifiesto, arranque/detención y prueba SQL con rollback. Se crea CI en Windows sin Docker. No se conecta aún la UI ni se implementan autenticación real, API, servicio de Windows, actualizador, respaldo integral o Farmi.exe. Pendiente resultado de CI y siguiente fase N02 de contrato de autenticación/API. Solo datos ficticios. Vercel desactivado; Testing y Producción intactos.
+
+---
+
 ## Farmi Local — fase L02, preparación y acceso al piloto 0.2 (14 de diciembre de 2026)
 
 Rama `local/farmi-windows`. Base L01 `1275f565`. Guía en [docs/FARMI_LOCAL.md](docs/FARMI_LOCAL.md). Solo datos ficticios. Ningún cambio en Testing, Producción, Vercel o autorizaciones fiscales.

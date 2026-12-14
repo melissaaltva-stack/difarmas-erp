@@ -1,3 +1,7 @@
+# Farmi Native — Windows sin Docker (núcleo experimental)
+
+[Guía del piloto nativo](docs/FARMI_NATIVE.md). La interfaz de Farmi todavía no está conectada a la base nativa. No desplegar en nube ni usar datos reales.
+
 # FARMI LOCAL — piloto independiente
 
 [Guía de instalación Windows](docs/FARMI_LOCAL.md). Solo datos ficticios. No desplegar en nube.

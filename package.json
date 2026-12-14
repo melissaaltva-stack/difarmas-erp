@@ -16,7 +16,12 @@
     "local:admin": "node scripts/farmi-local.mjs admin",
     "local:stop": "node scripts/farmi-local.mjs stop",
     "local:status": "node scripts/farmi-local.mjs status",
-    "local:test": "node --test local/local.test.mjs"
+    "local:test": "node --test local/local.test.mjs",
+    "native:start": "node native/launcher.mjs start",
+    "native:status": "node native/launcher.mjs status",
+    "native:stop": "node native/launcher.mjs stop",
+    "native:smoke": "node native/launcher.mjs smoke",
+    "native:test": "node --test native/native.test.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",

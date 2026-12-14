@@ -1,0 +1,23 @@
+# Farmi Native — fase N01 (Windows, sin Docker)
+
+**Base técnica experimental, no ERP listo para operar.** Esta rama `desktop/farmi-native-windows` conserva el código de Farmi Local 0.2 como referencia y añade un núcleo PostgreSQL nativo. No conecta la interfaz existente a esta base: el cliente Supabase aún debe sustituirse. No usar datos de DIFARMÁS, CAI ni respaldos reales. No desplegar ni fusionar con Testing o Producción.
+
+## Arquitectura objetivo
+
+- Farmi.exe (interfaz de escritorio que reutiliza React/TypeScript), sin credenciales de base en el renderer. Electron es candidato, no instalado ni empaquetado todavía.
+- API/servicio Windows local con autenticación propia, sesiones revocables, permisos actuales y catálogo explícito de operaciones. No exponer SQL ni RPC arbitrario. Conexiones de usuario con rol de ejecución limitado; el propietario de migraciones no es la identidad del servicio.
+- PostgreSQL 17 nativo, puerto 56432 dedicado, escucha en 127.0.0.1, contraseña aleatoria SCRAM, carpeta de datos propia y manifiesto de esquema. El piloto crea y controla un proceso privado; todavía no registra un servicio Windows.
+- Reutilizar las funciones transaccionales existentes. Las funciones auth.uid()/auth.jwt() son un contrato SQL interno para futura API; no constituyen un sistema de login. No hay usuarios predeterminados ni autenticación nueva en N01.
+- Próximas fases: API y autenticación, adaptador de frontend, pruebas por módulo sin internet, respaldo cifrado y restauración en clúster independiente, actualizador firmado y rollback de esquema, instalador y accesos directos. Red local solo tras evaluación de HTTPS, autenticación y seguridad.
+
+## Validación técnica N01
+
+1. Instalar Node.js 22 y los binarios oficiales de PostgreSQL 17 para Windows x64, o usar la instalación existente de **binarios** sin utilizar su base. [Distribución oficial](https://www.postgresql.org/download/windows/).
+2. Descargar esta rama en otra carpeta. No reutilizar la carpeta del piloto Docker.
+3. Ejecutar `node --test native/native.test.mjs`, luego `node native/launcher.mjs start` o `native\INICIAR_BASE_NATIVA.cmd`. Se crea un clúster nuevo bajo `%LOCALAPPDATA%\DIFARMAS-FarmiNativePilot-v1`; si hay una instalación incompleta no se sobrescribe. La primera instalación de PostgreSQL/Node requiere internet, no el lanzador.
+4. Si los binarios no están en la ubicación oficial, configurar `FARMI_PG_BIN` con la ruta absoluta de la carpeta bin de PostgreSQL 17. No proporcionar URL ni credenciales remotas.
+5. `node native/launcher.mjs status` verifica identidad y esquema; `node native/launcher.mjs smoke` ejecuta escritura sintética con rollback, no crea cuentas permanentes. `node native/launcher.mjs stop` detiene únicamente el clúster identificado, conservando datos.
+
+No abrir el frontend heredado para operar: aún utiliza Supabase y no está conectado al motor nativo. No hay Farmi.exe ni acceso LAN. No borrar el directorio para solucionar fallos. El manifiesto rechaza cambios de esquema; todavía no existe actualización o recuperación automática. La contraseña del propietario se mantiene fuera de Git en el directorio local protegido: el piloto no es una implementación definitiva de custodia de secretos.
+
+CI de Windows utiliza los binarios PostgreSQL 17 nativos preinstalados en el runner; no ejecuta Docker. Verificar los resultados antes de instalar. No se acredita funcionamiento en el equipo de la farmacia hasta prueba física.
