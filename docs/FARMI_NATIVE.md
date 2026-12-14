@@ -261,3 +261,7 @@ El motor compara saldo esperado del libro con efectivo contado ficticio. Una dif
 ## N03.10e.2 — Interfaz de arqueo y cierres
 
 Caja piloto → Arqueo y cierre de turno compara saldo esperado y contado ficticio. Una diferencia exige motivo y confirmación. Tras cierre se recupera el estado actual y se puede abrir otro turno. Historial de cierres muestra diferencias y detalles, solo lectura. No usar dinero real.
+
+## N03.10e.3 — Comprobante de arqueo ficticio
+
+Historial de cierres → Ver cierre → Vista previa de arqueo → Imprimir arqueo piloto. Se vuelve a leer el cierre antes de cada impresión; si el registro ya no está en la página, actualizar historial. Impresión mediante diálogo estándar de Windows/Edge, sin validez fiscal. No acredita efectivo real. Prueba física pendiente.

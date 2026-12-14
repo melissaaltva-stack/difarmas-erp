@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.10e.3, impresión de arqueo ficticio (14 diciembre 2026)
+
+- CI 49392957175 y 49393333575 en etapa SQL al consultar. Vista previa e impresión de comprobante de cierre desde historial, lectura nuevamente autorizada del registro guardado antes de previsualizar e imprimir, verificación de importes/revisión; si cambia de página o registro no coincide se exige actualizar. Formato carta compartido con impresión de compras/ventas, turno, fechas Honduras, saldo inicial, ingresos, egresos, cantidad, esperado, contado, diferencia y motivo; aviso PILOTO NO FISCAL SIN VALIDEZ TRIBUTARIA. Edge verifica vista e impresión simulada y limpieza. Nueva CI pendiente, impresión física no realizada. Siguiente cuentas por cobrar/pagar. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.10e.2, interfaz de arqueo y cierres (14 diciembre 2026)
 
 - CI 49391924551 y 49392322296 completadas con éxito (movimientos SQL y Edge); CI 49392957175 en etapa SQL al consultar. Nueva ventana de arqueo en Caja piloto con saldo esperado, contado, diferencia, motivo obligatorio y confirmación de cierre; comparación de respuesta con turno/revisión esperados y reintento exacto ante incertidumbre, sin permitir nuevas entradas durante cierre. Historial paginado de cierres, detalle de apertura, importes, movimientos y motivo; solo lectura. Edge verifica L300.25 esperado/L295.25 contado, faltante L5, motivo obligatorio, cierre confirmado, historial y nueva apertura cero. CI nueva pendiente; impresión de arqueo siguiente. Sin dinero real. Producción, Testing y piloto Docker intactos.

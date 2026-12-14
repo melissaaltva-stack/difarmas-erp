@@ -935,6 +935,14 @@ try{
   await page.getByRole('button',{name:'Ver cierre de caja',exact:true}).click();await page.locator('#cash-history-detail').waitFor();
   assert.ok((await page.locator('#cash-history-reason').textContent()).includes('Faltante ficticio Edge'));
   assert.ok((await page.locator('#cash-history-values').textContent()).includes('L 300.25'));
+  await page.locator('#cash-receipt-open').click();await page.locator('#cash-receipt-dialog[open]').waitFor();
+  const cashPaper=page.locator('#cash-receipt-preview');await cashPaper.getByText('PILOTO · NO FISCAL · SIN VALIDEZ TRIBUTARIA',{exact:true}).waitFor();
+  assert.ok((await cashPaper.textContent()).includes('L 300.25'));assert.ok((await cashPaper.textContent()).includes('Faltante: L 5.00'));assert.ok((await cashPaper.textContent()).includes('Faltante ficticio Edge'));assert.equal(await cashPaper.locator('tbody tr').count(),7);
+  await page.evaluate(()=>{window.__cashReceiptSnapshot=null;window.print=()=>{window.__cashReceiptSnapshot=document.getElementById('procurement-print-sheet').textContent;};});
+  await page.locator('#cash-receipt-print').click();await page.waitForFunction(()=>window.__cashReceiptSnapshot!==null);
+  const cashPrinted=await page.evaluate(()=>window.__cashReceiptSnapshot);assert.ok(cashPrinted.includes('SIN VALIDEZ TRIBUTARIA')&&cashPrinted.includes('L 295.25')&&cashPrinted.includes('Faltante: L 5.00'));
+  assert.equal(await page.locator('#procurement-print-sheet').isHidden(),true);
+  await page.locator('#cash-receipt-close').click();assert.equal(await page.locator('#cash-receipt-preview').textContent(),'');
   await page.locator('#cash-history-close').click();assert.equal(await page.locator('#cash-history-values').textContent(),'');
   await page.locator('#cash-opening-amount').fill('0');await page.locator('#cash-opening-confirm').check();await page.locator('#cash-opening-submit').click();await page.locator('#cash-ledger').waitFor();
   assert.equal(await page.locator('#cash-balance').textContent(),'L 0.00');await page.locator('#cash-close').click();
