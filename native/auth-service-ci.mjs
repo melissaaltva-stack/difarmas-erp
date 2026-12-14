@@ -115,6 +115,13 @@ try{
   await page.getByLabel('Nombre del registro',{exact:true}).fill('Proveedor Edge ficticio');
   await page.getByRole('button',{name:'Guardar registro'}).click();
   await page.getByRole('cell',{name:'Proveedor Edge ficticio',exact:true}).waitFor();
+  for(const [code,name] of [['EDGE-OFFER-B','Proveedor Edge B'],['EDGE-OFFER-C','Proveedor Edge C']]){
+   await page.getByRole('button',{name:'Nuevo registro'}).click();
+   await page.getByLabel('Código de registro',{exact:true}).fill(code);
+   await page.getByLabel('Nombre del registro',{exact:true}).fill(name);
+   await page.getByRole('button',{name:'Guardar registro'}).click();
+   await page.getByRole('cell',{name,exact:true}).waitFor();
+  }
   // API-level purchase test, followed by a separate real browser receipt.
   const receiptLogin=await login(password);assert.equal(receiptLogin.status,200);
   const receiptToken=(await receiptLogin.json()).access_token;
@@ -519,6 +526,37 @@ try{
    assert.equal(await page.locator('#rfq-detail-rows tr').count(),2);
    await page.locator('#rfq-detail-meta').filter({hasText:'Ofertas: 0'}).waitFor();
    await page.locator('#rfq-detail-close').click();
+   await scRow.getByRole('button',{name:'Ofertas',exact:true}).click();
+   await page.locator('#offer-dialog[open]').waitFor();
+   const addOffer=async(code,name,costA,costB,qtyB)=>{
+    await page.getByLabel('Buscar proveedor para oferta',{exact:true}).fill(code);
+    await page.locator('#offer-supplier-search').getByRole('button',{name:'Buscar',exact:true}).click();
+    await page.locator('#offer-supplier-results').getByRole('button',{name:code+' · '+name,exact:true}).click();
+    const rows=page.locator('#offer-input-rows tr');
+    for(const [i,cost,qty] of [[0,costA,5],[1,costB,qtyB]]){
+     await rows.nth(i).getByRole('checkbox').check();
+     await rows.nth(i).locator('[data-field=cost]').fill(String(cost));
+     await rows.nth(i).locator('[data-field=qty]').fill(String(qty));
+    }
+    const saved=page.waitForResponse(response=>response.url()===base+'/erp/purchase-offer/add'&&response.request().method()==='POST');
+    await page.getByRole('button',{name:'Guardar oferta',exact:true}).click();
+    const result=await saved;assert.equal(result.status(),200);
+    await page.locator('#offer-rows tr').filter({hasText:name}).waitFor();
+    return result.json();
+   };
+   const oa=await addOffer('EDGE-SUPPLIER','Proveedor Edge ficticio',14,25,3);assert.equal(oa.offer.total,169);
+   const ob=await addOffer('EDGE-OFFER-B','Proveedor Edge B',12,24,3);assert.equal(ob.offer.total,153.96);
+   const oc=await addOffer('EDGE-OFFER-C','Proveedor Edge C',1,25,1);assert.equal(oc.offer.complete,false);assert.equal(oc.offer.total,null);
+   await page.locator('#offer-best').filter({hasText:'L 153.96'}).waitFor();
+   assert.match(await page.locator('#offer-rows tr').first().textContent(),/Proveedor Edge B/);
+   await page.locator('#offer-rows tr').filter({hasText:'Proveedor Edge ficticio'}).getByRole('cell',{name:'L 15.04',exact:true}).waitFor();
+   const incomplete=page.locator('#offer-rows tr').filter({hasText:'Proveedor Edge C'});
+   await incomplete.getByRole('cell',{name:'Incompleta · 1/2',exact:true}).waitFor();
+   await incomplete.getByRole('button',{name:'Ver oferta',exact:true}).click();
+   await page.locator('#offer-detail-heading').filter({hasText:'Proveedor Edge C'}).waitFor();
+   assert.equal(await page.locator('#offer-detail-rows tr').count(),2);
+   await page.getByRole('button',{name:'Cerrar ofertas',exact:true}).click();
+   await scRow.getByRole('cell',{name:'3',exact:true}).waitFor();
    await page.getByLabel('Buscar solicitud',{exact:true}).fill('Producto Edge segundo');
    await page.getByRole('combobox',{name:'Estado de solicitud',exact:true}).selectOption('Solicitada');
    await page.getByRole('button',{name:'Consultar solicitudes',exact:true}).click();
