@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.5e.1, solicitudes de cotización (14 diciembre 2026)
+
+- Recepción completa [CI 49344738402](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49344738402) aprobada; interfaz parcial [CI 49345203485](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49345203485) SQL aprobado, Edge pendiente al consultar. Base 94531e5016ebb8ee5d7053c2c8944883efd9fd94, rama desktop/farmi-native-windows. Módulo aditivo SQL/HTTP de solicitudes SC, hasta 20 productos distintos de catálogo, cantidad, ISV previsto, costo referencial servidor, fecha y notas; total cero, ningún proveedor ganador, orden, compra, stock o deuda. Consulta, detalle y cancelación, permisos y revisión; pruebas sintéticas con rollback. CI pendiente. UI, ofertas de proveedores, comparación/conversión, productos manuales e impresión pendientes. No se envían solicitudes externas. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.5d.2, interfaz entregas parciales (14 diciembre 2026)
 
 - Motor parcial [CI 49344629433](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49344629433) SQL aprobado, sintaxis [CI 49344738402](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49344738402) aprobada; Edge pendiente al consultar. Base 5d044e60c5fcf87b0f89e288551f89f7914e7eec, rama desktop/farmi-native-windows. Botones Recibir entrega parcial/Continuar recepción, saldo por línea, lotes solo entregados, referencia por entrega, factura real total confirmada explícitamente en primera entrega y bloqueada en posteriores, rechazo exceso/entrega vacía, bloqueo conflicto. Edge prueba 2 entregas por L169, saldo pendiente 2/3, final 30/18, misma compra e historial único. CI pendiente; no modifica motor SQL ni ruta completa. No múltiples facturas, entrega sin factura, primera recepción mediante orden ni uso real. Producción, Testing y piloto Docker intactos.
