@@ -56,6 +56,18 @@ try{
   await page.getByText('No hay productos registrados.',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Actualizar'}).click();
   await page.getByText('No hay productos registrados.',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Nuevo producto'}).click();
+  await page.getByLabel('Código',{exact:true}).fill('EDGE-NATIVE-001');
+  await page.getByLabel('Nombre',{exact:true}).fill('Producto Edge sintético');
+  await page.getByLabel('Costo (L)',{exact:true}).fill('10');
+  await page.getByLabel('Precio detalle (L)',{exact:true}).fill('16.67');
+  await page.getByLabel('Precio mayoreo (L)',{exact:true}).fill('12.50');
+  await page.getByRole('button',{name:'Guardar producto'}).click();
+  await page.getByRole('cell',{name:'Producto Edge sintético',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Editar',exact:true}).click();
+  await page.getByLabel('Nombre',{exact:true}).fill('Producto Edge editado');
+  await page.getByRole('button',{name:'Guardar producto'}).click();
+  await page.getByRole('cell',{name:'Producto Edge editado',exact:true}).waitFor();
   await page.getByRole('button',{name:'Cerrar sesión'}).click();
   await page.getByRole('heading',{name:'Iniciar sesión'}).waitFor();
   assert.equal(external.length,0,'Unexpected external request');assert.equal(errors.length,0,'Browser errors');

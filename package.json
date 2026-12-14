@@ -31,7 +31,9 @@
     "native:ui-smoke": "node native/launcher.mjs ui-smoke",
     "native:ui-serve": "node native/launcher.mjs ui-serve",
     "native:inventory-search-prepare": "node native/launcher.mjs inventory-search-prepare",
-    "native:inventory-search-smoke": "node native/launcher.mjs inventory-search-smoke"
+    "native:inventory-search-smoke": "node native/launcher.mjs inventory-search-smoke",
+    "native:catalog-prepare": "node native/launcher.mjs catalog-prepare",
+    "native:catalog-smoke": "node native/launcher.mjs catalog-smoke"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",

@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.2b, alta y edición de catálogo (14 diciembre 2026)
+
+- N03.1 y N03.2a aprobados en [CI 49324350466](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49324350466) y [CI 49324741751](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49324741751). Base 601e6a450af964af9ce60124f99d29470d11da08, rama desktop/farmi-native-windows. Se añade módulo SQL aditivo administrador-only con proyección de detalle, lista cerrada de campos, revisión compartida, código único, ID de servidor, stock inicial cero, protección de costo con stock y commit central/auditoría; API de rutas fijas y formulario compacto. Prueba SQL con rollback de alta/edición, permisos, revisión antigua, duplicado, stock e invariantes; prueba Edge de alta/edición. CI pendiente. No habilita movimientos/FEFO, compras, facturación, ni toda la interfaz React. Testing, Producción y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.2a, catálogo con búsqueda y filtros (14 diciembre 2026)
 
 - Base d16bd16d1def8a2166896ed98f06f042b6498b23, rama desktop/farmi-native-windows. N03.1 ejecución 49324350466: SQL (incluido esquema UI y rollback), arranque y autenticación aprobados al consultar; Edge pendiente mientras instala dependencias. Se añade módulo independiente de búsqueda y proyección de catálogo, filtros de existencias/archivados, orden estable y paginación de 50, ruta fija autenticada, diseño compacto y pruebas SQL de 53 productos con rollback, HTTP y Edge. Se protege la respuesta tardía tras cerrar sesión. No se modifican manifiestos previos ni se habilitan escrituras, costos, movimientos, FEFO o facturación. Nuevo CI pendiente. Próximo: validar navegador y adaptar alta/edición transaccional del producto, sin stock inicial ni cambios de existencia fuera del flujo autorizado. Testing, Producción y piloto Docker intactos.

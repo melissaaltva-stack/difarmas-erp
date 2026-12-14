@@ -35,6 +35,22 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     res.writeHead(200,{'Content-Type':asset.type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",'Referrer-Policy':'no-referrer'});
     res.end(asset.content);return;
    }
+   if(req.method==='POST'&&['/erp/catalog/detail','/erp/catalog/save'].includes(req.url)&&typeof store.catalogDetail==='function'){
+    const hash=digest(req);if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req);
+    if(input.id!==null&&(!Number.isSafeInteger(input.id)||input.id<=0)){reply(res,400,{error:'Producto inválido'});return;}
+    let result;
+    if(req.url.endsWith('/detail'))result=await store.catalogDetail(hash,input.id);
+    else{
+     if(typeof input.revision!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(input.revision)||!input.fields||typeof input.fields!=='object'||Array.isArray(input.fields)){reply(res,400,{error:'Datos inválidos'});return;}
+     result=await store.catalogSave(hash,input.id,input.revision,input.fields);
+    }
+    if(!result){reply(res,401,{error:'Sesión no válida'});return;}
+    for(const [key,status,message] of [['denied',403,'Operación no autorizada'],['missing',404,'Producto no encontrado'],['conflict',409,'El inventario cambió. Vuelve a abrir el producto.'],['duplicate',409,'El código ya existe'],['stockCost',409,'El costo de un producto con existencias se actualiza mediante compras'],['invalid',400,'Datos de producto inválidos']]){
+     if(result[key]){reply(res,status,{error:message});return;}
+    }
+    reply(res,200,result);return;
+   }
    if(req.method==='POST'&&req.url==='/erp/inventory/search'&&typeof store.inventorySearch==='function'){
     const hash=digest(req);
     if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
