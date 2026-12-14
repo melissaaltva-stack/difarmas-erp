@@ -16,3 +16,5 @@
 #buy-compare{margin-top:8px}.cost-increase{color:#a93232;font-weight:650}#buy-compare-panel{margin-bottom:18px}
 
 .buy-stage-actions{display:flex;justify-content:flex-end;margin-top:12px}#buy-staged-panel{margin-bottom:18px}#buy-staged-panel .table-wrap td:last-child{white-space:nowrap}#buy-stage{margin:0}
+
+.buy-breakdown{min-width:175px}.buy-breakdown p{display:flex;justify-content:space-between;gap:12px}.buy-breakdown .buy-total{display:block;text-align:right}#buy-staged-panel th{white-space:normal}
