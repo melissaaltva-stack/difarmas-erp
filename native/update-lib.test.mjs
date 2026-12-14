@@ -4,7 +4,7 @@ import {generateKeyPairSync,sign,createHash} from 'node:crypto';
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,readdirSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {UPDATE_FILES,pinUpdateKey,keyFingerprint,readTrustedUpdateKey,uiIdentity,verifyUpdatePackage,stageUpdate,activeUi,activateUpdate,rollbackUpdate} from './update-lib.mjs';
+import {UPDATE_FILES,pinUpdateKey,keyFingerprint,readTrustedUpdateKey,uiIdentity,verifyUpdatePackage,stageUpdate,activeUi,activateUpdate,rollbackUpdate,recoverActiveUi} from './update-lib.mjs';
 const hash=b=>createHash('sha256').update(b).digest('hex'),plan='a'.repeat(64);
 function fixture(fn){
  const tmp=mkdtempSync(join(tmpdir(),'farmi-update-'));
@@ -66,4 +66,17 @@ test('activation is reversible, rechecks signature and preserves high-water rele
  assert.equal(activeUi(opts).contents.get('ui.js').toString(),'old ui.js');
  assert.throws(()=>activateUpdate(opts),/anterior/);
  assert.throws(()=>rollbackUpdate(opts),/No hay/);
+}));
+
+test('explicit recovery requires a valid record and verified previous release',()=>fixture(({home,ui,pubPath,pub,options})=>{
+ pinUpdateKey(home,pubPath,keyFingerprint(pub));const v=verifyUpdatePackage(options);
+ const backup={id:'farmi-2026-12-14-180000Z-'+'a'.repeat(32),sha256:'b'.repeat(64),plan};
+ stageUpdate({home,verified:v,backup,confirmBackup:()=>{}});
+ const opts={home,uiDir:ui,plan,release:2,confirmBackup:()=>{},preflight:()=>{}};
+ activateUpdate(opts);assert.equal(recoverActiveUi(opts).recovered,false);
+ writeFileSync(join(home,'updates','release-2','payload','ui.js'),'damaged');
+ assert.throws(()=>activeUi(opts),/Contenido firmado/);
+ const result=recoverActiveUi(opts);assert.equal(result.recovered,true);assert.equal(result.failedRelease,2);assert.equal(result.state.active.release,1);assert.equal(result.state.highWater,2);
+ assert.equal(recoverActiveUi(opts).recovered,false);
+ writeFileSync(join(home,'updates','active.json'),'broken');assert.throws(()=>recoverActiveUi(opts));
 }));

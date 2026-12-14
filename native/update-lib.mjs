@@ -151,3 +151,19 @@ export function rollbackUpdate({home,uiDir,plan}){
   return publishActivation(updates,{...state,active:state.previous,previous:null});
  });
 }
+
+
+// Explicit recovery: valid activation record and verified previous release required.
+export function recoverActiveUi(options){
+ const first=readActivation(options);
+ try{return {state:first.state,contents:loadRelease({...options,descriptor:first.state.active,base:first.base}),recovered:false};}
+ catch(error){if(!first.state.previous)throw error;}
+ return underActivationLock(options.home,updates=>{
+  const {state,base}=readActivation(options);
+  try{return {state,contents:loadRelease({...options,descriptor:state.active,base}),recovered:false};}
+  catch(error){if(!state.previous)throw error;}
+  const contents=loadRelease({...options,descriptor:state.previous,base});
+  const next=publishActivation(updates,{...state,active:state.previous,previous:null});
+  return {state:next,contents,recovered:true,failedRelease:state.active.release};
+ });
+}

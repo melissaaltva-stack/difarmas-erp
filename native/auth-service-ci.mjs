@@ -1,6 +1,9 @@
 // Windows CI: fresh synthetic cluster only. Never print generated credentials.
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,generateKeyPairSync,sign,createHash} from 'node:crypto';
+import {existsSync,mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
+import {join,resolve} from 'node:path';
+import {UPDATE_FILES,uiIdentity,keyFingerprint} from './update-lib.mjs';
 import {spawn,spawnSync} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
 const env={...process.env};
@@ -1025,5 +1028,75 @@ try{
   await page.getByRole('heading',{name:'Iniciar sesión'}).waitFor();
   assert.equal(external.length,0,'Unexpected external request');assert.equal(errors.length,0,'Browser errors');
  }finally{await browser.close();}
+
+ // End-to-end signed updates on the synthetic Windows installation only.
+ if(process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'){
+  const home=join(process.env.LOCALAPPDATA,'DIFARMAS-FarmiNativePilot-v1'),ui=resolve('native','ui');
+  const plan=JSON.parse(readFileSync(join(home,'installation.json'),'utf8')).plan;
+  assert.equal(existsSync(join(home,'update-trusted-public.pem')),false);assert.equal(existsSync(join(home,'updates','active.json')),false);
+  const original=Object.fromEntries(UPDATE_FILES.map(f=>[f,readFileSync(join(ui,f))]));
+  const baseline=uiIdentity(ui),fixture=mkdtempSync(join(home,'update-ci-'));
+  const {publicKey,privateKey}=generateKeyPairSync('ed25519'),pub=publicKey.export({format:'pem',type:'spki'}),pubPath=join(fixture,'public.pem');writeFileSync(pubPath,pub);
+  const hash=b=>createHash('sha256').update(b).digest('hex');
+  const checked=(...args)=>{const result=cmd(...args);assert.equal(result.status,0,'Native update command failed: '+args[0]);return result.stdout;};
+  const getStatus=()=>JSON.parse(checked('update-status'));
+  const makePackage=(release,from,baseUiSha256,contents)=>{
+   const packageDir=join(fixture,'package-'+release),payload=join(packageDir,'payload');mkdirSync(packageDir);mkdirSync(payload);
+   const files=UPDATE_FILES.map(path=>{const bytes=contents[path];writeFileSync(join(payload,path),bytes);return {path,bytes:bytes.length,sha256:hash(bytes)};});
+   const raw=Buffer.from(JSON.stringify({kind:'FARMI_NATIVE_UPDATE',format:1,channel:'pilot',platform:'win32',scope:'ui-only',fromRelease:from,release,version:'0.'+release+'.0-pilot',plan,baseUiSha256,files}));
+   writeFileSync(join(packageDir,'manifest.json'),raw);writeFileSync(join(packageDir,'manifest.sig'),sign(null,raw,privateKey));return packageDir;
+  };
+  const assets=async()=>{
+   const out={};for(const f of UPDATE_FILES){const res=await fetch(base+(f==='index.html'?'/':'/'+f),{signal:AbortSignal.timeout(5000)});assert.equal(res.status,200);out[f]=Buffer.from(await res.arrayBuffer());}return out;
+  };
+  const waitStopped=async child=>{
+   if(child.exitCode===null&&child.signalCode===null)child.kill();
+   for(let i=0;i<80;i++){if(child.exitCode!==null||child.signalCode!==null)break;await delay(100);}
+   assert.ok(child.exitCode!==null||child.signalCode!==null,'Native child did not exit');
+  };
+  const waitReady=async child=>{
+   for(let i=0;i<120;i++){if(child.exitCode!==null||child.signalCode!==null)break;try{if((await fetch(base+'/health',{signal:AbortSignal.timeout(1000)})).ok)return;}catch{}await delay(250);}
+   throw Error('Native restarted UI did not become ready.');
+  };
+  const startUi=command=>spawn(process.execPath,['native/launcher.mjs',command],{env,stdio:'ignore',windowsHide:true});
+  const inventoryRead=async()=>{
+   const auth=await login(password);assert.equal(auth.status,200);
+   const token=(await auth.json()).access_token,headers={Authorization:'Bearer '+token};
+   try{const response=await fetch(base+'/erp/inventory?offset=0',{headers});assert.equal(response.status,200);return await response.json();}
+   finally{await fetch(base+'/auth/logout',{method:'POST',headers});}
+  };
+  let restarted=null,failed=null;
+  try{
+   assert.deepEqual(await assets(),original);const inventoryBefore=await inventoryRead();
+   const title='Farmi Native · Piloto actualizado CI';
+   const next={...original,'index.html':Buffer.from(original['index.html'].toString('utf8').replace('<title>Farmi Native · Piloto</title>','<title>'+title+'</title>'))};
+   assert.notDeepEqual(next['index.html'],original['index.html']);
+   const packageDir=makePackage(2,1,baseline,next);
+   checked('update-trust-key',pubPath,keyFingerprint(pub));checked('update-check',packageDir);checked('update-stage',packageDir);
+   assert.equal(getStatus().selectedRelease,1);checked('update-activate','2');assert.equal(getStatus().selectedRelease,2);
+   assert.deepEqual(await assets(),original);await waitStopped(server);
+   restarted=startUi('ui-serve');await waitReady(restarted);
+   assert.deepEqual(await assets(),next);assert.deepEqual(await inventoryRead(),inventoryBefore);
+   const updateBrowser=await chromium.launch({channel:'msedge',headless:true});
+   try{
+    const page=await updateBrowser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(base);await page.getByRole('heading',{name:'Iniciar sesión'}).waitFor();
+    assert.equal(await page.title(),title);assert.equal(errors.length,0);
+   }finally{await updateBrowser.close();}
+   const activeDir=join(home,'updates','release-2','payload'),activeHash=uiIdentity(activeDir);
+   const broken=makePackage(3,2,activeHash,{...next,'ui.js':Buffer.from('const = ;')});
+   checked('update-stage',broken);assert.notEqual(cmd('update-activate','3').status,0,'Invalid JS accepted');assert.equal(getStatus().selectedRelease,2);
+   assert.deepEqual(await assets(),next);await waitStopped(restarted);restarted=null;
+   writeFileSync(join(activeDir,'ui.js'),'damaged synthetic UI');failed=startUi('ui-serve');
+   for(let i=0;i<120&&failed.exitCode===null&&failed.signalCode===null;i++)await delay(250);
+   assert.notEqual(failed.exitCode,null,'Strict startup did not reject damaged release');assert.notEqual(failed.exitCode,0);
+   restarted=startUi('ui-serve-recover');await waitReady(restarted);
+   assert.deepEqual(await assets(),original);assert.deepEqual(await inventoryRead(),inventoryBefore);
+   const status=getStatus();assert.equal(status.selectedRelease,1);assert.equal(status.highWater,2);assert.equal(status.previousRelease,null);
+   assert.equal(uiIdentity(ui),baseline);assert.notEqual(cmd('update-activate','2').status,0);
+   console.log('Native update: signed stage, real restart, Edge, syntax rejection and explicit startup recovery verified.');
+  }finally{if(restarted)await waitStopped(restarted);if(failed)await waitStopped(failed);rmSync(fixture,{recursive:true,force:true});}
+ }
+
  console.log('Native HTTP and Edge: login, projected inventory, logout and no external requests verified.');
 }finally{server.kill();}
