@@ -97,12 +97,16 @@ async function openLots(id){
  try{
   const result=await request('/erp/lot/detail',{method:'POST',body:{id}});
   if(current!==generation)return;
-  lotContext={id,revision:result.revision};$('lot-form').reset();$('lot-summary').textContent=result.name+' · Existencias: '+result.stock+(result.enabled?' · FEFO activo':' · FEFO no activado');
+  lotContext={id,revision:result.revision,mode:result.eligible?'open':'adjust'};$('lot-form').reset();$('lot-summary').textContent=result.name+' · Existencias: '+result.stock+(result.enabled?' · FEFO activo':' · FEFO no activado');
   $('lot-rows').replaceChildren(...result.lots.map(l=>row([l.lotCode,l.expiry,l.quantityRemaining])));
   $('lot-moves').replaceChildren(...result.kardex.map(l=>row([l.type,l.lotCode,l.quantity,l.reference])));
   $('lot-empty').hidden=result.lots.length>0;
   $('lot-opening').hidden=!result.eligible;$('lot-save').hidden=!result.eligible;
   for(const key of ['lot-code','lot-expiry','lot-quantity','lot-reason'])$(key).required=result.eligible;
+  const adjustable=result.enabled&&result.lots.length>0&&!result.eligible;
+  $('lot-adjustment').hidden=!adjustable;$('adj-save').hidden=!adjustable;$('adj-save').disabled=false;
+  $('adj-lot').replaceChildren(...result.lots.map(l=>{const o=document.createElement('option');o.value=l.id;o.textContent=l.lotCode+' · '+l.expiry+' · Saldo: '+l.quantityRemaining;return o;}));
+  for(const key of ['adj-lot','adj-direction','adj-quantity','adj-reason'])$(key).required=adjustable;
   $('lot-save').disabled=false;$('lot-close').disabled=false;error('lot-error','');$('lot-dialog').showModal();
  }catch(e){if(current===generation){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('inventory-error',e.message);}}
  finally{if(current===generation)opening=false;}
@@ -110,13 +114,13 @@ async function openLots(id){
 $('lot-close').addEventListener('click',()=>{if(!saving)$('lot-dialog').close();});
 $('lot-dialog').addEventListener('cancel',e=>{if(saving)e.preventDefault();});
 $('lot-form').addEventListener('submit',async e=>{
- e.preventDefault();if(!lotContext||saving||!token||$('lot-save').hidden)return;
- const current=generation;const fields={lotCode:$('lot-code').value.trim(),expiry:$('lot-expiry').value,quantity:Number($('lot-quantity').value),reason:$('lot-reason').value.trim()};
- saving=true;$('lot-save').disabled=true;$('lot-close').disabled=true;error('lot-error','');
+ e.preventDefault();if(!lotContext||saving||!token||($('lot-save').hidden&&$('adj-save').hidden))return;
+ const current=generation;const adjusting=lotContext.mode==='adjust';const fields=adjusting?{lotId:$('adj-lot').value,direction:$('adj-direction').value,quantity:Number($('adj-quantity').value),reason:$('adj-reason').value.trim()}:{lotCode:$('lot-code').value.trim(),expiry:$('lot-expiry').value,quantity:Number($('lot-quantity').value),reason:$('lot-reason').value.trim()};
+ saving=true;$('adj-save').disabled=true;$('lot-save').disabled=true;$('lot-close').disabled=true;error('lot-error','');
  try{
-  await request('/erp/lot/open',{method:'POST',body:{...lotContext,fields}});
+  await request(adjusting?'/erp/lot/adjust':'/erp/lot/open',{method:'POST',body:{id:lotContext.id,revision:lotContext.revision,fields}});
   if(current!==generation)return;
   $('lot-dialog').close();lotContext=null;await loadInventory(0);
  }catch(e){if(current===generation){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else error('lot-error',e.message);}}
- finally{if(current===generation){saving=false;$('lot-save').disabled=false;$('lot-close').disabled=false;}}
+ finally{if(current===generation){saving=false;$('adj-save').disabled=false;$('lot-save').disabled=false;$('lot-close').disabled=false;}}
 });

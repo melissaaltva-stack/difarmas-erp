@@ -25,7 +25,7 @@ function run(name,args,{input,extraEnv={},allowed=[0],timeout=120000,stdio,synth
  const res=spawnSync(executable,args,{encoding:'utf8',input,env:{...env,...extraEnv},windowsHide:true,timeout,maxBuffer:16*1024*1024,...(stdio?{stdio}:{})});
  if(res.error||!allowed.includes(res.status)){
   // Detailed diagnostics are only enabled for the explicit, synthetic hosted CI fixture.
-  if(syntheticDiagnostic&&name==='psql'&&process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'&&command==='lot-smoke')for(const line of syntheticSmokeDiagnostics(res.stderr))console.error(line);
+  if(syntheticDiagnostic&&name==='psql'&&process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'&&['lot-smoke','adjustment-smoke'].includes(command))for(const line of syntheticSmokeDiagnostics(res.stderr))console.error(line);
   // Normal local errors may include data: never print SQL, passwords, or raw subprocess stderr.
   throw new Error(name+' falló ('+(res.error?.code||res.status||'sin código')+'). Conserva la carpeta local y revisa postgres.log. No se reinicia ni elimina la base.');
  }
@@ -200,7 +200,7 @@ async function createAdmin(){
 }
 function serveAuth(withUi=false){
  const password=serviceCheck();
- if(withUi){uiValidate();inventorySearchValidate();catalogValidate();lotValidate();}
+ if(withUi){uiValidate();inventorySearchValidate();catalogValidate();lotValidate();adjustmentValidate();}
  const query=expression=>serviceQuery(password,expression);
  const store={
   credential:email=>query("farmi_native_auth.credential_for("+sqlText(email)+")"),
@@ -223,6 +223,7 @@ function serveAuth(withUi=false){
   store.catalogSave=(digest,id,revision,fields)=>query("farmi_native_auth.catalog_save("+sqlText(digest)+","+idSql(id)+","+sqlText(revision)+"::uuid,"+sqlText(JSON.stringify(fields))+"::jsonb)");
   store.lotDetail=(digest,id)=>query("farmi_native_auth.lot_detail("+sqlText(digest)+","+idSql(id)+")");
   store.lotOpen=(digest,id,revision,fields)=>query("farmi_native_auth.lot_open("+sqlText(digest)+","+idSql(id)+","+sqlText(revision)+"::uuid,"+sqlText(JSON.stringify(fields))+"::jsonb)");
+  store.lotAdjust=(digest,id,revision,fields)=>query("farmi_native_auth.lot_adjust("+sqlText(digest)+","+idSql(id)+","+sqlText(revision)+"::uuid,"+sqlText(JSON.stringify(fields))+"::jsonb)");
   assets=Object.fromEntries([['/','index.html','text/html; charset=utf-8'],['/ui.css','ui.css','text/css; charset=utf-8'],['/ui.js','ui.js','text/javascript; charset=utf-8']].map(([route,file,type])=>[route,{type,content:readFileSync(join(root,'native','ui',file))}]));
  }
  const server=createAuthService(store,{assets});
@@ -307,7 +308,24 @@ function lotPrepare(){
 function lotSmoke(){
  serviceCheck();lotValidate();psql(DATABASE,readFileSync(join(root,'native','lot-opening-smoke.sql'),'utf8'),{transaction:true,syntheticDiagnostic:process.argv.includes('--synthetic-ci-diagnostic')&&process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'});console.log('Apertura, stock, Kardex, permisos y auditoría verificados con rollback.');
 }
+function adjustmentModule(){
+ const sql=readFileSync(join(root,'native','lot-adjustment.sql'),'utf8').replace(/\r\n/g,'\n');return {sql,hash:sha256(sql)};
+}
+function adjustmentValidate(){
+ if(psql(DATABASE,'select schema_sha256 from farmi_native.adjustment_module where singleton;')!==adjustmentModule().hash)throw new Error('Manifiesto de ajustes diferente.');
+}
+function adjustmentPrepare(){
+ serviceCheck();uiValidate();inventorySearchValidate();catalogValidate();lotValidate();const {sql,hash}=adjustmentModule();
+ if(psql(DATABASE,"select case when to_regclass('farmi_native.adjustment_module') is null then 0 else 1 end;")==='0'){
+  if(psql(DATABASE,"select case when to_regprocedure('farmi_native_auth.lot_adjust(text,bigint,uuid,jsonb)') is null then 0 else 1 end;")!=='0')throw new Error('Ajustes previos sin manifiesto.');
+  psql(DATABASE,sql+"\ncreate table farmi_native.adjustment_module(singleton boolean primary key check(singleton),schema_sha256 text not null);\ninsert into farmi_native.adjustment_module values(true,'"+hash+"');",{transaction:true});
+ }
+ adjustmentValidate();console.log('Ajustes de lotes preparados.');
+}
+function adjustmentSmoke(){
+ serviceCheck();adjustmentValidate();psql(DATABASE,readFileSync(join(root,'native','lot-adjustment-smoke.sql'),'utf8'),{transaction:true,syntheticDiagnostic:process.argv.includes('--synthetic-ci-diagnostic')&&process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'});console.log('Ajustes, conciliación y auditoría verificados con rollback.');
+}
 async function main(){
- switch(command){case 'start':start();break;case 'status':status();break;case 'stop':stop();break;case 'smoke':smoke();break;case 'auth-prepare':authPrepare();break;case 'auth-smoke':authSmoke();break;case 'auth-service-prepare':servicePrepare();break;case 'auth-admin':await createAdmin();break;case 'auth-serve':serveAuth();break;case 'ui-prepare':uiPrepare();break;case 'ui-smoke':uiSmoke();break;case 'ui-serve':serveAuth(true);break;case 'inventory-search-prepare':inventorySearchPrepare();break;case 'inventory-search-smoke':inventorySearchSmoke();break;case 'catalog-prepare':catalogPrepare();break;case 'catalog-smoke':catalogSmoke();break;case 'lot-prepare':lotPrepare();break;case 'lot-smoke':lotSmoke();break;default:throw new Error('Comando de piloto no reconocido.');}
+ switch(command){case 'start':start();break;case 'status':status();break;case 'stop':stop();break;case 'smoke':smoke();break;case 'auth-prepare':authPrepare();break;case 'auth-smoke':authSmoke();break;case 'auth-service-prepare':servicePrepare();break;case 'auth-admin':await createAdmin();break;case 'auth-serve':serveAuth();break;case 'ui-prepare':uiPrepare();break;case 'ui-smoke':uiSmoke();break;case 'ui-serve':serveAuth(true);break;case 'inventory-search-prepare':inventorySearchPrepare();break;case 'inventory-search-smoke':inventorySearchSmoke();break;case 'catalog-prepare':catalogPrepare();break;case 'catalog-smoke':catalogSmoke();break;case 'lot-prepare':lotPrepare();break;case 'lot-smoke':lotSmoke();break;case 'adjustment-prepare':adjustmentPrepare();break;case 'adjustment-smoke':adjustmentSmoke();break;default:throw new Error('Comando de piloto no reconocido.');}
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});

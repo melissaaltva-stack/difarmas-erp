@@ -79,6 +79,18 @@ try{
   await page.getByText('FEFO activo',{exact:false}).waitFor();
   await page.getByRole('cell',{name:'EDGE-LOT-001',exact:true}).first().waitFor();
   assert.equal(await page.getByRole('button',{name:'Registrar apertura'}).isVisible(),false);
+  await page.getByLabel('Cantidad de ajuste',{exact:true}).fill('2');
+  await page.getByLabel('Motivo del ajuste',{exact:true}).fill('Conteo físico ficticio');
+  await page.getByRole('button',{name:'Registrar ajuste'}).click();
+  await page.getByRole('row').filter({hasText:'Producto Edge editado'}).getByRole('cell',{name:'5',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Lotes',exact:true}).click();
+  await page.getByLabel('Tipo de ajuste',{exact:true}).selectOption('increase');
+  await page.getByLabel('Cantidad de ajuste',{exact:true}).fill('1');
+  await page.getByLabel('Motivo del ajuste',{exact:true}).fill('Segundo conteo ficticio');
+  await page.getByRole('button',{name:'Registrar ajuste'}).click();
+  await page.getByRole('row').filter({hasText:'Producto Edge editado'}).getByRole('cell',{name:'6',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Lotes',exact:true}).click();
+  await page.getByRole('cell',{name:'AJUSTE MANUAL',exact:true}).first().waitFor();
   await page.getByRole('button',{name:'Cerrar',exact:true}).click();
   await page.getByRole('button',{name:'Cerrar sesión'}).click();
   await page.getByRole('heading',{name:'Iniciar sesión'}).waitFor();

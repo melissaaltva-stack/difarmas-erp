@@ -1,0 +1,55 @@
+-- Disposable, rollback-only checks of physical count corrections.
+do $test$
+declare a uuid:='a6500000-0000-4000-8000-000000000007';d text:=repeat('5',64);h text:='scrypt-v1$'||repeat('a',32)||'$'||repeat('b',128);
+ fields jsonb:='{"code":"ADJ-TEST","name":"Producto ficticio","laboratory":"Lab","category":"Prueba","presentation":"Caja","minStock":2,"cost":10,"retail":16.67,"wholesale":12.5,"taxRate":0}';
+ adjustment jsonb; product_id bigint; v uuid; v2 uuid; r jsonb; lid text; snapshot jsonb; old_audit bigint;
+begin
+ begin
+  raise notice 'FARMI_LOT_PHASE: adjustment_fixture';
+  insert into auth.users(id,email,raw_app_meta_data) values(a,'native-adjust-smoke@users.farmi.invalid','{"farmi_active":true,"farmi_role":"Administrador"}');
+  insert into farmi_native_auth.credentials(user_id,password_hash) values(a,h);
+  execute 'set local role farmi_native_auth_gateway';
+  perform farmi_native_auth.issue_session(a,h,d);
+  v:=(farmi_native_auth.catalog_detail(d,null)->>'revision')::uuid;
+  r:=farmi_native_auth.catalog_save(d,null,v,fields);product_id:=(r->>'id')::bigint;v:=(r->>'revision')::uuid;
+  r:=farmi_native_auth.lot_open(d,product_id,v,jsonb_build_object('quantity',7,'lotCode','SYN-ADJ','expiry',((clock_timestamp() at time zone 'UTC')::date+180)::text,'reason','Conteo inicial ficticio'));
+  lid:=r->>'id';v:=(r->>'revision')::uuid;
+  adjustment:=jsonb_build_object('lotId',lid,'quantity',3,'direction','decrease','reason','Conteo físico ficticio');
+  execute 'reset role';
+  select count(*) into old_audit from private.farmi_inventory_audit;
+  select state into snapshot from private.farmi_shared_inventory where singleton;
+  execute 'set local role farmi_native_auth_gateway';
+  raise notice 'FARMI_LOT_PHASE: reject_bad_adjustment';
+  if farmi_native_auth.lot_adjust(repeat('0',64),product_id,v,adjustment) is not null then raise exception 'Anonymous adjustment accepted';end if;
+  if farmi_native_auth.lot_adjust(d,product_id,v,adjustment||'{"quantity":8}') is distinct from '{"insufficient":true}'::jsonb then raise exception 'Negative stock accepted';end if;
+  if farmi_native_auth.lot_adjust(d,product_id,v,adjustment||'{"reason":""}') is distinct from '{"invalid":true}'::jsonb then raise exception 'Empty reason accepted';end if;
+  if farmi_native_auth.lot_adjust(d,product_id,v,adjustment||'{"quantity":1.5}') is distinct from '{"invalid":true}'::jsonb then raise exception 'Fractional adjustment accepted';end if;
+  if farmi_native_auth.lot_adjust(d,product_id,v,adjustment||'{"lotId":"nonexistent"}') is distinct from '{"missing":true}'::jsonb then raise exception 'Unknown lot accepted';end if;
+  if farmi_native_auth.lot_adjust(d,product_id,v,adjustment||'{"unitCost":0}') is distinct from '{"invalid":true}'::jsonb then raise exception 'Cost injection accepted';end if;
+  execute 'reset role';
+  if (select state from private.farmi_shared_inventory where singleton) is distinct from snapshot then raise exception 'Rejected adjustment changed state';end if;
+  execute 'set local role farmi_native_auth_gateway';
+  raise notice 'FARMI_LOT_PHASE: decrease';
+  r:=farmi_native_auth.lot_adjust(d,product_id,v,adjustment);v2:=(r->>'revision')::uuid;
+  if r->>'stock' is distinct from '4' or r->>'lotStock' is distinct from '4' or v2 is null or v2=v then raise exception 'Decrease failed';end if;
+  if farmi_native_auth.lot_adjust(d,product_id,v,adjustment) is distinct from '{"conflict":true}'::jsonb then raise exception 'Stale adjustment accepted';end if;
+  raise notice 'FARMI_LOT_PHASE: increase';
+  r:=farmi_native_auth.lot_adjust(d,product_id,v2,adjustment||'{"direction":"increase","quantity":2}');v:=(r->>'revision')::uuid;
+  if r->>'stock' is distinct from '6' or r->>'lotStock' is distinct from '6' then raise exception 'Increase failed';end if;
+  r:=farmi_native_auth.lot_detail(d,product_id);
+  if r->'lots'->0->>'quantityReceived' is distinct from '9' or r->'lots'->0->>'quantityRemaining' is distinct from '6' or jsonb_array_length(r->'kardex')<>3 or r->'kardex'->0->>'reference' is distinct from 'AJUSTE MANUAL' then raise exception 'Kardex mismatch';end if;
+  execute 'reset role';
+  raise notice 'FARMI_LOT_PHASE: check_adjustment_audit';
+  if (select count(*) from private.farmi_inventory_audit)<>old_audit+2 then raise exception 'Adjustment audit missing';end if;
+  if (select state-array['products','inventoryLots','inventoryMovements','lotKardex'] from private.farmi_shared_inventory where singleton) is distinct from (snapshot-array['products','inventoryLots','inventoryMovements','lotKardex']) then raise exception 'Unrelated changes';end if;
+  select state into snapshot from private.farmi_shared_inventory where singleton;
+  update auth.users as actor_account set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Solo lectura"}' where actor_account.id=a;
+  execute 'set local role farmi_native_auth_gateway';
+  if farmi_native_auth.lot_adjust(d,product_id,v,adjustment) is distinct from '{"denied":true}'::jsonb then raise exception 'Read-only adjustment accepted';end if;
+  execute 'reset role';
+  if (select state from private.farmi_shared_inventory where singleton) is distinct from snapshot then raise exception 'Permission rejection changed state';end if;
+  raise exception using errcode='P7777',message='Rollback synthetic data';
+ exception when sqlstate 'P7777' then null;
+ end;
+ if exists(select 1 from auth.users as actor_account where actor_account.id=a) then raise exception 'Synthetic account persisted';end if;
+end $test$;

@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.2d, ajuste físico por lote (14 diciembre 2026)
+
+- N03.2c aprobado en [CI 49327438868](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49327438868), job 151787032016: 9/9 unitarias, SQL de lotes, permisos/rollback y Edge aprobados. Base cdd6d122b8e6c158a7df07bd8a87bfd13573faa2, rama desktop/farmi-native-windows. Se añade módulo aditivo de ajustes de lotes existentes administrador-only: cantidades enteras, motivo, revisión, conciliación previa, no saldo negativo, no entrada a lote vencido y restricción a costo igual al catálogo. Commit central con referencia AJUSTE MANUAL, Kardex, saldo, movimiento general y auditoría. API/diálogo y pruebas sintéticas SQL/Edge; CI pendiente. Sin nuevas recepciones/lotes, compras, ventas, costo contable ni uso real. No se alteran módulos previos ni bases de Testing, Producción o piloto Docker.
+
+---
+
 ## Farmi Native — fase N03.2c.2, corrección del fixture de lotes (14 diciembre 2026)
 
 - [CI 49326901667](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49326901667), job 151785111849: 9/9 unitarias, inicio/reinicio, autenticación, búsqueda, catálogo y preparación de lotes aprobados. Checkpoints confirman alta, rechazo de entradas inválidas, apertura, conciliación, duplicado y auditoría; falla check_permissions con SQLSTATE 42702 (column reference "id" is ambiguous, inline_code_block línea 41). Se renombra variable local product_id y se califica actor_account.id en actualización y comprobación de rollback. No se altera el módulo transaccional ni su hash. Nuevo CI pendiente, incluido rechazo de solo lectura, rollback y Edge. No se añaden ajustes hasta revalidación. Producción, Testing y piloto Docker intactos.

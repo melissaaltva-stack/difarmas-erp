@@ -57,3 +57,7 @@ CI 49326435133 aprobó las ocho pruebas unitarias, arranque, autenticación, bú
 ## N03.2c.2 — corrección de referencia ambigua del fixture
 
 CI 49326901667: 9/9 unitarias; los checkpoints confirmaron apertura, conciliación, rechazo de duplicados y auditoría antes de fallar en check_permissions. SQLSTATE 42702, columna id ambigua en el bloque de prueba. Se renombra la variable a product_id y se califica auth.users.id en la actualización y comprobación final de rollback. Sin cambios en lot-opening.sql, manifiesto, permisos o lógica de stock. Pendiente revalidar el rol de solo lectura, rollback final y Edge.
+
+## N03.2d — ajustes de inventario sobre lotes existentes (en validación)
+
+N03.2c aprobado en CI Windows 49327438868. Módulo aditivo `npm run native:adjustment-prepare` y prueba `npm run native:adjustment-smoke`. Solo Administrador: corrección física de saldo de un lote ya registrado, entradas/salidas enteras con motivo, revisión y conciliación previa, sin inventario negativo ni entrada a lote vencido; costo del lote debe coincidir con costo de catálogo (casos de valoración diferente requieren flujo contable). Se conserva identidad, se actualiza saldo total, lote, Kardex y movimiento general mediante commit central; auditoría y rechazo de revisión obsoleta. Prueba SQL con rollback y Edge con ajustes positivos y negativos. Sin nuevas recepciones, ventas, cambios de costo, asientos contables ni creación de lotes adicionales. Solo piloto ficticio; CI pendiente.
