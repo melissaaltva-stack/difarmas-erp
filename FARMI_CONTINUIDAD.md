@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.2a, catálogo con búsqueda y filtros (14 diciembre 2026)
+
+- Base d16bd16d1def8a2166896ed98f06f042b6498b23, rama desktop/farmi-native-windows. N03.1 ejecución 49324350466: SQL (incluido esquema UI y rollback), arranque y autenticación aprobados al consultar; Edge pendiente mientras instala dependencias. Se añade módulo independiente de búsqueda y proyección de catálogo, filtros de existencias/archivados, orden estable y paginación de 50, ruta fija autenticada, diseño compacto y pruebas SQL de 53 productos con rollback, HTTP y Edge. Se protege la respuesta tardía tras cerrar sesión. No se modifican manifiestos previos ni se habilitan escrituras, costos, movimientos, FEFO o facturación. Nuevo CI pendiente. Próximo: validar navegador y adaptar alta/edición transaccional del producto, sin stock inicial ni cambios de existencia fuera del flujo autorizado. Testing, Producción y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.1, acceso visual e inventario de lectura (14 diciembre 2026)
 
 - N02.2 aprobado en [CI 49323205105](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49323205105). Base d440baed5a6fb3ab0395fd4dad2afaeed03a7ec1, rama desktop/farmi-native-windows. N03.1 incorpora pantalla inicial con estilo Farmi, servido por API loopback sin recursos externos, token solo en memoria, logout revocable y vista de inventario paginada (50 filas, proyección id/código/nombre/existencia). Módulo SQL aditivo con sesión vigente y autorización, rol gateway sin acceso directo, pruebas sintéticas con rollback, HTTP y Windows Edge. Nuevo CI pendiente. No es el ERP React completo; no hay ventas/compras/escrituras ni facturación fiscal. Prueba de desconexión física, administración, respaldos, actualización e instalador pendientes. Ningún cambio en bases reales, Testing, Producción o piloto Docker.

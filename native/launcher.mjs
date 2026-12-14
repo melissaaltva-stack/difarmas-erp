@@ -198,7 +198,7 @@ async function createAdmin(){
 }
 function serveAuth(withUi=false){
  const password=serviceCheck();
- if(withUi)uiValidate();
+ if(withUi){uiValidate();inventorySearchValidate();}
  const query=expression=>serviceQuery(password,expression);
  const store={
   credential:email=>query("farmi_native_auth.credential_for("+sqlText(email)+")"),
@@ -211,6 +211,10 @@ function serveAuth(withUi=false){
   store.inventory=(digest,offset)=>{
    if(!Number.isInteger(offset)||offset<0||offset>1000000)throw new Error('Página inválida');
    return query("farmi_native_auth.inventory_page("+sqlText(digest)+","+offset+")");
+  };
+  store.inventorySearch=(digest,offset,q,stock)=>{
+   if(!Number.isInteger(offset)||offset<0||offset>1000000||offset%50!==0||typeof q!=='string'||[...q].length>100||!['all','available','low','zero','archived'].includes(stock))throw new Error('Filtro inválido');
+   return query("farmi_native_auth.inventory_search("+sqlText(digest)+","+offset+","+sqlText(q)+","+sqlText(stock)+")");
   };
   assets=Object.fromEntries([['/','index.html','text/html; charset=utf-8'],['/ui.css','ui.css','text/css; charset=utf-8'],['/ui.js','ui.js','text/javascript; charset=utf-8']].map(([route,file,type])=>[route,{type,content:readFileSync(join(root,'native','ui',file))}]));
  }
@@ -241,7 +245,28 @@ function uiSmoke(){
  psql(DATABASE,readFileSync(join(root,'native','ui-smoke.sql'),'utf8'),{transaction:true});
  console.log('Proyección de inventario, permisos y rollback aprobados.');
 }
+function inventorySearchModule(){
+ const sql=readFileSync(join(root,'native','inventory-search.sql'),'utf8').replace(/\r\n/g,'\n');
+ return {sql,hash:sha256(sql)};
+}
+function inventorySearchValidate(){
+ if(psql(DATABASE,'select schema_sha256 from farmi_native.inventory_search_module where singleton;')!==inventorySearchModule().hash)throw new Error('Manifiesto de búsqueda diferente.');
+}
+function inventorySearchPrepare(){
+ serviceCheck();uiValidate();
+ const {sql,hash}=inventorySearchModule();
+ if(psql(DATABASE,"select case when to_regclass('farmi_native.inventory_search_module') is null then 0 else 1 end;")==='0'){
+  if(psql(DATABASE,"select case when to_regprocedure('farmi_native_auth.inventory_search(text,integer,text,text)') is null then 0 else 1 end;")!=='0')throw new Error('Búsqueda previa sin manifiesto.');
+  psql(DATABASE,sql+"\ncreate table farmi_native.inventory_search_module(singleton boolean primary key check(singleton),schema_sha256 text not null);\ninsert into farmi_native.inventory_search_module values(true,'"+hash+"');",{transaction:true});
+ }
+ inventorySearchValidate();console.log('Búsqueda de inventario preparada.');
+}
+function inventorySearchSmoke(){
+ serviceCheck();uiValidate();inventorySearchValidate();
+ psql(DATABASE,readFileSync(join(root,'native','inventory-search-smoke.sql'),'utf8'),{transaction:true});
+ console.log('Filtros, paginación, proyección y permisos verificados con rollback.');
+}
 async function main(){
- switch(command){case 'start':start();break;case 'status':status();break;case 'stop':stop();break;case 'smoke':smoke();break;case 'auth-prepare':authPrepare();break;case 'auth-smoke':authSmoke();break;case 'auth-service-prepare':servicePrepare();break;case 'auth-admin':await createAdmin();break;case 'auth-serve':serveAuth();break;case 'ui-prepare':uiPrepare();break;case 'ui-smoke':uiSmoke();break;case 'ui-serve':serveAuth(true);break;default:throw new Error('Comando de piloto no reconocido.');}
+ switch(command){case 'start':start();break;case 'status':status();break;case 'stop':stop();break;case 'smoke':smoke();break;case 'auth-prepare':authPrepare();break;case 'auth-smoke':authSmoke();break;case 'auth-service-prepare':servicePrepare();break;case 'auth-admin':await createAdmin();break;case 'auth-serve':serveAuth();break;case 'ui-prepare':uiPrepare();break;case 'ui-smoke':uiSmoke();break;case 'ui-serve':serveAuth(true);break;case 'inventory-search-prepare':inventorySearchPrepare();break;case 'inventory-search-smoke':inventorySearchSmoke();break;default:throw new Error('Comando de piloto no reconocido.');}
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});

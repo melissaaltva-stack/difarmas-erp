@@ -35,6 +35,16 @@ export function createAuthService(store,{clock=Date.now,maxFailures=5,windowMs=6
     res.writeHead(200,{'Content-Type':asset.type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",'Referrer-Policy':'no-referrer'});
     res.end(asset.content);return;
    }
+   if(req.method==='POST'&&req.url==='/erp/inventory/search'&&typeof store.inventorySearch==='function'){
+    const hash=digest(req);
+    if(!hash){reply(res,401,{error:'Sesión no válida'});return;}
+    const input=await body(req);
+    if(!Number.isInteger(input.offset)||input.offset<0||input.offset>1000000||input.offset%50!==0||typeof input.query!=='string'||[...input.query].length>100||!['all','available','low','zero','archived'].includes(input.stock)){reply(res,400,{error:'Filtro inválido'});return;}
+    const page=await store.inventorySearch(hash,input.offset,input.query.trim(),input.stock);
+    if(!page){reply(res,401,{error:'Sesión no válida'});return;}
+    if(page.denied){reply(res,403,{error:'No tienes permiso para consultar inventario'});return;}
+    reply(res,200,page);return;
+   }
    if(req.method==='GET'&&typeof store.inventory==='function'&&/^\/erp\/inventory\?offset=(0|[1-9][0-9]{0,6})$/.test(req.url)){
     const hash=digest(req);
     if(!hash){reply(res,401,{error:'Sesión no válida'});return;}

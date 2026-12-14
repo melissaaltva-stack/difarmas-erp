@@ -29,6 +29,11 @@ try{
  const head2={Authorization:'Bearer '+token2};
  const inventory=await fetch(base+'/erp/inventory?offset=0',{headers:head2});assert.equal(inventory.status,200);assert.equal((await inventory.json()).total,0);
  assert.equal((await fetch(base+'/erp/inventory?offset=1',{headers:head2})).status,400);
+ const search=(headers,body)=>fetch(base+'/erp/inventory/search',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ assert.equal((await search({}, {offset:0,query:'',stock:'all'})).status,401);
+ const found=await search(head2,{offset:0,query:'sintético',stock:'low'});assert.equal(found.status,200);assert.equal((await found.json()).total,0);
+ assert.equal((await search(head2,{offset:1,query:'',stock:'all'})).status,400);
+ assert.equal((await search(head2,{offset:0,query:'',stock:'invalid'})).status,400);
  assert.equal((await fetch(base+'/auth/logout',{method:'POST',headers:head2})).status,200);
  assert.equal((await fetch(base+'/erp/inventory?offset=0',{headers:head2})).status,401);
  // Real Windows Edge, same-origin UI served by the native process.
@@ -42,6 +47,12 @@ try{
   await page.getByLabel('Nombre de usuario').fill('admin-local');
   await page.getByLabel('Contraseña',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Entrar a FARMI'}).click();
+  await page.getByText('No hay productos registrados.',{exact:true}).waitFor();
+  await page.getByLabel('Buscar productos').fill('prueba');
+  await page.getByLabel('Existencias').selectOption('zero');
+  await page.getByRole('button',{name:'Buscar',exact:true}).click();
+  await page.getByText('No hay productos registrados.',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Limpiar',exact:true}).click();
   await page.getByText('No hay productos registrados.',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Actualizar'}).click();
   await page.getByText('No hay productos registrados.',{exact:true}).waitFor();
