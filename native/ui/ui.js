@@ -22,6 +22,7 @@ let posSavedSale=null,posReceiptContext=null,posReceiptBusy=false;
 let fiscalBusy=false,fiscalVersion=0,fiscalRevision=null,fiscalLoaded=false,fiscalVerified=null,fiscalBaseline=null;
 let fiscalAuditBusy=false,fiscalAuditVersion=0,fiscalAuditOffset=0,fiscalAuditTotal=0;
 let financeBusy=false,financeVersion=0;
+let cashBusy=false,cashVersion=0,cashLoaded=false,cashShift=null,cashPending=null;
 let linkContext=null,linkSelected=null,linkStale=false;
 const money=n=>'L '+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const textFields=['code','name','laboratory','category','presentation'],numberFields=['minStock','cost','retail','wholesale','taxRate'];
@@ -1806,7 +1807,7 @@ function clearFinanceResults(){
  $('finance-results').hidden=true;for(const id of financeValueIds)$(id).textContent='—';$('finance-status').textContent='';error('finance-error','');
 }
 function resetFinance(){
- financeVersion++;if($('finance-dialog').open)$('finance-dialog').close();
+ resetCashDialog();financeVersion++;if($('finance-dialog').open)$('finance-dialog').close();
  financeBusy=false;$('finance-form').reset();clearFinanceResults();financeControls();
 }
 function financePeriod(month=false){
@@ -1844,3 +1845,60 @@ $('finance-form').addEventListener('input',clearFinanceResults);
 $('finance-form').addEventListener('submit',e=>{e.preventDefault();void loadFinance();});
 $('finance-today').addEventListener('click',()=>{if(!financeBusy){financePeriod(false);void loadFinance();}});
 $('finance-month').addEventListener('click',()=>{if(!financeBusy){financePeriod(true);void loadFinance();}});
+
+function cashControls(){
+ for(const el of $('cash-dialog').querySelectorAll('button,input'))el.disabled=cashBusy;
+ $('cash-opening-submit').disabled=cashBusy||!cashLoaded||cashShift!==null||!$('cash-opening-confirm').checked;
+}
+function clearCashView(){
+ $('cash-opening-form').hidden=true;$('cash-shift-view').hidden=true;$('cash-opening-value').textContent='—';$('cash-opened-at').textContent='—';$('cash-shift-id').textContent='';error('cash-error','');
+}
+function resetCashDialog(){
+ cashVersion++;if($('cash-dialog').open)$('cash-dialog').close();
+ cashBusy=false;cashLoaded=false;cashShift=null;cashPending=null;$('cash-opening-form').reset();$('cash-status').textContent='';clearCashView();cashControls();
+}
+function verifyCashResponse(r){
+ if(r?.mode!=='synthetic-cash-only'||r.realCashEnabled!==false)throw Error('Caja piloto no confirmada.');
+ const s=r.shift;if(s===null)return null;
+ const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
+ if(!s||s.synthetic!==true||s.status!=='open'||s.closedAt!==null||!uuid(s.id)||!uuid(s.revision)||!financeAmountValid(s.openingAmount)||s.openingAmount>1000000||!Number.isFinite(Date.parse(s.openedAt)))throw Error('Turno piloto no verificable.');
+ return s;
+}
+function showCashShift(s){
+ clearCashView();cashShift=s;cashLoaded=true;
+ if(s===null){$('cash-status').textContent='No hay caja piloto abierta.';$('cash-opening-form').hidden=false;}
+ else{
+  $('cash-status').textContent='Caja piloto abierta.';$('cash-opening-value').textContent=money(s.openingAmount);$('cash-opened-at').textContent=new Date(s.openedAt).toLocaleString('es-HN',{timeZone:'America/Tegucigalpa',dateStyle:'short',timeStyle:'short'});$('cash-shift-id').textContent='Turno: '+s.id;$('cash-shift-view').hidden=false;
+ }
+}
+async function loadCashShift(){
+ if(!token||!canEdit||cashBusy||!$('cash-dialog').open)return;
+ const session=generation,version=cashVersion,alive=()=>session===generation&&version===cashVersion&&$('cash-dialog').open;
+ cashBusy=true;cashLoaded=false;clearCashView();$('cash-status').textContent='Consultando caja local…';cashControls();
+ try{
+  const result=await request('/erp/cash/current',{method:'POST',body:{}});
+  if(!alive())return;const s=verifyCashResponse(result);if(s!==null)cashPending=null;showCashShift(s);
+ }catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else{$('cash-status').textContent='No se confirmó la caja. Actualiza antes de operar.';error('cash-error',e.message);}}}
+ finally{if(alive()){cashBusy=false;cashControls();}}
+}
+$('cash-open-dialog').addEventListener('click',()=>{if(!token||!canEdit||financeBusy||!$('finance-dialog').open||$('cash-dialog').open)return;resetCashDialog();$('cash-dialog').showModal();void loadCashShift();});
+$('cash-refresh').addEventListener('click',()=>void loadCashShift());
+$('cash-close').addEventListener('click',()=>{if(!cashBusy)resetCashDialog();});
+$('cash-dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();if(!cashBusy)resetCashDialog();});
+$('cash-opening-form').addEventListener('input',()=>{error('cash-error','');cashControls();});
+$('cash-opening-form').addEventListener('submit',async e=>{
+ e.preventDefault();if(!token||!canEdit||cashBusy||!cashLoaded||cashShift!==null||!$('cash-dialog').open||!$('cash-opening-form').reportValidity()||!$('cash-opening-confirm').checked)return;
+ const amount=Number($('cash-opening-amount').value);
+ if(!financeAmountValid(amount)||amount>1000000||Math.abs(amount*100-Math.round(amount*100))>0.000001){error('cash-error','Importe ficticio inválido.');return;}
+ if(cashPending&&cashPending.amount!==amount){error('cash-error','Existe un intento pendiente. Actualiza la caja y conserva el importe anterior.');return;}
+ if(!cashPending)cashPending={operation:crypto.randomUUID(),amount};
+ const session=generation,version=cashVersion,alive=()=>session===generation&&version===cashVersion&&$('cash-dialog').open;
+ cashBusy=true;cashControls();error('cash-error','');
+ try{
+  const result=await request('/erp/cash/open',{method:'POST',body:{...cashPending,synthetic:true}});
+  if(!alive())return;const s=verifyCashResponse(result);
+  if(!s||s.openingAmount!==amount)throw Error('No se confirmó el saldo inicial.');
+  cashPending=null;$('cash-opening-form').reset();showCashShift(s);
+ }catch(e){if(alive()){if(e.status===401)clearSession('Tu sesión ya no está disponible.');else{cashLoaded=false;clearCashView();$('cash-status').textContent='Apertura no confirmada. Actualiza caja antes de reintentar.';error('cash-error',e.message);}}}
+ finally{if(alive()){cashBusy=false;cashControls();}}
+});

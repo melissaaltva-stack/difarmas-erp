@@ -241,3 +241,7 @@ Finanzas presenta ventas piloto y compras registradas del período, métodos de 
 ## N03.10c.1 — Apertura de caja ficticia
 
 Turno independiente por cuenta administrador, saldo inicial de prueba, sin efecto en caja real, ERP ni ventas. UUID de operación y una sola apertura vigente por cuenta. Interfaz, movimientos y cierre pendientes; no usar para operación comercial.
+
+## N03.10c.2 — Ventana Caja piloto
+
+Desde Finanzas → Caja piloto, consultar turno y abrir con saldo inicial ficticio y confirmación. Si una apertura no se confirma, actualizar antes de reintentar. Una caja abierta se recupera al volver a la ventana. No representa caja real ni modifica el ERP. Movimientos y cierre pendientes.

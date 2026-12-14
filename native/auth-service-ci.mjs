@@ -905,6 +905,16 @@ try{
   await page.locator('#finance-start').fill('1900-01-01');assert.equal(await page.locator('#finance-results').isHidden(),true);
   await page.locator('#finance-query').click();await page.locator('#finance-error').filter({hasText:'Período inválido'}).waitFor();
   await page.locator('#finance-today').click();await page.locator('#finance-results').waitFor();
+  await page.locator('#cash-open-dialog').click();await page.locator('#cash-opening-form').waitFor();
+  assert.equal(await page.locator('#cash-opening-submit').isDisabled(),true);
+  await page.locator('#cash-opening-amount').fill('250.50');await page.locator('#cash-opening-confirm').check();await page.locator('#cash-opening-submit').click();
+  await page.locator('#cash-shift-view').waitFor();assert.equal(await page.locator('#cash-opening-value').textContent(),'L 250.50');
+  assert.equal(await page.locator('#cash-opening-form').isHidden(),true);
+  const cashRead=await ciApi('/erp/cash/current',{});assert.equal(cashRead.status,200);const cashResult=await cashRead.json();assert.equal(cashResult.shift.openingAmount,250.50);assert.equal(cashResult.realCashEnabled,false);
+  const duplicateOpen=await ciApi('/erp/cash/open',{synthetic:true,operation:randomUUID(),amount:100});assert.equal(duplicateOpen.status,409);
+  await page.locator('#cash-close').click();await page.locator('#cash-open-dialog').click();await page.locator('#cash-shift-view').waitFor();
+  assert.equal(await page.locator('#cash-opening-value').textContent(),'L 250.50');await page.locator('#cash-close').click();
+  assert.equal(await page.locator('#finance-cash-balance').textContent(),'No conciliado');
   await page.locator('#finance-close').click();assert.equal(await page.locator('#finance-sales-total').textContent(),'—');
   await fetch(base+'/auth/logout',{method:'POST',headers:ciHeaders});
   await page.getByRole('button',{name:'Cerrar sesión'}).click();

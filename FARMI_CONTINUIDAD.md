@@ -1,3 +1,9 @@
+## Farmi Native — fase N03.10c.2, interfaz de apertura de caja ficticia (14 diciembre 2026)
+
+- CI 49390622693 falló SQLSTATE 22023: Invoice number is required, fixture financiero omitió invoiceNumber. Se agregan números ficticios únicos sin modificar triggers ni validadores. CI 49390941857 y 49391211277 en curso al consultar. Ventana Finanzas → Caja piloto: consulta turno vigente, saldo inicial con centavos, confirmación de datos ficticios, UUID de operación, recuperación por consulta ante resultado incierto, bloqueo doble apertura y reapertura de ventana mostrando turno. No integra dinero real ni altera resumen de caja no conciliada. Edge verifica apertura L250.50, duplicado 409, recuperación y separación de caja real; nueva CI pendiente. Siguiente movimientos y arqueo. Producción, Testing y piloto Docker intactos.
+
+---
+
 ## Farmi Native — fase N03.10c.1, apertura de caja piloto (14 diciembre 2026)
 
 - CI auditoría 49389964809 y 49390242192 aprobadas; Finanzas 49390622693/49390941857 en ejecución al consultar. Módulo privado de turnos de caja ficticia, cuenta administrador, importe inicial en centavos incluso cero, UUID de operación, revisión y fecha; bloqueo transaccional por cuenta e índice único de caja abierta. Reintento idéntico recupera turno, distinto importe o segunda apertura rechazada. HTTP local requiere synthetic:true; lectura de turno actual. Sin afectar ERP, ventas, inventario, caja real ni cuentas bancarias. Pruebas SQL de permisos, idempotencia, apertura cero, aislamiento y rollback. CI nueva pendiente, interfaz apertura y movimientos/cierre pendientes. Producción, Testing y piloto Docker intactos.

@@ -5,11 +5,11 @@ begin
  insert into auth.users(id,email,raw_app_meta_data) values(a,'native-finance@users.farmi.invalid','{"farmi_active":true,"farmi_role":"Administrador"}'),(b,'native-finance-other@users.farmi.invalid','{"farmi_active":true,"farmi_role":"Administrador"}');
  insert into farmi_native_auth.credentials(user_id,password_hash) values(a,h),(b,h);
  original:=jsonb_build_object('sales',jsonb_build_array(
- jsonb_build_object('id',1,'nativeTrial',true,'total',115,'taxTotal',15,'payment','Efectivo','date',today::text),
- jsonb_build_object('id',2,'nativeTrial',true,'total',50,'taxTotal',0,'payment','Transferencia','date',today::text),
- jsonb_build_object('id',3,'nativeTrial',true,'total',999,'payment','Efectivo','date',(today-2)::text),
- jsonb_build_object('id',4,'total',900,'payment','Efectivo','date',today::text),
- jsonb_build_object('id',5,'nativeTrial',true,'status','Anulada','total',500,'payment','Efectivo','date',today::text)),
+ jsonb_build_object('id',1,'invoiceNumber','FINANCE-FIXTURE-00000001','nativeTrial',true,'total',115,'taxTotal',15,'payment','Efectivo','date',today::text),
+ jsonb_build_object('id',2,'invoiceNumber','FINANCE-FIXTURE-00000002','nativeTrial',true,'total',50,'taxTotal',0,'payment','Transferencia','date',today::text),
+ jsonb_build_object('id',3,'invoiceNumber','FINANCE-FIXTURE-00000003','nativeTrial',true,'total',999,'payment','Efectivo','date',(today-2)::text),
+ jsonb_build_object('id',4,'invoiceNumber','FINANCE-FIXTURE-00000004','total',900,'payment','Efectivo','date',today::text),
+ jsonb_build_object('id',5,'invoiceNumber','FINANCE-FIXTURE-00000005','nativeTrial',true,'status','Anulada','total',500,'payment','Efectivo','date',today::text)),
  'purchases',jsonb_build_array(jsonb_build_object('id',1,'total',40,'paymentMethod','Efectivo','date',today::text),jsonb_build_object('id',2,'total',80,'paymentMethod','Crédito','date',today::text)),
  'payables',jsonb_build_array(jsonb_build_object('id',1,'total',80,'paid',20,'dueDate',(today-1)::text),jsonb_build_object('id',2,'total',100,'paid',0,'dueDate',(today+5)::text),jsonb_build_object('id',3,'total',10,'paid',10,'dueDate',(today-1)::text)));
  insert into public.erp_state(user_id,state) values(a,original),(b,'{}');
