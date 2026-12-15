@@ -1,3 +1,11 @@
+## Fase 78 — diagnóstico local de impresión por etapas (15 diciembre 2026)
+
+- Fase 77: build 49583216036 job 152680079149 completado success, incluidos npm test y compilación. Seguridad y navegador aún en ejecución en consulta inicial; fase 76 seguridad 49582839319 success.
+- c226536 mide conexión/resolución de cola y autorización QZ, medición térmica concurrente y duración hasta resolución del envío; 997e740 propaga diagnóstico opcional y tiempo de generar HTML; b30e2b1 muestra cifras locales en POS únicamente tras resolución satisfactoria de QZ, sin telemetría ni almacenamiento de información comercial. Las duraciones concurrentes no son aditivas y la resolución QZ no confirma papel físico. Sin alterar la cola de ventas, diseño, copias, márgenes ni reintentos. 7626da1 y 2ee149f añaden pruebas simuladas de temporización, rechazo sin reenvío, medición concurrente y dimensiones. CI pendiente, sin cifras de impresora física ni mejora de latencia demostrada.
+- Siguiente: validar CI y preparar protocolo de medición operativa con datos sintéticos, incluyendo cobro e impresión física en entorno independiente. Recuperación real y medio externo siguen pendientes; sin activación SAR ni despliegue. Producción, Testing y Farmi Native intactos.
+
+---
+
 ## Fase 77 — cancelación y limpieza de preparación térmica (15 diciembre 2026)
 
 - Fase 76: build 49582839326 job 152678699408 completado success, incluyendo npm test y compilación; seguridad y navegador aún en ejecución en consulta inicial. Fase 75 seguridad 49582398115 success.
