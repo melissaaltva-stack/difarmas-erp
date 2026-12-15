@@ -1,3 +1,11 @@
+## Fase 77 — cancelación y limpieza de preparación térmica (15 diciembre 2026)
+
+- Fase 76: build 49582839326 job 152678699408 completado success, incluyendo npm test y compilación; seguridad y navegador aún en ejecución en consulta inicial. Fase 75 seguridad 49582398115 success.
+- f3ab779 valida formato térmico antes de crear iframe, permite cancelación con AbortSignal y limpia temporizador, evento y documento incluso ante fallo de montaje. 765bbc6 cancela medición pendiente si falla conexión QZ; mantiene preparación y conexión en paralelo, medición real y espera de fuentes/imágenes. c583c2e añade cuatro pruebas simuladas de geometría, formato inválido/cancelación previa, cancelación durante decodificación y fallo de montaje. CI pendiente. No cambia papel, márgenes, impresora ni datos fiscales, no mide mejora de latencia exitosa ni prueba impresión física.
+- Siguiente: validar CI y revisar diagnóstico de tiempos QZ, con recuperación real independiente, almacenamiento externo y pruebas operativas pendientes. Sin activación SAR ni despliegue. Producción, Testing y Farmi Native intactos.
+
+---
+
 ## Fase 76 — coordinación de conexiones QZ Tray (15 diciembre 2026)
 
 - Fase 75: build 49582397774 job 152677101247 completado success (compilación y pruebas unitarias). Seguridad y navegador aún en ejecución en consulta inicial; fase 74 seguridad 49582078479 success.
