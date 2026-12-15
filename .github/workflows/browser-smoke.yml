@@ -10,6 +10,8 @@ jobs:
   chromium:
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    env:
+      VITE_FARMI_INVENTORY_LOSSES: ${{ github.ref == 'refs/heads/feat/inventory-losses-qa' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -33,6 +35,11 @@ jobs:
       - name: Operational POS acceptance on synthetic browser fixtures
         if: github.ref == 'refs/heads/feat/qa-farmi-81-revalidation'
         run: npm run test:browser -- --grep 'operational POS synthetic acceptance|authenticated simulated POS waits for confirmation|rejected simulated POS keeps cart'
+        env:
+          VERCEL: '1'
+      - name: Inventory loss registration with synthetic data
+        if: github.ref == 'refs/heads/feat/inventory-losses-qa'
+        run: npm run test:browser -- --grep 'inventory loss registration'
         env:
           VERCEL: '1'
       - run: npm run test:browser

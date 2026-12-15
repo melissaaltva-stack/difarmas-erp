@@ -715,6 +715,47 @@ test.describe('operational POS synthetic acceptance',()=>{
   }finally{backend.release();}
  });
 });
+test.describe('inventory loss registration',()=>{
+ test.skip(process.env.VITE_FARMI_INVENTORY_LOSSES!=='true','Experimental inventory losses only on isolated synthetic CI');
+ test('authorizes an expired lot loss once, with exact cost and persisted history',async({page})=>{
+  const expired={...product,expiry:'2020-01-01',lot:'CI-EXPIRED'};
+  const lot={id:'CI-EXPIRED',productId:product.id,lotCode:'CI-EXPIRED',expiry:expired.expiry,receivedAt:'2019-01-01',supplier:'CI',unitCost:7.25,quantityReceived:5,quantityRemaining:5,sourceReference:'CI',opening:true};
+  const fixture=structuredClone({...empty,products:[expired],inventoryLots:[lot],lotKardex:[],fefoProductIds:[product.id]});
+  const backend=await setup(page,{fixture,persistFixture:true});
+  const openLosses=async()=>{await page.locator('.sidebar').getByRole('button',{name:'Inventario',exact:true}).click();await page.getByRole('tab',{name:/Pérdidas y bajas/}).click();};
+  try{
+   await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();await openLosses();
+   await page.getByRole('button',{name:'Registrar pérdida',exact:true}).click();
+   const dialog=page.getByRole('dialog',{name:'Registrar pérdida',exact:true});
+   await dialog.getByLabel('Producto',{exact:true}).selectOption(String(product.id));
+   await dialog.getByLabel('Lote',{exact:true}).selectOption(lot.id);
+   await dialog.getByLabel('Observaciones',{exact:true}).fill('Prueba sintética de vencimiento');
+   const quantity=dialog.getByLabel('Cantidad en unidades base',{exact:true}),authorize=dialog.getByRole('button',{name:'Autorizar baja',exact:true});
+   await quantity.fill('6');await expect(authorize).toBeDisabled();expect(backend.commits()).toBe(0);
+   await quantity.fill('2');await expect(authorize).toBeEnabled();
+   page.once('dialog',d=>d.dismiss());await authorize.click();expect(backend.commits()).toBe(0);
+   page.once('dialog',d=>d.accept());await authorize.click();await expect.poll(backend.commits).toBe(1);
+   await expect(dialog.getByRole('button',{name:'Confirmando…',exact:true})).toBeDisabled();
+   expect(fixture.products[0].stock).toBe(5);
+   backend.release();await expect(dialog).toHaveCount(0);
+   expect(fixture.products[0].stock).toBe(3);expect(fixture.inventoryLots[0].quantityRemaining).toBe(3);
+   expect(fixture.inventoryMovements).toHaveLength(1);expect(fixture.inventoryMovements[0].loss).toMatchObject({reason:'Vencimiento',totalCost:14.5,lotId:lot.id});
+   expect(fixture.lotKardex).toHaveLength(1);expect(fixture.lotKardex[0]).toMatchObject({stockBefore:5,stockAfter:3,unitCost:7.25});
+   expect(fixture.sales).toEqual([]);expect(fixture.expenses).toEqual([]);
+   await expect(page.getByRole('row').filter({hasText:'Prueba sintética de vencimiento'})).toHaveCount(1);
+   await page.reload();await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();await openLosses();
+   await expect(page.getByRole('row').filter({hasText:'Prueba sintética de vencimiento'})).toHaveCount(1);
+   expect(backend.commits()).toBe(1);
+  }finally{backend.release();}
+ });
+ test('read-only session cannot authorize a loss',async({page})=>{
+  const backend=await setup(page,{readOnly:true,fixture:structuredClone(empty)});backend.release();
+  await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+  await page.locator('.sidebar').getByRole('button',{name:'Inventario',exact:true}).click();
+  await page.getByRole('tab',{name:/Pérdidas y bajas/}).click();
+  await expect(page.getByRole('button',{name:'Registrar pérdida',exact:true})).toBeDisabled();expect(backend.commits()).toBe(0);
+ });
+});
 async function enterPurchase(page,{submit=true,expiry='2099-12-31'}={}){
  await page.goto('/');
  await expect(page.locator('.topbar')).toBeVisible();
