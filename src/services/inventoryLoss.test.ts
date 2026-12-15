@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest';
 import type {Product,InventoryLot} from '../domain/types';
-import {prepareInventoryLoss,inventoryLossRows,type InventoryLossInput} from './inventoryLoss';
+import {prepareInventoryLoss,inventoryLossRows,findLossProducts,lossProductIssue,type InventoryLossInput} from './inventoryLoss';
 const p:Product={id:1,code:'CI-1',name:'Medicamento ficticio',category:'Medicamentos',laboratory:'CI',presentation:'Unidad',cost:10,retail:20,wholesale:15,stock:5,minStock:1,lot:'L1',expiry:'2025-01-01',supplier:'CI'};
 const l:InventoryLot={id:'lot1',productId:1,lotCode:'L1',expiry:'2025-01-01',receivedAt:'2024-01-01',supplier:'CI',unitCost:7.25,quantityReceived:5,quantityRemaining:5,sourceReference:'CI',opening:true};
 const ctx={products:[p],lots:[l],fefoIds:[1],movements:[],reservedIds:[],transferIds:[],actorId:'ci-admin',now:new Date(2026,11,15,12),nextMovementId:()=>42};
@@ -40,5 +40,25 @@ describe('inventory loss',()=>{
   expect(prepareInventoryLoss(input,{...ctx,products:[{...p,itemType:'Servicio'}]}).ok).toBe(false);
   expect(prepareInventoryLoss(input,{...ctx,reservedIds:[1]}).ok).toBe(false);
   expect(prepareInventoryLoss(input,{...ctx,transferIds:[1]}).ok).toBe(false);
+ });
+});
+
+describe('inventory loss product search',()=>{
+ it('searches all catalog rows, accents, terms in any order and product presentations',()=>{
+  const others=Array.from({length:150},(_,i)=>({...p,id:i+100,code:'OTHER-'+i,name:'Otro producto '+i}));
+  const target={...p,id:999,code:'001-ABC',name:'Ácido fólico',presentation:'Caja de 30 tabletas',laboratory:'Laboratorio CI'};
+  const catalog=[...others,target];
+  expect(findLossProducts(catalog,'')).toHaveLength(151);
+  expect(findLossProducts(catalog,'folico acido').map(x=>x.id)).toEqual([999]);
+  expect(findLossProducts(catalog,'001-abc').map(x=>x.id)).toEqual([999]);
+  expect(findLossProducts(catalog,'folico tabletas').map(x=>x.id)).toEqual([999]);
+ });
+ it('keeps unavailable products discoverable but gives explicit blocking reasons',()=>{
+  const zero={...p,stock:0},archived={...p,id:2,archivedAt:'2026-01-01'},service={...p,id:3,itemType:'Servicio' as const};
+  expect(findLossProducts([zero,archived,service],'Medicamento')).toHaveLength(3);
+  expect(lossProductIssue(zero)).toContain('Sin existencias');
+  expect(lossProductIssue(archived)).toContain('archivado');
+  expect(lossProductIssue(service)).toContain('Servicio');
+  expect(lossProductIssue(p)).toBe('');
  });
 });

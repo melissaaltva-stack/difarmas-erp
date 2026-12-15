@@ -1,3 +1,10 @@
+## Pérdidas — búsqueda completa del catálogo (15 diciembre 2026)
+
+- Preview 572f5f0 READY dpl_8d9Pe6k27cC8dhu3Hf5aXRuZc5cw. Usuario informa producto no aparece. Causa posible confirmada en código: límite de 100 coincidencias, búsqueda sensible a tildes y exclusión silenciosa de stock cero/archivados/servicios. Se elimina el truncamiento global mediante paginación de 50; búsqueda por términos, código, nombre, lote, presentación, laboratorio y otros campos, con explicación visible de impedimentos y sin permitir bajar stock cero. Se agregan pruebas unitarias y de navegador con más de 100 productos. Pendiente CI y nuevo preview. No se conoce el producto específico ni se ha accedido a sus datos.
+- Se conserva simulación sin persistencia en Testing; el despliegue previo superó job losses-simulation 49603691479 y build 49603691535. Ninguna escritura a Supabase, ni cambio en Producción o Native.
+
+---
+
 ## Pérdidas — validación de Testing sin escrituras (15 diciembre 2026)
 
 - d5e417b se incorporó por avance directo a feat/qa-farmi-81-revalidation. Build 49603337424 success; ejecución 49603147065 etapa dirigida Inventory loss registration with synthetic data success (dos casos); suite general en ejecución. Vercel flag VITE_FARMI_INVENTORY_LOSSES=true exclusivamente preview de QA, URL pública de esa rama verificada hacia Farmi-testing. Solicitud anterior de despliegue rechazada por límite diario Vercel Hobby HTTP 402 api-deployments-free-per-day; no hay preview READY de d5e417b al consultar. No se repite una solicitud rechazada por cuota ni se altera plan o facturación.

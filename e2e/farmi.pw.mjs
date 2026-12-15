@@ -775,6 +775,26 @@ test.describe('inventory loss registration',()=>{
   await expect(page.getByText('No hay pérdidas registradas para estos filtros.')).toBeVisible();
   expect(backend.commits()).toBe(0);expect(fixture).toEqual(original);
  });
+ test('searches the complete catalog and explains zero stock in the loss dialog',async({page})=>{
+  const extras=Array.from({length:130},(_,i)=>({...product,id:1000+i,code:'CI-EXTRA-'+i,name:'Producto adicional '+i}));
+  const target={...product,id:2000,code:'CI-ACIDO-123',name:'Ácido fólico de prueba',stock:0};
+  const fixture=structuredClone({...empty,products:[...extras,target]});
+  const backend=await setup(page,{fixture,persistFixture:true});backend.release();
+  await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+  await page.locator('.sidebar').getByRole('button',{name:'Inventario',exact:true}).click();
+  await page.getByRole('tab',{name:/Pérdidas y bajas/}).click();
+  await page.getByRole('button',{name:'Registrar pérdida',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Registrar pérdida',exact:true});
+  await expect(dialog.getByText(/131 productos encontrados/)).toBeVisible();
+  await dialog.getByLabel('Buscar producto para baja',{exact:true}).fill('folico acido');
+  await expect(dialog.getByText(/1 productos encontrados/)).toBeVisible();
+  await dialog.getByLabel('Producto',{exact:true}).selectOption(String(target.id));
+  await expect(dialog.getByRole('alert')).toContainText('Sin existencias');
+  await expect(dialog.getByRole('button',{name:/^(Simular baja|Autorizar baja)$/})).toBeDisabled();
+  await dialog.getByLabel('Buscar producto para baja',{exact:true}).fill('CI-ACIDO-123');
+  await expect(dialog.getByText(/1 productos encontrados/)).toBeVisible();
+  expect(backend.commits()).toBe(0);
+ });
  test('read-only session cannot authorize a loss',async({page})=>{
   const backend=await setup(page,{readOnly:true,fixture:structuredClone(empty)});backend.release();
   await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
