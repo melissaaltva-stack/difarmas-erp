@@ -1,0 +1,84 @@
+\set ON_ERROR_STOP on
+-- CI ONLY. Pre-fiscal V1 subset, with synthetic owners already in the target.
+do $restore$
+begin
+ if current_database() <> 'farmi_v1_encrypted_target' then raise exception 'Disposable V1 target required';end if;
+ if to_regclass('private.farmi_fiscal_runtime') is not null then raise exception 'Expected pre-fiscal target';end if;
+ if exists(select 1 from private.farmi_invoice_registry where sale_id='99701002') then raise exception 'V1 target already contains test sale';end if;
+end $restore$;
+create temp table fiscal_restore_input(payload jsonb not null,checksum text not null);
+\copy fiscal_restore_input(payload,checksum) from '/tmp/farmi-v1-encrypted-fixture.csv' with (format csv)
+do $restore$
+declare p jsonb; digest_value text; owner_count bigint; workspace record; prior_returns jsonb; target_returns jsonb; return_row jsonb; return_index integer;
+begin
+ if (select count(*) from pg_temp.fiscal_restore_input)<>1 then raise exception 'Exactly one V1 backup expected';end if;
+ select payload,checksum into p,digest_value from pg_temp.fiscal_restore_input;
+ if p->>'format' is distinct from 'farmi-logical-backup-v1' or digest_value is distinct from encode(extensions.digest(convert_to(p::text,'UTF8'),'sha256'),'hex') then raise exception 'Invalid V1 backup format or checksum';end if;
+ if exists(select 1 from unnest(array['erp_state','shared_inventory','account_workspaces','invoice_registry','inventory_audit','commercial_audit','collection_receipts','hr_employees','hr_attendance','hr_leave_requests','account_roles']) k(key) where jsonb_typeof(p->k.key) is distinct from 'array') then raise exception 'V1 manifest incomplete';end if;
+ if not exists(select 1 from jsonb_array_elements(p->'invoice_registry') x where x->>'sale_id'='99701002') then raise exception 'Expected synthetic sale';end if;
+ -- Preserve baseline registry rows. Do not ignore a conflicting row:
+ -- compare complete row sets after insert, and fail the whole transaction.
+ insert into private.farmi_invoice_registry
+ select * from jsonb_populate_recordset(null::private.farmi_invoice_registry,p->'invoice_registry')
+ on conflict do nothing;
+ if (select count(*) from private.farmi_invoice_registry)<>jsonb_array_length(p->'invoice_registry') or exists(
+  select to_jsonb(t) from private.farmi_invoice_registry t except select x from jsonb_array_elements(p->'invoice_registry') x
+ ) then raise exception 'Registry conflict or incomplete recovery';end if;
+ -- Restore the commercial state BEFORE the fiscal guard becomes active.
+ -- Only the already-existing disposable test identities are allowed here.
+ -- Do not import passwords, sessions, real accounts, or external objects.
+ if jsonb_typeof(p->'erp_state') is distinct from 'array' or jsonb_typeof(p->'shared_inventory') is distinct from 'array' or jsonb_typeof(p->'account_roles') is distinct from 'array' then raise exception 'Commercial backup sections missing';end if;
+ if jsonb_array_length(p->'shared_inventory')<>1 then raise exception 'Expected one shared inventory';end if;
+ select count(*) into owner_count from jsonb_populate_recordset(null::public.erp_state,p->'erp_state') e join auth.users u on u.id=e.user_id;
+ if owner_count<>jsonb_array_length(p->'erp_state') or owner_count<>(select count(*) from public.erp_state) then raise exception 'Synthetic owner mapping mismatch';end if;
+ -- The return-line trigger deliberately checks OLD.sales and the previous
+ -- adjustment history. Restore original sales first, then append each
+ -- synthetic return in its recorded array order. Never disable a trigger.
+ for workspace in select * from jsonb_populate_recordset(null::public.erp_state,p->'erp_state') loop
+  select coalesce(e.state->'saleAdjustments','[]') into prior_returns from public.erp_state e where e.user_id=workspace.user_id;
+  target_returns:=coalesce(workspace.state->'saleAdjustments','[]');
+  if jsonb_typeof(prior_returns) is distinct from 'array' or jsonb_typeof(target_returns) is distinct from 'array' or jsonb_array_length(prior_returns)>jsonb_array_length(target_returns) then raise exception 'Unexpected synthetic return history';end if;
+  for return_index in 0..jsonb_array_length(prior_returns)-1 loop
+   if prior_returns->return_index is distinct from target_returns->return_index then raise exception 'Synthetic baseline return history differs';end if;
+  end loop;
+  update public.erp_state e set state=jsonb_set(workspace.state,'{saleAdjustments}',prior_returns),updated_at=workspace.updated_at where e.user_id=workspace.user_id;
+  for return_index in jsonb_array_length(prior_returns)..jsonb_array_length(target_returns)-1 loop
+   return_row:=target_returns->return_index;
+   prior_returns:=prior_returns||jsonb_build_array(return_row);
+   update public.erp_state e set state=jsonb_set(e.state,'{saleAdjustments}',prior_returns),updated_at=workspace.updated_at where e.user_id=workspace.user_id;
+  end loop;
+  -- Preserve the exact source representation even for a missing empty key.
+  update public.erp_state e set state=workspace.state,updated_at=workspace.updated_at where e.user_id=workspace.user_id;
+ end loop;
+ update private.farmi_shared_inventory i set state=b.state,revision=b.revision,updated_at=b.updated_at
+ from jsonb_populate_recordset(null::private.farmi_shared_inventory,p->'shared_inventory') b where i.singleton=b.singleton;
+ if (select count(*) from public.erp_state)<>jsonb_array_length(p->'erp_state') or exists(select to_jsonb(e) from public.erp_state e except select x from jsonb_array_elements(p->'erp_state') x) or exists(select x from jsonb_array_elements(p->'erp_state') x except select to_jsonb(e) from public.erp_state e) then raise exception 'Commercial snapshot recovery mismatch';end if;
+ if (select count(*) from private.farmi_shared_inventory)<>1 or exists(select to_jsonb(i) from private.farmi_shared_inventory i except select x from jsonb_array_elements(p->'shared_inventory') x) then raise exception 'Shared inventory recovery mismatch';end if;
+ -- Preserve exact registry rows despite the normal registry trigger on ERP writes.
+ if (select count(*) from private.farmi_invoice_registry)<>jsonb_array_length(p->'invoice_registry') or exists(select to_jsonb(t) from private.farmi_invoice_registry t except select x from jsonb_array_elements(p->'invoice_registry') x) then raise exception 'Commercial recovery changed registered numbers';end if;
+ -- Rebuild ERP roles for the existing synthetic accounts, not Supabase Auth.
+ update auth.users u set raw_app_meta_data=coalesce(u.raw_app_meta_data,'{}'::jsonb)||jsonb_build_object('farmi_role',x->'role','farmi_active',x->'active','farmi_permissions',coalesce(x->'permissions','[]'::jsonb))
+ from jsonb_array_elements(p->'account_roles') x where u.id::text=x->>'id';
+
+ -- Check the restored metadata without recovering secrets or sessions.
+ if exists(select 1 from jsonb_array_elements(p->'account_roles') x left join auth.users u on u.id::text=x->>'id'
+  where u.id is null or u.raw_app_meta_data->'farmi_role' is distinct from x->'role' or u.raw_app_meta_data->'farmi_active' is distinct from x->'active'
+   or coalesce(u.raw_app_meta_data->'farmi_permissions','null'::jsonb) is distinct from coalesce(x->'permissions','null'::jsonb)) then raise exception 'V1 role recovery mismatch';end if;
+ if not exists(select 1 from private.farmi_invoice_registry where sale_id='99701002') then raise exception 'Synthetic sale registry missing';end if;
+end $restore$;
+do $access$
+declare r jsonb;
+begin
+ perform set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111"}',true);
+ execute 'set local role authenticated';
+ r:=public.farmi_shared_inventory_read();
+ if not exists(select 1 from jsonb_array_elements(r->'state'->'sales') x where x->>'id'='99701002') then raise exception 'Recovered sale not readable by owner';end if;
+ if not exists(select 1 from jsonb_array_elements(r->'state'->'products') x where x->>'id'='99701001' and x->>'stock'='3') then raise exception 'Recovered stock not readable';end if;
+ execute 'reset role';
+ perform set_config('request.jwt.claims','{"sub":"22222222-2222-4222-8222-222222222222"}',true);
+ execute 'set local role authenticated';
+ r:=public.farmi_shared_inventory_read();
+ if exists(select 1 from jsonb_array_elements(r->'state'->'sales') x where x->>'id'='99701002') then raise exception 'Recovered sale leaked across accounts';end if;
+ execute 'reset role';
+end $access$;
+select 'V1 commercial subset restored; exact state, registry and access verified' as result;
