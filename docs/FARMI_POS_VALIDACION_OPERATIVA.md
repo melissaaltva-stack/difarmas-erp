@@ -49,3 +49,27 @@ Para comparar, usar la mediana de muestras calientes exitosas por ruta, versión
 Todos los casos funcionales aplicables deben tener evidencia y aprobación; cualquier duplicado, pérdida de inventario, impresión sin confirmación o cruce de sesión bloquea promoción. Umbral de velocidad pendiente de acordar tras mediciones; no aprobar por una cifra inventada. No activar fiscal SAR por superar estas pruebas. La recuperación de respaldo real independiente y las demás puertas de seguridad siguen siendo requisitos separados.
 
 El operador conserva localmente las evidencias. Solo compartir tiempos agregados, revisión, resultado y errores no sensibles. No adjuntar respaldos comerciales ni capturas con información real. 
+
+
+## Fase 81 — trazabilidad de evidencia automatizada (15 diciembre 2026)
+
+Revisión base 532a177: [compilación y pruebas unitarias](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49585235881) y [seguridad PostgreSQL](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49585235787) completadas con éxito. [Etapa dirigida POS](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49585235867) completada con éxito; suite general de navegador en ejecución al consultar. La matriz inicial conserva sus estados de aceptación operativa: ninguna prueba física se ejecutó. No confundir cobertura parcial con aceptación integral.
+
+| ID | Evidencia automatizada | Pendiente operativo |
+|---|---|---|
+| O01 | Navegador simulado: venta única, stock, impresión interceptada; SQL POS fiscal sintético | Impresión y servidor real aislado |
+| O02 | Formato carta y reimpresión en navegador; formato unitario | Venta por transferencia y salida física |
+| O03 | Navegador: doble activación con confirmación retenida, un único guardado y movimiento | Concurrencia real de cliente y servidor |
+| O04 | Navegador: rechazo de escritura sin imprimir, bloqueo de confirmación | Interrupción real de red y recuperación |
+| O05 | Navegador: persistencia simulada con respuesta 503, sin imprimir ni reenviar; prueba unitaria de revisión incierta | Recarga y reconciliación operativa |
+| O06 | QZ unitario: fallo de conexión o respuesta incierta sin reenvío | Fallo QZ en flujo completo tras venta real aislada |
+| O07 | Nueva prueba 2ebfe85: cola ausente desde preparación, no usa predeterminada ni envía; CI pendiente | Desconexión tras precalentamiento, hardware |
+| O08 | Nueva prueba 342e134: reimpresión de factura POS existente desde historial sin escrituras; CI pendiente | Impresión física y autorización histórica integral |
+| O09 | Unitarias de fiscalPrintPreparation: cambio de usuario antes y después de consulta | Transición real de sesión hasta despacho |
+| O10 | SQL sale_pricing_integrity: validación de importes/impuestos y venta válida; diseño unitario | Flujo completo estándar gravado |
+| O11 | SQL fefo_integrity y planificador POS unitario: control de lotes y exclusión delta simple | Flujo completo FEFO en navegador con servidor real |
+| O12 | SQL staged_fiscal_optimized_routes: rango compartido agotado en ambas rutas, datos sintéticos | Validación de mensajes y bloqueo en ambos módulos con servidor real |
+| O13 | Unitarias de thermalPage y printLayout: geometría, imágenes y formato | Papel físico con texto largo y logo |
+| O14 | Unitarias mixedPaymentService: pagos y cambio, rechazo de asignación inválida | Venta mixta y crédito completas, cuenta por cobrar y stock |
+
+El registro de mediciones permanece vacío; ninguna latencia física se presume. Las pruebas nuevas O07/O08 no se consideran aprobadas hasta comprobar CI. No se autoriza liberación ni emisión fiscal.
