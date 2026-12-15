@@ -1,3 +1,11 @@
+## Fase 66 — recuperación de once secciones V1 aprobada y conciliación financiera (15 diciembre 2026)
+
+- Fase 65: build 49576320743 aprobado; etapa V1 de seguridad 49576320638 job 152655259831 completada success, incluyendo once secciones, preservación de auditoría histórica y reintento de cobro idempotente. Suite completa y navegador aún en ejecución al consultar. No se confunde recuperación del formato lógico con paridad del esquema real, Auth/Storage o recuperación operativa.
+- ee4cc8b incorpora comparación de informes financieros de origen y destino, en transacciones de solo lectura y con permisos de administrador, mediante huella SHA-256 de resumen mensual, caja, contabilidad, mayor y cuenta por cobrar. Comprueba cobros sintéticos de 100 liquidados en dos recibos, asiento equilibrado de 12.35, y denegación de informes al vendedor. 5765a0a integra el asiento por la ruta ERP autorizada y compara huellas después de recuperación V1 cifrada. CI pendiente; coincidencia de informes preserva alertas existentes, no certifica que las cifras originales estén conciliadas. 
+- Sigue bloqueada recuperación real por falta de confirmación de descarga y medio independiente. No se activa fiscal, no se cambian retención/cuotas ni datos reales. Producción, Testing y Farmi Native permanecen intactos.
+
+---
+
 ## Fase 65 — recibos de cobro e historial de auditoría en recuperación V1 (15 diciembre 2026)
 
 - Fase 64: build 49572393522, seguridad 49572393970 (job 152641163565, incluida recuperación V1 ampliada) y navegador 49572393379 completados success. Ocho de once secciones V1 probadas con datos sintéticos.
