@@ -1,3 +1,11 @@
+## Fase 89 — cierre de pestaña durante guardado de venta (15 diciembre 2026)
+
+- Fase 88: build 49599926154 y seguridad 49599926046 success. Browser smoke 49599926057, etapa dirigida Operational POS acceptance on synthetic browser fixtures success; suite general todavía en ejecución al consultar. Evidencia sintética, no operación física ni servidor real.
+- 5d2250b amplía exclusivamente e2e/farmi.pw.mjs: dos casos O05 (POS y estándar) cierran la página con solicitud de venta detenida en servidor simulado, liberan la solicitud para persistir una sola venta sin acuse, abren otra página del mismo contexto de navegador y revisan bloqueo, historial, cancelación/descarte explícito, una numeración, un movimiento, stock 5→4, ausencia de nueva escritura e impresión. Fixture de ruta por contexto opcional, sin alterar los casos existentes. CI navegador 49600432448 y seguridad 49600432564 en cola al consultar; no declarar aprobados los dos casos hasta resultados.
+- Límites: cierre de pestaña con almacenamiento del mismo contexto, no cierre completo del proceso ni reinicio del equipo, no servidor real. No prueba respuesta tardía posterior al descarte si el servidor aún no ha confirmado, ni protección central entre módulos, pestañas o equipos. Siguiente: validar CI, cubrir cierre con venta no persistida y revisión con solicitud todavía en vuelo, revisar O06 fallo QZ posterior al guardado y diseñar reconciliación/idempotencia transaccional central. Recuperación real independiente, medio externo e impresión física pendientes. Sin activación SAR ni despliegue; no se modificaron Producción, Testing ni Farmi Native.
+
+---
+
 ## Fase 88 — protección persistente en facturación estándar (15 diciembre 2026)
 
 - Fase 87: build 49598498273 y seguridad 49598498332 completadas success; Browser smoke 49598498205 etapa dirigida POS success, suite general aún en ejecución en consulta inicial. Fase 86 navegador general 49597773927 success. Bloqueo local POS, recuperación desde historial y descarte revisado aprobados en pruebas sintéticas.
