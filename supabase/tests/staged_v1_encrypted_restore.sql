@@ -65,6 +65,19 @@ begin
   where u.id is null or u.raw_app_meta_data->'farmi_role' is distinct from x->'role' or u.raw_app_meta_data->'farmi_active' is distinct from x->'active'
    or coalesce(u.raw_app_meta_data->'farmi_permissions','null'::jsonb) is distinct from coalesce(x->'permissions','null'::jsonb)) then raise exception 'V1 role recovery mismatch';end if;
  if not exists(select 1 from private.farmi_invoice_registry where sale_id='99701002') then raise exception 'Synthetic sale registry missing';end if;
+
+ -- Restore the complementary sections, preserving primary keys and timestamps.
+ -- No UPDATE of pre-existing rows: conflicts must match exactly or abort.
+ insert into public.farmi_account_workspaces select * from jsonb_populate_recordset(null::public.farmi_account_workspaces,p->'account_workspaces') on conflict do nothing;
+ insert into public.hr_employees select * from jsonb_populate_recordset(null::public.hr_employees,p->'hr_employees') on conflict do nothing;
+ insert into public.hr_attendance select * from jsonb_populate_recordset(null::public.hr_attendance,p->'hr_attendance') on conflict do nothing;
+ insert into public.hr_leave_requests select * from jsonb_populate_recordset(null::public.hr_leave_requests,p->'hr_leave_requests') on conflict do nothing;
+ if not exists(select 1 from public.hr_employees where id='restore-v1-employee') or not exists(select 1 from public.hr_attendance where id='restore-v1-attendance') or not exists(select 1 from public.hr_leave_requests where id='restore-v1-leave') or not exists(select 1 from public.farmi_account_workspaces where payload->>'fixture'='v1-sales-social') then raise exception 'Complementary fixture missing';end if;
+ if (select count(*) from public.farmi_account_workspaces)<>jsonb_array_length(p->'account_workspaces') or exists(select to_jsonb(t) from public.farmi_account_workspaces t except all select x from jsonb_array_elements(p->'account_workspaces') x) or exists(select x from jsonb_array_elements(p->'account_workspaces') x except all select to_jsonb(t) from public.farmi_account_workspaces t) then raise exception 'V1 account_workspaces recovery mismatch';end if;
+ if (select count(*) from public.hr_employees)<>jsonb_array_length(p->'hr_employees') or exists(select to_jsonb(t) from public.hr_employees t except all select x from jsonb_array_elements(p->'hr_employees') x) or exists(select x from jsonb_array_elements(p->'hr_employees') x except all select to_jsonb(t) from public.hr_employees t) then raise exception 'V1 hr_employees recovery mismatch';end if;
+ if (select count(*) from public.hr_attendance)<>jsonb_array_length(p->'hr_attendance') or exists(select to_jsonb(t) from public.hr_attendance t except all select x from jsonb_array_elements(p->'hr_attendance') x) or exists(select x from jsonb_array_elements(p->'hr_attendance') x except all select to_jsonb(t) from public.hr_attendance t) then raise exception 'V1 hr_attendance recovery mismatch';end if;
+ if (select count(*) from public.hr_leave_requests)<>jsonb_array_length(p->'hr_leave_requests') or exists(select to_jsonb(t) from public.hr_leave_requests t except all select x from jsonb_array_elements(p->'hr_leave_requests') x) or exists(select x from jsonb_array_elements(p->'hr_leave_requests') x except all select to_jsonb(t) from public.hr_leave_requests t) then raise exception 'V1 hr_leave_requests recovery mismatch';end if;
+
 end $restore$;
 do $access$
 declare r jsonb;
@@ -74,11 +87,17 @@ begin
  r:=public.farmi_shared_inventory_read();
  if not exists(select 1 from jsonb_array_elements(r->'state'->'sales') x where x->>'id'='99701002') then raise exception 'Recovered sale not readable by owner';end if;
  if not exists(select 1 from jsonb_array_elements(r->'state'->'products') x where x->>'id'='99701001' and x->>'stock'='3') then raise exception 'Recovered stock not readable';end if;
+ if not exists(select 1 from public.hr_employees where id='restore-v1-employee') or not exists(select 1 from public.hr_attendance where id='restore-v1-attendance') or not exists(select 1 from public.hr_leave_requests where id='restore-v1-leave') then raise exception 'Administrator HR recovery access missing';end if;
+ if exists(select 1 from public.farmi_account_workspaces where user_id='22222222-2222-4222-8222-222222222222') then raise exception 'Administrator read another account workspace';end if;
  execute 'reset role';
  perform set_config('request.jwt.claims','{"sub":"22222222-2222-4222-8222-222222222222"}',true);
  execute 'set local role authenticated';
  r:=public.farmi_shared_inventory_read();
  if exists(select 1 from jsonb_array_elements(r->'state'->'sales') x where x->>'id'='99701002') then raise exception 'Recovered sale leaked across accounts';end if;
+ if not exists(select 1 from public.farmi_account_workspaces where scope='social_sales' and payload->>'fixture'='v1-sales-social') then raise exception 'Seller recovered social workspace inaccessible';end if;
+ if exists(select 1 from public.farmi_account_workspaces where user_id='11111111-1111-4111-8111-111111111111') then raise exception 'Seller read another account workspace';end if;
+ if exists(select 1 from public.hr_employees where id='restore-v1-employee') or exists(select 1 from public.hr_attendance where id='restore-v1-attendance') or exists(select 1 from public.hr_leave_requests where id='restore-v1-leave') then raise exception 'Recovered HR leaked to seller';end if;
+
  execute 'reset role';
 end $access$;
-select 'V1 commercial subset restored; exact state, registry and access verified' as result;
+select 'V1 commercial, workspace and HR subsets restored; exact rows and access verified' as result;
