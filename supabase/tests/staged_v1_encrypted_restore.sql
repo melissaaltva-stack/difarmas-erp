@@ -9,13 +9,27 @@ end $restore$;
 create temp table fiscal_restore_input(payload jsonb not null,checksum text not null);
 \copy fiscal_restore_input(payload,checksum) from '/tmp/farmi-v1-encrypted-fixture.csv' with (format csv)
 do $restore$
-declare p jsonb; digest_value text; owner_count bigint; workspace record; prior_returns jsonb; target_returns jsonb; return_row jsonb; return_index integer;
+declare p jsonb; digest_value text; owner_count bigint; workspace record; prior_returns jsonb; target_returns jsonb; return_row jsonb; return_index integer; historical_audit_max bigint; recovery_audit_floor bigint;
 begin
  if (select count(*) from pg_temp.fiscal_restore_input)<>1 then raise exception 'Exactly one V1 backup expected';end if;
  select payload,checksum into p,digest_value from pg_temp.fiscal_restore_input;
  if p->>'format' is distinct from 'farmi-logical-backup-v1' or digest_value is distinct from encode(extensions.digest(convert_to(p::text,'UTF8'),'sha256'),'hex') then raise exception 'Invalid V1 backup format or checksum';end if;
  if exists(select 1 from unnest(array['erp_state','shared_inventory','account_workspaces','invoice_registry','inventory_audit','commercial_audit','collection_receipts','hr_employees','hr_attendance','hr_leave_requests','account_roles']) k(key) where jsonb_typeof(p->k.key) is distinct from 'array') then raise exception 'V1 manifest incomplete';end if;
  if not exists(select 1 from jsonb_array_elements(p->'invoice_registry') x where x->>'sale_id'='99701002') then raise exception 'Expected synthetic sale';end if;
+ -- Restore original audit identities first. The ordinary ERP triggers will
+ -- then append separate recovery events beyond the historical high water.
+ -- No disabling triggers, deletion, rewriting or reattribution.
+ perform set_config('request.jwt.claims','{}',true);
+ insert into private.farmi_inventory_audit overriding system value
+ select * from jsonb_populate_recordset(null::private.farmi_inventory_audit,p->'inventory_audit') on conflict do nothing;
+ insert into private.farmi_commercial_audit overriding system value
+ select * from jsonb_populate_recordset(null::private.farmi_commercial_audit,p->'commercial_audit') on conflict do nothing;
+ if (select count(*) from private.farmi_inventory_audit)<>jsonb_array_length(p->'inventory_audit') or exists(select to_jsonb(t) from private.farmi_inventory_audit t except all select x from jsonb_array_elements(p->'inventory_audit') x) or exists(select x from jsonb_array_elements(p->'inventory_audit') x except all select to_jsonb(t) from private.farmi_inventory_audit t) then raise exception 'Inventory audit history conflict';end if;
+ if (select count(*) from private.farmi_commercial_audit)<>jsonb_array_length(p->'commercial_audit') or exists(select to_jsonb(t) from private.farmi_commercial_audit t except all select x from jsonb_array_elements(p->'commercial_audit') x) or exists(select x from jsonb_array_elements(p->'commercial_audit') x except all select to_jsonb(t) from private.farmi_commercial_audit t) then raise exception 'Commercial audit history conflict';end if;
+ select coalesce(max(id),0) into historical_audit_max from private.farmi_commercial_audit;
+ recovery_audit_floor:=greatest(historical_audit_max,(select last_value from private.farmi_commercial_audit_id_seq));
+ perform setval('private.farmi_commercial_audit_id_seq',recovery_audit_floor,true);
+ perform setval('private.farmi_inventory_audit_id_seq',greatest((select coalesce(max(id),0) from private.farmi_inventory_audit),(select last_value from private.farmi_inventory_audit_id_seq)),true);
  -- Preserve baseline registry rows. Do not ignore a conflicting row:
  -- compare complete row sets after insert, and fail the whole transaction.
  insert into private.farmi_invoice_registry
@@ -78,12 +92,32 @@ begin
  if (select count(*) from public.hr_attendance)<>jsonb_array_length(p->'hr_attendance') or exists(select to_jsonb(t) from public.hr_attendance t except all select x from jsonb_array_elements(p->'hr_attendance') x) or exists(select x from jsonb_array_elements(p->'hr_attendance') x except all select to_jsonb(t) from public.hr_attendance t) then raise exception 'V1 hr_attendance recovery mismatch';end if;
  if (select count(*) from public.hr_leave_requests)<>jsonb_array_length(p->'hr_leave_requests') or exists(select to_jsonb(t) from public.hr_leave_requests t except all select x from jsonb_array_elements(p->'hr_leave_requests') x) or exists(select x from jsonb_array_elements(p->'hr_leave_requests') x except all select to_jsonb(t) from public.hr_leave_requests t) then raise exception 'V1 hr_leave_requests recovery mismatch';end if;
 
+ -- Receipts must follow the restored payment transactions: the reference
+ -- guard remains enabled and must not treat a restored transfer as a new one.
+ insert into private.farmi_company_collection_receipts
+ select * from jsonb_populate_recordset(null::private.farmi_company_collection_receipts,p->'collection_receipts') on conflict do nothing;
+ if (select count(*) from private.farmi_company_collection_receipts)<>jsonb_array_length(p->'collection_receipts') or exists(select to_jsonb(t) from private.farmi_company_collection_receipts t except all select x from jsonb_array_elements(p->'collection_receipts') x) or exists(select x from jsonb_array_elements(p->'collection_receipts') x except all select to_jsonb(t) from private.farmi_company_collection_receipts t) then raise exception 'Receipt recovery mismatch';end if;
+ if (select count(*) from private.farmi_company_collection_receipts where account_id=99470001)<>2 then raise exception 'Expected two synthetic collection receipts';end if;
+ if exists(select 1 from private.farmi_company_collection_receipts r where not exists(
+  select 1 from public.erp_state w cross join lateral jsonb_array_elements(coalesce(w.state->'paymentTransactions','[]')) t
+  where w.user_id=r.owner_id and t->>'id'=r.transaction_id::text and t->>'accountId'=r.account_id::text and (t->>'amount')::numeric=r.amount and lower(btrim(t->>'reference'))=r.reference_key and t->>'type'='Cobro' and t->>'paymentMethod'='Transferencia')) then raise exception 'Recovered receipt lacks matching payment';end if;
+ if exists(select to_jsonb(t) from private.farmi_inventory_audit t except all select x from jsonb_array_elements(p->'inventory_audit') x) or exists(select x from jsonb_array_elements(p->'inventory_audit') x except all select to_jsonb(t) from private.farmi_inventory_audit t) then raise exception 'Inventory audit altered by recovery';end if;
+ if exists(select x from jsonb_array_elements(p->'commercial_audit') x except all select to_jsonb(t) from private.farmi_commercial_audit t where t.id<=historical_audit_max)
+ or exists(select to_jsonb(t) from private.farmi_commercial_audit t where t.id<=historical_audit_max except all select x from jsonb_array_elements(p->'commercial_audit') x) then raise exception 'Original commercial audit altered';end if;
+ if not exists(select 1 from private.farmi_commercial_audit where id>recovery_audit_floor) or exists(select 1 from private.farmi_commercial_audit where id>historical_audit_max and (id<=recovery_audit_floor or actor_id is not null)) then raise exception 'Recovery audit not distinct from history';end if;
+ if exists(select 1 from unnest(array['anon','authenticated']) r(role_name) cross join unnest(array['private.farmi_inventory_audit','private.farmi_commercial_audit','private.farmi_company_collection_receipts']) t(table_name) where has_table_privilege(r.role_name,t.table_name,'SELECT,INSERT,UPDATE,DELETE')) then raise exception 'Private history grants leaked';end if;
 end $restore$;
 do $access$
-declare r jsonb;
+declare r jsonb; receipt jsonb; replay jsonb; before_state jsonb; before_count bigint; before_audit bigint;
 begin
+ select result into receipt from private.farmi_company_collection_receipts where request_id='99470000-0000-4000-8000-000000000001';
+ select state into before_state from public.erp_state where user_id='22222222-2222-4222-8222-222222222222';
+ select count(*) into before_count from private.farmi_company_collection_receipts;
+ select count(*) into before_audit from private.farmi_commercial_audit;
  perform set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111"}',true);
  execute 'set local role authenticated';
+ replay:=public.farmi_company_collect('99470000-0000-4000-8000-000000000001','22222222-2222-4222-8222-222222222222',99470001,'AUDIT-CROSS-CREDIT','2000-01-01'::timestamptz,40,'AUDIT-CROSS-TRANSFER-1');
+ if replay is distinct from receipt then raise exception 'Restored collection idempotency mismatch';end if;
  r:=public.farmi_shared_inventory_read();
  if not exists(select 1 from jsonb_array_elements(r->'state'->'sales') x where x->>'id'='99701002') then raise exception 'Recovered sale not readable by owner';end if;
  if not exists(select 1 from jsonb_array_elements(r->'state'->'products') x where x->>'id'='99701001' and x->>'stock'='3') then raise exception 'Recovered stock not readable';end if;
@@ -99,5 +133,6 @@ begin
  if exists(select 1 from public.hr_employees where id='restore-v1-employee') or exists(select 1 from public.hr_attendance where id='restore-v1-attendance') or exists(select 1 from public.hr_leave_requests where id='restore-v1-leave') then raise exception 'Recovered HR leaked to seller';end if;
 
  execute 'reset role';
+ if before_state is distinct from (select state from public.erp_state where user_id='22222222-2222-4222-8222-222222222222') or before_count<>(select count(*) from private.farmi_company_collection_receipts) or before_audit<>(select count(*) from private.farmi_commercial_audit) then raise exception 'Receipt replay modified state';end if;
 end $access$;
-select 'V1 commercial, workspace and HR subsets restored; exact rows and access verified' as result;
+select 'V1 eleven backup sections recovered in synthetic target; original and recovery audit distinguished' as result;
