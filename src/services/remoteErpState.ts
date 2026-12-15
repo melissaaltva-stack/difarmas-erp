@@ -4,7 +4,7 @@ import type {
 } from '../domain/types';
 import { requireSupabase } from './supabaseClient';
 import {readSelectiveSnapshot} from './selectiveSnapshot';
-import {planIdentifiedHistoryAddition} from './historyDelta';
+import {planHistoryAddition,planIdentifiedHistoryAddition} from './historyDelta';
 
 export type ErpSnapshot = {
   customers: Customer[];
@@ -439,11 +439,20 @@ export function planPosSaleDelta(baseline:ErpSnapshot,next:ErpSnapshot,sale:Sale
  for(const line of sale.items){
   if(quantities.has(line.productId))return null;
   const qty=line.qty*(line.baseUnitsPerSale??1);
-  if(!Number.isSafeInteger(qty)||qty<1||baseline.fefoProductIds?.includes(line.productId)||baseline.inventoryLots?.some(lot=>lot.productId===line.productId))return null;
+  if(!Number.isSafeInteger(qty)||qty<1)return null;
   quantities.set(line.productId,qty);
  }
+ // Check lot controls in one pass rather than scanning the full inventory
+ // lot history for every sale line.
+ if(baseline.fefoProductIds?.some(id=>quantities.has(id))||baseline.inventoryLots?.some(lot=>quantities.has(lot.productId)))return null;
  if(baseline.sales.some(row=>row.id===sale.id))return null;
- const movements=next.inventoryMovements.slice(baseline.inventoryMovements.length);
+ // Prove the exact append-only history before comparing the other fields.
+ // This avoids building and serializing entire duplicate history arrays;
+ // unchanged object references are compared directly by the shared planner.
+ const addedSales=planHistoryAddition(baseline.sales,next.sales,'append');
+ if(!addedSales||addedSales.length!==1||(addedSales[0]!==sale&&JSON.stringify(addedSales[0])!==JSON.stringify(sale)))return null;
+ const movements=planHistoryAddition(baseline.inventoryMovements,next.inventoryMovements,'append');
+ if(!movements)return null;
  if(movements.length!==quantities.size||movements.some(m=>m.type!=='Venta'||m.referenceId!==sale.id||m.quantity!==quantities.get(m.productId)))return null;
  if(new Set(movements.map(m=>m.productId)).size!==quantities.size)return null;
  const products=baseline.products.map(product=>{
@@ -452,7 +461,8 @@ export function planPosSaleDelta(baseline:ErpSnapshot,next:ErpSnapshot,sale:Sale
  });
  const numbering=baseline.settings.documentNumbering??{factura:{prefix:'FAC-',nextNumber:1},orden_compra:{prefix:'OC-',nextNumber:1},nota_debito:{prefix:'ND-',nextNumber:1},nota_credito:{prefix:'NC-',nextNumber:1},orden_entrega:{prefix:'OE-',nextNumber:1}};
  const settings={...baseline.settings,documentNumbering:{...numbering,factura:{...numbering.factura,prefix:numbering.factura?.prefix??'FAC-',nextNumber:sequence+1}}};
- const expected={...baseline,products,sales:[...baseline.sales,sale],inventoryMovements:[...baseline.inventoryMovements,...movements],settings};
+ // The two history fields have already been checked row by row above.
+ const expected={...baseline,products,sales:next.sales,inventoryMovements:next.inventoryMovements,settings};
  if(!snapshotFieldsEqual(expected,next))return null;
  return {sale,movements};
 }
