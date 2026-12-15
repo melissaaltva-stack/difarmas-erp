@@ -151,6 +151,19 @@ internal static class BackupScheduler
         return "FARMI_BACKUP_REGISTERED";
     }
 
+    // Never disable, remove or stop a task to make an update look safe.
+    // The future external updater may proceed only with an absent or already
+    // disabled, fully recognized task and no running instances.
+    private static void AssertTaskIdle(dynamic folder, Spec spec)
+    {
+        object? existing = Find(folder, spec.Name);
+        if (existing == null) return;
+        dynamic task = existing;
+        AssertOwned(task, spec);
+        if ((bool)task.Enabled || (int)task.State != 1 || (int)task.GetInstances(0).Count != 0)
+            throw new InvalidOperationException("La tarea de respaldo no está inactiva.");
+    }
+
     internal static string Run(string action, string exe)
     {
         var spec = GetSpec(exe, false);
@@ -187,6 +200,9 @@ internal static class BackupScheduler
                 Apply(folder, spec, "Install", false);
                 stage = 15;
                 if (!Apply(folder, spec, "Status").StartsWith("FARMI_BACKUP_DISABLED", StringComparison.Ordinal)) return stage * 100000;
+                stage = 21;
+                AssertTaskIdle(folder, spec);
+                UpdateQuiescence.SyntheticTest(spec.Root, () => { AssertTaskIdle(folder, spec); });
                 stage = 16;
                 var other = spec with { Arguments = spec.Arguments + " invalid" };
                 bool rejected = false;
@@ -195,6 +211,7 @@ internal static class BackupScheduler
                 stage = 17;
                 Apply(folder, spec, "Remove");
                 stage = 18;
+                AssertTaskIdle(folder, spec);
                 return Find(folder, spec.Name) == null ? 0 : stage * 100000;
             }
             finally
