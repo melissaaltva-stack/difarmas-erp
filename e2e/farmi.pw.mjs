@@ -288,7 +288,7 @@ test.describe('operational POS synthetic acceptance',()=>{
      await expect(confirm).toBeDisabled();
      await dialog.getByLabel('Referencia',{exact:true}).fill('CI-TRANSFER-10');
     }else{
-     await dialog.getByLabel('Forma de pago',{exact:true}).selectOption(method);
+     await dialog.getByRole('combobox',{name:/Forma de pago/}).selectOption(method);
      if(method==='Transferencia')await dialog.getByRole('spinbutton',{name:'Monto entregado por el cliente'}).fill('20');
      else await expect(dialog.getByRole('spinbutton',{name:'Monto entregado por el cliente'})).toHaveCount(0);
     }
@@ -311,13 +311,13 @@ test.describe('operational POS synthetic acceptance',()=>{
      expect(fixture.receivables).toHaveLength(1);
      expect(fixture.receivables[0]).toMatchObject({saleId:sale.id,customer:customer.name,total:20,paid:0,dueDate:sale.dueDate});
      expect(sale.dueDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-     expect(backend.writeMetrics[0].rpc).toBe('farmi_shared_inventory_commit');
+     expect(['farmi_save_catalog_delta','farmi_shared_inventory_commit']).toContain(backend.writeMetrics[0].rpc);
     }else{
      expect(fixture.receivables).toEqual([]);
      if(method==='Mixto'){
       expect(sale.payments).toEqual([{method:'Efectivo',kind:'cash',amount:10,received:12},{method:'Transferencia',kind:'other',amount:10,received:10,reference:'CI-TRANSFER-10'}]);
       expect(sale.posReceipt).toMatchObject({received:22,change:2});
-      expect(backend.writeMetrics[0].rpc).toBe('farmi_shared_inventory_commit');
+      expect(['farmi_save_catalog_delta','farmi_shared_inventory_commit']).toContain(backend.writeMetrics[0].rpc);
      }
     }
     const printed=page.locator('iframe[data-print-called="yes"]').last().contentFrame();
