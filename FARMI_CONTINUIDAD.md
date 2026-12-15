@@ -1,3 +1,11 @@
+## Fase 74 — preparación de cobro POS y medición por etapas (15 diciembre 2026)
+
+- Fase 73: build 49581702599 job 152674591902 completado success, incluyendo npm test y compilación. Seguridad y navegadores aún en ejecución en la consulta inicial. Optimización de planificador cliente aprobada por pruebas unitarias; no hay medición comparativa de su latencia.
+- 268ce9c modifica POS.tsx en rama QA: localiza productos del carrito en un solo recorrido, preserva primera coincidencia y orden de validación de impuestos, pago y stock. Mide desde Confirmar cobro hasta preparación de los datos de factura, separando validación, guardado confirmado y formato, con tres decimales en segundos. Mantiene mediciones de preparación/impresión existentes; no imprime antes de confirmar guardado, no mide papel físico ni pintura de pantalla. No se atribuye mejora cuantitativa todavía. Nuevo CI pendiente.
+- Siguiente: validar build y pruebas navegador, comprobar diagnóstico en sesión sintética y continuar revisión del flujo de guardado y preparación fiscal histórica. Recuperación real independiente y almacenamiento externo pendientes; sin activación SAR ni despliegue. Producción, Testing y Farmi Native intactos.
+
+---
+
 ## Fase 73 — mediciones confirmadas y optimización del planificador POS (15 diciembre 2026)
 
 - Fase 71 seguridad 49580942598 job 152671849484 completada success. Log FARMI_POS_BENCH_V1: catálogo 1754 productos y 255 imágenes adicionales; completo [30.731,30.041,30.288] ms (mediana 30.288), delta [14.743,13.459,14.718] ms (mediana 14.718); JSON 313468 frente a 804 bytes. Reducciones 51.41% y 99.74%, respectivamente. Solo procesamiento PostgreSQL sintético, tres muestras por ruta; sin red, navegador, commit físico ni impresión. No extrapolar a producción.
