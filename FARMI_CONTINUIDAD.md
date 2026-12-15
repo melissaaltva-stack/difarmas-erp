@@ -1,3 +1,11 @@
+## Fase 79 — protocolo de aceptación operativa POS e impresión (15 diciembre 2026)
+
+- Fase 78: build 49583644469 job 152681557169 completado success, compilación y npm test aprobados. Seguridad 49583644464 y navegador 49583644661 en ejecución al consultar; fase 77 seguridad 49583216171 success.
+- 93be9fd agrega docs/FARMI_POS_VALIDACION_OPERATIVA.md: 14 casos O01–O14, aislamiento obligatorio, comparación de versiones bajo condiciones equivalentes, muestras frías/calientes, registro de medianas y fallos, separación de medición térmica concurrente y despacho QZ respecto a salida física. 048938b agrega docs/FARMI_POS_EVIDENCIA.csv vacío con 24 campos de evidencia. Documentación, no ejecución física ni aprobación de los casos; no se ha creado ni desplegado entorno adicional.
+- Pendiente preparar entorno de QA independiente con datos exclusivamente ficticios y ejecutar las verificaciones automatizables, después validación por operador con impresora física. Si no se acredita aislamiento, no realizar pruebas de escritura ni emisión. Recuperación real independiente y almacenamiento externo siguen pendientes; no activar SAR. Producción, Testing y Farmi Native permanecen intactos.
+
+---
+
 ## Fase 78 — diagnóstico local de impresión por etapas (15 diciembre 2026)
 
 - Fase 77: build 49583216036 job 152680079149 completado success, incluidos npm test y compilación. Seguridad y navegador aún en ejecución en consulta inicial; fase 76 seguridad 49582839319 success.
