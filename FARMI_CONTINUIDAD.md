@@ -1,3 +1,11 @@
+## Fase 73 — mediciones confirmadas y optimización del planificador POS (15 diciembre 2026)
+
+- Fase 71 seguridad 49580942598 job 152671849484 completada success. Log FARMI_POS_BENCH_V1: catálogo 1754 productos y 255 imágenes adicionales; completo [30.731,30.041,30.288] ms (mediana 30.288), delta [14.743,13.459,14.718] ms (mediana 14.718); JSON 313468 frente a 804 bytes. Reducciones 51.41% y 99.74%, respectivamente. Solo procesamiento PostgreSQL sintético, tres muestras por ruta; sin red, navegador, commit físico ni impresión. No extrapolar a producción.
+- 0e34e1c reutiliza planHistoryAddition para comprobar prefijos de ventas y movimientos sin construir/serializar arreglos históricos duplicados y comprueba pertenencia FEFO/lotes recorriendo cada historial una sola vez. Mantiene comparación de todos los campos restantes, fallback y reglas servidor. 0ce25f5 añade regresión con 1754 productos, 2000 ventas y 2000 movimientos sintéticos: copia estructurada, edición/omisión de historia, venta no coincidente/adicional, FEFO y lotes. Nuevo CI pendiente; no se atribuye mejora medida al cambio cliente todavía.
+- Siguiente: validar build y pruebas cliente, medir planificador en catálogo/historial representativos, revisar ruta de cobro hasta impresión sin transacciones reales. Recuperación real y medio externo siguen pendientes; no activar SAR. Producción, Testing y Farmi Native sin cambios.
+
+---
+
 ## Fase 72 — publicación verificable de resultados de rendimiento (15 diciembre 2026)
 
 - Fase 70 seguridad 49580672916 completada success. Fase 71 build 49580943084 success y etapa Apply migrations and test access boundaries de 49580942598 (job 152671849484) completada success, incluyendo benchmark de 1754 productos. Suite restante en ejecución; descarga de log devolvió 404 BlobNotFound mientras el job seguía activo. No se registran tiempos inventados ni porcentaje de mejora.
