@@ -1,3 +1,9 @@
+## Farmi Native — N03.17e, registro COM aprobado en Windows (14 diciembre 2026)
+
+- Revisión e5ec46c: smoke 49428485348, job 152147086919, pasos de construcción/instalación sintética y registro/consulta/conflicto/retiro de tarea deshabilitada completados con success. El fallo 1200002 también quedó reproducido en suite anterior 49427759186. Corrección específica validada; no acredita ejecución de respaldo real a las 18:00. Suite integral 49428485296 aún pendiente. Próximo N03.18: preparar actualización reversible del directorio de programa, comprobar igualdad del plan SQL y copia íntegra anterior, conservar directorio de datos y respaldos, ensayar sustitución y reversión en entorno sintético; no instalar todavía. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — N03.17d, tarea inexistente reconocida correctamente (14 diciembre 2026)
 
 - Smoke Windows 49428327701, job 152146532853: paquete compilado/instalado en runner aislado; autoprueba falló con 1200002 = etapa 12 (consulta inicial de tarea inexistente) + código bajo HRESULT 2 (ERROR_FILE_NOT_FOUND). e5ec46c corrige filtro de excepción: compara HRESULT exacto 0x80070002 independientemente de si .NET lo materializa como COMException o FileNotFoundException; no silencia acceso denegado ni otros errores. Causa concreta del fallo observado localizada; corrección pendiente de ejecución Windows, no confundir con aprobación de registro o respaldo automático físico. Se mantiene la comprobación XML y la tarea sintética deshabilitada.
