@@ -517,10 +517,11 @@ test.describe('operational POS synthetic acceptance',()=>{
    expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
   }finally{backend.release();}
  });
- for(const kind of ['pos','standard']){
-  test('O05 '+kind+' closes the page during a pending sale and requires reviewed recovery',async({page,context})=>{
+ for(const kind of ['pos','standard'])for(const persisted of [true,false]){
+  test('O05 '+kind+' closes the page during a pending sale ('+(persisted?'committed':'not committed')+') and requires reviewed recovery',async({page,context})=>{
    const fixture=structuredClone({...empty,settings:printSettings});
-   const backend=await setup(page,{fixture,persistFixture:true,routeScope:context,abandonSaleResponse:true});
+   const original=structuredClone(fixture);
+   const backend=await setup(page,{fixture,persistFixture:persisted,routeScope:context,abandonSaleResponse:true});
    const standard=kind==='standard';
    const openStandard=async p=>{await visualNavigate(p,'Facturación','Facturación estándar','Facturación estándar',false);};
    const addLine=async p=>{await p.getByRole('textbox',{name:'Buscar producto',exact:true}).fill(product.code);await p.locator('.invoice-product-add').filter({hasText:product.name}).click();};
@@ -539,11 +540,14 @@ test.describe('operational POS synthetic acceptance',()=>{
     expect(fixture.sales).toHaveLength(0);
     expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
     await page.close();
-    backend.release();
-    await expect.poll(()=>fixture.sales.length).toBe(1);
+    if(persisted){
+     backend.release();
+     await expect.poll(()=>fixture.sales.length).toBe(1);
+    }
     const saved=structuredClone(fixture);
-    expect(saved.products[0].stock).toBe(4);
-    expect(saved.inventoryMovements).toHaveLength(1);
+    expect(saved.products[0].stock).toBe(persisted?4:5);
+    expect(saved.inventoryMovements).toHaveLength(persisted?1:0);
+    if(!persisted)expect(saved).toEqual(original);
     reopened=await context.newPage();
     await openPos(reopened);await expect(reopened.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
     if(standard){await openStandard(reopened);await addLine(reopened);}
@@ -555,11 +559,27 @@ test.describe('operational POS synthetic acceptance',()=>{
     await reopened.getByRole('button',{name:/Historial de documentos/}).click();
     const history=reopened.getByRole('dialog',{name:'Historial de documentos',exact:true});
     await history.getByRole('button',{name:'Todo el historial',exact:true}).click();
-    await expect(history.locator('tbody tr').filter({hasText:saved.sales[0].invoiceNumber})).toHaveCount(1);
+    if(persisted)await expect(history.locator('tbody tr').filter({hasText:saved.sales[0].invoiceNumber})).toHaveCount(1);
+    else await expect(history.locator('tbody tr').filter({hasText:'FAC-00000001'})).toHaveCount(0);
     await history.getByRole('button',{name:'Cerrar historial',exact:true}).click();
     const discard=reopened.getByRole('button',{name:standard?'Descartar factura revisada':'Descartar borrador revisado',exact:true});
     reopened.once('dialog',d=>d.dismiss());await discard.click();
     await expect(emit).toBeDisabled();
+    if(!persisted){
+     // A history without a matching invoice is NOT proof that an in-flight write failed.
+     // Cancel review while the synthetic request is still in flight, then settle it without persistence.
+     expect(backend.writeMetrics).toHaveLength(0);
+     expect(fixture).toEqual(original);
+     backend.release();
+     await expect.poll(()=>backend.writeMetrics.length).toBe(1);
+     expect(fixture).toEqual(original);
+     await expect(reopened.getByText(warning,{exact:true})).toBeVisible();
+     await expect(emit).toBeDisabled();
+     await reopened.getByRole('button',{name:/Historial de documentos/}).click();
+     await history.getByRole('button',{name:'Todo el historial',exact:true}).click();
+     await expect(history.locator('tbody tr').filter({hasText:'FAC-00000001'})).toHaveCount(0);
+     await history.getByRole('button',{name:'Cerrar historial',exact:true}).click();
+    }
     reopened.once('dialog',d=>d.accept());await discard.click();
     await expect(reopened.getByText(warning,{exact:true})).toHaveCount(0);
     if(standard)await addLine(reopened);
@@ -569,6 +589,7 @@ test.describe('operational POS synthetic acceptance',()=>{
     }
     await expect(emit).toBeEnabled();
     expect(backend.commits()).toBe(1);
+    expect(backend.writeMetrics).toHaveLength(1);
     expect(backend.invoiceNumberRequests).toEqual([kind]);
     expect(fixture).toEqual(saved);
     expect(await reopened.evaluate(()=>window.__auditPrints)).toBe(0);
