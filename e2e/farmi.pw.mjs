@@ -718,6 +718,7 @@ test.describe('operational POS synthetic acceptance',()=>{
 test.describe('inventory loss registration',()=>{
  test.skip(process.env.VITE_FARMI_INVENTORY_LOSSES!=='true','Experimental inventory losses only on isolated synthetic CI');
  test('authorizes an expired lot loss once, with exact cost and persisted history',async({page})=>{
+  test.skip(process.env.VITE_FARMI_LOSSES_SIMULATION==='true','Simulation build must not persist losses');
   const expired={...product,expiry:'2020-01-01',lot:'CI-EXPIRED'};
   const lot={id:'CI-EXPIRED',productId:product.id,lotCode:'CI-EXPIRED',expiry:expired.expiry,receivedAt:'2019-01-01',supplier:'CI',unitCost:7.25,quantityReceived:5,quantityRemaining:5,sourceReference:'CI',opening:true};
   const fixture=structuredClone({...empty,products:[expired],inventoryLots:[lot],lotKardex:[],fefoProductIds:[product.id]});
@@ -747,6 +748,32 @@ test.describe('inventory loss registration',()=>{
    await expect(page.getByRole('row').filter({hasText:'Prueba sintética de vencimiento'})).toHaveCount(1);
    expect(backend.commits()).toBe(1);
   }finally{backend.release();}
+ });
+ test('Testing simulation calculates loss and never writes commercial data',async({page})=>{
+  test.skip(process.env.VITE_FARMI_LOSSES_SIMULATION!=='true','Requires the simulation-only synthetic build');
+  const expired={...product,expiry:'2020-01-01',lot:'CI-SIM'};
+  const lot={id:'CI-SIM',productId:product.id,lotCode:'CI-SIM',expiry:expired.expiry,receivedAt:'2019-01-01',supplier:'CI',unitCost:7.25,quantityReceived:5,quantityRemaining:5,sourceReference:'CI',opening:true};
+  const fixture=structuredClone({...empty,products:[expired],inventoryLots:[lot],lotKardex:[],fefoProductIds:[product.id]});
+  const original=structuredClone(fixture),backend=await setup(page,{fixture,persistFixture:true});backend.release();
+  const openLosses=async()=>{await page.locator('.sidebar').getByRole('button',{name:'Inventario',exact:true}).click();await page.getByRole('tab',{name:/Pérdidas y bajas/}).click();};
+  await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();await openLosses();
+  await expect(page.getByText(/Vista de Testing: permite simular la baja/)).toBeVisible();
+  await page.getByRole('button',{name:'Registrar pérdida',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Registrar pérdida',exact:true});
+  await dialog.getByLabel('Producto',{exact:true}).selectOption(String(product.id));
+  await dialog.getByLabel('Lote',{exact:true}).selectOption(lot.id);
+  await dialog.getByLabel('Observaciones',{exact:true}).fill('Simulación CI sin persistencia');
+  const quantity=dialog.getByLabel('Cantidad en unidades base',{exact:true}),simulate=dialog.getByRole('button',{name:'Simular baja',exact:true});
+  await quantity.fill('6');await expect(simulate).toBeDisabled();
+  await quantity.fill('2');await expect(simulate).toBeEnabled();
+  await expect(dialog.getByRole('button',{name:'Autorizar baja',exact:true})).toHaveCount(0);
+  await simulate.click();await expect(dialog).toHaveCount(0);
+  await expect(page.getByText(/Simulación completada: 2 unidades/)).toContainText('No se guardó ni descontó inventario.');
+  await expect(page.getByText('No hay pérdidas registradas para estos filtros.')).toBeVisible();
+  expect(backend.commits()).toBe(0);expect(fixture).toEqual(original);
+  await page.reload();await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();await openLosses();
+  await expect(page.getByText('No hay pérdidas registradas para estos filtros.')).toBeVisible();
+  expect(backend.commits()).toBe(0);expect(fixture).toEqual(original);
  });
  test('read-only session cannot authorize a loss',async({page})=>{
   const backend=await setup(page,{readOnly:true,fixture:structuredClone(empty)});backend.release();

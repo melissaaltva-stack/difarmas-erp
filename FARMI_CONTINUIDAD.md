@@ -1,3 +1,10 @@
+## Pérdidas — validación de Testing sin escrituras (15 diciembre 2026)
+
+- d5e417b se incorporó por avance directo a feat/qa-farmi-81-revalidation. Build 49603337424 success; ejecución 49603147065 etapa dirigida Inventory loss registration with synthetic data success (dos casos); suite general en ejecución. Vercel flag VITE_FARMI_INVENTORY_LOSSES=true exclusivamente preview de QA, URL pública de esa rama verificada hacia Farmi-testing. Solicitud anterior de despliegue rechazada por límite diario Vercel Hobby HTTP 402 api-deployments-free-per-day; no hay preview READY de d5e417b al consultar. No se repite una solicitud rechazada por cuota ni se altera plan o facturación.
+- Se comparte guarda simulationOnly entre UI y hook: cualquier URL distinta de la ficticia farmi-e2e.invalid impide persistir; flag de simulación solamente restringe aún más. Se añade job de navegador aislado con backend ficticio que comprueba cálculo, rechazo de cantidad excesiva, ausencia de botón de autorización, aviso explícito y cero escrituras/estado intacto incluso tras recarga. Se mantiene prueba de persistencia ficticia también en rama QA. Nuevas pruebas pendientes de CI. No habilita escritura en Testing real, no migra base ni despliega producción. Pendiente autorización de servidor, protección transaccional, recuperación y contabilidad sin duplicar; revisar CI y publicar preview cuando Vercel permita despliegues.
+
+---
+
 ## Pérdidas y bajas de inventario — rama independiente (15 diciembre 2026)
 
 - Rama feat/inventory-losses-qa desde fase 91. Se mantiene la estabilización en feat/qa-farmi-81-revalidation. Pestaña de inventario, formulario de baja, motivos, filtros, exportación, totales al costo y registro por lote. Planificador valida cantidades, costo, vencimiento, conciliación FEFO, pedidos/traslados pendientes y operación repetida. Kardex registra salida mediante Ajuste y referencia de baja; stock, lotes y movimientos se envían juntos mediante confirmSaleSnapshot. Solo administrador activo en interfaz y hook; requiere inventario compartido, sincronización y flag VITE_FARMI_INVENTORY_LOSSES=true (desactivado por defecto).

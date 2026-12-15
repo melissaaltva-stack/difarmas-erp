@@ -1,7 +1,7 @@
 import {useMemo,useRef,useState} from 'react';
 import {AlertTriangle,Plus,Search,X} from 'lucide-react';
 import type {Product,InventoryLot,InventoryMovement,InventoryLossReason} from '../domain/types';
-import {inventoryLossReasons,inventoryLossRows,prepareInventoryLoss,type InventoryLossInput} from '../services/inventoryLoss';
+import {inventoryLossReasons,inventoryLossRows,prepareInventoryLoss,inventoryLossSimulationOnly,type InventoryLossInput} from '../services/inventoryLoss';
 import {FarmiTable} from './FarmiTable';
 import {ListPagination,useListPagination} from './ListPagination';
 import {ListExportActions} from './ListExportActions';
@@ -11,7 +11,7 @@ export function InventoryLosses({products,lots,fefoIds,movements,reservedIds,tra
  const [search,setSearch]=useState(''),[reasonFilter,setReasonFilter]=useState(''),[month,setMonth]=useState(localDateKey().slice(0,7));
  const [show,setShow]=useState(false),[productSearch,setProductSearch]=useState(''),[productId,setProductId]=useState(''),[lotId,setLotId]=useState(''),[qty,setQty]=useState(''),[reason,setReason]=useState<InventoryLossReason>('Vencimiento'),[note,setNote]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false);
  const lock=useRef(false),attempt=useRef('');
- const simulation=import.meta.env.VITE_SUPABASE_URL!=='https://farmi-e2e.invalid';
+ const simulation=inventoryLossSimulationOnly();
  const [simulationNotice,setSimulationNotice]=useState('');
  const all=useMemo(()=>inventoryLossRows(movements),[movements]);
  const filtered=all.filter(m=>(!month||dateKey(m.date).slice(0,7)===month)&&(!reasonFilter||m.loss.reason===reasonFilter)&&[m.productName,m.loss.lotCode,m.loss.reason,m.loss.note,m.loss.id].join(' ').toLocaleLowerCase('es-HN').includes(search.trim().toLocaleLowerCase('es-HN')));

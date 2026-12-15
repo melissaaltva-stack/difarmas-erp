@@ -1,7 +1,7 @@
 import {prepareOrderBatch,orderCustomerIdentity} from '../services/orderBatch';
 import {validEstimatedMargin} from '../services/breakEven';
 import {normalizeProductLocations,appendPhysicalLocation} from '../services/productLocations';
-import {prepareInventoryLoss,type InventoryLossInput} from '../services/inventoryLoss';
+import {prepareInventoryLoss,inventoryLossSimulationOnly,type InventoryLossInput} from '../services/inventoryLoss';
 import {preparePhysicalCount,type PhysicalCountLine} from '../services/physicalInventory';
 import {validateStoredMixedPayment,defaultPosPaymentMethods,toCents} from '../services/mixedPaymentService';
 import { prepareReturn, matchesPreparedReturn } from '../services/returnIntegrityService';
@@ -730,7 +730,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     return confirmSaleSnapshot({...snapshot,products:nextProducts,inventoryMovements:nextMovements},()=>{setProducts(nextProducts);setInventoryMovements(nextMovements);});
   };
   const recordInventoryLoss=async(input:InventoryLossInput):Promise<boolean>=>{
-    if(import.meta.env.VITE_FARMI_INVENTORY_LOSSES!=='true'||import.meta.env.VITE_SUPABASE_URL!=='https://farmi-e2e.invalid'||!canRegisterLoss||demoMode||!sharedInventoryEnabled()||!canWriteSnapshotNow())return false;
+    if(import.meta.env.VITE_FARMI_INVENTORY_LOSSES!=='true'||inventoryLossSimulationOnly()||!canRegisterLoss||demoMode||!sharedInventoryEnabled()||!canWriteSnapshotNow())return false;
     const plan=prepareInventoryLoss(input,{products,lots:inventoryLots,fefoIds:fefoProductIds,movements:inventoryMovements,reservedIds:orders.filter(o=>o.status==='Pendiente').flatMap(o=>o.items.map(i=>i.id)),transferIds:inventoryTransfers.filter(t=>t.status==='En tránsito').map(t=>t.productId),actorId:userId,now:new Date(),nextMovementId:nextInventoryMovementId});
     if(!plan.ok)return false;
     const nextMovements=[...inventoryMovements,plan.movement],nextKardex=plan.lotMovement?[...lotKardex,plan.lotMovement]:lotKardex;

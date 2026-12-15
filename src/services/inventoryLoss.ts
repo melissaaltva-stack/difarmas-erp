@@ -1,5 +1,7 @@
 import type {InventoryLot,InventoryMovement,InventoryLossReason,LotKardexMovement,Product} from '../domain/types';
 import {isValidDateOnly,localDateKey} from '../utils/dates';
+// Only the explicitly fictitious backend may exercise a write; the simulation flag can further restrict it.
+export const inventoryLossSimulationOnly=()=>import.meta.env.VITE_SUPABASE_URL!=='https://farmi-e2e.invalid'||import.meta.env.VITE_FARMI_LOSSES_SIMULATION==='true';
 export const inventoryLossReasons:readonly InventoryLossReason[]=['Vencimiento','Deterioro','Rotura','Robo','Faltante','Contaminación','Otros'];
 export type InventoryLossInput={id:string;productId:number;lotId?:string;quantity:number;reason:InventoryLossReason;note:string;expectedStock:number;expectedLotStock?:number;expectedCost:number;expectedExpiry:string};
 type Context={products:Product[];lots:InventoryLot[];fefoIds:number[];movements:InventoryMovement[];reservedIds:number[];transferIds:number[];actorId:string;now:Date;nextMovementId:()=>number};
