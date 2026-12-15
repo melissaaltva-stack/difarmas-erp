@@ -1,3 +1,11 @@
+## Fase 75 — preparación eficiente de documentos POS y estándar (15 diciembre 2026)
+
+- Fase 74: build 49582078339 job 152675947619 completado success, incluyendo npm test y compilación. Seguridad y navegador aún en ejecución en consulta inicial. Fase 73 selective browser 49581702676 completado success.
+- ef93a0a reutiliza formateador monetario HNL y recorre catálogo una vez para obtener únicamente códigos solicitados en standardData, compartido por POS. Preserva primer producto coincidente, código vacío, productos faltantes, orden de líneas, valores históricos y formato. No cambia la autorización fiscal, cola de guardado, ruta QZ ni diseños. 73de8e5 añade regresión con 1754 productos más duplicados, líneas repetidas y ausentes, importes/descuento, ingredientes, cambio, tres formatos y leyenda de documento interno. CI pendiente; no se presume aceleración medida ni impresión física.
+- Siguiente: validar pruebas, medir preparación de documentos con catálogo representativo, revisar tiempos QZ y seguridad de reimpresión sin repetir la venta. Recuperación real independiente y almacenamiento externo pendientes; sin activación SAR ni despliegue. Producción, Testing y Farmi Native intactos.
+
+---
+
 ## Fase 74 — preparación de cobro POS y medición por etapas (15 diciembre 2026)
 
 - Fase 73: build 49581702599 job 152674591902 completado success, incluyendo npm test y compilación. Seguridad y navegadores aún en ejecución en la consulta inicial. Optimización de planificador cliente aprobada por pruebas unitarias; no hay medición comparativa de su latencia.
