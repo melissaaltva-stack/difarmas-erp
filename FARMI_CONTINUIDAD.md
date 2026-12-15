@@ -1,3 +1,10 @@
+## Fase 70 — POS rápido, imágenes compactas y correlativo fiscal común (15 diciembre 2026)
+
+- Fase 69: build 49580354508 completado success; etapa Apply migrations and test access boundaries de seguridad 49580354567 aprobada, suite aún en ejecución al consultar. cd471cf amplía el fixture de rutas optimizadas con venta POS posterior a factura estándar y compra, utilizando la imagen compacta vigente y el segundo número de una serie ficticia compartida. Verifica rechazo de movimiento incorrecto, conservación de revisiones/estado y numeración, enlace fiscal, rechazo de repetición con revisión vencida, agotamiento de rango en ambos módulos y ausencia de nuevos activos de imagen. CI pendiente. No modifica la implementación de producción ni demuestra ganancia de velocidad.
+- Pendiente recuperación real, medio externo independiente, capacidad y conciliación restante antes de activar SAR. Producción, Testing y Farmi Native sin cambios.
+
+---
+
 ## Fase 69 — imágenes compactas en rutas comerciales fiscales (15 diciembre 2026)
 
 - Fase 68: seguridad 49579908707 job 152668132502 y build 49579908716 success; navegador 49579908590 pendiente. Se confirma conservación de imágenes en respaldo y exportación V2 sintéticos y límites de acceso.
