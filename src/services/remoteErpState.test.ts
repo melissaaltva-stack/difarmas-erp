@@ -260,6 +260,27 @@ describe('POS sale delta integration',()=>{
   expect(planPosSaleDelta(baseline,next,{...sale,payment:'Crédito'},sequence)).toBeNull();
   vi.unstubAllEnvs();
  });
+ it('preserves append-only sales and stock history with a populated catalog',async()=>{
+  const {planPosSaleDelta}=await import('./remoteErpState');
+  try{
+   const history=Array.from({length:2000},(_,i)=>({...sale,id:1000+i,invoiceNumber:'HIST-'+i}));
+   const moves=Array.from({length:2000},(_,i)=>({...movement,id:2000+i,referenceId:1000+i}));
+   const products=[product,...Array.from({length:1753},(_,i)=>({...product,id:i+2,name:'Synthetic '+i,imageUrl:undefined}))];
+   const before={...baseline,products,sales:history,inventoryMovements:moves};
+   const desired={...next,products:[{...product,stock:3},...products.slice(1)],sales:[...history,sale],inventoryMovements:[...moves,movement]};
+   expect(planPosSaleDelta(before,structuredClone(desired),sale,sequence)).toEqual({sale,movements:[movement]});
+   expect(planPosSaleDelta(before,{...desired,sales:[{...history[0],total:99},...desired.sales.slice(1)]},sale,sequence)).toBeNull();
+   expect(planPosSaleDelta(before,{...desired,inventoryMovements:[...moves.slice(1),movement]},sale,sequence)).toBeNull();
+   expect(planPosSaleDelta(before,{...desired,sales:[...history,{...sale,total:99}]},sale,sequence)).toBeNull();
+   expect(planPosSaleDelta(before,{...desired,sales:[...history,sale,{...sale,id:101}]},sale,sequence)).toBeNull();
+   expect(planPosSaleDelta(before,{...desired,inventoryMovements:[{...moves[0],quantity:2},...desired.inventoryMovements.slice(1)]},sale,sequence)).toBeNull();
+   expect(planPosSaleDelta({...before,fefoProductIds:[2,1]},desired,sale,sequence)).toBeNull();
+   const lot={productId:1} as import('../domain/types').InventoryLot;
+   expect(planPosSaleDelta({...before,inventoryLots:[lot]},{...desired,inventoryLots:[lot]},sale,sequence)).toBeNull();
+   const unrelatedLot={productId:2} as import('../domain/types').InventoryLot;
+   expect(planPosSaleDelta({...before,inventoryLots:[unrelatedLot]},{...desired,inventoryLots:[unrelatedLot]},sale,sequence)).toEqual({sale,movements:[movement]});
+  }finally{vi.unstubAllEnvs();}
+ });
  it('uses the dedicated RPC and adopts confirmed revisions',async()=>{
   const {loadErpSnapshot,savePosSaleDelta,recoveryRevision}=await import('./remoteErpState');
   mocks.client.rpc.mockResolvedValueOnce({data:{state:baseline,inventory_revision:'inv1',personal_revision:'personal1'},error:null})
