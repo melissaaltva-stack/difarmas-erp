@@ -364,6 +364,48 @@ test.describe('operational POS synthetic acceptance',()=>{
   expect(fixture.products[0].stock).toBe(5);
   expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
  });
+ test('O10 standard invoice calculates discounted taxable base and ISV before confirmed print',async({page})=>{
+  const taxed={...product,taxEnabled:true,taxRate:15,priceIncludesTax:false};
+  const fixture=structuredClone({...empty,settings:printSettings,products:[taxed]});
+  const backend=await setup(page,{fixture,persistFixture:true});
+  try{
+   await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+   await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',false);
+   await page.getByRole('textbox',{name:'Buscar producto',exact:true}).fill(product.code);
+   await page.locator('.invoice-product-add').filter({hasText:product.name}).click();
+   await page.getByLabel('Cantidad de '+product.name,{exact:true}).fill('2');
+   await page.getByLabel('Descuento de '+product.name,{exact:true}).fill('10');
+   await expect(page.getByLabel('Impuesto de '+product.name,{exact:true})).toHaveValue('15');
+   const money=value=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'}).format(value);
+   await expect(page.locator('.invoice-summary-isv')).toContainText(money(5.4));
+   await expect(page.locator('.invoice-total')).toContainText(money(41.4));
+   await page.getByRole('button',{name:'Imprimir factura',exact:true}).click();
+   const dialog=page.getByRole('dialog',{name:'Cobro y emisión de factura'});
+   await dialog.getByRole('combobox',{name:/Forma de pago/}).selectOption('Efectivo');
+   await dialog.getByRole('spinbutton',{name:'Monto recibido',exact:true}).fill('50');
+   await dialog.getByLabel('Formato de impresión de factura estándar').selectOption('carta');
+   await dialog.getByRole('button',{name:'Confirmar cobro',exact:true}).click();
+   await expect.poll(backend.commits).toBe(1);
+   expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
+   backend.release();
+   await expect.poll(()=>page.evaluate(()=>window.__auditPrints)).toBe(1);
+   expect(backend.commits()).toBe(1);
+   expect(fixture.sales).toHaveLength(1);
+   const sale=fixture.sales[0];
+   expect(sale).toMatchObject({type:'factura_estandar',payment:'Efectivo',discountTotal:4,taxTotal:5.4,total:41.4,invoiceNumber:'FAC-00000001'});
+   expect(sale.items).toHaveLength(1);
+   expect(sale.items[0]).toMatchObject({productId:product.id,qty:2,baseUnitPrice:20,unitPrice:18,discountPercent:10,discountAmount:4,taxPercent:15,taxAmount:5.4,lineTotal:41.4,revenue:36});
+   expect(sale.payments).toEqual([{method:'Efectivo',kind:'cash',amount:41.4,received:50}]);
+   expect(fixture.products[0].stock).toBe(3);
+   expect(fixture.inventoryMovements).toHaveLength(1);
+   expect(fixture.inventoryMovements[0]).toMatchObject({referenceId:sale.id,quantity:2,stockBefore:5,stockAfter:3});
+   expect(fixture.receivables).toEqual([]);
+   const printed=page.locator('iframe[data-print-called="yes"]').last().contentFrame();
+   await expect(printed.locator('.receipt')).toContainText(sale.invoiceNumber);
+   await expect(printed.locator('.receipt')).toContainText(money(41.4));
+   await expect(printed.locator('.receipt')).toContainText('No constituye una factura fiscal');
+  }finally{backend.release();}
+ });
  test('O08 reprints an existing POS invoice from history without commercial writes',async({page})=>{
   const date=new Date().toISOString();
   const sale={id:9001,date,type:'minorista',invoiceNumber:'CI-HISTORY-9001',payment:'Efectivo',total:20,cost:10,profit:10,
