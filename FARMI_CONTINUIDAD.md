@@ -1,3 +1,11 @@
+## Fase 83 — corrección de pruebas de pago y cobertura FEFO/ISV POS (15 diciembre 2026)
+
+- Fase 82 build 49595131437 y selective browser 49595131610 aprobados. Browser smoke 49595131449 job 152722907685 falló en etapa dirigida: transferencia y crédito no localizaron etiqueta exacta del selector; mixto guardó venta y verificó importes/stock, pero la aserción esperaba farmi_shared_inventory_commit y recibió farmi_save_catalog_delta. No considerar pagos aprobados. 2445087 corrige selector por rol y nombre y permite ambas rutas generales autorizadas, excluyendo delta POS simple para mixto/crédito. No se modifican reglas de negocio.
+- a24fe70 agrega casos O11 (dos lotes, asignación de vencimiento más próximo, stock, kardex y preservación de apertura) y O10 parcial (producto gravado bloqueado en POS antes de escribir/imprimir). CI pendiente. Facturación estándar gravada integral todavía pendiente.
+- Siguiente: comprobar reejecución de pagos y FEFO/ISV; completar prueba estándar gravada y desconexión de impresora tras precalentamiento. Entorno operativo independiente, impresión física, recuperación real y medio externo pendientes. Sin activación SAR ni despliegue. Producción, Testing y Farmi Native permanecen intactos.
+
+---
+
 ## Fase 82 — aceptación de transferencia, crédito y pago combinado (15 diciembre 2026)
 
 - Fase 81: build 49586080277 y seguridad 49586080409 completadas success; etapa dirigida de navegador 49586080412 job 152690299359 completada success (O08 incluido), ejecución general cancelada después de dicha etapa. O07 unitario aprobado; suite general anterior 49585235867 success.
