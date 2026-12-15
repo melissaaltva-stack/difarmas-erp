@@ -262,6 +262,32 @@ test.describe('operational POS synthetic acceptance',()=>{
    console.log('FARMI_POS_OPERATIONAL O01 O03: simulated sale and explicit reprint passed; no physical output');
   }finally{backend.release();}
  });
+ test('O08 reprints an existing POS invoice from history without commercial writes',async({page})=>{
+  const date=new Date().toISOString();
+  const sale={id:9001,date,type:'minorista',invoiceNumber:'CI-HISTORY-9001',payment:'Efectivo',total:20,cost:10,profit:10,
+   items:[{productId:product.id,productName:product.name,category:product.category,laboratory:product.laboratory,qty:1,unitCost:10,unitPrice:20,revenue:20,cost:10,profit:10}],
+   posReceipt:{format:'ticket',customerPhone:'',customerAddress:'',ingredients:[],received:20,change:0}};
+  const fixture=structuredClone({...empty,settings:printSettings,sales:[sale],products:[{...product,stock:4}],inventoryMovements:[{id:9002,productId:product.id,productName:product.name,date,type:'Venta',quantity:1,stockBefore:5,stockAfter:4,unitCost:10,referenceId:sale.id}]});
+  const original=structuredClone(fixture);
+  const backend=await setup(page,{fixture,persistFixture:true});backend.release();
+  await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Historial de documentos',exact:true}).click();
+  const history=page.getByRole('dialog',{name:'Historial de documentos',exact:true});
+  await history.getByRole('button',{name:'Todo el historial',exact:true}).click();
+  const row=history.locator('tbody tr').filter({hasText:sale.invoiceNumber});
+  await expect(row).toHaveCount(1);
+  await row.getByRole('button',{name:'Ver detalle',exact:true}).click();
+  await expect(history.getByLabel('Formato de reimpresión de factura')).toHaveValue('ticket');
+  await history.getByRole('button',{name:'Reimprimir factura',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>window.__auditPrints)).toBe(1);
+  const printed=page.locator('iframe[data-print-called="yes"]').last().contentFrame().locator('.receipt');
+  await expect(printed).toContainText(sale.invoiceNumber);
+  await expect(printed).toContainText(product.name);
+  await expect(printed).toContainText('No constituye una factura fiscal');
+  expect(backend.commits()).toBe(0);
+  expect(fixture).toEqual(original);
+  console.log('FARMI_POS_OPERATIONAL O08: history invoice reprint without commercial write; no physical output');
+ });
  test('O05 lost sale acknowledgement never prints or automatically replays',async({page})=>{
   const fixture=structuredClone({...empty,settings:printSettings});
   const backend=await setup(page,{fixture,persistFixture:true,saleLoseAck:true});
