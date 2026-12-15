@@ -1,3 +1,9 @@
+## Fase 59 — custodia cifrada independiente (15 diciembre 2026)
+
+- Fase 58b: CI build 49569675721 y seguridad 49569675781 aprobados; navegador 49569675645 aún en ejecución al consultar. d3a96a6 añade scripts/custody_backup_export.py: validación SHA-256 y manifiesto con conteo esperado, cifrado GPG con huella exacta, descifrado comprobado y recibo de custodia sin payload, sin sobrescribir/eliminar el original ni transferir datos. 09d04d2 añade prueba sintética de cifrado/recuperación, huella errónea, corrupción, conteo y separación de ruta; 4a36611 documenta el flujo supervisado. CI nuevo pendiente. El recibo no acredita independencia física, firma, restauración real ni Auth/Storage. Pendiente aprobar destino independiente y clave de recuperación, verificar copia real localmente, restaurar en entorno independiente y diseñar automatización sin credenciales expuestas. No se contrató almacenamiento ni se cambió retención o cuotas. Producción, Testing y Farmi Native intactos.
+
+---
+
 ## Fase 58b — diagnóstico del límite y pronóstico del siguiente respaldo (15 diciembre 2026)
 
 - Farmi-testing solo SELECT: 307064574 bytes de 23 copias; base 401946291 bytes; último respaldo 16036364 bytes; 0 vencidos al observar. Definición efectiva private.farmi_make_backup confirma límites 314572800 y 419430400, respectivamente, limpieza automática de vencidos en la misma transacción; si falla, esa limpieza también revierte. Próxima ranura 18:00 UTC (12:00 Honduras), sin expiraciones previstas a esa hora; estimación excede límite de respaldos por 8528138 bytes, deja apenas 1447745 bytes bajo límite de base. A medianoche UTC se prevén 9655304 bytes vencidos; con tamaño constante dejaría 1127166 bytes de margen de respaldo, insuficiente para otro respaldo completo. No implica liberación física de disco ni garantía de creación.
