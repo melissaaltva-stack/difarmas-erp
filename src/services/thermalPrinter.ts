@@ -179,7 +179,15 @@ async function resolvePrinter(qz: QzApi, preferredPrinter?: string): Promise<str
   throw new Error('No hay una impresora predeterminada disponible. Selecciona una impresora en Configuración > Sistema.');
 }
 
-export async function printThermalReceipt(html: string, invoiceNumber: string, preferredPrinter?: string, copies = 1, onDispatch?:()=>void): Promise<{ printer: string; signed: boolean }> {
+/** Local timing only. Connection and thermal measurement overlap; never sum them.
+ * QZ resolution is not confirmation of physical paper output. */
+export type QzPrintTiming={connectionMs:number;measurementMs?:number;sendMs:number};
+async function timed<T>(operation:()=>Promise<T>):Promise<{value:T;ms:number}>{
+ const started=performance.now();
+ const value=await operation();
+ return {value,ms:performance.now()-started};
+}
+export async function printThermalReceipt(html: string, invoiceNumber: string, preferredPrinter?: string, copies = 1, onDispatch?:()=>void, onTiming?:(timing:QzPrintTiming)=>void): Promise<{ printer: string; signed: boolean }> {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     throw new Error('La impresión directa solo está disponible desde el navegador de la computadora.');
   }
@@ -187,11 +195,11 @@ export async function printThermalReceipt(html: string, invoiceNumber: string, p
   // Measure the exact rendered ticket while establishing the printer connection.
   const measurement=new AbortController();
   const [connection,prepared]=await Promise.all([
-    connectPrinter(preferredPrinter),
-    prepareThermalPage(html,measurement.signal),
+    timed(()=>connectPrinter(preferredPrinter)),
+    timed(()=>prepareThermalPage(html,measurement.signal)),
   ]).finally(()=>measurement.abort());
-  const {qz,signed,printer}=connection;
-  const {heightMm:pageHeightMm,html:pageHtml}=prepared;
+  const {qz,signed,printer}=connection.value;
+  const {heightMm:pageHeightMm,html:pageHtml}=prepared.value;
   const config = qz.configs.create(printer, {
     units: 'mm',
     size: { width: 80, height: pageHeightMm },
@@ -204,6 +212,7 @@ export async function printThermalReceipt(html: string, invoiceNumber: string, p
   });
 
   onDispatch?.();
+  const sendStarted=performance.now();
   await qz.print(config, [{
     type: 'pixel',
     format: 'html',
@@ -215,15 +224,17 @@ export async function printThermalReceipt(html: string, invoiceNumber: string, p
     },
   }]);
 
+  onTiming?.({connectionMs:connection.ms,measurementMs:prepared.ms,sendMs:performance.now()-sendStarted});
   return { printer, signed };
 }
 
 /** Sends the configured sheet layout to the explicitly selected Windows queue. */
 export async function printLetterInvoice(
   html: string, title: string, preferredPrinter: string,
-  paper: 'carta' | 'A4' | 'A5', orientation: 'portrait' | 'landscape', margin: number, copies = 1, onDispatch?:()=>void,
+  paper: 'carta' | 'A4' | 'A5', orientation: 'portrait' | 'landscape', margin: number, copies = 1, onDispatch?:()=>void, onTiming?:(timing:QzPrintTiming)=>void,
 ): Promise<{ printer: string; signed: boolean }> {
-  const {qz,signed,printer}=await connectPrinter(preferredPrinter);
+  const connection=await timed(()=>connectPrinter(preferredPrinter));
+  const {qz,signed,printer}=connection.value;
   const sizes = { carta: {width:215.9,height:279.4}, A4: {width:210,height:297}, A5: {width:148,height:210} };
   const size = sizes[paper];
   const width = orientation === 'landscape' ? size.height : size.width;
@@ -235,9 +246,11 @@ export async function printLetterInvoice(
     jobName:title,
   });
   onDispatch?.();
+  const sendStarted=performance.now();
   await qz.print(config, [{
     type:'pixel', format:'html', flavor:'plain', data:pageHtml,
     options:{pageWidth:(width-2*margin)/25.4},
   }]);
+  onTiming?.({connectionMs:connection.ms,sendMs:performance.now()-sendStarted});
   return {printer,signed};
 }
