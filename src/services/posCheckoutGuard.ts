@@ -19,12 +19,17 @@ export function beginPosCheckout(storage:CheckoutStorage,key:string,attempt:PosC
  storage.setItem(key,JSON.stringify(attempt));
  if(!matches(readPosCheckoutAttempt(storage,key),attempt))throw new Error('No se pudo proteger el cobro.');
 }
+/** Release only the exact attempt. Standard invoice drafts are in memory;
+ * callers must discard their form and source selections before releasing. */
+export function releasePosCheckoutAttempt(storage:CheckoutStorage,key:string,attempt:PosCheckoutAttempt):void{
+ if(!matches(readPosCheckoutAttempt(storage,key),attempt))throw new Error('El registro de cobro pendiente cambió.');
+ storage.removeItem(key);
+ if(readPosCheckoutAttempt(storage,key)!==null)throw new Error('No se pudo liberar el cobro pendiente.');
+}
 /** The obsolete cart must be removed durably BEFORE releasing the guard. */
 export function finishPosCheckout(storage:CheckoutStorage,key:string,attempt:PosCheckoutAttempt,draftKey:string,clearedDrafts:string):void{
  if(!matches(readPosCheckoutAttempt(storage,key),attempt))throw new Error('El registro de cobro pendiente cambió.');
  storage.setItem(draftKey,clearedDrafts);
  if(storage.getItem(draftKey)!==clearedDrafts)throw new Error('No se pudo guardar el carrito vacío.');
- if(!matches(readPosCheckoutAttempt(storage,key),attempt))throw new Error('El registro de cobro pendiente cambió.');
- storage.removeItem(key);
- if(readPosCheckoutAttempt(storage,key)!==null)throw new Error('No se pudo liberar el cobro pendiente.');
+ releasePosCheckoutAttempt(storage,key,attempt);
 }
