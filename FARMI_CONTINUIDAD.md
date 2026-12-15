@@ -1,3 +1,11 @@
+## Fase 69 — imágenes compactas en rutas comerciales fiscales (15 diciembre 2026)
+
+- Fase 68: seguridad 49579908707 job 152668132502 y build 49579908716 success; navegador 49579908590 pendiente. Se confirma conservación de imágenes en respaldo y exportación V2 sintéticos y límites de acceso.
+- b7f7e9e extiende fixture de rutas optimizadas con auxiliares de imágenes y normalización de productos después de bloquear revisiones, conservando el cuerpo prefiscal y wrapper fiscal, todo en savepoint de CI. Cubre venta estándar, rechazo de modificar imagen durante venta con reversión de activo y conservación del correlativo, actualización autorizada, acceso solo a imagen vigente y compra sin alterar imagen ni fiscal. CI 49580354567 en ejecución; candidato no probado todavía. No equivale a paridad de esquema ni mejora de rendimiento medida. Siguiente: validar, conciliar delta POS y optimizaciones restantes, continuar solo en entorno aislado.
+- Recuperación real independiente, almacenamiento externo y capacidad siguen pendientes; no se cambia retención, ni se activa fiscal. Producción, Testing y Farmi Native permanecen intactos.
+
+---
+
 ## Fase 68 — recuperación financiera aprobada y conciliación de imágenes compactas (15 diciembre 2026)
 
 - Fase 67: seguridad 49578857510 job 152664367702 success, incluida recuperación V1 y huellas de informes financieros; build 49578857533 success; navegador 49578857534 en ejecución al consultar. Corrección del administrador sintético validada sin desactivar controles. Recuperación real y medio externo siguen pendientes.
