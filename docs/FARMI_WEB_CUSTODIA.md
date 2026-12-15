@@ -31,3 +31,11 @@ El comando es de solo lectura y devuelve exclusivamente evidencia de integridad,
 - La herramienta no verifica independencia física, autenticidad del emisor del archivo más allá del checksum proporcionado, ni disponibilidad de la clave en una futura emergencia. No borra el original.
 - El recibo no es una firma digital ni una autorización de borrado. No se debe incorporar ningún archivo de respaldo ni clave real al repositorio.
 - Falta seleccionar y aprobar el destino operativo; no se ha contratado ni configurado servicio externo.
+
+## Fase 62 — punto de recuperación operativo
+
+15 diciembre 2026: prueba integral sintética de custodia a restauración fiscal/comercial aprobada en CI 49571068884 (job 152636449643, etapa Recover populated logical V2 fiscal backup subset in separate disposable database). No usar el script de fixture en una base real. La copia de Testing actualmente es V1; el éxito V2 no sustituye un ensayo de recuperación de ese esquema concreto.
+
+Consulta de metadatos de Testing: última copia automática 15/12 06:00 Honduras (12:00 UTC), 24 correlativos, SHA-256 recalculado correcto; 23 copias, 307064574 bytes acumulados, tamaño base 401946291 bytes. Última descarga registrada 13/12 18:21 Honduras, anterior al punto actual. Cero exportaciones directas. No se extrajo contenido.
+
+**Puerta operativa:** el operador debe abrir Farmi Testing, descargar la última copia verificada (o exportar el estado actual si requiere un punto más reciente), conservar el archivo original y elegir medio de custodia independiente. Registrar hash esperado y conteo del mismo punto mediante fuente confiable. No enviar archivo al chat. Para una copia V1, preparar restauración específica a un entorno desechable compatible y comprobar inventario, ventas, compras, caja, permisos y correlativos. No confundir la prueba Native con recuperación web. No cambiar cuotas ni retención hasta concluir la recuperación real y aprobar el almacenamiento y su política. No se ha configurado un destino externo ni realizado una recuperación real.
