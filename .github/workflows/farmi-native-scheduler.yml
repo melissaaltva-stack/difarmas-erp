@@ -2,7 +2,7 @@ name: Farmi Native scheduler smoke
 on:
   push:
     branches: ['desktop/farmi-native-windows']
-    paths: ['native/desktop/**', '.github/workflows/farmi-native-scheduler.yml']
+    paths: ['native/desktop/**', 'native/program-update-stage.mjs', '.github/workflows/farmi-native-scheduler.yml']
 permissions:
   contents: read
 jobs:
@@ -45,3 +45,11 @@ jobs:
             Remove-Item -LiteralPath (Join-Path $data 'installation.json') -ErrorAction Stop
             Remove-Item -LiteralPath $data -ErrorAction Stop
           }
+      - name: Verify reversible program staging and synthetic swap
+        shell: pwsh
+        run: |
+          $package = Join-Path $env:RUNNER_TEMP 'farmi-scheduler-package'
+          node --check native/program-update-stage.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node native/program-update-stage.mjs --ci "$package"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
