@@ -1,3 +1,11 @@
+## Fase 86 — recuperación de respuesta perdida y revisión remota avanzada (15 diciembre 2026)
+
+- Fase 85: build 49596523779 y seguridad 49596523824 completadas success; Browser smoke 49596523719 job 152727946432 etapa dirigida POS success, suite general aún en ejecución. O12 POS y estándar agotamiento de rango aprobados en navegador simulado. Fase 84 seguridad 49596072474 success.
+- 5f4fd26 corrige fixture O05 para representar revisión remota avanzada tras persistir una venta con respuesta perdida; comprueba lectura de recuperación, bloqueo de confirmación, recarga y búsqueda de factura original, ninguna nueva escritura, numeración ni impresión. CI pendiente. No prueba bloqueo de recobro manual tras recargar: POS conserva borradores en localStorage y puede restaurar carrito sin confirmación. Riesgo pendiente de verificar y resolver con protección persistente de operación incierta, reconciliación explícita y sin inferir que una factura con datos parecidos es la misma venta. No declarar idempotencia integral.
+- Siguiente: confirmar nueva prueba O05, abordar protección persistente del borrador incierto (también evaluar estándar), luego O06 fallo QZ tras guardado. Validación integral con servidor independiente y hardware, recuperación real y medio externo pendientes. Sin activación SAR ni despliegue. Producción, Testing y Farmi Native permanecen intactos.
+
+---
+
 ## Fase 85 — resultados de ISV e impresora y bloqueo de correlativo agotado (15 diciembre 2026)
 
 - Fase 84 build 49596072345 completado success; Browser smoke 49596072310 job 152726307510 etapa dirigida POS completada success, suite general aún en ejecución. O10 estándar gravado y O07 unitario de cola desaparecida tras precalentamiento aprobados. Seguridad 49596072474 en ejecución al consultar.
