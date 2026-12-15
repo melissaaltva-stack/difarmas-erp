@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {receiptHeightMm,thermalPageHtml,thermalBrowserPageHtml} from './thermalPage';
-import type {CartItem,ErpSettings,PrintDesignKey,SaleRecord} from '../domain/types';
-import {layoutFor,saveLayout,renderLayoutHtml,exampleData,standardData,withHistoricalFiscalData,orderData,paperDimensions,standardInvoiceLayout,invoicePrinterFor} from './printLayout';
+import type {CartItem,ErpSettings,PrintDesignKey,Product,SaleRecord} from '../domain/types';
+import {layoutFor,saveLayout,renderLayoutHtml,exampleData,standardData,posReceiptData,withHistoricalFiscalData,orderData,paperDimensions,standardInvoiceLayout,invoicePrinterFor} from './printLayout';
 const settings:ErpSettings={businessName:'Prueba',businessSubtitle:'',rtn:'',phone:'',email:'',address:'',primaryColor:'#168568',currency:'HNL',templates:[],users:[]};
 describe('Editable print layout',()=>{
  it('allows a standard credit invoice to use either paper without changing its saved design',()=>{
@@ -114,6 +114,38 @@ describe('Editable print layout',()=>{
   expect(html).toContain('PRD-001');
   expect(html).toContain(data.values.total);
   expect(html).not.toContain('PED-EJEMPLO-001');
+ });
+});
+
+describe('Invoice preparation with a large catalog',()=>{
+ it('preserves codes, missing products, line order and historical invoice amounts on both formats',()=>{
+  const catalog=Array.from({length:1754},(_,i)=>({id:i+1,code:'CI-'+(i+1),name:'Current product '+(i+1),imageUrl:'farmi-image:v1:'+'a'.repeat(64)} as Product));
+  catalog[0]={...catalog[0],code:''};
+  catalog.push({...catalog[0],code:'SECOND-DUPLICATE'},{...catalog[1753],code:'SECOND-LAST'});
+  const ids=[1754,1,800,99999,1754];
+  const items=ids.map((productId,index)=>({productId,productName:'Saved name '+index,category:'Synthetic',laboratory:'Saved lab',qty:1,unitCost:10,unitPrice:20,baseUnitPrice:25,revenue:20,cost:10,profit:10,discountPercent:20,discountAmount:5,taxPercent:0,taxAmount:0,lineTotal:20}));
+  const sale:SaleRecord={id:1,date:'2026-12-02T12:00:00Z',invoiceNumber:'CI-PRINT-001',payment:'Efectivo',total:100,cost:50,profit:50,discountTotal:25,taxTotal:0,type:'factura_estandar',items};
+  const format=new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'});
+  const data=standardData(sale,settings,catalog);
+  expect(data.rows.map(row=>row.code)).toEqual(ids.map(id=>catalog.find(p=>p.id===id)?.code??''));
+  expect(data.rows.map(row=>row.name)).toEqual(items.map(item=>item.productName));
+  expect(data.rows.every(row=>row.price===format.format(25)&&row.total===format.format(20)&&row.discount==='20%'&&row.lab==='Saved lab')).toBe(true);
+  expect(data.values.total).toBe(format.format(100));
+  const posSale:SaleRecord={...sale,type:'minorista',posReceipt:{format:'ticket',customerPhone:'0000-0000',customerAddress:'Synthetic',ingredients:['Ingredient A'],received:120,change:20}};
+  const receipt=posReceiptData(posSale,settings,catalog);
+  expect(receipt.rows.map(row=>row.code)).toEqual(data.rows.map(row=>row.code));
+  expect(receipt.rows[0].name).toBe(items[0].productName+'\nIngredient A');
+  expect(receipt.values.received).toBe(format.format(120));
+  expect(receipt.values.change).toBe(format.format(20));
+  for(const key of ['standard','pos-ticket','pos-letter'] as const){
+   const html=renderLayoutHtml(layoutFor(settings,key),key==='standard'?data:receipt);
+   expect(html).toContain('CI-PRINT-001');
+   expect(html).not.toContain('SECOND-DUPLICATE');
+   expect(html).not.toContain('SECOND-LAST');
+   expect(html).not.toContain('farmi-image:v1:');
+   expect(html).toContain('No constituye una factura fiscal');
+  }
+  expect(standardData({...sale,items:[]},settings,catalog).rows).toEqual([]);
  });
 });
 
