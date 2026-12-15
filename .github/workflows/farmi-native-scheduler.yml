@@ -1,0 +1,47 @@
+name: Farmi Native scheduler smoke
+on:
+  push:
+    branches: ['desktop/farmi-native-windows']
+    paths: ['native/desktop/**', '.github/workflows/farmi-native-scheduler.yml']
+permissions:
+  contents: read
+jobs:
+  scheduler:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Build and verify pilot package (no database)
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted runner required' }
+          $publish = Join-Path $env:RUNNER_TEMP 'farmi-scheduler-publish'
+          $package = Join-Path $env:RUNNER_TEMP 'farmi-scheduler-package'
+          dotnet publish native/desktop/Farmi.csproj -c Release -r win-x64 --no-self-contained -o "$publish"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $license = Join-Path (Split-Path (Get-Command node.exe).Source -Parent) 'LICENSE'
+          node native/package-build.mjs "$publish" "$package" "$license"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & (Join-Path $package 'runtime\node.exe') (Join-Path $package 'package-install.mjs') --install
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify native task registration and removal (disabled task only)
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted runner required' }
+          $data = Join-Path $env:LOCALAPPDATA 'DIFARMAS-FarmiNativePilot-v1'
+          if (Test-Path -LiteralPath $data) { throw 'Unexpected existing data directory' }
+          New-Item -ItemType Directory -Path $data -ErrorAction Stop | Out-Null
+          # Marker only: the disabled test never executes the action, no database exists.
+          Set-Content -LiteralPath (Join-Path $data 'installation.json') -Value '{}' -ErrorAction Stop
+          try {
+            $installed = Join-Path $env:LOCALAPPDATA 'DIFARMAS-FarmiNativeProgram-v1'
+            $test = Start-Process -FilePath (Join-Path $installed 'Farmi.exe') -ArgumentList '--backup-self-test' -Wait -PassThru
+            if ($test.ExitCode -ne 0) { throw "Native Task Scheduler self-test failed: $($test.ExitCode)" }
+            Write-Output 'Disabled task registration, ownership conflict rejection and removal verified.'
+          } finally {
+            Remove-Item -LiteralPath (Join-Path $data 'installation.json') -ErrorAction Stop
+            Remove-Item -LiteralPath $data -ErrorAction Stop
+          }
