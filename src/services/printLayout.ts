@@ -2,7 +2,7 @@ import { logoImageSource } from './companyLogo';
 import type {CartItem,Customer,DocumentLayout,LayoutField,PrintDesignKey,ErpSettings,OrderRecord,Product,SaleRecord} from '../domain/types';
 import {designMargins,designStyle,standardDefaults,invoiceDefaults,quoteDefaults,printSheetHtml} from './documentDesign';
 import {salePaymentLabel} from './mixedPaymentService';
-import {printThermalReceipt,printLetterInvoice,prepareThermalPrinter} from './thermalPrinter';
+import {printThermalReceipt,printLetterInvoice,prepareThermalPrinter,type QzPrintTiming} from './thermalPrinter';
 import {thermalBrowserPageHtml} from './thermalPage';
 import {createInternalFiscalSnapshot,type InternalFiscalSnapshot} from './fiscalAuthorizationRegistry';
 export type LayoutData={values:Record<string,string>;rows:Record<string,string>[];logo?:string;fiscal:boolean;title:string;internalAccountNote?:boolean;historicalFiscal?:Readonly<{cai:string;issuerRtn:string;series:string;rangeStart:string;rangeEnd:string;expiry:string;businessDay:string}>};
@@ -319,18 +319,22 @@ export async function prepareInvoicePrinter(settings:ErpSettings,key:'pos-ticket
  const source=layout.fields.some(f=>f.visible&&f.binding==='logo')?(logoImageSource(layout.logoDataUrl)??logoImageSource(settings.logoDataUrl)):undefined;
  await Promise.all([prepareLogo(source),printer?prepareThermalPrinter(printer):Promise.resolve()]);
 }
-export async function printInvoiceDocument(settings:ErpSettings,key:PrintDesignKey,data:LayoutData,standardPaper?:StandardInvoicePaper,onDispatch?:(route:'directa'|'navegador')=>void):Promise<{printer:string;signed:boolean}|null>{
+export type InvoicePrintTiming=QzPrintTiming&{layoutMs:number};
+export async function printInvoiceDocument(settings:ErpSettings,key:PrintDesignKey,data:LayoutData,standardPaper?:StandardInvoicePaper,onDispatch?:(route:'directa'|'navegador')=>void,onTiming?:(timing:InvoicePrintTiming)=>void):Promise<{printer:string;signed:boolean}|null>{
+ const layoutStarted=performance.now();
  const layout=key==='standard'?standardInvoiceLayout(settings,standardPaper):layoutFor(settings,key);
  const html=renderLayoutHtml(layout,data);
+ const layoutMs=performance.now()-layoutStarted;
+ const reportTiming=(timing:QzPrintTiming)=>onTiming?.({...timing,layoutMs});
  const printer=invoicePrinterFor(settings,layout.paper);
  if(!printer){const ticket=layout.paper==='ticket';await printSheetHtml(ticket?thermalBrowserPageHtml(html):html,data.title,ticket,()=>onDispatch?.('navegador'));return null;}
  const copies=Math.max(1,Math.min(10,Math.floor(settings.printOptions?.copies||1)));
- if(layout.paper==='ticket')return printThermalReceipt(html,data.values.number||data.title,printer,copies,()=>onDispatch?.('directa'));
- return printLetterInvoice(html,data.title,printer,layout.paper,layout.orientation,layout.margin,copies,()=>onDispatch?.('directa'));
+ if(layout.paper==='ticket')return printThermalReceipt(html,data.values.number||data.title,printer,copies,()=>onDispatch?.('directa'),reportTiming);
+ return printLetterInvoice(html,data.title,printer,layout.paper,layout.orientation,layout.margin,copies,()=>onDispatch?.('directa'),reportTiming);
 }
-export async function printDocument(settings:ErpSettings,key:PrintDesignKey,data:LayoutData,onDispatch?:(route:'directa'|'navegador')=>void):Promise<void>{
+export async function printDocument(settings:ErpSettings,key:PrintDesignKey,data:LayoutData,onDispatch?:(route:'directa'|'navegador')=>void,onTiming?:(timing:InvoicePrintTiming)=>void):Promise<void>{
  if(key==='standard'||key==='factura'||key==='pos-ticket'||key==='pos-letter'||key==='order'||key==='order-ticket'){
-  await printInvoiceDocument(settings,key,data,undefined,onDispatch);return;
+  await printInvoiceDocument(settings,key,data,undefined,onDispatch,onTiming);return;
  }
  const original=layoutFor(settings,key);
  // RFQs are not confirmed purchase orders. Preserve the configured geometry,
