@@ -327,6 +327,43 @@ test.describe('operational POS synthetic acceptance',()=>{
    }finally{backend.release();}
   });
  }
+ test('O11 allocates earliest eligible lot and preserves other lots and opening history',async({page})=>{
+  const date='2026-12-01T12:00:00Z';
+  const lot=(id,expiry,qty)=>({id,productId:product.id,lotCode:id,expiry,receivedAt:date,supplier:'CI',unitCost:10,quantityReceived:qty,quantityRemaining:qty,sourceReference:'CI-OPEN',opening:true});
+  const lots=[lot('CI-LATER','2099-12-31',3),lot('CI-FIRST','2098-12-31',2)];
+  const openings=lots.map((l,i)=>({id:'CI-OPEN-'+i,lotId:l.id,productId:product.id,productName:product.name,lotCode:l.lotCode,expiry:l.expiry,type:'Apertura',quantity:l.quantityReceived,stockBefore:0,stockAfter:l.quantityReceived,unitCost:10,reference:'CI-OPEN',date}));
+  const fixture=structuredClone({...empty,settings:printSettings,inventoryLots:lots,lotKardex:openings,fefoProductIds:[product.id]});
+  const backend=await setup(page,{fixture,persistFixture:true});
+  try{
+   await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+   await checkout(page);await expect.poll(backend.commits).toBe(1);
+   expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
+   backend.release();
+   await expect(page.getByRole('heading',{name:'Factura lista'})).toBeVisible();
+   await expect.poll(()=>page.evaluate(()=>window.__auditPrints)).toBe(1);
+   expect(backend.commits()).toBe(1);
+   expect(fixture.sales).toHaveLength(1);
+   expect(fixture.products[0].stock).toBe(4);
+   expect(fixture.inventoryMovements).toHaveLength(1);
+   expect(fixture.sales[0].lotAllocations).toEqual([{lotId:'CI-FIRST',lotCode:'CI-FIRST',expiry:'2098-12-31',quantity:1,unitCost:10}]);
+   expect(fixture.inventoryLots).toEqual([lots[0],{...lots[1],quantityRemaining:1}]);
+   expect(fixture.lotKardex.slice(0,2)).toEqual(openings);
+   expect(fixture.lotKardex).toHaveLength(3);
+   expect(fixture.lotKardex[2]).toMatchObject({lotId:'CI-FIRST',type:'Venta',quantity:1,stockBefore:2,stockAfter:1,reference:fixture.sales[0].invoiceNumber});
+   expect(['farmi_save_catalog_delta','farmi_shared_inventory_commit']).toContain(backend.writeMetrics[0].rpc);
+  }finally{backend.release();}
+ });
+ test('O10 blocks taxed catalog items in POS before any commercial write',async({page})=>{
+  const fixture=structuredClone({...empty,settings:printSettings,products:[{...product,taxEnabled:true,taxRate:15,priceIncludesTax:false}]});
+  const backend=await setup(page,{fixture,persistFixture:true});backend.release();
+  await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+  await checkout(page);
+  await expect(page.getByRole('dialog',{name:'Cobro y emisión de factura'}).getByRole('alert')).toContainText('El POS no calcula ISV');
+  expect(backend.commits()).toBe(0);
+  expect(fixture.sales).toEqual([]);
+  expect(fixture.products[0].stock).toBe(5);
+  expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
+ });
  test('O08 reprints an existing POS invoice from history without commercial writes',async({page})=>{
   const date=new Date().toISOString();
   const sale={id:9001,date,type:'minorista',invoiceNumber:'CI-HISTORY-9001',payment:'Efectivo',total:20,cost:10,profit:10,
