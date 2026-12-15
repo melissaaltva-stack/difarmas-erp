@@ -80,3 +80,27 @@ El registro de mediciones permanece vacío; ninguna latencia física se presume.
 - Revisión 342e134: build [49586080277](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49586080277) y seguridad [49586080409](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49586080409) aprobados. O07 unitario aprobado. Etapa dirigida [49586080412](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49586080412) aprobada, incluido O08; ejecución general cancelada después de dicha etapa. Suite general anterior 49585235867 aprobada.
 - b36c120 incorpora tres pruebas de navegador simulado para O02/O14: transferencia con formato carta, pago combinado (L 12 efectivo + L 10 transferencia, L 2 cambio, L 20 neto, referencia requerida), crédito con cliente seleccionado y cuenta por cobrar por L 20. Comprueba venta única, stock, kardex, correlativo e impresión únicamente tras confirmación. Crédito y mixto deben conservar ruta completa, no delta simple. CI pendiente.
 - No se modifica la lógica de pago único por transferencia ni se verifica transferencia bancaria real. No se acredita servidor integral, impresora física ni autorización SAR.
+
+
+## Fase 85 — resultados confirmados y cierre de brechas automatizadas
+
+Evidencia confirmada: etapa dirigida POS [49595733774](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49595733774) y [49596072310](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49596072310) completadas success; build [49596072345](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49596072345) success. La ejecución general del navegador y seguridad de la revisión 357d331 siguen pendientes al consultar.
+
+| Caso | Evidencia actualizada | Pendiente |
+|---|---|---|
+| O01 | Venta efectiva, stock, movimiento, correlativo e impresión simulada aprobados | Salida física, servidor aislado integral |
+| O02 | Transferencia y formato carta aprobados en navegador simulado | Salida física |
+| O03 | Doble activación sin venta duplicada aprobada | Dos dispositivos con servidor integral |
+| O04 | Rechazo de guardado y bloqueo de impresión aprobados | Desconexión real y recuperación |
+| O05 | Persistencia simulada con respuesta perdida, sin reenvío ni impresión aprobada | Verificar revisión posterior y recarga del historial |
+| O06 | Rechazo QZ sin reenvío en unitarias aprobado | Flujo completo con fallo de QZ tras guardado |
+| O07 | Cola ausente y desaparición después de precalentamiento, sin redirección, unitarias aprobadas | Hardware |
+| O08 | Reimpresión de factura POS desde historial, cero escrituras, aprobada | Salida física y autorización histórica integral |
+| O09 | Cambio de sesión durante consulta fiscal, unitarias aprobadas | Cambio de sesión hasta despacho |
+| O10 | Bloqueo ISV en POS y estándar gravada (subtotal 40, descuento 4, ISV 5.4, total 41.4), navegador aprobado | Servidor integral y salida física |
+| O11 | FEFO, kardex, inventario y ruta sin delta simple, navegador aprobado | Servidor integral |
+| O12 | SQL de agotamiento de rango compartido aprobado; 919aea9 añade dos pruebas de interfaz con error central simulado, sin escrituras ni impresión | CI nuevo y servidor integral |
+| O13 | Dimensiones y cancelación térmica, pruebas unitarias aprobadas | Ticket físico largo con logo |
+| O14 | Pago mixto y crédito con cuenta por cobrar, navegador aprobado | Servidor integral |
+
+La aprobación parcial automatizada no cambia el estado de aceptación física de los 14 casos. No se ha ejecutado un ensayo con impresora física ni recuperado un respaldo comercial real. No se autoriza liberación.
