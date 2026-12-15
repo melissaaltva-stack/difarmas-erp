@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from verify_backup_export import verify, verify_stream, read_verified_payload, reconcile_manifest, LEGACY_SECTIONS, FISCAL_SECTIONS
-from custody_backup_export import create_custody, decrypt_checked
+from custody_backup_export import create_custody, decrypt_checked, verify_custody
 
 def fixture():
     text = '{"format":"farmi-logical-backup-v2","id":9007199254740993,"amount":1.230000000000000001,"name":"Ñ"}'
@@ -138,6 +138,30 @@ class CustodyTest(unittest.TestCase):
                 self.assertFalse(receipt["databaseRestored"])
                 self.assertFalse(receipt["physicalIndependenceVerified"])
                 self.assertEqual(decrypt_checked(cipher, checksum, 1, fingerprint, home)[1]["invoice_registry"], 1)
+                # Copy to a second independent fixture and re-read it without
+                # relying on the original plaintext file or copied receipt alone.
+                copied = root / "second-medium" / folder.name
+                copied.parent.mkdir()
+                shutil.copytree(folder, copied)
+                before = {p.name: p.read_bytes() for p in copied.iterdir()}
+                expected_cipher = receipt["ciphertextSha256"]
+                result = verify_custody(copied, checksum, 1, fingerprint, expected_cipher, home)
+                self.assertTrue(result["decryptionAndManifestVerified"])
+                self.assertFalse(result["databaseRestored"])
+                self.assertEqual(result["invoiceCount"], 1)
+                self.assertEqual({p.name: p.read_bytes() for p in copied.iterdir()}, before)
+                with self.assertRaises(ValueError):
+                    verify_custody(copied, checksum, 1, fingerprint, "0" * 64, home)
+                with self.assertRaises(ValueError):
+                    verify_custody(copied, checksum, 2, fingerprint, expected_cipher, home)
+                receipt_file = copied / "custody-receipt.json"
+                receipt_file.write_text(json.dumps({**receipt, "databaseRestored": True}))
+                with self.assertRaises(ValueError):
+                    verify_custody(copied, checksum, 1, fingerprint, expected_cipher, home)
+                receipt_file.write_bytes(before[receipt_file.name])
+                (copied / "backup.gpg").write_bytes(before["backup.gpg"][:-20])
+                with self.assertRaises(ValueError):
+                    verify_custody(copied, checksum, 1, fingerprint, expected_cipher, home)
                 with self.assertRaises(ValueError):
                     decrypt_checked(cipher, checksum, 1, "A" * 40, home)
                 broken = external / "broken.gpg"
