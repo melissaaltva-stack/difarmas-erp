@@ -1,3 +1,11 @@
+## Fase 84 — facturación estándar gravada y revalidación de cola QZ (15 diciembre 2026)
+
+- Fase 83: build 49595733782, seguridad 49595733720 e integración selectiva 49595733835 completadas success. Browser smoke 49595733774 job 152725068205 etapa dirigida POS completada success, suite general aún en ejecución. Transferencia, mixto, crédito, FEFO y rechazo de producto gravado POS aprobados en navegador simulado. No acredita operación física.
+- cc4829c añade O10 estándar: dos unidades a 20, descuento 10% (4), base 36, ISV 15% (5.4), total 41.4, pago efectivo 50, stock 5→3, movimiento único, no impresión antes de confirmación y leyenda interna. 7912cd5 corrige reutilización de conexión QZ precalentada revalidando cola explícita antes de despacho. 357d331 agrega regresión O07 de desaparición de cola con websocket activo y reintento exclusivamente explícito. Revalidación de cola añade una consulta QZ al camino precalentado; no garantiza disponibilidad física posterior ni mejora de latencia. Nuevo CI 49596072310 navegador, 49596072345 build, 49596072474 seguridad pendientes.
+- Siguiente: confirmar O10 y O07 nuevos, actualizar matriz de evidencia operativa, cubrir faltantes sin repetir casos aprobados. Entorno operativo independiente, impresión física, recuperación real y medio externo siguen pendientes; sin activación SAR ni despliegue. Producción, Testing y Farmi Native permanecen intactos.
+
+---
+
 ## Fase 83 — corrección de pruebas de pago y cobertura FEFO/ISV POS (15 diciembre 2026)
 
 - Fase 82 build 49595131437 y selective browser 49595131610 aprobados. Browser smoke 49595131449 job 152722907685 falló en etapa dirigida: transferencia y crédito no localizaron etiqueta exacta del selector; mixto guardó venta y verificó importes/stock, pero la aserción esperaba farmi_shared_inventory_commit y recibió farmi_save_catalog_delta. No considerar pagos aprobados. 2445087 corrige selector por rol y nombre y permite ambas rutas generales autorizadas, excluyendo delta POS simple para mixto/crédito. No se modifican reglas de negocio.
