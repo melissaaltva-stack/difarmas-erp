@@ -1,6 +1,6 @@
 // Stage a narrow desktop-only update. Never renames the installed program or touches the database.
 import {createHash} from 'node:crypto';
-import {existsSync,mkdtempSync,mkdirSync,readFileSync,writeFileSync,renameSync,rmSync} from 'node:fs';
+import {existsSync,mkdtempSync,mkdirSync,readFileSync,writeFileSync,renameSync,rmSync,rmdirSync} from 'node:fs';
 import {join,resolve,relative,isAbsolute,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
@@ -48,6 +48,81 @@ function stage(parent,source,oldHash,newHash){
   throw Error('Preparación no completada; carpeta independiente conservada. '+e.message);
  }
 }
+// Transaction core is intentionally exercised only in hosted Windows CI.
+// No production activation command is exposed until process/task exclusion is verified.
+function transaction(parent,folder,mode,interrupt=''){
+ if(process.env.GITHUB_ACTIONS!=='true'||process.env.RUNNER_ENVIRONMENT!=='github-hosted'||process.platform!=='win32')
+  throw Error('Activación operativa aún no habilitada.');
+ parent=packageDir(parent);folder=packageDir(folder);
+ const temp=packageDir(process.env.RUNNER_TEMP);
+ if(!within(parent,temp)||parent===temp||!within(folder,parent)||folder===parent||
+    relative(parent,folder).includes(sep)||!relative(parent,folder).startsWith('FarmiNativeProgramUpdate-'))
+  throw Error('Transacción fuera de fixture CI.');
+ const target=join(parent,programName),previous=join(folder,'previous'),candidate=join(folder,'candidate'),parked=join(folder,'parked');
+ const lock=join(parent,'.farmi-program-update-lock'),intent=join(folder,'activation-intent.json');
+ // An existing lock is never removed or stolen by this call.
+ mkdirSync(lock);
+ try{
+  const receipt=JSON.parse(readFileSync(join(folder,'stage-receipt.json'),'utf8'));
+  const {oldManifestSha256:oldHash,newManifestSha256:newHash}=receipt;
+  if(receipt.kind!=='FARMI_NATIVE_PROGRAM_UPDATE_STAGE'||receipt.format!==1||receipt.activated!==false||
+     ![oldHash,newHash].every(h=>typeof h==='string'&&/^[a-f0-9]{64}$/.test(h))||oldHash===newHash)
+   throw Error('Recibo de preparación inválido.');
+  const checked=(p,h)=>{
+   const m=verifyPackage(p);
+   if(manifestHash(p)!==h||m.plan!==receipt.plan)throw Error('Paquete de transacción no reconocido.');
+   return m;
+  };
+  const old=checked(previous,oldHash);
+  const state=()=>({
+   target:existsSync(target)?manifestHash(target):null,
+   candidate:existsSync(candidate)?manifestHash(candidate):null,
+   parked:existsSync(parked)?manifestHash(parked):null
+  });
+  const expectedIntent=JSON.stringify({kind:'FARMI_NATIVE_PROGRAM_ACTIVATION_INTENT',format:1,oldHash,newHash,plan:receipt.plan})+'\n';
+  const validateState=()=>{
+   const v=state();
+   if(v.target!==null&&v.target!==oldHash&&v.target!==newHash)throw Error('Programa activo desconocido; no se modifica.');
+   if(v.candidate!==null&&v.candidate!==newHash)throw Error('Candidato desconocido; no se modifica.');
+   if(v.parked!==null&&v.parked!==oldHash)throw Error('Programa anterior desconocido; no se modifica.');
+   if(v.target!==null)checked(target,v.target);
+   if(v.candidate!==null)checked(candidate,newHash);
+   if(v.parked!==null)checked(parked,oldHash);
+   const nextPath=v.candidate===newHash?candidate:v.target===newHash?target:null;
+   if(!nextPath)throw Error('No se encuentra el candidato íntegro.');
+   const changed=checkCompatibility(old,checked(nextPath,newHash));
+   if(JSON.stringify(changed)!==JSON.stringify(receipt.changed))throw Error('Recibo no coincide con los cambios.');
+   return v;
+  };
+  const v=validateState();
+  if(mode==='activate'){
+   if(existsSync(intent)||v.target!==oldHash||v.candidate!==newHash||v.parked!==null)
+    throw Error('Activación no elegible; requiere revisión.');
+   // Persist intent before the first rename. Preserve the independent previous copy.
+   writeFileSync(intent,expectedIntent,{flag:'wx',flush:true});
+   if(interrupt==='after-intent')throw Error('Interrupción sintética.');
+   renameSync(target,parked);
+   if(interrupt==='after-park')throw Error('Interrupción sintética.');
+   renameSync(candidate,target);
+   if(interrupt==='after-activate')throw Error('Interrupción sintética.');
+   checked(target,newHash);checked(parked,oldHash);
+   return 'activated';
+  }
+  if(mode!=='recover'||!existsSync(intent)||readFileSync(intent,'utf8')!==expectedIntent)
+   throw Error('Intención de recuperación no reconocida.');
+  // Recover conservatively to the known previous program. Never delete packages.
+  if(v.target===oldHash&&v.candidate===newHash&&v.parked===null)return 'restored';
+  if(v.target===newHash&&v.candidate===null&&v.parked===oldHash){
+   renameSync(target,candidate);
+   if(interrupt==='during-rollback')throw Error('Interrupción sintética.');
+  }else if(v.target!==null||v.candidate!==newHash||v.parked!==oldHash){
+   throw Error('Estado ambiguo; no se modifica.');
+  }
+  renameSync(parked,target);
+  checked(target,oldHash);checked(candidate,newHash);
+  return 'restored';
+ }finally{rmdirSync(lock);}
+}
 function ci(source){
  if(process.env.GITHUB_ACTIONS!=='true'||process.env.RUNNER_ENVIRONMENT!=='github-hosted'||process.platform!=='win32')throw Error('CI sintética Windows requerida.');
  const parent=mkdtempSync(join(packageDir(process.env.RUNNER_TEMP),'farmi-program-update-ci-'));
@@ -66,12 +141,25 @@ function ci(source){
   assert.equal(manifestHash(target),oldHash);
   assert.equal(manifestHash(join(folder,'previous')),oldHash);
   assert.equal(manifestHash(join(folder,'candidate')),newHash);
-  // Rehearse directory replacement and rollback exclusively in disposable fixture.
-  const parked=join(folder,'parked');
-  renameSync(target,parked);renameSync(join(folder,'candidate'),target);
+  // Test normal activation and explicit rollback without executing the modified DLL.
+  assert.equal(transaction(parent,folder,'activate'),'activated');
   assert.equal(manifestHash(target),newHash);verifyPackage(target);
-  renameSync(target,join(folder,'candidate'));renameSync(parked,target);
+  assert.equal(transaction(parent,folder,'recover'),'restored');
   assert.equal(manifestHash(target),oldHash);verifyPackage(target);
+  for(const stop of ['after-intent','after-park','after-activate']){
+   const interrupted=stage(parent,candidate,oldHash,newHash);
+   assert.throws(()=>transaction(parent,interrupted,'activate',stop),/Interrupción sintética/);
+   if(stop==='after-activate')assert.throws(()=>transaction(parent,interrupted,'recover','during-rollback'),/Interrupción sintética/);
+   assert.equal(transaction(parent,interrupted,'recover'),'restored');
+   assert.equal(manifestHash(target),oldHash);verifyPackage(target);
+   assert.equal(transaction(parent,interrupted,'recover'),'restored');
+  }
+  const blocked=stage(parent,candidate,oldHash,newHash);
+  const lock=join(parent,'.farmi-program-update-lock');mkdirSync(lock);
+  assert.throws(()=>transaction(parent,blocked,'activate'),/EEXIST/);
+  assert.equal(existsSync(lock),true);
+  rmdirSync(lock);
+  assert.equal(manifestHash(target),oldHash);
   assert.equal(readFileSync(join(data,'installation.json'),'utf8'),'synthetic-data');
   assert.equal(readFileSync(join(data,'backups','marker.txt'),'utf8'),'synthetic-backup');
   const forbidden=join(candidate,'native','launcher.mjs');
@@ -79,7 +167,7 @@ function ci(source){
   rmSync(join(candidate,MANIFEST));createPackageManifest(candidate);
   assert.throws(()=>stage(parent,candidate,oldHash,manifestHash(candidate)),/fuera del alcance/);
   assert.equal(manifestHash(target),oldHash);
-  console.log('Program update staging, protected-file rejection, synthetic swap/rollback and data markers verified.');
+  console.log('Program update: staging, protected files, exclusive lock, interrupted activation/rollback and data markers verified.');
  }finally{rmSync(parent,{recursive:true,force:true});}
 }
 try{
