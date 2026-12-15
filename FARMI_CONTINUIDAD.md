@@ -1,3 +1,11 @@
+## Fase 82 — aceptación de transferencia, crédito y pago combinado (15 diciembre 2026)
+
+- Fase 81: build 49586080277 y seguridad 49586080409 completadas success; etapa dirigida de navegador 49586080412 job 152690299359 completada success (O08 incluido), ejecución general cancelada después de dicha etapa. O07 unitario aprobado; suite general anterior 49585235867 success.
+- b36c120 incorpora tres casos O02/O14 en navegador simulado: transferencia con formato carta; pago combinado efectivo 12 + transferencia 10, cambio 2, neto 20 y referencia requerida; crédito con cliente seleccionado, vencimiento y cuenta por cobrar 20. Verifica una venta, stock y movimiento correctos, correlativo e impresión tras confirmación; mixto/crédito conservan ruta completa. a6a933a actualiza trazabilidad operativa. Nuevo CI pendiente, no se presume aprobación ni salida física.
+- Siguiente: validar pruebas de pagos, revisar desconexión de impresora después de precalentamiento, cubrir FEFO/ISV en navegador y conservar evidencia. Entorno operativo con base independiente, impresión física, recuperación real y medio externo siguen pendientes; sin activación SAR ni despliegue. Producción, Testing y Farmi Native permanecen intactos.
+
+---
+
 ## Fase 81 — trazabilidad operativa y nuevas pruebas de impresión (15 diciembre 2026)
 
 - Fase 80: build 49585235881 y seguridad 49585235787 completadas success; Browser smoke 49585235867 job 152687268999 etapa Operational POS acceptance on synthetic browser fixtures completada success, suite general aún en ejecución en consulta inicial. Fase 78 navegador 49583644661 success.
