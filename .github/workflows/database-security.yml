@@ -26,6 +26,7 @@ jobs:
         run: |
           command -v gpg
           python3 -m unittest discover -s scripts -p test_verify_backup_export.py
+          python3 -m unittest discover -s scripts -p test_report_pos_benchmark.py
       - name: Apply migrations and test access boundaries in isolated PostgreSQL
         shell: bash
         run: |
