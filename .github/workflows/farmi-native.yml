@@ -252,6 +252,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node native/launcher.mjs backup-protection-ci
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify recent real PostgreSQL backup and matching restore proof for update
+        run: |
+          node native/launcher.mjs backup-create
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node native/launcher.mjs backup-restore-check --compare-synthetic-source
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node native/program-update-backup.mjs --check-local
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify native scheduled backup configuration (no task registered)
         run: |
           & powershell.exe -NoProfile -File native/backup-schedule.test.ps1
