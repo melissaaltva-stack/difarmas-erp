@@ -1,3 +1,9 @@
+## Fase 60 — revalidación independiente de custodia (15 diciembre 2026)
+
+- Fase 59: build 49570222440 aprobado; job 152633414815 del CI 49570222240 aprobó cifrado/descifrado offline con pruebas sintéticas; suite completa y navegador aún en ejecución al consultar. 807d0d2 incorpora --recheck de solo lectura para copia cifrada y recibo, con SHA-256 de cifrado y payload obtenidos separadamente, conteo y clave fijados. 310bec8 prueba segunda carpeta, inmutabilidad, recibo manipulado, huella y conteo erróneos, truncamiento; 1c3fc41 documenta procedimiento. CI nuevo pendiente. No requiere JSON original para revalidar, no implica independencia física, autenticación del editor, restauración real ni recuperación de Auth/Storage. Pendiente elegir medio independiente y clave, verificar copia real y recuperar en entorno aislado; automatización y retención no autorizadas. No se modificaron Producción, Testing ni Farmi Native.
+
+---
+
 ## Fase 59 — custodia cifrada independiente (15 diciembre 2026)
 
 - Fase 58b: CI build 49569675721 y seguridad 49569675781 aprobados; navegador 49569675645 aún en ejecución al consultar. d3a96a6 añade scripts/custody_backup_export.py: validación SHA-256 y manifiesto con conteo esperado, cifrado GPG con huella exacta, descifrado comprobado y recibo de custodia sin payload, sin sobrescribir/eliminar el original ni transferir datos. 09d04d2 añade prueba sintética de cifrado/recuperación, huella errónea, corrupción, conteo y separación de ruta; 4a36611 documenta el flujo supervisado. CI nuevo pendiente. El recibo no acredita independencia física, firma, restauración real ni Auth/Storage. Pendiente aprobar destino independiente y clave de recuperación, verificar copia real localmente, restaurar en entorno independiente y diseñar automatización sin credenciales expuestas. No se contrató almacenamiento ni se cambió retención o cuotas. Producción, Testing y Farmi Native intactos.
