@@ -1,3 +1,10 @@
+## Fase 58b — diagnóstico del límite y pronóstico del siguiente respaldo (15 diciembre 2026)
+
+- Farmi-testing solo SELECT: 307064574 bytes de 23 copias; base 401946291 bytes; último respaldo 16036364 bytes; 0 vencidos al observar. Definición efectiva private.farmi_make_backup confirma límites 314572800 y 419430400, respectivamente, limpieza automática de vencidos en la misma transacción; si falla, esa limpieza también revierte. Próxima ranura 18:00 UTC (12:00 Honduras), sin expiraciones previstas a esa hora; estimación excede límite de respaldos por 8528138 bytes, deja apenas 1447745 bytes bajo límite de base. A medianoche UTC se prevén 9655304 bytes vencidos; con tamaño constante dejaría 1127166 bytes de margen de respaldo, insuficiente para otro respaldo completo. No implica liberación física de disco ni garantía de creación.
+- b57e851 actualiza diagnóstico candidato (solo CI) con proyección del siguiente horario de seis horas UTC y autorización de administrador de respaldos; 02d4f05 añade regresiones de agregados observados y casos de expiración, sin datos reales. Pruebas pendientes. No se aumenta cuota, no se modifica retención, no se borra ni exporta información. La descarga directa verificada existe en Testing y conserva solo metadatos de exportación, sin crear otra copia en la tabla de respaldos. Siguiente paso: usarla con administrador para custodiar archivo cifrado independiente y verificar SHA-256/manifiesto/correlativos con verificador offline; preparar recuperación aislada y decidir almacenamiento independiente antes de cambiar política. No enviar payload al chat o GitHub. Producción, Testing y Farmi Native intactos.
+
+---
+
 ## Fase 58 — reanudación de Farmi web y verificación de respaldos (15 diciembre 2026)
 
 - Base web 61a6f92835dfbf0bdde6e2d24ac41320f62b70a9, rama feat/qa-farmi-81-revalidation. CI build 49309234282, navegador 49309234162 y seguridad 49309234341 (job 151721967362) completados con éxito; fase 57 aprobada en CI sintética. No acredita paridad de esquema, impresión física, ni recuperación real.
