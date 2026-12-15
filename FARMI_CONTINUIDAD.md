@@ -1,3 +1,10 @@
+## Farmi Native — N03.17c, diagnóstico y corrección de verificación del Programador de tareas (14 diciembre 2026)
+
+- CI 49426762011 falló exclusivamente en la autoprueba COM (código 1); compilación, instalación sintética, integridad, SQL, Edge, respaldo y restauración aprobados. 7b4becb añade código de etapa/HRESULT sin datos sensibles; CI 49427759186 pendiente. 478c567 reemplaza inspección dinámica de IAction/IExecAction por XML registrado, exige propietario SID, logon interactivo, privilegio mínimo y acción exacta; añade rechazo de XML alterado. Hipótesis de causa, no confirmada todavía. 7cfe649 añade smoke Windows independiente, tarea temporal deshabilitada, marcador sintético, sin base ni publicación. Validar ambos workflows y corregir según evidencia; no actualizar PC hasta aprobar y disponer de reversión segura.
+- PC piloto: archivo PREPARAR_BASE_NATIVA.cmd faltante recuperado únicamente tras verificar bytes y SHA-256 del manifiesto (CRLF); paquete vuelve a verificar. Respaldo nuevo 777787 bytes verificado y restaurado aisladamente, 11 tablas, sin comparación con base activa. Usuario descargó checkout 99f4638 en carpeta independiente; no compilar/instalar esa revisión fallida. No se modifican datos, políticas de Windows, Producción, Testing ni Docker.
+
+---
+
 ## Farmi Native — N03.17b, corrección de programación de respaldos (14 diciembre 2026)
 
 - CI 49411953668 success (.NET 10). Usuario instaló piloto, confirmó persistencia y acceso offline; capturas de inventario, compra L 3000, POS simulado L 500/cambio L 100, caja ficticia L 1300 sin diferencia. Respaldo manual 777787 bytes SHA-256 y catálogo verificados; restauración aislada 11 tablas, base original intacta. Botón Respaldos falla en PC con scripts deshabilitados; reemplaza PowerShell por COM Task Scheduler 2.0, misma tarea SID, identidad/acción exacta y rechazo de conflicto/ejecución. CI registra tarea temporal deshabilitada y elimina; pendiente resultado y actualización local conservando base. No se cambian políticas, SQL ni producción/Testing/Docker.
