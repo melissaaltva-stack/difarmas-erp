@@ -7,6 +7,11 @@ begin
  if r->>'status' is distinct from 'low' or r->'backupHeadroomAfterExpiryBytes' is distinct from '5109390'::jsonb or r->'databaseHeadroomBytes' is distinct from '46316125'::jsonb or r->'stale' is distinct from 'true'::jsonb then raise exception 'Capacity projection mismatch';end if;
  r:=private.farmi_backup_capacity_model(312213854,0,357078707,16035568,t,t);
  if r->>'status' is distinct from 'blocked' then raise exception 'Capacity block missed';end if;
+ -- Regression from aggregated Testing metadata, not real payloads.
+ r:=private.farmi_backup_capacity_model(307064574,0,401946291,16036364,t,t);
+ if r->>'status' is distinct from 'blocked' or r->'backupHeadroomAfterExpiryBytes' is distinct from '-8528138'::jsonb or r->'databaseHeadroomBytes' is distinct from '1447745'::jsonb then raise exception 'Current capacity regression';end if;
+ r:=private.farmi_backup_capacity_model(307064574,9655304,401946291,16036364,t,t);
+ if r->>'status' is distinct from 'low' or r->'backupHeadroomAfterExpiryBytes' is distinct from '1127166'::jsonb then raise exception 'Expiry projection regression';end if;
  r:=private.farmi_backup_capacity_model(100,0,419430400,100,t,t);
  if r->>'status' is distinct from 'blocked' then raise exception 'Database capacity block missed';end if;
  r:=private.farmi_backup_capacity_model(0,0,100,null,null,t);
@@ -20,6 +25,7 @@ begin
  execute 'set local role authenticated';perform set_config('request.jwt.claims',jsonb_build_object('sub',a)::text,true);
  r:=public.farmi_backup_capacity();
  if r->>'scope' is distinct from 'backup-capacity-estimate' or r->'independentCopyVerified' is distinct from 'false'::jsonb then raise exception 'Admin capacity response invalid';end if;
+ if (r->>'nextScheduledSlotEstimate')::timestamptz<=now() or (r->>'nextScheduledSlotEstimate')::timestamptz>now()+interval '6 hours' or extract(hour from (r->>'nextScheduledSlotEstimate')::timestamptz at time zone 'UTC')::int%6<>0 or r->'nextSlotProjection'->>'scope' is distinct from 'backup-capacity-estimate' or (r->>'expiredAtNextSlotBytes')::bigint<(r->>'expiredBytes')::bigint then raise exception 'Next slot projection invalid';end if;
  perform set_config('request.jwt.claims',jsonb_build_object('sub',b)::text,true);
  begin perform public.farmi_backup_capacity();raise exception 'Seller received capacity data';exception when insufficient_privilege then null;end;
  execute 'reset role';
