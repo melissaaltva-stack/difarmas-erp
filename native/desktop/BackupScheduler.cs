@@ -164,6 +164,14 @@ internal static class BackupScheduler
             throw new InvalidOperationException("La tarea de respaldo no está inactiva.");
     }
 
+    internal static void AssertLocalTaskAbsent(string sid)
+    {
+        if (sid != WindowsIdentity.GetCurrent().User?.Value)
+            throw new InvalidOperationException("Identidad de tarea no reconocida.");
+        if (Find(Connect(), "FarmiNativePilot-Backup-v1-" + sid) != null)
+            throw new InvalidOperationException("Ya existe una tarea de respaldo. Se requiere revisión supervisada; no se modifica.");
+    }
+
     internal static void AssertCiTaskAbsent(string name)
     {
         if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||
