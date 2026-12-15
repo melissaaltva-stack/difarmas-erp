@@ -1,3 +1,11 @@
+## Fase 85 — resultados de ISV e impresora y bloqueo de correlativo agotado (15 diciembre 2026)
+
+- Fase 84 build 49596072345 completado success; Browser smoke 49596072310 job 152726307510 etapa dirigida POS completada success, suite general aún en ejecución. O10 estándar gravado y O07 unitario de cola desaparecida tras precalentamiento aprobados. Seguridad 49596072474 en ejecución al consultar.
+- 919aea9 añade dos casos O12 en navegador simulado: agotamiento de rango central en POS y estándar, sin escritura, cambio de inventario ni impresión; valida tipo de solicitud de numeración. CI 49596523719 navegador, 49596523779 build, 49596523824 seguridad pendientes. 22e2b21 actualiza matriz de 14 casos con evidencia confirmada y brechas operativas, sin aprobar pruebas físicas.
+- Siguiente: validar O12, completar recuperación O05 tras respuesta perdida con revisión remota avanzada y recarga del historial; cubrir O06 fallo QZ tras guardado. Validación integral con servidor independiente y hardware, recuperación real y medio externo pendientes. Sin activación SAR ni despliegue. Producción, Testing y Farmi Native permanecen intactos.
+
+---
+
 ## Fase 84 — facturación estándar gravada y revalidación de cola QZ (15 diciembre 2026)
 
 - Fase 83: build 49595733782, seguridad 49595733720 e integración selectiva 49595733835 completadas success. Browser smoke 49595733774 job 152725068205 etapa dirigida POS completada success, suite general aún en ejecución. Transferencia, mixto, crédito, FEFO y rechazo de producto gravado POS aprobados en navegador simulado. No acredita operación física.
