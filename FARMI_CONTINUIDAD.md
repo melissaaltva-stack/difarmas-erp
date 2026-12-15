@@ -1,3 +1,11 @@
+## Fase 76 — coordinación de conexiones QZ Tray (15 diciembre 2026)
+
+- Fase 75: build 49582397774 job 152677101247 completado success (compilación y pruebas unitarias). Seguridad y navegador aún en ejecución en consulta inicial; fase 74 seguridad 49582078479 success.
+- 688e845 coordina únicamente el establecimiento de conexión QZ en curso para la misma instancia y token, compartido por precalentamiento, descubrimiento y envío. Conserva resolución de impresora seleccionada, firma por solicitud, camino sin certificado y no reintenta automáticamente un envío de impresión. Rechaza compartir una conexión en curso de otra sesión; no acredita toda la seguridad de transición de sesión ni tiempos de impresora física. 997d9a4 incorpora cuatro pruebas con QZ simulado: concurrencia, separación de sesión, fallo y reintento explícito, ausencia de certificado. CI pendiente, sin latencia medida.
+- Siguiente: validar pruebas nuevas y revisar métricas de conexión, medición térmica y despacho, con impresión física aún pendiente. Recuperación real y almacenamiento externo siguen pendientes; sin activación SAR ni despliegue. Producción, Testing y Farmi Native intactos.
+
+---
+
 ## Fase 75 — preparación eficiente de documentos POS y estándar (15 diciembre 2026)
 
 - Fase 74: build 49582078339 job 152675947619 completado success, incluyendo npm test y compilación. Seguridad y navegador aún en ejecución en consulta inicial. Fase 73 selective browser 49581702676 completado success.
