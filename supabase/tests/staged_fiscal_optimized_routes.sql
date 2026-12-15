@@ -194,7 +194,7 @@ end;$function$;
 revoke all on function public.farmi_save_catalog_delta(uuid,timestamptz,jsonb,jsonb),public.farmi_save_purchase_delta(uuid,timestamptz,jsonb,jsonb),public.farmi_save_shared_product_delta(uuid,timestamptz,jsonb,boolean,jsonb) from public,anon,authenticated,service_role;
 grant execute on function public.farmi_save_catalog_delta(uuid,timestamptz,jsonb,jsonb),public.farmi_save_purchase_delta(uuid,timestamptz,jsonb,jsonb),public.farmi_save_shared_product_delta(uuid,timestamptz,jsonb,boolean,jsonb) to authenticated;
 do $test$
-declare a uuid:='11111111-1111-4111-8111-111111111111'; b uuid:='22222222-2222-4222-8222-222222222222'; r jsonb; c jsonb; s jsonb; m jsonb; p jsonb; cfg jsonb; next_products jsonb; patch jsonb; day date:=(clock_timestamp() at time zone 'America/Tegucigalpa')::date; stamp timestamptz:=clock_timestamp(); v uuid; n text; old_standard jsonb; before_read jsonb; receipt jsonb; debt jsonb; h jsonb; pm jsonb; qty numeric; cst numeric; next_number jsonb; fiscal_count bigint; registry_count bigint; image1 text:='data:image/png;base64,CI-fiscal-original'; image2 text:='data:image/png;base64,CI-fiscal-updated'; rejected_image text:='data:image/png;base64,CI-fiscal-rejected'; ref1 text; ref2 text; assets_before bigint;
+declare a uuid:='11111111-1111-4111-8111-111111111111'; b uuid:='22222222-2222-4222-8222-222222222222'; r jsonb; c jsonb; s jsonb; m jsonb; p jsonb; cfg jsonb; next_products jsonb; patch jsonb; day date:=(clock_timestamp() at time zone 'America/Tegucigalpa')::date; stamp timestamptz:=clock_timestamp(); v uuid; n text; old_standard jsonb; before_read jsonb; receipt jsonb; debt jsonb; h jsonb; pm jsonb; qty numeric; cst numeric; next_number jsonb; fiscal_count bigint; registry_count bigint; image1 text:='data:image/png;base64,CI-fiscal-original'; image2 text:='data:image/png;base64,CI-fiscal-updated'; rejected_image text:='data:image/png;base64,CI-fiscal-rejected'; ref1 text; ref2 text; assets_before bigint; pos_number jsonb; pos_sale jsonb; pos_move jsonb; pos_result jsonb; pos_before jsonb; pos_qty numeric;
 begin
  if private.farmi_fiscal_runtime_enabled() then raise exception 'Runtime must remain disabled outside fixtures';end if;
  update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Administrador"}' where id=a;
@@ -295,7 +295,39 @@ begin
  if public.farmi_next_invoice_number('standard') is distinct from next_number then raise exception 'Non-sale delta consumed fiscal number';end if;
  execute 'reset role';
  if (select count(*) from private.farmi_internal_fiscal_snapshots)<>fiscal_count or (select count(*) from private.farmi_invoice_registry)<>registry_count then raise exception 'Non-sale delta changed fiscal records';end if;
+ -- After a standard sale and a purchase, the fast POS delta must use the
+ -- same fiscal series and preserve compact product metadata and images.
+ select count(*) into assets_before from private.farmi_catalog_image_assets;
+ execute 'set local role authenticated';
+ pos_before:=public.farmi_shared_inventory_read_compact();
+ pos_number:=public.farmi_next_invoice_number('pos');
+ if pos_number->>'number' is distinct from next_number->>'number' or pos_number->>'number' is distinct from '777-890-0100000002' then raise exception 'POS and standard sequences diverged';end if;
+ select x into p from jsonb_array_elements(pos_before->'state'->'products') x where x->>'id'='99709801';
+ pos_qty:=(p->>'stock')::numeric;
+ pos_sale:=s||jsonb_build_object('id',99709860,'type','minorista','invoiceNumber',pos_number->>'number');
+ pos_move:=jsonb_build_object('id',99709861,'productId',99709801,'productName',p->>'name','type','Venta','quantity',1,'stockBefore',pos_qty,'stockAfter',pos_qty-1,'unitCost',p->'cost','referenceId',99709860,'date',stamp);
+ -- An incorrect movement must leave both snapshots and the next number intact.
+ begin
+  perform public.farmi_save_pos_sale_delta((pos_before->>'inventory_revision')::uuid,(pos_before->>'personal_revision')::timestamptz,pos_sale,jsonb_build_array(pos_move||jsonb_build_object('stockAfter',pos_qty)));
+  raise exception 'Invalid POS movement accepted';
+ exception when invalid_parameter_value then null;end;
+ if public.farmi_shared_inventory_read_compact() is distinct from pos_before or public.farmi_next_invoice_number('pos') is distinct from pos_number then raise exception 'Rejected POS movement altered state or sequence';end if;
+ pos_result:=public.farmi_save_pos_sale_delta((pos_before->>'inventory_revision')::uuid,(pos_before->>'personal_revision')::timestamptz,pos_sale,jsonb_build_array(pos_move));
+ r:=public.farmi_shared_inventory_read_compact();
+ if pos_result->>'inventory_revision' is distinct from r->>'inventory_revision' or pos_result->>'personal_revision' is distinct from r->>'personal_revision' or r->>'inventory_revision' is not distinct from pos_before->>'inventory_revision' then raise exception 'POS revision response mismatch';end if;
+ if not (r->'state'->'sales' @> jsonb_build_array(pos_sale)) or not (r->'state'->'inventoryMovements' @> jsonb_build_array(pos_move)) or not (r->'state'->'products' @> jsonb_build_array(p||jsonb_build_object('stock',pos_qty-1))) or r->'state'->'purchases' is distinct from pos_before->'state'->'purchases' then raise exception 'POS commercial state mismatch';end if;
+ if public.farmi_catalog_image_read(99709801,ref2) is distinct from image2 or public.farmi_catalog_image_read(99709801,ref1) is not null then raise exception 'POS altered image authorization';end if;
+ if (public.farmi_read_internal_fiscal_snapshot(pos_number->>'number','99709860')->'authorization'->>'id') is distinct from v::text then raise exception 'POS fiscal linkage missing';end if;
+ begin
+  perform public.farmi_save_pos_sale_delta((pos_before->>'inventory_revision')::uuid,(pos_before->>'personal_revision')::timestamptz,pos_sale,jsonb_build_array(pos_move));
+  raise exception 'Repeated stale POS accepted';
+ exception when serialization_failure then null;end;
+ if public.farmi_shared_inventory_read_compact() is distinct from r then raise exception 'Repeated POS modified committed state';end if;
+ begin perform public.farmi_next_invoice_number('standard');raise exception 'Standard exhausted range accepted';exception when invalid_parameter_value then if SQLERRM is distinct from 'Invoice range exhausted' then raise;end if;end;
+ begin perform public.farmi_next_invoice_number('pos');raise exception 'POS exhausted range accepted';exception when invalid_parameter_value then if SQLERRM is distinct from 'Invoice range exhausted' then raise;end if;end;
+ execute 'reset role';
+ if (select count(*) from private.farmi_catalog_image_assets)<>assets_before or (select count(*) from private.farmi_internal_fiscal_snapshots)<>fiscal_count+1 or (select count(*) from private.farmi_invoice_registry)<>registry_count+1 then raise exception 'POS image or fiscal record count mismatch';end if;
 end $test$;
 rollback to savepoint fiscal_optimized_routes;
 release savepoint fiscal_optimized_routes;
-select 'Optimized catalog sale and non-sale deltas preserve fiscal boundary' as result;
+select 'Optimized standard sale, catalog, purchase and POS deltas preserve images and common fiscal boundary' as result;
