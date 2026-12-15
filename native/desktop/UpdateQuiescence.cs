@@ -86,6 +86,44 @@ internal sealed class UpdateQuiescence : IDisposable
         finally { mutex.ReleaseMutex(); mutex.Dispose(); }
     }
 
+    // External coordinator rehearsal: hold the guard while a separate Node process
+    // executes the transaction. This route is not available on an end-user PC.
+    internal static int RunCiTransaction(string parent, string folder, string mode)
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||
+            Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted") return 2;
+        try
+        {
+            string temp = Path.GetFullPath(Environment.GetEnvironmentVariable("RUNNER_TEMP") ?? throw new InvalidOperationException());
+            parent = Path.GetFullPath(parent);
+            folder = Path.GetFullPath(folder);
+            if (!string.Equals(Path.GetDirectoryName(parent), temp, StringComparison.OrdinalIgnoreCase) ||
+                !Path.GetFileName(parent).StartsWith("farmi-real-update-ci-", StringComparison.Ordinal) ||
+                !string.Equals(Path.GetDirectoryName(folder), parent, StringComparison.OrdinalIgnoreCase) ||
+                !Path.GetFileName(folder).StartsWith("FarmiNativeProgramUpdate-", StringComparison.Ordinal) ||
+                mode is not ("activate" or "recover")) return 3;
+            var target = Path.Combine(parent, "DIFARMAS-FarmiNativeProgram-v1");
+            var backups = Path.Combine(parent, "DIFARMAS-FarmiNativePilot-v1", "backups");
+            var coordinator = AppContext.BaseDirectory;
+            if (Path.GetFullPath(coordinator).StartsWith(parent + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return 4;
+            string name = @"Local\FarmiNativeUpdateTest-" + Path.GetFileName(parent);
+            // Real scheduler state query, but a unique absent task in the hosted runner.
+            string taskName = "FarmiNativePilot-Backup-CI-Update-" + Path.GetFileName(parent);
+            using var guard = Acquire(name, backups, target, () => BackupScheduler.AssertCiTaskAbsent(taskName));
+            var psi = new ProcessStartInfo(Path.Combine(coordinator, "runtime", "node.exe"))
+            {
+                UseShellExecute = false, CreateNoWindow = true
+            };
+            var workspace = Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") ?? throw new InvalidOperationException();
+            psi.ArgumentList.Add(Path.Combine(workspace, "native", "program-update-stage.mjs"));
+            foreach (string arg in new[] { "--ci-transaction", parent, folder, mode }) psi.ArgumentList.Add(arg);
+            using var child = Process.Start(psi) ?? throw new InvalidOperationException();
+            child.WaitForExit();
+            return child.ExitCode == 0 ? 0 : 5;
+        }
+        catch { return 6; }
+    }
+
     // Only hosted Windows CI, disposable directory and uniquely named mutex.
     internal static void SyntheticTest(string programRoot, Action assertTaskIdle)
     {
