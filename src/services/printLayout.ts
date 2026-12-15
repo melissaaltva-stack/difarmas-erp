@@ -97,14 +97,25 @@ export function saveLayout(settings:ErpSettings,key:PrintDesignKey,layout:Docume
  if(key==='standard')next.standardPrintFormat={...standardDefaults,...settings.standardPrintFormat,paperSize:cleaned.paper==='carta'?'carta':'ticket'};
  return next;
 }
-const money=(v:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'}).format(v);
+// Reuse the same formatter for every amount in a printable document.
+const moneyFormatter=new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'});
+const money=(v:number)=>moneyFormatter.format(v);
 export function businessValues(settings:ErpSettings){return {business:settings.businessName||'DIFARMÁS',businessSubtitle:settings.businessSubtitle,rtn:settings.rtn,address:settings.address,contact:[settings.phone,settings.email].filter(Boolean).join(' · '),legend:settings.billingInfo?.fiscalLegend??''};}
 export function printDate(value:string){
  const date=new Date(/^\d{4}-\d{2}-\d{2}$/.test(value)?value+'T12:00:00':value);
  return Number.isNaN(date.getTime())?value:date.toLocaleDateString('es-HN');
 }
 export function standardData(invoice:SaleRecord,settings:ErpSettings,products:readonly Product[]=[]):LayoutData{
- return {title:'Factura '+(invoice.invoiceNumber??''),fiscal:true,logo:settings.logoDataUrl,values:{...businessValues(settings),number:invoice.invoiceNumber??'—',date:printDate(invoice.invoiceDate||invoice.date),customer:invoice.customer||'Consumidor Final',customerRtn:invoice.customerRtn??'',customerPhone:invoice.customerPhone??'',customerAddress:invoice.customerAddress??'',seller:invoice.seller??'General',due:invoice.terms==='Crédito'?printDate(invoice.maxDate??invoice.dueDate??''):'',subtotal:money(invoice.total+(invoice.discountTotal??0)-(invoice.taxTotal??0)),discount:money(invoice.discountTotal??0),tax:money(invoice.taxTotal??0),total:money(invoice.total),payment:salePaymentLabel(invoice),received:invoice.payments?.length?money(invoice.payments.reduce((sum,p)=>sum+p.received,0)):'',change:invoice.payments?.length?money(Math.max(0,invoice.payments.reduce((sum,p)=>sum+p.received-p.amount,0))):'',terms:invoice.terms??'',notes:invoice.notes??''},rows:(invoice.items??[]).map(i=>({name:i.productName,code:products.find(product=>product.id===i.productId)?.code??'',lab:i.laboratory,qty:String(i.qty),unit:i.unit??'Unidad',price:money(i.baseUnitPrice??i.unitPrice),discount:(i.discountPercent??0)+'%',tax:(i.taxPercent??0)+'%',total:money(i.lineTotal??i.revenue)}))};
+ const items=invoice.items??[];
+ // Index only the codes needed for this invoice. Preserve the first-match
+ // behavior of find(), including an empty code on the first matching row.
+ const requested=new Set(items.map(item=>item.productId).filter(id=>!Number.isNaN(id)));
+ const codes=new Map<number,string>();
+ if(requested.size)for(const product of products){
+  if(requested.has(product.id)&&!codes.has(product.id))codes.set(product.id,product.code??'');
+  if(codes.size===requested.size)break;
+ }
+ return {title:'Factura '+(invoice.invoiceNumber??''),fiscal:true,logo:settings.logoDataUrl,values:{...businessValues(settings),number:invoice.invoiceNumber??'—',date:printDate(invoice.invoiceDate||invoice.date),customer:invoice.customer||'Consumidor Final',customerRtn:invoice.customerRtn??'',customerPhone:invoice.customerPhone??'',customerAddress:invoice.customerAddress??'',seller:invoice.seller??'General',due:invoice.terms==='Crédito'?printDate(invoice.maxDate??invoice.dueDate??''):'',subtotal:money(invoice.total+(invoice.discountTotal??0)-(invoice.taxTotal??0)),discount:money(invoice.discountTotal??0),tax:money(invoice.taxTotal??0),total:money(invoice.total),payment:salePaymentLabel(invoice),received:invoice.payments?.length?money(invoice.payments.reduce((sum,p)=>sum+p.received,0)):'',change:invoice.payments?.length?money(Math.max(0,invoice.payments.reduce((sum,p)=>sum+p.received-p.amount,0))):'',terms:invoice.terms??'',notes:invoice.notes??''},rows:items.map(i=>({name:i.productName,code:codes.get(i.productId)??'',lab:i.laboratory,qty:String(i.qty),unit:i.unit??'Unidad',price:money(i.baseUnitPrice??i.unitPrice),discount:(i.discountPercent??0)+'%',tax:(i.taxPercent??0)+'%',total:money(i.lineTotal??i.revenue)}))};
 }
 export function posReceiptData(invoice:SaleRecord,settings:ErpSettings,products:readonly Product[]=[]):LayoutData{
  const data=standardData(invoice,settings,products),receipt=invoice.posReceipt;
