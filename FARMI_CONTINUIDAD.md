@@ -1,3 +1,11 @@
+## Fase 67 — corrección de autenticación en recuperación contable (15 diciembre 2026)
+
+- Fase 66: build 49576695175 y navegador 49576695168 completados success. Seguridad 49576695206 job 152656599219 falló en recuperación V1 al agregar asiento contable: ERROR Authentication required, private.farmi_current_erp_access llamado por private.farmi_guard_accounting durante UPDATE de ERP. No es fallo de producción ni se llegó a la comparación de huellas destino.
+- 28d20d1 corrige exclusivamente el fixture aislado: exige administrador sintético activo preexistente, configura identidad de esa sesión de prueba y comprueba permiso contable; no altera el guard de producción ni deshabilita triggers. Conserva auditorías históricas exactas y exige que los nuevos eventos de recuperación, por encima de la secuencia histórica, correspondan al administrador de prueba. Nuevo CI pendiente. No se presupone aprobada la comparación financiera.
+- Recuperación real y almacenamiento independiente pendientes de intervención del operador. No se avanzará activación fiscal sin resolver validación; Producción, Testing y Farmi Native sin cambios.
+
+---
+
 ## Fase 66 — recuperación de once secciones V1 aprobada y conciliación financiera (15 diciembre 2026)
 
 - Fase 65: build 49576320743 aprobado; etapa V1 de seguridad 49576320638 job 152655259831 completada success, incluyendo once secciones, preservación de auditoría histórica y reintento de cobro idempotente. Suite completa y navegador aún en ejecución al consultar. No se confunde recuperación del formato lógico con paridad del esquema real, Auth/Storage o recuperación operativa.
