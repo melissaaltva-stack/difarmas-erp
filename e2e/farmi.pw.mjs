@@ -262,6 +262,71 @@ test.describe('operational POS synthetic acceptance',()=>{
    console.log('FARMI_POS_OPERATIONAL O01 O03: simulated sale and explicit reprint passed; no physical output');
   }finally{backend.release();}
  });
+ for(const method of ['Transferencia','Mixto','Crédito']){
+  test('O02 O14 confirms '+method+' with exact sale and inventory effects',async({page})=>{
+   const customer={id:9300,name:'Cliente sintético crédito',code:'CI-9300',phone:'',rtn:'',active:true,creditLimit:100,notes:''};
+   const fixture=structuredClone({...empty,settings:printSettings,customers:[customer]});
+   const backend=await setup(page,{fixture,persistFixture:true});
+   try{
+    await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+    const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
+    await search.fill('AUDIT-001');await search.press('Enter');
+    const customerInput=page.getByRole('combobox',{name:'Cliente',exact:true});
+    if(method==='Crédito'){
+     await customerInput.fill(customer.name);
+     await page.getByRole('option').filter({hasText:customer.name}).click();
+    }
+    await page.getByRole('button',{name:'Cobrar',exact:true}).click();
+    const dialog=page.getByRole('dialog',{name:'Cobro y emisión de factura'});
+    const confirm=dialog.getByRole('button',{name:'Confirmar cobro',exact:true});
+    if(method==='Mixto'){
+     await dialog.getByRole('button',{name:'Pago combinado',exact:true}).click();
+     const amounts=dialog.getByLabel('Monto (L)',{exact:true});
+     await expect(amounts).toHaveCount(2);
+     await amounts.nth(0).fill('12');
+     await amounts.nth(1).fill('10');
+     await expect(confirm).toBeDisabled();
+     await dialog.getByLabel('Referencia',{exact:true}).fill('CI-TRANSFER-10');
+    }else{
+     await dialog.getByLabel('Forma de pago',{exact:true}).selectOption(method);
+     if(method==='Transferencia')await dialog.getByRole('spinbutton',{name:'Monto entregado por el cliente'}).fill('20');
+     else await expect(dialog.getByRole('spinbutton',{name:'Monto entregado por el cliente'})).toHaveCount(0);
+    }
+    await dialog.getByLabel('Formato de factura').selectOption(method==='Transferencia'?'carta':'ticket');
+    await expect(confirm).toBeEnabled();
+    await confirm.click();
+    await expect.poll(backend.commits).toBe(1);
+    expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
+    backend.release();
+    await expect(page.getByRole('heading',{name:'Factura lista'})).toBeVisible();
+    await expect.poll(()=>page.evaluate(()=>window.__auditPrints)).toBe(1);
+    expect(backend.commits()).toBe(1);
+    expect(fixture.sales).toHaveLength(1);
+    const sale=fixture.sales[0];
+    expect(sale).toMatchObject({payment:method,total:20,invoiceNumber:'FAC-00000001'});
+    expect(fixture.products[0].stock).toBe(4);
+    expect(fixture.inventoryMovements).toHaveLength(1);
+    expect(fixture.inventoryMovements[0]).toMatchObject({referenceId:sale.id,quantity:1,stockBefore:5,stockAfter:4});
+    if(method==='Crédito'){
+     expect(fixture.receivables).toHaveLength(1);
+     expect(fixture.receivables[0]).toMatchObject({saleId:sale.id,customer:customer.name,total:20,paid:0,dueDate:sale.dueDate});
+     expect(sale.dueDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+     expect(backend.writeMetrics[0].rpc).toBe('farmi_shared_inventory_commit');
+    }else{
+     expect(fixture.receivables).toEqual([]);
+     if(method==='Mixto'){
+      expect(sale.payments).toEqual([{method:'Efectivo',kind:'cash',amount:10,received:12},{method:'Transferencia',kind:'other',amount:10,received:10,reference:'CI-TRANSFER-10'}]);
+      expect(sale.posReceipt).toMatchObject({received:22,change:2});
+      expect(backend.writeMetrics[0].rpc).toBe('farmi_shared_inventory_commit');
+     }
+    }
+    const printed=page.locator('iframe[data-print-called="yes"]').last().contentFrame();
+    await expect(printed.locator('.receipt')).toContainText(sale.invoiceNumber);
+    if(method==='Transferencia')expect(await printed.locator('style').textContent()).toContain('@page{size:letter');
+    console.log('FARMI_POS_OPERATIONAL O02 O14: '+method+' simulated sale passed; no physical output');
+   }finally{backend.release();}
+  });
+ }
  test('O08 reprints an existing POS invoice from history without commercial writes',async({page})=>{
   const date=new Date().toISOString();
   const sale={id:9001,date,type:'minorista',invoiceNumber:'CI-HISTORY-9001',payment:'Efectivo',total:20,cost:10,profit:10,
