@@ -1,3 +1,9 @@
+## Pérdidas — diseño compacto alineado con Farmi (15 diciembre 2026)
+
+- Usuario solicita mejorar página según captura del preview da5972b. Se sustituye barra heredada por FarmiFilterBar y FarmiFilterField, icono de limpiar, búsqueda separada alineada con exportaciones, cuatro indicadores compactos, tabla estándar con columnas ajustadas y estado vacío discreto. Aviso de simulación visible y compacto; formulario con búsqueda y selector de ancho completo. CSS exclusivamente acotado a la página y diálogo; tokens comunes de Farmi para ambos temas. Tabla de escritorio sin ancho mínimo heredado; móvil contiene desplazamiento en la tabla. Prueba de diseño sintética comprueba alineación, altura, filtros, no desbordamiento y capturas desktop/móvil. Pendiente validación CI y preview. No se altera lógica de baja, persistencia, permisos, bases ni producción.
+
+---
+
 ## Pérdidas — búsqueda completa del catálogo (15 diciembre 2026)
 
 - Preview 572f5f0 READY dpl_8d9Pe6k27cC8dhu3Hf5aXRuZc5cw. Usuario informa producto no aparece. Causa posible confirmada en código: límite de 100 coincidencias, búsqueda sensible a tildes y exclusión silenciosa de stock cero/archivados/servicios. Se elimina el truncamiento global mediante paginación de 50; búsqueda por términos, código, nombre, lote, presentación, laboratorio y otros campos, con explicación visible de impedimentos y sin permitir bajar stock cero. Se agregan pruebas unitarias y de navegador con más de 100 productos. Pendiente CI y nuevo preview. No se conoce el producto específico ni se ha accedido a sus datos.

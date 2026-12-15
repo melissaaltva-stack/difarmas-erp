@@ -795,6 +795,32 @@ test.describe('inventory loss registration',()=>{
   await expect(dialog.getByText(/1 productos encontrados/)).toBeVisible();
   expect(backend.commits()).toBe(0);
  });
+ test('losses page uses compact shared filters and fits desktop and mobile',async({page})=>{
+  const backend=await setup(page,{fixture:structuredClone(empty)});backend.release();
+  await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+  await page.locator('.sidebar').getByRole('button',{name:'Inventario',exact:true}).click();
+  await page.getByRole('tab',{name:/Pérdidas y bajas/}).click();
+  const panel=page.getByRole('region',{name:'Pérdidas y bajas de inventario',exact:true});
+  await expect(panel.getByRole('group',{name:'Filtros de pérdidas'})).toBeVisible();
+  await expect(panel.getByLabel('Mes de pérdidas',{exact:true})).toBeVisible();
+  await expect(panel.getByLabel('Filtrar por motivo',{exact:true})).toBeVisible();
+  await expect(panel.locator('.losses-metric')).toHaveCount(4);
+  const metrics=await panel.locator('.losses-metrics').boundingBox();
+  expect(metrics.height).toBeLessThan(90);
+  const search=await panel.getByLabel('Buscar pérdidas',{exact:true}).boundingBox();
+  const pdf=await panel.getByRole('button',{name:'PDF',exact:true}).boundingBox();
+  expect(Math.abs(search.y-pdf.y)).toBeLessThan(25);
+  await panel.getByLabel('Limpiar filtros',{exact:true}).click();
+  await expect(panel.getByLabel('Mes de pérdidas',{exact:true})).toHaveValue('');
+  await expect(panel.getByText('No hay pérdidas registradas para estos filtros.')).toBeVisible();
+  expect(await panel.locator('.losses-table-wrap').evaluate(e=>e.scrollWidth<=e.clientWidth+2)).toBe(true);
+  await panel.screenshot({path:'test-results/losses-desktop.jpg',type:'jpeg'});
+  await page.setViewportSize({width:390,height:844});
+  await expect(panel.getByRole('group',{name:'Filtros de pérdidas'})).toBeVisible();
+  expect(await panel.evaluate(e=>e.scrollWidth<=e.clientWidth+2)).toBe(true);
+  await panel.screenshot({path:'test-results/losses-mobile.jpg',type:'jpeg'});
+  expect(backend.commits()).toBe(0);
+ });
  test('read-only session cannot authorize a loss',async({page})=>{
   const backend=await setup(page,{readOnly:true,fixture:structuredClone(empty)});backend.release();
   await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
