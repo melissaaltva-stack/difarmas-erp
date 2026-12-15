@@ -10,6 +10,12 @@ fixture=supabase/tests/sale_pricing_integrity.sql
 test "$(grep -cF "execute 'reset role';raise exception using errcode='P7786',message='Rollback pricing fixtures';" "$fixture")" = 1
 sed "s/execute 'reset role';raise exception using errcode='P7786',message='Rollback pricing fixtures';/execute 'reset role';/" "$fixture" |
   docker exec -i "$cid" psql -U postgres -v ON_ERROR_STOP=1 --single-transaction -d farmi_v1_encrypted_source -f -
+# Persist the existing cross-account settlement fixture only in this synthetic
+# database. The usual collection tests still roll back in their own execution.
+collection_fixture=supabase/tests/company_collections.sql
+test "$(grep -cF "raise exception using errcode='P7796',message='Rollback cross-account fixtures';" "$collection_fixture")" = 1
+sed "/raise exception using errcode='P7796',message='Rollback cross-account fixtures';/d" "$collection_fixture" |
+  docker exec -i "$cid" psql -U postgres -v ON_ERROR_STOP=1 --single-transaction -d farmi_v1_encrypted_source -f -
 docker exec -i "$cid" psql -U postgres -v ON_ERROR_STOP=1 --single-transaction -d farmi_v1_encrypted_source -f - < supabase/tests/staged_v1_workspace_hr_source.sql
 # V1 generator is the original pre-fiscal backup function.
 docker exec "$cid" psql -U postgres -qAt -v ON_ERROR_STOP=1 -d farmi_v1_encrypted_source -c "select private.farmi_make_backup('automatic',null)" >/dev/null
