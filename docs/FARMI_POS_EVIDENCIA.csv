@@ -1,0 +1,1 @@
+case_id,git_revision,local_datetime,browser,qz_version,printer_class,connection_type,print_route,paper,cart_lines,condition,sample_number,validation_ms,save_ms,receipt_format_ms,invoice_ready_ms,qz_connection_ms,html_layout_ms,thermal_measurement_ms,qz_send_ms,print_process_ms,physical_output_ms,functional_result,observations
