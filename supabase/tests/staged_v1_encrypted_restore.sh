@@ -10,6 +10,7 @@ fixture=supabase/tests/sale_pricing_integrity.sql
 test "$(grep -cF "execute 'reset role';raise exception using errcode='P7786',message='Rollback pricing fixtures';" "$fixture")" = 1
 sed "s/execute 'reset role';raise exception using errcode='P7786',message='Rollback pricing fixtures';/execute 'reset role';/" "$fixture" |
   docker exec -i "$cid" psql -U postgres -v ON_ERROR_STOP=1 --single-transaction -d farmi_v1_encrypted_source -f -
+docker exec -i "$cid" psql -U postgres -v ON_ERROR_STOP=1 --single-transaction -d farmi_v1_encrypted_source -f - < supabase/tests/staged_v1_workspace_hr_source.sql
 # V1 generator is the original pre-fiscal backup function.
 docker exec "$cid" psql -U postgres -qAt -v ON_ERROR_STOP=1 -d farmi_v1_encrypted_source -c "select private.farmi_make_backup('automatic',null)" >/dev/null
 read -r checksum count < <(docker exec "$cid" psql -U postgres -At -F ' ' -v ON_ERROR_STOP=1 -d farmi_v1_encrypted_source -c "select checksum,jsonb_array_length(payload->'invoice_registry') from private.farmi_backups where payload->>'format'='farmi-logical-backup-v1' order by created_at desc limit 1")
