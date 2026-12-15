@@ -33,7 +33,7 @@ def read_bounded(path):
         raise ValueError("Archivo demasiado grande.")
     return data
 
-def decrypt_checked(path, checksum, count, fingerprint, home=None):
+def decrypt_verified_bytes(path, checksum, count, fingerprint, home=None):
     if not re.fullmatch(r"[A-F0-9]{40}|[A-F0-9]{64}", fingerprint):
         raise ValueError("Huella de clave de cifrado inválida.")
     if not path.is_file() or path.is_symlink():
@@ -46,7 +46,11 @@ def decrypt_checked(path, checksum, count, fingerprint, home=None):
     keys = [line.split()[2] for line in status if line.startswith("[GNUPG:] DECRYPTION_KEY ") and len(line.split()) >= 3]
     if result.returncode or "[GNUPG:] DECRYPTION_OKAY" not in status or fingerprint not in keys:
         raise ValueError("Descifrado autenticado con la clave indicada no confirmado.")
-    return validate(result.stdout, checksum, count)
+    validate(result.stdout, checksum, count)
+    return result.stdout
+
+def decrypt_checked(path, checksum, count, fingerprint, home=None):
+    return validate(decrypt_verified_bytes(path, checksum, count, fingerprint, home), checksum, count)
 
 def create_custody(source, destination, checksum, count, fingerprint, home=None):
     if not re.fullmatch(r"[A-F0-9]{40}|[A-F0-9]{64}", fingerprint):
