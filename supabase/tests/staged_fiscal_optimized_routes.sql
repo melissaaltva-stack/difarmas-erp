@@ -2,6 +2,89 @@
 -- CI only: exact schema definitions retrieved by name from Testing, no commercial data.
 -- Roll back definitions, grants and synthetic records; not a migration or parity claim.
 savepoint fiscal_optimized_routes;
+-- Include compact assets only inside this fixture. Preserve fiscal wrappers.
+CREATE TABLE private.farmi_catalog_image_assets (
+ product_id text NOT NULL, content_hash text NOT NULL CHECK(content_hash ~ '^[0-9a-f]{64}$'),
+ image_source text NOT NULL, PRIMARY KEY(product_id,content_hash)
+);
+ALTER TABLE private.farmi_catalog_image_assets ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON private.farmi_catalog_image_assets FROM PUBLIC,anon,authenticated;
+CREATE FUNCTION private.farmi_resolve_product_image(p jsonb) RETURNS text LANGUAGE sql STABLE SET search_path TO '' AS $$
+ SELECT CASE WHEN p->>'imageUrl' LIKE 'farmi-image:v1:%'
+ THEN (SELECT a.image_source FROM private.farmi_catalog_image_assets a WHERE a.product_id=p->>'id' AND a.content_hash=split_part(p->>'imageUrl',':',3))
+ ELSE p->>'imageUrl' END
+$$;
+CREATE OR REPLACE FUNCTION private.farmi_expand_inventory_images(p_state jsonb) RETURNS jsonb LANGUAGE sql STABLE SET search_path TO '' AS $$
+ SELECT CASE WHEN jsonb_typeof(p_state->'products')='array' THEN jsonb_set(p_state,'{products}',coalesce((
+ SELECT jsonb_agg(CASE WHEN a.image_source IS NOT NULL THEN jsonb_set(p,'{imageUrl}',to_jsonb(a.image_source)) ELSE p END ORDER BY ord)
+ FROM jsonb_array_elements(p_state->'products') WITH ORDINALITY t(p,ord)
+ LEFT JOIN private.farmi_catalog_image_assets a ON p->>'imageUrl' LIKE 'farmi-image:v1:%' AND a.product_id=p->>'id' AND a.content_hash=split_part(p->>'imageUrl',':',3)
+ ),'[]'::jsonb)) ELSE p_state END
+$$;
+CREATE FUNCTION private.farmi_pack_catalog_images(p_products jsonb) RETURNS jsonb LANGUAGE plpgsql SET search_path TO '' SET work_mem TO '16MB' AS $$
+DECLARE packed jsonb;
+BEGIN
+ IF jsonb_typeof(p_products) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'Invalid product array' USING ERRCODE='22023';END IF;
+ INSERT INTO private.farmi_catalog_image_assets(product_id,content_hash,image_source)
+ SELECT DISTINCT p->>'id',encode(extensions.digest(convert_to(p->>'imageUrl','UTF8'),'sha256'),'hex'),p->>'imageUrl'
+ FROM jsonb_array_elements(p_products) p
+ WHERE jsonb_typeof(p->'id')='number' AND jsonb_typeof(p->'imageUrl')='string' AND p->>'imageUrl' LIKE 'data:image/%'
+ ON CONFLICT DO NOTHING;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_products) p WHERE p->>'imageUrl' LIKE 'farmi-image:v1:%' AND NOT EXISTS(
+ SELECT 1 FROM private.farmi_catalog_image_assets a WHERE a.product_id=p->>'id' AND a.content_hash=split_part(p->>'imageUrl',':',3) AND p->>'imageUrl'='farmi-image:v1:'||a.content_hash))
+ THEN RAISE EXCEPTION 'Invalid or missing image reference' USING ERRCODE='22023';END IF;
+ SELECT coalesce(jsonb_agg(CASE WHEN jsonb_typeof(p->'id')='number' AND jsonb_typeof(p->'imageUrl')='string' AND p->>'imageUrl' LIKE 'data:image/%'
+ THEN jsonb_set(p,'{imageUrl}',to_jsonb('farmi-image:v1:'||encode(extensions.digest(convert_to(p->>'imageUrl','UTF8'),'sha256'),'hex'))) ELSE p END ORDER BY ord),'[]'::jsonb)
+ INTO packed FROM jsonb_array_elements(p_products) WITH ORDINALITY t(p,ord);
+ RETURN packed;
+END $$;
+REVOKE ALL ON FUNCTION private.farmi_resolve_product_image(jsonb),private.farmi_expand_inventory_images(jsonb),private.farmi_pack_catalog_images(jsonb) FROM PUBLIC,anon,authenticated;
+
+-- Additive read APIs: existing clients and backups continue using the expanded snapshot.
+CREATE FUNCTION public.farmi_shared_inventory_read_compact()
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
+DECLARE meta jsonb; inv private.farmi_shared_inventory%rowtype; own public.erp_state%rowtype;
+BEGIN
+ meta:=private.farmi_current_erp_access();
+ IF meta->>'farmi_role'<>'Solo lectura' AND NOT private.farmi_has_module(meta,array['inventario','ventas','facturacion_estandar','compras','cotizaciones','dashboard','reportes','finanzas','clientes','proveedores']) THEN RAISE EXCEPTION 'Inventory read permission required' USING ERRCODE='42501'; END IF;
+ SELECT * INTO inv FROM private.farmi_shared_inventory WHERE singleton;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Shared inventory not initialized' USING ERRCODE='55000';END IF;
+ SELECT * INTO own FROM public.erp_state WHERE user_id=auth.uid();
+ RETURN jsonb_build_object('state',coalesce(own.state,'{}'::jsonb)||inv.state,'inventory_revision',inv.revision,'personal_revision',own.updated_at);
+END $$;
+
+CREATE FUNCTION public.farmi_catalog_image_read(p_product_id bigint,p_reference text)
+RETURNS text LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO '' AS $$
+DECLARE meta jsonb; product jsonb; source text;
+BEGIN
+ meta:=private.farmi_current_erp_access();
+ IF meta->>'farmi_role'<>'Solo lectura' AND NOT private.farmi_has_module(meta,array['inventario','ventas','facturacion_estandar','compras','cotizaciones','dashboard','reportes','finanzas','clientes','proveedores']) THEN RAISE EXCEPTION 'Inventory read permission required' USING ERRCODE='42501';END IF;
+ IF p_product_id IS NULL OR p_product_id<1 OR p_reference IS NULL OR p_reference !~ '^farmi-image:v1:[0-9a-f]{64}$' THEN RAISE EXCEPTION 'Invalid image reference' USING ERRCODE='22023';END IF;
+ -- Authorize only the current asset of the exact product, not historical hashes
+ -- or another product's image. No direct access to private image rows.
+ SELECT p INTO product FROM private.farmi_shared_inventory i CROSS JOIN LATERAL jsonb_array_elements(i.state->'products') p
+ WHERE i.singleton AND p->'id'=to_jsonb(p_product_id) AND p->>'imageUrl'=p_reference;
+ IF NOT FOUND THEN RETURN NULL;END IF;
+ source:=private.farmi_resolve_product_image(product);
+ RETURN source;
+END $$;
+REVOKE ALL ON FUNCTION public.farmi_shared_inventory_read_compact(),public.farmi_catalog_image_read(bigint,text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.farmi_shared_inventory_read_compact(),public.farmi_catalog_image_read(bigint,text) TO authenticated;
+
+
+
+-- Apply only the image-normalization step from the Testing migration
+-- to the existing pre-fiscal candidate, AFTER the revision locks.
+-- No replacement with an older commit body or bypass of fiscal checks.
+do $image_candidate$
+declare d text; anchor text:=' old_sales:=coalesce(old_sales,''[]''::jsonb);'; replacement text;
+begin
+ d:=pg_get_functiondef('private.farmi_pre_fiscal_shared_commit(uuid,timestamptz,jsonb)'::regprocedure);
+ if d is null or (length(d)-length(replace(d,anchor,'')))/length(anchor)<>1 or position('private.farmi_pack_catalog_images' in d)>0 or position('Personal revision conflict' in d)=0 then raise exception 'Unexpected pre-fiscal commit definition';end if;
+ replacement:=$pack$ if p_patch?'products' then p_patch:=jsonb_set(p_patch,'{products}',private.farmi_pack_catalog_images(p_patch->'products'));end if;
+$pack$||anchor;
+ execute replace(d,anchor,replacement);
+end $image_candidate$;
 -- Testing definition MD5: 8ef1b1ab82bda331ce0d10d210b5d50f
 CREATE OR REPLACE FUNCTION public.farmi_build_product_patch(p_state jsonb, p_product jsonb, p_is_new boolean, p_movement jsonb)
  RETURNS jsonb
@@ -111,17 +194,23 @@ end;$function$;
 revoke all on function public.farmi_save_catalog_delta(uuid,timestamptz,jsonb,jsonb),public.farmi_save_purchase_delta(uuid,timestamptz,jsonb,jsonb),public.farmi_save_shared_product_delta(uuid,timestamptz,jsonb,boolean,jsonb) from public,anon,authenticated,service_role;
 grant execute on function public.farmi_save_catalog_delta(uuid,timestamptz,jsonb,jsonb),public.farmi_save_purchase_delta(uuid,timestamptz,jsonb,jsonb),public.farmi_save_shared_product_delta(uuid,timestamptz,jsonb,boolean,jsonb) to authenticated;
 do $test$
-declare a uuid:='11111111-1111-4111-8111-111111111111'; b uuid:='22222222-2222-4222-8222-222222222222'; r jsonb; c jsonb; s jsonb; m jsonb; p jsonb; cfg jsonb; next_products jsonb; patch jsonb; day date:=(clock_timestamp() at time zone 'America/Tegucigalpa')::date; stamp timestamptz:=clock_timestamp(); v uuid; n text; old_standard jsonb; before_read jsonb; receipt jsonb; debt jsonb; h jsonb; pm jsonb; qty numeric; cst numeric; next_number jsonb; fiscal_count bigint; registry_count bigint;
+declare a uuid:='11111111-1111-4111-8111-111111111111'; b uuid:='22222222-2222-4222-8222-222222222222'; r jsonb; c jsonb; s jsonb; m jsonb; p jsonb; cfg jsonb; next_products jsonb; patch jsonb; day date:=(clock_timestamp() at time zone 'America/Tegucigalpa')::date; stamp timestamptz:=clock_timestamp(); v uuid; n text; old_standard jsonb; before_read jsonb; receipt jsonb; debt jsonb; h jsonb; pm jsonb; qty numeric; cst numeric; next_number jsonb; fiscal_count bigint; registry_count bigint; image1 text:='data:image/png;base64,CI-fiscal-original'; image2 text:='data:image/png;base64,CI-fiscal-updated'; rejected_image text:='data:image/png;base64,CI-fiscal-rejected'; ref1 text; ref2 text; assets_before bigint;
 begin
  if private.farmi_fiscal_runtime_enabled() then raise exception 'Runtime must remain disabled outside fixtures';end if;
  update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Administrador"}' where id=a;
  update auth.users set raw_app_meta_data='{"farmi_active":true,"farmi_role":"Ventas","farmi_permissions":["facturacion_estandar"]}' where id=b;
  execute 'set local role authenticated';perform set_config('request.jwt.claims',jsonb_build_object('sub',a)::text,true);
- r:=public.farmi_shared_inventory_read();
+ r:=public.farmi_shared_inventory_read_compact();
  cfg:=coalesce(r->'state'->'settings','{}')||jsonb_build_object('rtn','00000000000000','billingInfo',jsonb_build_object('cai','ABCDEF-123456-ABCDEF-123456-ABCDEF-12','invoiceSeries','777-890-01','authorizedRangeStart','00000001','authorizedRangeEnd','00000002','authorizationExpiry',to_char(day+30,'YYYY-MM-DD')));
  cfg:=cfg||jsonb_build_object('documentNumbering',coalesce(cfg->'documentNumbering','{}')||jsonb_build_object('factura',jsonb_build_object('prefix','FAC-','nextNumber',1)));
  p:='{"id":99709801,"code":"AUDIT-FISCAL-SHARED","name":"Synthetic fiscal shared","stock":4,"cost":10,"retail":20,"wholesale":20,"taxEnabled":false}';
+ p:=p||jsonb_build_object('imageUrl',image1);
  perform public.farmi_shared_inventory_commit((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,jsonb_build_object('settings',cfg,'products',coalesce(r->'state'->'products','[]')||jsonb_build_array(p)));
+ r:=public.farmi_shared_inventory_read_compact();
+ select x into p from jsonb_array_elements(r->'state'->'products') x where x->>'id'='99709801';
+ ref1:=p->>'imageUrl';
+ if ref1 is null or ref1 not like 'farmi-image:v1:%' or public.farmi_catalog_image_read(99709801,ref1) is distinct from image1 then raise exception 'Initial product image not packed';end if;
+
  v:=public.farmi_fiscal_register_unverified('00000000000000','ABCDEF-123456-ABCDEF-123456-ABCDEF-12','777-890-01','00000001','00000002',to_char(day+30,'YYYY-MM-DD'));
  execute 'reset role';
  update public.erp_state set state=jsonb_set(state,'{settings}',cfg) where user_id=b;
@@ -134,15 +223,30 @@ begin
  c:=public.farmi_next_invoice_number('standard');n:=c->>'number';
  if n is distinct from '777-890-0100000001' then raise exception 'Standard shared candidate wrong';end if;
  begin perform public.farmi_next_invoice_number('pos');raise exception 'Standard-only role obtained POS candidate';exception when insufficient_privilege then null;end;
- r:=public.farmi_shared_inventory_read();
+ r:=public.farmi_shared_inventory_read_compact();
  s:=jsonb_build_object('id',99709810,'type','factura_estandar','invoiceNumber',n,'payment','Efectivo','date',stamp,'customer','Audit fiscal','priceList','Precio de venta 1','total',20,'cost',10,'profit',10,'taxTotal',0,'discountTotal',0,'items',jsonb_build_array(jsonb_build_object('productId',99709801,'qty',1,'baseUnitsPerSale',1,'unitPrice',20,'baseUnitPrice',20,'unitCost',10,'revenue',20,'cost',10,'profit',10,'discountPercent',0,'discountAmount',0,'taxAmount',0,'taxPercent',0,'lineTotal',20)));
  m:=jsonb_build_object('id',99709811,'productId',99709801,'productName','Synthetic fiscal shared','type','Venta','quantity',1,'stockBefore',4,'stockAfter',3,'unitCost',10,'referenceId',99709810,'date',stamp);
  select jsonb_agg(case when x->'id'=p->'id' then jsonb_set(x,'{stock}','3') else x end order by ord) into next_products from jsonb_array_elements(r->'state'->'products') with ordinality z(x,ord);
  patch:=jsonb_build_object('sales',coalesce(r->'state'->'sales','[]')||jsonb_build_array(s),'products',next_products,'inventoryMovements',coalesce(r->'state'->'inventoryMovements','[]')||jsonb_build_array(m));
+ -- A sale cannot change the image metadata; failed packing is rolled back
+ -- together with the rejected commercial operation.
+ execute 'reset role';
+ select count(*) into assets_before from private.farmi_catalog_image_assets;
+ execute 'set local role authenticated';
+ begin
+  perform public.farmi_save_catalog_delta((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,jsonb_build_array(p||jsonb_build_object('stock',3,'imageUrl',rejected_image)),patch-'products');
+  raise exception 'Fiscal sale accepted changed product image';
+ exception when insufficient_privilege then null;end;
+ if public.farmi_shared_inventory_read_compact() is distinct from r or public.farmi_next_invoice_number('standard') is distinct from c then raise exception 'Rejected image sale changed state or number';end if;
+ execute 'reset role';
+ if (select count(*) from private.farmi_catalog_image_assets)<>assets_before then raise exception 'Rejected image sale left orphan asset';end if;
+ execute 'set local role authenticated';
  -- Issue the same valid sale via the optimized catalog entrypoint.
  perform public.farmi_save_catalog_delta((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,jsonb_build_array(p||'{"stock":3}'),patch-'products');
- r:=public.farmi_shared_inventory_read();
+ r:=public.farmi_shared_inventory_read_compact();
  if not (r->'state'->'sales' @> jsonb_build_array(s)) then raise exception 'Standard sale missing';end if;
+ if public.farmi_catalog_image_read(99709801,ref1) is distinct from image1 then raise exception 'Sale changed original image';end if;
+
  if (public.farmi_read_internal_fiscal_snapshot(n,'99709810')->'authorization'->>'id') is distinct from v::text then raise exception 'Owner historical read failed';end if;
  begin perform public.farmi_read_internal_fiscal_snapshot(n,'99709811');raise exception 'Wrong sale ID accepted';exception when insufficient_privilege then null;end;
  select jsonb_agg(case when x->'id'=s->'id' then x||'{"notes":"changed"}'::jsonb else x end order by ord) into old_standard from jsonb_array_elements(r->'state'->'sales') with ordinality z(x,ord);
@@ -153,23 +257,26 @@ begin
   perform public.farmi_save_catalog_delta((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,jsonb_build_array(p||'{"stock":3}'),jsonb_build_object('sales',old_standard));
   raise exception 'Optimized catalog edited linked invoice';
  exception when insufficient_privilege then null;end;
- if public.farmi_shared_inventory_read() is distinct from r then raise exception 'Rejected catalog edit changed state';end if;
+ if public.farmi_shared_inventory_read_compact() is distinct from r then raise exception 'Rejected catalog edit changed state';end if;
  execute 'reset role';
  if (select count(*) from private.farmi_internal_fiscal_snapshots f where f.invoice_number=n and f.authorization_id=v)<>1 then raise exception 'Catalog route missing unique fiscal link';end if;
  select count(*) into fiscal_count from private.farmi_internal_fiscal_snapshots;
  select count(*) into registry_count from private.farmi_invoice_registry;
  execute 'set local role authenticated';perform set_config('request.jwt.claims',jsonb_build_object('sub',a)::text,true);
- r:=public.farmi_shared_inventory_read();next_number:=public.farmi_next_invoice_number('standard');
+ r:=public.farmi_shared_inventory_read_compact();next_number:=public.farmi_next_invoice_number('standard');
  select x into p from jsonb_array_elements(r->'state'->'products') x where x->'id'='99709801'::jsonb;
- p:=p||'{"name":"Synthetic fiscal shared updated"}'::jsonb;
+ p:=p||jsonb_build_object('name','Synthetic fiscal shared updated','imageUrl',image2);
  perform public.farmi_save_shared_product_delta((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,p,false,null);
- before_read:=r;r:=public.farmi_shared_inventory_read();
+ before_read:=r;r:=public.farmi_shared_inventory_read_compact();
+ ref2:='farmi-image:v1:'||encode(sha256(convert_to(image2,'UTF8')),'hex');
+ p:=jsonb_set(p,'{imageUrl}',to_jsonb(ref2));
+ if public.farmi_catalog_image_read(99709801,ref2) is distinct from image2 or public.farmi_catalog_image_read(99709801,ref1) is not null then raise exception 'Current image lookup or historical image denial failed';end if;
  if not (r->'state'->'products' @> jsonb_build_array(p)) or r->'state'->'sales' is distinct from before_read->'state'->'sales' or r->'state'->'inventoryMovements' is distinct from before_read->'state'->'inventoryMovements' then raise exception 'Product delta changed unrelated history';end if;
  begin
   perform public.farmi_save_shared_product_delta((before_read->>'inventory_revision')::uuid,(before_read->>'personal_revision')::timestamptz,p,false,null);
   raise exception 'Stale product delta accepted';
  exception when serialization_failure then null;end;
- if public.farmi_shared_inventory_read() is distinct from r then raise exception 'Stale product delta changed state';end if;
+ if public.farmi_shared_inventory_read_compact() is distinct from r then raise exception 'Stale product delta changed state';end if;
  qty:=(p->>'stock')::numeric;cst:=(p->>'cost')::numeric;
  receipt:=jsonb_build_object('id',99709851,'supplier','Synthetic fiscal purchase supplier','total',2*cst,'paymentMethod','Crédito','invoiceNumber','INC-99709851','dueDate','2099-12-31');
  debt:=jsonb_build_object('id',99709852,'purchaseId',99709851,'supplier','Synthetic fiscal purchase supplier','total',2*cst,'paid',0,'dueDate','2099-12-31','invoiceNumber','INC-99709851');
@@ -180,10 +287,11 @@ begin
   perform public.farmi_save_purchase_delta((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,jsonb_build_array(p||jsonb_build_object('stock',qty+2)),patch||jsonb_build_object('sales',r->'state'->'sales'));
   raise exception 'Purchase delta accepted sales field';
  exception when invalid_parameter_value then if SQLERRM is distinct from 'Invalid purchase patch' then raise;end if;end;
- if public.farmi_shared_inventory_read() is distinct from r then raise exception 'Rejected purchase changed state';end if;
+ if public.farmi_shared_inventory_read_compact() is distinct from r then raise exception 'Rejected purchase changed state';end if;
  perform public.farmi_save_purchase_delta((r->>'inventory_revision')::uuid,(r->>'personal_revision')::timestamptz,jsonb_build_array(p||jsonb_build_object('stock',qty+2)),patch);
- before_read:=r;r:=public.farmi_shared_inventory_read();
+ before_read:=r;r:=public.farmi_shared_inventory_read_compact();
  if not (r->'state'->'products' @> jsonb_build_array(p||jsonb_build_object('stock',qty+2))) or not (r->'state'->'purchases' @> jsonb_build_array(receipt)) or not (r->'state'->'purchaseCostHistory' @> jsonb_build_array(h)) or not (r->'state'->'inventoryMovements' @> jsonb_build_array(pm)) or not (r->'state'->'payables' @> jsonb_build_array(debt)) or r->'state'->'sales' is distinct from before_read->'state'->'sales' then raise exception 'Purchase delta did not reconcile';end if;
+ if public.farmi_catalog_image_read(99709801,ref2) is distinct from image2 then raise exception 'Purchase altered current image';end if;
  if public.farmi_next_invoice_number('standard') is distinct from next_number then raise exception 'Non-sale delta consumed fiscal number';end if;
  execute 'reset role';
  if (select count(*) from private.farmi_internal_fiscal_snapshots)<>fiscal_count or (select count(*) from private.farmi_invoice_registry)<>registry_count then raise exception 'Non-sale delta changed fiscal records';end if;
