@@ -70,7 +70,11 @@ internal static class BackupScheduler
     private static object? Find(dynamic folder, string name)
     {
         try { return (object)folder.GetTask(name); }
-        catch (COMException ex) when (ex.HResult == FileNotFound) { return null; }
+        // .NET COM interop maps HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)
+        // to FileNotFoundException on some Windows/.NET versions instead of
+        // COMException. Match the precise HRESULT, not the managed exception type.
+        // Permission, RPC, invalid path and other errors must still propagate.
+        catch (Exception ex) when (ex.HResult == FileNotFound) { return null; }
     }
 
     private static string ToSid(string user)
