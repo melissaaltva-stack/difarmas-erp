@@ -498,8 +498,29 @@ test.describe('operational POS synthetic acceptance',()=>{
    expect(fixture).toEqual(saved);
    expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
    // Explicit recovery is a history read, not an automatic replay.
-   // Reload does not prove a restored local cart is safe to charge again.
-   console.log('FARMI_POS_OPERATIONAL O05: advanced revision, read-only recovery and historical invoice after reload; no replay');
+   await history.getByRole('button',{name:'Cerrar historial',exact:true}).click();
+   await expect(page.getByText('Cobro pendiente de revisión.',{exact:true})).toBeVisible();
+   await expect(page.getByRole('button',{name:'Cobrar',exact:true})).toBeDisabled();
+   await expect(page.getByRole('button',{name:'Guardar pedido',exact:true})).toBeDisabled();
+   const discard=page.getByRole('button',{name:'Descartar borrador revisado',exact:true});
+   page.once('dialog',dialog=>dialog.dismiss());
+   await discard.click();
+   await expect(page.getByRole('button',{name:'Cobrar',exact:true})).toBeDisabled();
+   page.once('dialog',dialog=>dialog.accept());
+   await discard.click();
+   await expect(page.getByText('Cobro pendiente de revisión.',{exact:true})).toHaveCount(0);
+   await expect(page.getByText('Agrega productos para iniciar la venta.',{exact:true})).toBeVisible();
+   expect(backend.commits()).toBe(1);
+   expect(fixture).toEqual(saved);
+   await page.reload();
+   await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+   await page.getByRole('button',{name:'Ventas / POS',exact:true}).click();
+   await expect(page.getByText('Agrega productos para iniciar la venta.',{exact:true})).toBeVisible();
+   const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
+   await search.fill('AUDIT-001');await search.press('Enter');
+   await expect(page.getByRole('button',{name:'Cobrar',exact:true})).toBeEnabled();
+   expect(backend.commits()).toBe(1);
+   console.log('FARMI_POS_OPERATIONAL O05: durable block after reload, explicit reviewed discard and no commercial replay');
   }finally{backend.release();}
  });
 });
