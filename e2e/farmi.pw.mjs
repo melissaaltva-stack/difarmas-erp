@@ -464,6 +464,54 @@ test.describe('operational POS synthetic acceptance',()=>{
   expect(fixture).toEqual(original);
   console.log('FARMI_POS_OPERATIONAL O08: history invoice reprint without commercial write; no physical output');
  });
+ test('O05 standard invoice remains blocked after uncertain save and reload until reviewed discard',async({page})=>{
+  const fixture=structuredClone({...empty,settings:printSettings});
+  const backend=await setup(page,{fixture,persistFixture:true,saleLoseAck:true});
+  try{
+   await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+   const openStandard=async()=>{await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',false);};
+   const addLine=async()=>{await page.getByRole('textbox',{name:'Buscar producto',exact:true}).fill(product.code);await page.locator('.invoice-product-add').filter({hasText:product.name}).click();};
+   await openStandard();await addLine();
+   await page.getByRole('button',{name:'Imprimir factura',exact:true}).click();
+   const dialog=page.getByRole('dialog',{name:'Cobro y emisión de factura'});
+   await dialog.getByRole('combobox',{name:/Forma de pago/}).selectOption('Efectivo');
+   await dialog.getByRole('spinbutton',{name:'Monto recibido',exact:true}).fill('23');
+   await dialog.getByRole('button',{name:'Confirmar cobro',exact:true}).click();
+   await expect.poll(backend.commits).toBe(1);
+   const markerKey='farmi_standard_pending_checkout_11111111-1111-4111-8111-111111111111';
+   expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),markerKey)).toMatchObject({draftId:'standard',attemptId:expect.any(String)});
+   expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
+   backend.release();
+   await expect(dialog.getByRole('alert')).toContainText('No se confirmó el guardado');
+   await expect(dialog.getByRole('button',{name:'Confirmar cobro',exact:true})).toBeDisabled();
+   await expect.poll(()=>backend.recoveryReads.length,{timeout:10000}).toBeGreaterThan(0);
+   const saved=structuredClone(fixture);
+   expect(saved.sales).toHaveLength(1);
+   expect(saved.products[0].stock).toBe(4);
+   await page.reload();await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+   await openStandard();await addLine();
+   await expect(page.getByText('Factura pendiente de revisión.',{exact:true})).toBeVisible();
+   await expect(page.getByRole('button',{name:'Imprimir factura',exact:true})).toBeDisabled();
+   await expect(page.getByRole('button',{name:'Guardar pedido',exact:true})).toBeDisabled();
+   await page.getByRole('button',{name:/Historial de documentos/}).click();
+   const history=page.getByRole('dialog',{name:'Historial de documentos',exact:true});
+   await history.getByRole('button',{name:'Todo el historial',exact:true}).click();
+   await expect(history.locator('tbody tr').filter({hasText:saved.sales[0].invoiceNumber})).toHaveCount(1);
+   await history.getByRole('button',{name:'Cerrar historial',exact:true}).click();
+   const discard=page.getByRole('button',{name:'Descartar factura revisada',exact:true});
+   page.once('dialog',dialog=>dialog.dismiss());await discard.click();
+   await expect(page.getByRole('button',{name:'Imprimir factura',exact:true})).toBeDisabled();
+   page.once('dialog',dialog=>dialog.accept());await discard.click();
+   await expect(page.getByText('Factura pendiente de revisión.',{exact:true})).toHaveCount(0);
+   expect(await page.evaluate(key=>localStorage.getItem(key),markerKey)).toBeNull();
+   await expect(page.locator('.standard-invoice-lines')).toHaveCount(0);
+   await addLine();await expect(page.getByRole('button',{name:'Imprimir factura',exact:true})).toBeEnabled();
+   expect(backend.commits()).toBe(1);
+   expect(backend.invoiceNumberRequests).toEqual(['standard']);
+   expect(fixture).toEqual(saved);
+   expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
+  }finally{backend.release();}
+ });
  test('O05 lost sale acknowledgement never prints or automatically replays',async({page})=>{
   const fixture=structuredClone({...empty,settings:printSettings});
   const backend=await setup(page,{fixture,persistFixture:true,saleLoseAck:true});
