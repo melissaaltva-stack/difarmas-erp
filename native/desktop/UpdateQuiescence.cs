@@ -101,7 +101,7 @@ internal sealed class UpdateQuiescence : IDisposable
                 !Path.GetFileName(parent).StartsWith("farmi-real-update-ci-", StringComparison.Ordinal) ||
                 !string.Equals(Path.GetDirectoryName(folder), parent, StringComparison.OrdinalIgnoreCase) ||
                 !Path.GetFileName(folder).StartsWith("FarmiNativeProgramUpdate-", StringComparison.Ordinal) ||
-                mode is not ("activate" or "recover")) return 3;
+                mode is not ("activate" or "recover" or "activate-real" or "recover-real")) return 3;
             var target = Path.Combine(parent, "DIFARMAS-FarmiNativeProgram-v1");
             var backups = Path.Combine(parent, "DIFARMAS-FarmiNativePilot-v1", "backups");
             var coordinator = AppContext.BaseDirectory;
