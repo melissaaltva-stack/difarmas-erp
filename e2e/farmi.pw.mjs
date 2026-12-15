@@ -443,6 +443,65 @@ test.describe('operational POS synthetic acceptance',()=>{
    expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
   });
  }
+ for(const kind of ['pos','standard']){
+  test('O06 '+kind+' keeps a confirmed invoice after QZ authorization failure and reprints from history without another sale',async({page})=>{
+   const fixture=structuredClone({...empty,settings:{...printSettings,letterPrinterName:'CI-QZ-QUEUE',thermalPrinterName:''}});
+   const backend=await setup(page,{fixture,persistFixture:true});
+   const standard=kind==='standard';
+   let certificateRequests=0;
+   // Reject only the QZ certificate request; never contact a physical printer.
+   await page.route('**/api/qz-certificate',async route=>{
+    certificateRequests++;await route.fulfill({status:401,json:{error:'Synthetic QZ authorization failure'}});
+   });
+   try{
+    await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+    if(standard){
+     await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',false);
+     await page.getByRole('textbox',{name:'Buscar producto',exact:true}).fill(product.code);
+     await page.locator('.invoice-product-add').filter({hasText:product.name}).click();
+     await page.getByRole('button',{name:'Imprimir factura',exact:true}).click();
+     const dialog=page.getByRole('dialog',{name:'Cobro y emisión de factura'});
+     await dialog.getByRole('combobox',{name:/Forma de pago/}).selectOption('Efectivo');
+     await dialog.getByRole('spinbutton',{name:'Monto recibido',exact:true}).fill('23');
+     await dialog.getByLabel('Formato de impresión de factura estándar').selectOption('carta');
+     await dialog.getByRole('button',{name:'Confirmar cobro',exact:true}).click();
+    }else{
+     await checkout(page,{beforeConfirm:async()=>{await page.getByRole('dialog',{name:'Cobro y emisión de factura'}).getByLabel('Formato de factura').selectOption('carta');}});
+    }
+    await expect.poll(backend.commits).toBe(1);
+    expect(fixture.sales).toHaveLength(0);
+    expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
+    backend.release();
+    await expect(page.getByRole('alert').filter({hasText:/está guardada, pero no se pudo/})).toContainText('No se pudo validar el permiso de impresión');
+    expect(certificateRequests).toBeGreaterThan(0);
+    expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
+    expect(fixture.sales).toHaveLength(1);
+    expect(fixture.products[0].stock).toBe(4);
+    expect(fixture.inventoryMovements).toHaveLength(1);
+    const saved=structuredClone(fixture);
+    if(!standard){
+     await expect(page.getByRole('heading',{name:'Factura lista'})).toBeVisible();
+     await page.getByRole('button',{name:'Cerrar ventana de cobro',exact:true}).click();
+    }
+    await page.getByRole('button',{name:/Historial de documentos/}).click();
+    const history=page.getByRole('dialog',{name:'Historial de documentos',exact:true});
+    await history.getByRole('button',{name:'Todo el historial',exact:true}).click();
+    const row=history.locator('tbody tr').filter({hasText:saved.sales[0].invoiceNumber});
+    await expect(row).toHaveCount(1);
+    await row.getByRole('button',{name:'Ver detalle',exact:true}).click();
+    // Only the operator's explicit choice of an unconfigured ticket format
+    // uses the simulated browser print path. There is no automatic fallback.
+    await history.getByLabel('Formato de reimpresión de factura').selectOption('ticket');
+    await history.getByRole('button',{name:'Reimprimir factura',exact:true}).click();
+    await expect.poll(()=>page.evaluate(()=>window.__auditPrints)).toBe(1);
+    const printed=page.locator('iframe[data-print-called="yes"]').last().contentFrame().locator('.receipt');
+    await expect(printed).toContainText(saved.sales[0].invoiceNumber);
+    expect(backend.commits()).toBe(1);
+    expect(backend.invoiceNumberRequests).toEqual([kind]);
+    expect(fixture).toEqual(saved);
+   }finally{backend.release();}
+  });
+ }
  test('O08 reprints an existing POS invoice from history without commercial writes',async({page})=>{
   const date=new Date().toISOString();
   const sale={id:9001,date,type:'minorista',invoiceNumber:'CI-HISTORY-9001',payment:'Efectivo',total:20,cost:10,profit:10,
