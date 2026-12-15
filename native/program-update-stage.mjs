@@ -256,7 +256,9 @@ function ciReal(source,oldSource,coordinator,real=false){
   const folder=stage(parent,source,oldHash,newHash);
   const call=(exe,args)=>{const r=spawnSync(exe,args,{windowsHide:true,timeout:120000,stdio:'inherit'});if(r.error||r.status!==0)throw Error('Ensayo ejecutable falló: '+r.status);};
   const smoke=()=>call(join(target,'Farmi.exe'),['--startup-self-test']);
-  const guarded=mode=>call(join(coordinator,'Farmi.exe'),['--update-ci-guard',parent,folder,real?mode+'-real':mode]);
+  const guarded=mode=>call(join(coordinator,'Farmi.exe'),real
+   ?['--update-ci-manual',parent,folder,mode,oldHash,newHash,evidence.id]
+   :['--update-ci-guard',parent,folder,mode]);
   smoke();
   guarded('activate');assert.equal(manifestHash(target),newHash);verifyPackage(target);smoke();
   guarded('recover');assert.equal(manifestHash(target),oldHash);verifyPackage(target);smoke();
