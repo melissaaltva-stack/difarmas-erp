@@ -1,3 +1,10 @@
+## Farmi Native — N03.18g, procedimiento de actualización manual supervisada (15 diciembre 2026)
+
+- CI 49557711750: paso de respaldo PostgreSQL real y restauración aislada aprobado; combinado 49558482125 pendiente. 56b45e0 agrega --check de compatibilidad sin escritura antes de --stage, prueba que no crea carpetas ni modifica manifiesto instalado. d092542 documenta en native/ACTUALIZACION_MANUAL.md checkout fijado, build local con Node 22 instalado y SDK 10, verificación explícita de huellas, preparación separada, respaldo reciente/restauración y validación física. Activación sigue deliberadamente deshabilitada hasta integrar exclusión real y recuperación supervisada; no usar rutas CI ni reinstalar. No se realizaron acciones en PC, ni cambios en PostgreSQL, Producción, Testing o Docker.
+- Próximo: validar ejecución integral y nuevo --check, finalizar coordinador local supervisado con controles reales y autorización expresa, conservar versión anterior y probar apertura/respaldos físicos.
+
+---
+
 ## Farmi Native — N03.18f, ensayo con respaldo PostgreSQL auténtico (15 diciembre 2026)
 
 - CI 49558248385 success: compilación de antiguo/nuevo lanzador, coordinador externo, sustitución y reversión reales en fixture, autoprueba de inicio y archivo de respaldo sintético aprobados. 8b38374 añade modo CI explícito con respaldo PostgreSQL de la base sintética del runner: verifica catálogo pg_restore 17, copia exclusiva de archivo/manifiesto/evidencia de restauración, huellas antes y después, conserva origen; no usa fallback de catálogo sintético en modo real. 5b554cd conecta el modo al coordinador; 8b1c369 integra el ensayo en suite integral. Pendiente aprobación del nuevo ensayo combinado; autoprueba de inicio no equivale a login ERP con datos reales.
