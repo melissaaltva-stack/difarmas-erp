@@ -10,6 +10,8 @@ internal static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        if (args.Length == 7 && args[0] == "--update-ci-manual")
+            return ManualProgramUpdate.RunCi(args[1], args[2], args[3], args[4], args[5], args[6]);
         if (args.Length == 7 && args[0] == "--update-local")
             return ManualProgramUpdate.Run(args[1], args[2], args[3], args[4], args[5], args[6]);
         if (args.Length == 4 && args[0] == "--update-ci-guard")
