@@ -1,3 +1,11 @@
+## Fase 91 — factura confirmada ante rechazo de autorización QZ (15 diciembre 2026)
+
+- Fase 89: seguridad 49600432564, build 49600432463 e integración selectiva 49600432437 success; Browser smoke 49600432448 etapa dirigida Operational POS acceptance on synthetic browser fixtures success (casos cierre de pestaña con venta persistida), suite general aún en ejecución en consulta inicial. Fase 90: build 49600674599 e integración selectiva 49600674603 success; navegador 49600674659 y seguridad 49600674733 en ejecución, no declarar aprobados los casos de venta no persistida.
+- ce42355 incorpora dos pruebas O06 POS y estándar en e2e/farmi.pw.mjs: cola carta ficticia, endpoint local de certificado QZ interceptado con HTTP 401, guardado confirmado antes de informar fallo de impresión, sin fallback automático; historial permite seleccionar explícitamente ticket sin cola configurada y reimprimir por navegador simulado. Verifica mismo número, una solicitud de venta, stock 5→4, un movimiento y estado comercial inalterado. No se toca lógica productiva. CI nuevo pendiente de resultado.
+- Límites: prueba de rechazo de autorización antes del envío QZ, no caída de websocket durante despacho ni papel físico. Reimpresión simulada mediante selección explícita de otro formato, no éxito QZ. Siguiente: validar CI de fases 90/91; cubrir rechazo de despacho QZ (evidencia unitaria existente y evaluar integración); diseñar identidad de operación, reconciliación e idempotencia central, sin migrar base activa. Cierre del proceso completo, servidor independiente, recuperación real, medio externo e impresión física pendientes. Sin activación SAR ni despliegue. Producción, Testing y Farmi Native permanecen intactos.
+
+---
+
 ## Fase 90 — venta interrumpida no persistida y revisión durante solicitud pendiente (15 diciembre 2026)
 
 - Fase 89: build 49600432463 e integración selectiva 49600432437 success. Browser smoke 49600432448 y seguridad 49600432564 en ejecución al consultar; no declarar aprobados los casos de cierre de pestaña.
