@@ -305,6 +305,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Write-Output 'Package assembled, extracted and verified in disposable runner; no artifact uploaded.'
           exit 0
+      - name: Rehearse guarded compiled update with real verified PostgreSQL backup
+        run: |
+          $legacy = Join-Path $env:RUNNER_TEMP 'farmi-old-source'
+          $oldPublish = Join-Path $env:RUNNER_TEMP 'farmi-old-publish'
+          $oldPackage = Join-Path $env:RUNNER_TEMP 'farmi-old-package'
+          $package = Join-Path $env:RUNNER_TEMP 'farmi-native-extracted'
+          $coordinator = Join-Path $env:LOCALAPPDATA 'DIFARMAS-FarmiNativeProgram-v1'
+          git fetch --no-tags --depth=1 origin 99f4638666e66a54c1754f8d584e59211134d427
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git worktree add --detach "$legacy" 99f4638666e66a54c1754f8d584e59211134d427
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet publish (Join-Path $legacy 'native/desktop/Farmi.csproj') -c Release -r win-x64 --no-self-contained -o "$oldPublish"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $license = Join-Path (Split-Path (Get-Command node.exe).Source -Parent) 'LICENSE'
+          node native/package-build.mjs "$oldPublish" "$oldPackage" "$license"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node native/program-update-stage.mjs --ci-real-backup "$package" "$oldPackage" "$coordinator"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify new Windows installation in separate synthetic profile
         run: |
           $package = Join-Path $env:RUNNER_TEMP 'farmi-native-extracted'
