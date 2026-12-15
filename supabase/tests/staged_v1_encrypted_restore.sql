@@ -9,7 +9,7 @@ end $restore$;
 create temp table fiscal_restore_input(payload jsonb not null,checksum text not null);
 \copy fiscal_restore_input(payload,checksum) from '/tmp/farmi-v1-encrypted-fixture.csv' with (format csv)
 do $restore$
-declare p jsonb; digest_value text; owner_count bigint; workspace record; prior_returns jsonb; target_returns jsonb; return_row jsonb; return_index integer; historical_audit_max bigint; recovery_audit_floor bigint;
+declare p jsonb; digest_value text; owner_count bigint; workspace record; prior_returns jsonb; target_returns jsonb; return_row jsonb; return_index integer; historical_audit_max bigint; recovery_audit_floor bigint; recovery_actor constant uuid:='11111111-1111-4111-8111-111111111111';
 begin
  if (select count(*) from pg_temp.fiscal_restore_input)<>1 then raise exception 'Exactly one V1 backup expected';end if;
  select payload,checksum into p,digest_value from pg_temp.fiscal_restore_input;
@@ -18,8 +18,14 @@ begin
  if not exists(select 1 from jsonb_array_elements(p->'invoice_registry') x where x->>'sale_id'='99701002') then raise exception 'Expected synthetic sale';end if;
  -- Restore original audit identities first. The ordinary ERP triggers will
  -- then append separate recovery events beyond the historical high water.
- -- No disabling triggers, deletion, rewriting or reattribution.
- perform set_config('request.jwt.claims','{}',true);
+ -- Recovery events carry the existing synthetic administrator identity;
+ -- original actor identities remain exact. No disabling triggers or deletion.
+ -- The accounting trigger requires an active administrator for changes.
+ -- These claims are only for the existing disposable fixture identity;
+ -- never fabricate an administrator or change permissions on a live DB.
+ if not exists(select 1 from auth.users u where u.id=recovery_actor and u.raw_app_meta_data->>'farmi_role'='Administrador' and u.raw_app_meta_data->'farmi_active'='true'::jsonb and (u.banned_until is null or u.banned_until<=now())) then raise exception 'Synthetic recovery administrator required';end if;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',recovery_actor)::text,true);
+ if not private.farmi_has_module(private.farmi_current_erp_access(),array['contabilidad']) then raise exception 'Synthetic accounting recovery permission missing';end if;
  insert into private.farmi_inventory_audit overriding system value
  select * from jsonb_populate_recordset(null::private.farmi_inventory_audit,p->'inventory_audit') on conflict do nothing;
  insert into private.farmi_commercial_audit overriding system value
@@ -104,7 +110,7 @@ begin
  if exists(select to_jsonb(t) from private.farmi_inventory_audit t except all select x from jsonb_array_elements(p->'inventory_audit') x) or exists(select x from jsonb_array_elements(p->'inventory_audit') x except all select to_jsonb(t) from private.farmi_inventory_audit t) then raise exception 'Inventory audit altered by recovery';end if;
  if exists(select x from jsonb_array_elements(p->'commercial_audit') x except all select to_jsonb(t) from private.farmi_commercial_audit t where t.id<=historical_audit_max)
  or exists(select to_jsonb(t) from private.farmi_commercial_audit t where t.id<=historical_audit_max except all select x from jsonb_array_elements(p->'commercial_audit') x) then raise exception 'Original commercial audit altered';end if;
- if not exists(select 1 from private.farmi_commercial_audit where id>recovery_audit_floor) or exists(select 1 from private.farmi_commercial_audit where id>historical_audit_max and (id<=recovery_audit_floor or actor_id is not null)) then raise exception 'Recovery audit not distinct from history';end if;
+ if not exists(select 1 from private.farmi_commercial_audit where id>recovery_audit_floor) or exists(select 1 from private.farmi_commercial_audit where id>historical_audit_max and (id<=recovery_audit_floor or actor_id is distinct from recovery_actor)) then raise exception 'Recovery audit not distinct from history';end if;
  if exists(select 1 from unnest(array['anon','authenticated']) r(role_name) cross join unnest(array['private.farmi_inventory_audit','private.farmi_commercial_audit','private.farmi_company_collection_receipts']) t(table_name) where has_table_privilege(r.role_name,t.table_name,'SELECT,INSERT,UPDATE,DELETE')) then raise exception 'Private history grants leaked';end if;
 end $restore$;
 do $access$
