@@ -1,3 +1,10 @@
+## Farmi Native — N03.17d, tarea inexistente reconocida correctamente (14 diciembre 2026)
+
+- Smoke Windows 49428327701, job 152146532853: paquete compilado/instalado en runner aislado; autoprueba falló con 1200002 = etapa 12 (consulta inicial de tarea inexistente) + código bajo HRESULT 2 (ERROR_FILE_NOT_FOUND). e5ec46c corrige filtro de excepción: compara HRESULT exacto 0x80070002 independientemente de si .NET lo materializa como COMException o FileNotFoundException; no silencia acceso denegado ni otros errores. Causa concreta del fallo observado localizada; corrección pendiente de ejecución Windows, no confundir con aprobación de registro o respaldo automático físico. Se mantiene la comprobación XML y la tarea sintética deshabilitada.
+- Próximo: comprobar smoke del commit e5ec46c y suite integral; corregir cualquier fallo posterior. No instalar candidato previo ni sustituir datos. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — N03.17c, diagnóstico y corrección de verificación del Programador de tareas (14 diciembre 2026)
 
 - CI 49426762011 falló exclusivamente en la autoprueba COM (código 1); compilación, instalación sintética, integridad, SQL, Edge, respaldo y restauración aprobados. 7b4becb añade código de etapa/HRESULT sin datos sensibles; CI 49427759186 pendiente. 478c567 reemplaza inspección dinámica de IAction/IExecAction por XML registrado, exige propietario SID, logon interactivo, privilegio mínimo y acción exacta; añade rechazo de XML alterado. Hipótesis de causa, no confirmada todavía. 7cfe649 añade smoke Windows independiente, tarea temporal deshabilitada, marcador sintético, sin base ni publicación. Validar ambos workflows y corregir según evidencia; no actualizar PC hasta aprobar y disponer de reversión segura.
