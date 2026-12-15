@@ -15,11 +15,11 @@ begin
  values('restore-v1-attendance','restore-v1-employee','2026-12-01','Presente','08:00','17:00');
  insert into public.hr_leave_requests(id,employee_id,request_type,start_date,end_date,days,status)
  values('restore-v1-leave','restore-v1-employee','Vacaciones','2026-12-02','2026-12-03',2,'Aprobado');
- insert into public.farmi_account_workspaces(user_id,scope,payload) values(a,'order_drafts','{"fixture":"v1-admin-order"}');
+ if not exists(select 1 from public.farmi_account_workspaces where user_id=a and scope='order_drafts') then raise exception 'Missing baseline admin workspace';end if;
  execute 'reset role';
  perform set_config('request.jwt.claims',jsonb_build_object('sub',b)::text,true);
  execute 'set local role authenticated';
- insert into public.farmi_account_workspaces(user_id,scope,payload) values
- (b,'order_drafts','{"fixture":"v1-sales-order"}'),(b,'social_sales','{"fixture":"v1-sales-social"}');
+ if not exists(select 1 from public.farmi_account_workspaces where user_id=b and scope='order_drafts') then raise exception 'Missing baseline seller workspace';end if;
+ insert into public.farmi_account_workspaces(user_id,scope,payload) values(b,'social_sales','{"fixture":"v1-sales-social"}');
  execute 'reset role';
 end $seed$;
