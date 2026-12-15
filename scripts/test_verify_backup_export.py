@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from verify_backup_export import verify, verify_stream, read_verified_payload, reconcile_manifest, LEGACY_SECTIONS, FISCAL_SECTIONS
+from custody_backup_export import create_custody, decrypt_checked
 
 def fixture():
     text = '{"format":"farmi-logical-backup-v2","id":9007199254740993,"amount":1.230000000000000001,"name":"Ñ"}'
@@ -101,6 +102,53 @@ class ManifestTest(unittest.TestCase):
             payload[section][0]["authorization_id"] = "missing"
             with self.subTest(section=section), self.assertRaises(ValueError):
                 reconcile_manifest(payload)
+
+@unittest.skipUnless(shutil.which("gpg"), "GPG no disponible")
+class CustodyTest(unittest.TestCase):
+    def test_verified_custody_and_recovery(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            home = root / "keys"; home.mkdir(mode=0o700)
+            download = root / "download"; download.mkdir()
+            external = root / "external"; external.mkdir()
+            source = download / "export.json"
+            payload = ManifestTest().manifest(True)
+            canonical = json.dumps(payload, ensure_ascii=False)
+            checksum = hashlib.sha256(canonical.encode()).hexdigest()
+            raw = json.dumps({"format": "farmi-verified-export-v1", "checksum": checksum, "payloadText": canonical, "payloadFormat": payload["format"]}).encode()
+            source.write_bytes(raw)
+            base = ["gpg", "--no-options", "--homedir", str(home), "--batch", "--no-tty"]
+            try:
+                subprocess.run(base + ["--pinentry-mode", "loopback", "--passphrase", "", "--quick-generate-key",
+                    "Farmi custody test <custody@example.invalid>", "rsa2048", "encr", "1d"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                keys = subprocess.check_output(base + ["--with-colons", "--list-keys"], stderr=subprocess.DEVNULL).decode().splitlines()
+                fingerprint = next(line.split(":")[9] for line in keys if line.startswith("fpr:"))
+                with self.assertRaises(ValueError):
+                    create_custody(source, external, checksum, 24, fingerprint, home)
+                self.assertEqual(list(external.iterdir()), [])
+                with self.assertRaises(ValueError):
+                    create_custody(source, download, checksum, 1, fingerprint, home)
+                folder, receipt = create_custody(source, external, checksum, 1, fingerprint, home)
+                cipher = folder / "backup.gpg"
+                self.assertEqual(source.read_bytes(), raw)
+                self.assertEqual(set(p.name for p in folder.iterdir()), {"backup.gpg", "custody-receipt.json"})
+                self.assertEqual(receipt["ciphertextSha256"], hashlib.sha256(cipher.read_bytes()).hexdigest())
+                self.assertEqual(json.loads((folder / "custody-receipt.json").read_text()), receipt)
+                self.assertTrue(receipt["decryptionAndManifestVerified"])
+                self.assertFalse(receipt["databaseRestored"])
+                self.assertFalse(receipt["physicalIndependenceVerified"])
+                self.assertEqual(decrypt_checked(cipher, checksum, 1, fingerprint, home)[1]["invoice_registry"], 1)
+                with self.assertRaises(ValueError):
+                    decrypt_checked(cipher, checksum, 1, "A" * 40, home)
+                broken = external / "broken.gpg"
+                broken.write_bytes(cipher.read_bytes()[:-20])
+                with self.assertRaises(ValueError):
+                    decrypt_checked(broken, checksum, 1, fingerprint, home)
+                with self.assertRaises(ValueError):
+                    create_custody(source, external, "a" * 64, 1, fingerprint, home)
+                self.assertEqual(source.read_bytes(), raw)
+            finally:
+                subprocess.run(["gpgconf", "--homedir", str(home), "--kill", "gpg-agent"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
 if __name__ == "__main__":
     unittest.main()
