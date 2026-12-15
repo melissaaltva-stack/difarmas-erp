@@ -16,7 +16,7 @@ internal sealed class UpdateQuiescence : IDisposable
         this.backupLock = backupLock;
     }
 
-    private static void AssertNoPackagedProcess(string programRoot)
+    internal static void AssertNoPackagedProcess(string programRoot)
     {
         var node = Path.GetFullPath(Path.Combine(programRoot, "runtime", "node.exe"));
         var exe = Path.GetFullPath(Path.Combine(programRoot, "Farmi.exe"));
@@ -42,7 +42,7 @@ internal sealed class UpdateQuiescence : IDisposable
         }
     }
 
-    private static UpdateQuiescence Acquire(string mutexName, string backupRoot, string programRoot, Action assertTaskIdle)
+    internal static UpdateQuiescence Acquire(string mutexName, string backupRoot, string programRoot, Action assertTaskIdle)
     {
         // Old Farmi already refuses startup if this named mutex exists.
         var mutex = new Mutex(true, mutexName, out bool created);
@@ -76,7 +76,7 @@ internal sealed class UpdateQuiescence : IDisposable
 
     [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
-    private static extern bool CreateDirectoryW(string path, IntPtr securityAttributes);
+    internal static extern bool CreateDirectoryW(string path, IntPtr securityAttributes);
 
     public void Dispose()
     {
