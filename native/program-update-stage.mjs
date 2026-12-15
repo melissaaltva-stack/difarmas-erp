@@ -1,7 +1,7 @@
 // Stage a narrow desktop-only update. Never renames the installed program or touches the database.
 import {createHash,randomUUID} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-import {existsSync,mkdtempSync,mkdirSync,readFileSync,writeFileSync,renameSync,rmSync,rmdirSync} from 'node:fs';
+import {existsSync,mkdtempSync,mkdirSync,readFileSync,writeFileSync,renameSync,rmSync,rmdirSync,readdirSync,lstatSync,copyFileSync,constants} from 'node:fs';
 import {join,resolve,relative,isAbsolute,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
@@ -202,7 +202,18 @@ function ci(source){
 }
 // Hosted-only real executable rehearsal. The actual program and database profile
 // are outside the disposable fixture, and are never renamed or opened.
-function ciReal(source,oldSource,coordinator){
+function realCatalog(){
+ const pg=process.env.FARMI_PG_BIN||join(process.env.ProgramFiles,'PostgreSQL','17','bin');
+ const exe=join(packageDir(pg),'pg_restore.exe');
+ const call=args=>{
+  const r=spawnSync(exe,args,{encoding:'utf8',windowsHide:true,timeout:60000,maxBuffer:16*1024*1024});
+  if(r.error||r.status!==0)throw Error('pg_restore no confirmó el catálogo.');
+  return r.stdout;
+ };
+ if(!/^pg_restore \(PostgreSQL\) 17\./.test(call(['--version']).trim()))throw Error('pg_restore 17 requerido.');
+ return file=>call(['--list',file]);
+}
+function ciReal(source,oldSource,coordinator,real=false){
  if(process.env.GITHUB_ACTIONS!=='true'||process.env.RUNNER_ENVIRONMENT!=='github-hosted'||process.platform!=='win32')throw Error('CI sintética Windows requerida.');
  const parent=mkdtempSync(join(packageDir(process.env.RUNNER_TEMP),'farmi-real-update-ci-'));
  try{
@@ -212,20 +223,38 @@ function ciReal(source,oldSource,coordinator){
   writeFileSync(join(data,'installation.json'),'synthetic-data');writeFileSync(join(root,'marker.txt'),'synthetic-backup');
   const plan=verifyPackage(target).plan;
   const listArchive=()=>'; Archive created at synthetic\n1; TABLE DATA public erp_state synthetic\n2; TABLE DATA private farmi_shared_inventory synthetic\n3; TABLE DATA farmi_native installation synthetic';
-  const {manifest}=createLocalBackup({root,plan,dumpArchive:p=>writeFileSync(p,'synthetic logical archive'),listArchive});
-  writeFileSync(join(root,manifest.id,'restore-proof-'+randomUUID()+'.json'),JSON.stringify({kind:'FARMI_NATIVE_RESTORE_CHECK',version:1,backupId:manifest.id,archiveSha256:manifest.sha256,verifiedAt:new Date().toISOString(),isolated:true,sourceCompared:false,applicationLoginVerified:false,operationalReplacement:false,tables:Object.fromEntries(PILOT_TABLES.map(t=>[t,{count:0,sha256:'0'.repeat(64)}]))}));
+  let evidence;
+  if(real){
+   // Only hosted runner's synthetic database backup, never a user path.
+   const origin=packageDir(join(packageDir(process.env.LOCALAPPDATA),dataName,'backups'));
+   const id=backupNames(origin)[0],catalog=realCatalog();
+   evidence=verifyUpdateBackup({root:origin,id,plan,listArchive:catalog});
+   const from=packageDir(join(origin,id)),to=join(root,id);mkdirSync(to);
+   for(const name of readdirSync(from).filter(n=>n==='database.dump'||n==='manifest.json'||/^restore-proof-[a-f0-9-]{36}\.json$/.test(n))){
+    const file=join(from,name),st=lstatSync(file);
+    if(!st.isFile()||st.isSymbolicLink()||st.nlink!==1)throw Error('Archivo de respaldo no regular.');
+    copyFileSync(file,join(to,name),constants.COPYFILE_EXCL);
+   }
+   assert.deepEqual(verifyUpdateBackup({root,id,plan,listArchive:catalog}),evidence);
+  }else{
+   const {manifest}=createLocalBackup({root,plan,dumpArchive:p=>writeFileSync(p,'synthetic logical archive'),listArchive});
+   writeFileSync(join(root,manifest.id,'restore-proof-'+randomUUID()+'.json'),JSON.stringify({kind:'FARMI_NATIVE_RESTORE_CHECK',version:1,backupId:manifest.id,archiveSha256:manifest.sha256,verifiedAt:new Date().toISOString(),isolated:true,sourceCompared:false,applicationLoginVerified:false,operationalReplacement:false,tables:Object.fromEntries(PILOT_TABLES.map(t=>[t,{count:0,sha256:'0'.repeat(64)}]))}));
+   evidence=verifyUpdateBackup({root,id:manifest.id,plan,listArchive});
+  }
   const oldHash=manifestHash(target),newHash=manifestHash(source);
   const folder=stage(parent,source,oldHash,newHash);
   const call=(exe,args)=>{const r=spawnSync(exe,args,{windowsHide:true,timeout:120000,stdio:'inherit'});if(r.error||r.status!==0)throw Error('Ensayo ejecutable falló: '+r.status);};
   const smoke=()=>call(join(target,'Farmi.exe'),['--startup-self-test']);
-  const guarded=mode=>call(join(coordinator,'Farmi.exe'),['--update-ci-guard',parent,folder,mode]);
+  const guarded=mode=>call(join(coordinator,'Farmi.exe'),['--update-ci-guard',parent,folder,real?mode+'-real':mode]);
   smoke();
   guarded('activate');assert.equal(manifestHash(target),newHash);verifyPackage(target);smoke();
   guarded('recover');assert.equal(manifestHash(target),oldHash);verifyPackage(target);smoke();
   assert.equal(readFileSync(join(data,'installation.json'),'utf8'),'synthetic-data');
   assert.equal(readFileSync(join(root,'marker.txt'),'utf8'),'synthetic-backup');
   assert.equal(existsSync(join(root,'.backup-lock')),false);
-  console.log('Real compiled old and new Farmi executables: guarded activation, startup self-test and rollback verified in disposable fixture.');
+  assert.deepEqual(verifyUpdateBackup({root,id:evidence.id,plan,listArchive:real?realCatalog():listArchive}),evidence);
+  if(real)assert.deepEqual(verifyUpdateBackup({root:join(process.env.LOCALAPPDATA,dataName,'backups'),id:evidence.id,plan,listArchive:realCatalog()}),evidence);
+  console.log('Real compiled old and new Farmi executables: guarded activation, startup self-test and rollback verified in disposable fixture. Backup: '+(real?'real PostgreSQL archive':'synthetic archive')+'.');
  }finally{rmSync(parent,{recursive:true,force:true});}
 }
 function ciTransaction(parent,folder,mode){
@@ -234,14 +263,16 @@ function ciTransaction(parent,folder,mode){
  const id=backupNames(root)[0];
  // Only the synthetic fixture uses a fake archive; the full database CI tests real pg_restore separately.
  const listArchive=()=>'; Archive created at synthetic\n1; TABLE DATA public erp_state synthetic\n2; TABLE DATA private farmi_shared_inventory synthetic\n3; TABLE DATA farmi_native installation synthetic';
- const result=transaction(parent,folder,mode,'',plan=>verifyUpdateBackup({root,id,plan,listArchive}));
+ const real=mode==='activate-real'||mode==='recover-real';
+ const action=real?mode.slice(0,-5):mode;
+ const result=transaction(parent,folder,action,'',plan=>verifyUpdateBackup({root,id,plan,listArchive:real?realCatalog():listArchive}));
  console.log(result);
 }
 try{
  if(process.platform!=='win32'||process.arch!=='x64')throw Error('Windows x64 requerido.');
  const [action,source,oldHash,newHash]=process.argv.slice(2);
  if(action==='--ci'&&process.argv.length===4)ci(source);
- else if(action==='--ci-real'&&process.argv.length===6)ciReal(source,oldHash,newHash);
+ else if(['--ci-real','--ci-real-backup'].includes(action)&&process.argv.length===6)ciReal(source,oldHash,newHash,action==='--ci-real-backup');
  else if(action==='--ci-transaction'&&process.argv.length===6){
   if(process.env.GITHUB_ACTIONS!=='true'||process.env.RUNNER_ENVIRONMENT!=='github-hosted')throw Error('CI alojada requerida.');
   ciTransaction(source,oldHash,newHash);
