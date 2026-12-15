@@ -1,3 +1,10 @@
+## Pérdidas y bajas de inventario — rama independiente (15 diciembre 2026)
+
+- Rama feat/inventory-losses-qa desde fase 91. Se mantiene la estabilización en feat/qa-farmi-81-revalidation. Pestaña de inventario, formulario de baja, motivos, filtros, exportación, totales al costo y registro por lote. Planificador valida cantidades, costo, vencimiento, conciliación FEFO, pedidos/traslados pendientes y operación repetida. Kardex registra salida mediante Ajuste y referencia de baja; stock, lotes y movimientos se envían juntos mediante confirmSaleSnapshot. Solo administrador activo en interfaz y hook; requiere inventario compartido, sincronización y flag VITE_FARMI_INVENTORY_LOSSES=true (desactivado por defecto).
+- No habilitar flag en entornos activos. Pendiente comprobar permisos específicos en servidor, persistencia de metadatos de pérdida y lectura selectiva, concurrencia/idempotencia central, pérdida no confirmada tras recarga, pruebas de navegador y PostgreSQL desechable. La autorización del cliente no sustituye autorización en servidor. No generar Expense ni movimiento de caja; falta integración contable con débito pérdida/crédito inventario, no duplicar costo ni gasto. Pendientes reversión controlada, cuarentena y prevención. Sin migración, activación SAR ni despliegue manual; no modificar Producción, Testing ni Farmi Native.
+
+---
+
 ## Fase 91 — factura confirmada ante rechazo de autorización QZ (15 diciembre 2026)
 
 - Fase 89: seguridad 49600432564, build 49600432463 e integración selectiva 49600432437 success; Browser smoke 49600432448 etapa dirigida Operational POS acceptance on synthetic browser fixtures success (casos cierre de pestaña con venta persistida), suite general aún en ejecución en consulta inicial. Fase 90: build 49600674599 e integración selectiva 49600674603 success; navegador 49600674659 y seguridad 49600674733 en ejecución, no declarar aprobados los casos de venta no persistida.

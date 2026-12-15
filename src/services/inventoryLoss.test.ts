@@ -1,0 +1,44 @@
+import {describe,expect,it} from 'vitest';
+import type {Product,InventoryLot} from '../domain/types';
+import {prepareInventoryLoss,inventoryLossRows,type InventoryLossInput} from './inventoryLoss';
+const p:Product={id:1,code:'CI-1',name:'Medicamento ficticio',category:'Medicamentos',laboratory:'CI',presentation:'Unidad',cost:10,retail:20,wholesale:15,stock:5,minStock:1,lot:'L1',expiry:'2025-01-01',supplier:'CI'};
+const l:InventoryLot={id:'lot1',productId:1,lotCode:'L1',expiry:'2025-01-01',receivedAt:'2024-01-01',supplier:'CI',unitCost:7.25,quantityReceived:5,quantityRemaining:5,sourceReference:'CI',opening:true};
+const ctx={products:[p],lots:[l],fefoIds:[1],movements:[],reservedIds:[],transferIds:[],actorId:'ci-admin',now:new Date(2026,11,15,12),nextMovementId:()=>42};
+const input:InventoryLossInput={id:'11111111-1111-4111-8111-111111111111',productId:1,lotId:'lot1',quantity:2,reason:'Vencimiento',note:'Baja ficticia',expectedStock:5,expectedLotStock:5,expectedCost:7.25,expectedExpiry:l.expiry};
+describe('inventory loss',()=>{
+ it('uses the exact lot cost and updates stock and Kardex once without mutating input',()=>{
+  const result=prepareInventoryLoss(input,ctx);expect(result.ok).toBe(true);
+  if(!result.ok)throw Error(result.error);
+  expect(result.products[0].stock).toBe(3);expect(result.lots[0].quantityRemaining).toBe(3);expect(result.lots[0].quantityReceived).toBe(5);
+  expect(result.movement.loss).toMatchObject({totalCost:14.5,potentialSalesValue:40,reason:'Vencimiento',lotId:'lot1'});
+  expect(result.lotMovement).toMatchObject({stockBefore:5,stockAfter:3,unitCost:7.25,quantity:2});
+  expect(p.stock).toBe(5);expect(l.quantityRemaining).toBe(5);
+  expect(inventoryLossRows([result.movement])).toHaveLength(1);
+  expect(prepareInventoryLoss(input,{...ctx,movements:[result.movement]}).ok).toBe(false);
+ });
+ it('allows a legacy product with no lots and uses its stock cost',()=>{
+  const r=prepareInventoryLoss({...input,lotId:undefined,expectedLotStock:undefined,expectedCost:10},{...ctx,lots:[],fefoIds:[]});
+  expect(r.ok&&r.movement.loss?.totalCost).toBe(20);
+ });
+ it('rejects excessive, zero, fractional and stale quantities',()=>{
+  for(const quantity of [6,0,-1,1.5,NaN])expect(prepareInventoryLoss({...input,quantity},ctx).ok).toBe(false);
+  expect(prepareInventoryLoss({...input,expectedStock:4},ctx).ok).toBe(false);
+  expect(prepareInventoryLoss({...input,expectedLotStock:4},ctx).ok).toBe(false);
+  expect(prepareInventoryLoss({...input,expectedCost:1},ctx).ok).toBe(false);
+ });
+ it('rejects unexpired and missing dates for expiry, and accepts a valid other reason',()=>{
+  const future={...l,expiry:'2099-01-01'};
+  expect(prepareInventoryLoss({...input,expectedExpiry:future.expiry},{...ctx,lots:[future]}).ok).toBe(false);
+  expect(prepareInventoryLoss({...input,expectedExpiry:''},{...ctx,lots:[{...l,expiry:''}]}).ok).toBe(false);
+  expect(prepareInventoryLoss({...input,expectedExpiry:future.expiry,reason:'Rotura'},{...ctx,lots:[future]}).ok).toBe(true);
+ });
+ it('rejects incomplete or unconciled lots, missing note, services, reservations and transfers',()=>{
+  expect(prepareInventoryLoss(input,{...ctx,lots:[{...l,quantityRemaining:4}]}).ok).toBe(false);
+  expect(prepareInventoryLoss(input,{...ctx,fefoIds:[]}).ok).toBe(false);
+  expect(prepareInventoryLoss({...input,lotId:undefined},ctx).ok).toBe(false);
+  expect(prepareInventoryLoss({...input,note:'  '},ctx).ok).toBe(false);
+  expect(prepareInventoryLoss(input,{...ctx,products:[{...p,itemType:'Servicio'}]}).ok).toBe(false);
+  expect(prepareInventoryLoss(input,{...ctx,reservedIds:[1]}).ok).toBe(false);
+  expect(prepareInventoryLoss(input,{...ctx,transferIds:[1]}).ok).toBe(false);
+ });
+});

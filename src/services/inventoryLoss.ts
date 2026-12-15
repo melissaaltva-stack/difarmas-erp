@@ -1,0 +1,39 @@
+import type {InventoryLot,InventoryMovement,InventoryLossReason,LotKardexMovement,Product} from '../domain/types';
+import {isValidDateOnly,localDateKey} from '../utils/dates';
+export const inventoryLossReasons:readonly InventoryLossReason[]=['Vencimiento','Deterioro','Rotura','Robo','Faltante','Contaminación','Otros'];
+export type InventoryLossInput={id:string;productId:number;lotId?:string;quantity:number;reason:InventoryLossReason;note:string;expectedStock:number;expectedLotStock?:number;expectedCost:number;expectedExpiry:string};
+type Context={products:Product[];lots:InventoryLot[];fefoIds:number[];movements:InventoryMovement[];reservedIds:number[];transferIds:number[];actorId:string;now:Date;nextMovementId:()=>number};
+const finiteCost=(n:number)=>Number.isFinite(n)&&n>=0;
+const currency=(n:number)=>Math.round(n*100)/100;
+export function prepareInventoryLoss(input:InventoryLossInput,ctx:Context):
+ {ok:false;error:string}|{ok:true;products:Product[];lots:InventoryLot[];movement:InventoryMovement;lotMovement?:LotKardexMovement}{
+ const fail=(error:string)=>({ok:false as const,error});
+ if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(input.id)||!ctx.actorId||ctx.movements.some(m=>m.loss?.id===input.id))return fail('Identificador de baja inválido o registrado.');
+ if(!inventoryLossReasons.includes(input.reason)||!input.note.trim()||input.note.trim().length>500)return fail('Indica el motivo y una observación de hasta 500 caracteres.');
+ if(!Number.isSafeInteger(input.quantity)||input.quantity<=0)return fail('Cantidad de unidades inválida.');
+ const matches=ctx.products.filter(p=>p.id===input.productId),p=matches[0];
+ if(matches.length!==1||!p||p.archivedAt||p.itemType==='Servicio')return fail('Producto no disponible.');
+ if(ctx.reservedIds.includes(p.id)||ctx.transferIds.includes(p.id))return fail('Resuelve primero los pedidos pendientes o traslados en tránsito de este producto.');
+ if(!Number.isSafeInteger(p.stock)||p.stock<0||p.stock!==input.expectedStock||input.quantity>p.stock)return fail('Existencia modificada o insuficiente; actualiza el formulario.');
+ const related=ctx.lots.filter(l=>l.productId===p.id),managed=ctx.fefoIds.includes(p.id);
+ let lot:InventoryLot|undefined;
+ if(managed){
+  if(!related.length||new Set(related.map(l=>l.id)).size!==related.length||related.some(l=>!Number.isSafeInteger(l.quantityRemaining)||l.quantityRemaining<0)||related.reduce((sum,l)=>sum+l.quantityRemaining,0)!==p.stock)return fail('Concilia primero las existencias por lote.');
+  lot=related.find(l=>l.id===input.lotId);
+  if(!lot||lot.quantityRemaining!==input.expectedLotStock||input.quantity>lot.quantityRemaining)return fail('Selecciona el lote exacto y verifica sus existencias.');
+ }else if(related.length||input.lotId)return fail('Activa y concilia FEFO antes de registrar una baja por lote.');
+ const expiry=lot?.expiry??p.expiry??'',unitCost=lot?.unitCost??p.cost;
+ if(!finiteCost(unitCost)||unitCost!==input.expectedCost||expiry!==input.expectedExpiry)return fail('Cambió el costo o vencimiento; revisa los datos.');
+ const today=localDateKey(ctx.now);
+ if(input.reason==='Vencimiento'&&(!isValidDateOnly(expiry)||expiry>=today))return fail('La fecha de vencimiento debe ser anterior a hoy.');
+ const totalCost=currency(input.quantity*unitCost);
+ if(!Number.isSafeInteger(Math.round(totalCost*100)))return fail('Importe fuera de rango.');
+ const potential=currency(input.quantity*p.retail);
+ const lotCode=lot?.lotCode??p.lot??'',date=ctx.now.toISOString(),note=input.note.trim(),reference='BAJA-'+input.id;
+ const movement:InventoryMovement={id:ctx.nextMovementId(),productId:p.id,productName:p.name,type:'Ajuste',quantity:input.quantity,stockBefore:p.stock,stockAfter:p.stock-input.quantity,unitCost,date,note:'Baja de inventario · '+input.reason+' · '+reference+' · '+note,loss:{id:input.id,reason:input.reason,lotId:lot?.id,lotCode,expiry,totalCost,actorId:ctx.actorId,note,...(finiteCost(p.retail)&&Number.isSafeInteger(Math.round(potential*100))?{potentialSalesValue:potential}:{})}};
+ const lotMovement:LotKardexMovement|undefined=lot?{id:input.id,lotId:lot.id,productId:p.id,productName:p.name,lotCode,expiry,type:'Ajuste',quantity:input.quantity,stockBefore:lot.quantityRemaining,stockAfter:lot.quantityRemaining-input.quantity,unitCost,reference,date,note:'Baja · '+input.reason+' · '+note}:undefined;
+ return {ok:true,products:ctx.products.map(x=>x.id===p.id?{...x,stock:x.stock-input.quantity}:x),lots:lot?ctx.lots.map(x=>x.id===lot!.id?{...x,quantityRemaining:x.quantityRemaining-input.quantity}:x):ctx.lots,movement,lotMovement};
+}
+export function inventoryLossRows(movements:InventoryMovement[]){
+ return movements.filter((m):m is InventoryMovement&{loss:NonNullable<InventoryMovement['loss']>}=>Boolean(m.loss&&inventoryLossReasons.includes(m.loss.reason)&&m.stockBefore-m.stockAfter===m.quantity&&m.quantity>0&&finiteCost(m.loss.totalCost))).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
+}
