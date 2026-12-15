@@ -81,20 +81,42 @@ internal static class BackupScheduler
 
     private static void AssertOwned(dynamic task, Spec spec)
     {
-        dynamic def = task.Definition;
-        dynamic principal = def.Principal;
-        dynamic actions = def.Actions;
-        if ((string)task.Name != spec.Name || (string)task.Path != @"\" + spec.Name ||
-            (string)def.RegistrationInfo.Description != Marker ||
-            ToSid((string)principal.UserId) != spec.Sid ||
-            (int)principal.LogonType != InteractiveToken || (int)principal.RunLevel != 0 ||
-            (int)actions.Count != 1)
+        if ((string)task.Name != spec.Name || (string)task.Path != @"\" + spec.Name)
             throw new InvalidOperationException("Tarea existente no reconocida; no se modifica.");
-        dynamic action = actions.Item(1);
-        if ((int)action.Type != 0 ||
-            !string.Equals((string)action.Path, spec.Node, StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals((string)action.WorkingDirectory, spec.Root, StringComparison.OrdinalIgnoreCase) ||
-            (string)action.Arguments != spec.Arguments)
+        // Read the registered definition as XML. IActionCollection.Item exposes an
+        // IAction interface; late-bound access to IExecAction members is not reliable.
+        // Fail closed on any missing or ambiguous identity/action field.
+        string xml = (string)task.Xml;
+        AssertOwnedXml(xml, spec);
+    }
+
+    private static void AssertOwnedXml(string xml, Spec spec)
+    {
+        var root = XDocument.Parse(xml).Root;
+        if (root?.Name != Ns + "Task" ||
+            (string?)root.Element(Ns + "RegistrationInfo")?.Element(Ns + "Description") != Marker)
+            throw new InvalidOperationException("Tarea existente no reconocida; no se modifica.");
+        var principals = root.Element(Ns + "Principals")?.Elements().ToArray();
+        if (principals == null || principals.Length != 1 || principals[0].Name != Ns + "Principal")
+            throw new InvalidOperationException("Identidad de tarea no reconocida; no se modifica.");
+        var principal = principals[0];
+        string? user = (string?)principal.Element(Ns + "UserId");
+        string? logon = (string?)principal.Element(Ns + "LogonType");
+        // LeastPrivilege is the documented schema default when omitted.
+        string level = (string?)principal.Element(Ns + "RunLevel") ?? "LeastPrivilege";
+        if (string.IsNullOrEmpty(user) || ToSid(user) != spec.Sid ||
+            logon != "InteractiveToken" || level != "LeastPrivilege")
+            throw new InvalidOperationException("Identidad de tarea no reconocida; no se modifica.");
+        var actions = root.Element(Ns + "Actions");
+        var entries = actions?.Elements().ToArray();
+        if (entries == null || entries.Length != 1 || entries[0].Name != Ns + "Exec" ||
+            string.IsNullOrEmpty((string?)principal.Attribute("id")) ||
+            (string?)actions!.Attribute("Context") != (string?)principal.Attribute("id"))
+            throw new InvalidOperationException("Acción de tarea no reconocida; no se modifica.");
+        var action = entries[0];
+        if (!string.Equals((string?)action.Element(Ns + "Command"), spec.Node, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals((string?)action.Element(Ns + "WorkingDirectory"), spec.Root, StringComparison.OrdinalIgnoreCase) ||
+            (string?)action.Element(Ns + "Arguments") != spec.Arguments)
             throw new InvalidOperationException("Acción de tarea no reconocida; no se modifica.");
     }
 
@@ -142,6 +164,12 @@ internal static class BackupScheduler
         try
         {
             var spec = GetSpec(Application.ExecutablePath, true);
+            stage = 20;
+            AssertOwnedXml(BuildXml(spec, false), spec);
+            bool xmlRejected = false;
+            try { AssertOwnedXml(BuildXml(spec with { Arguments = spec.Arguments + " invalid" }, false), spec); }
+            catch (InvalidOperationException) { xmlRejected = true; }
+            if (!xmlRejected) return stage * 100000;
             stage = 11;
             dynamic folder = Connect();
             stage = 12;
