@@ -4,7 +4,7 @@
 -- This is NOT a full application recovery procedure or a live restore.
 do $restore$
 begin
- if current_database() <> 'farmi_fiscal_v2_target' then raise exception 'Disposable fiscal restore target required';end if;
+ if current_database() not in ('farmi_fiscal_v2_target','farmi_fiscal_v2_encrypted_target') then raise exception 'Disposable fiscal restore target required';end if;
  if private.farmi_fiscal_runtime_enabled() or exists(select 1 from private.farmi_fiscal_authorization_versions) or exists(select 1 from private.farmi_internal_fiscal_snapshots) or exists(select 1 from private.farmi_internal_credit_note_drafts) or exists(select 1 from private.farmi_internal_debit_note_drafts) then raise exception 'Expected empty fiscal target';end if;
 end $restore$;
 create temp table fiscal_restore_input(payload jsonb not null,checksum text not null);
