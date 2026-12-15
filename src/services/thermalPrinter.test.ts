@@ -119,6 +119,27 @@ describe('QZ printer connection coordination',()=>{
   expect(timing).toHaveBeenCalledTimes(1);
   expect(mock.qz.print).toHaveBeenCalledTimes(2);
  });
+ it('O07 rechecks the exact warm queue after it disappears while the websocket stays active',async()=>{
+  const {prepareThermalPrinter,printLetterInvoice}=await import('./thermalPrinter');
+  await prepareThermalPrinter('Letter');
+  expect(mock.qz.websocket.connect).toHaveBeenCalledTimes(1);
+  expect(mock.qz.printers.find).toHaveBeenCalledTimes(1);
+  mock.qz.printers.find.mockResolvedValue(['Ticket']);
+  mock.qz.printers.getDefault.mockResolvedValue('Ticket');
+  const dispatch=vi.fn();
+  await expect(printLetterInvoice(html,'Synthetic','Letter','carta','portrait',10,1,dispatch)).rejects.toThrow('No se envió a otra impresora');
+  expect(mock.qz.printers.find).toHaveBeenCalledTimes(2);
+  expect(mock.qz.printers.getDefault).not.toHaveBeenCalled();
+  expect(mock.qz.configs.create).not.toHaveBeenCalled();
+  expect(mock.qz.print).not.toHaveBeenCalled();
+  expect(dispatch).not.toHaveBeenCalled();
+  mock.qz.printers.find.mockResolvedValue(['Ticket','Letter']);
+  await printLetterInvoice(html,'Synthetic','Letter','carta','portrait',10,1,dispatch);
+  expect(mock.qz.websocket.connect).toHaveBeenCalledTimes(1);
+  expect(mock.qz.configs.create).toHaveBeenCalledWith('Letter',expect.anything());
+  expect(mock.qz.print).toHaveBeenCalledTimes(1);
+  expect(dispatch).toHaveBeenCalledTimes(1);
+ });
  it('O07 refuses to redirect a missing explicitly selected queue to the available default',async()=>{
   const {printLetterInvoice,prepareThermalPrinter}=await import('./thermalPrinter');
   mock.qz.printers.find.mockResolvedValue(['Ticket']);
