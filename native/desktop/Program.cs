@@ -10,6 +10,8 @@ internal static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        if (args.Length == 4 && args[0] == "--update-ci-guard")
+            return UpdateQuiescence.RunCiTransaction(args[1], args[2], args[3]);
         if (args.Length == 1 && args[0] == "--startup-self-test") return StartupRegistration.SyntheticTest();
         if (args.Length == 1 && args[0] == "--backup-self-test") return BackupScheduler.SyntheticTest();
         bool autoStart = args.Length == 1 && args[0] == "--autostart";
