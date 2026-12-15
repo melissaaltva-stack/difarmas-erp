@@ -185,10 +185,11 @@ export async function printThermalReceipt(html: string, invoiceNumber: string, p
   }
 
   // Measure the exact rendered ticket while establishing the printer connection.
+  const measurement=new AbortController();
   const [connection,prepared]=await Promise.all([
     connectPrinter(preferredPrinter),
-    prepareThermalPage(html),
-  ]);
+    prepareThermalPage(html,measurement.signal),
+  ]).finally(()=>measurement.abort());
   const {qz,signed,printer}=connection;
   const {heightMm:pageHeightMm,html:pageHtml}=prepared;
   const config = qz.configs.create(printer, {
