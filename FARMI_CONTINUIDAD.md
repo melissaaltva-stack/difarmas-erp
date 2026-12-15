@@ -1,3 +1,9 @@
+## Fase 63 — recuperación cifrada específica V1 (15 diciembre 2026)
+
+- Fase 61 seguridad 49571068884 completada success; navegador 49571068666 todavía en ejecución al consultar. No se recibió confirmación de descarga real del operador; no se presume realizada. Se añade candidato de CI para V1 (formato actualmente usado en Testing), sin activar fiscal: 9f1d396 amplía puente sintético, 5b85471 recupera subconjunto ERP/inventario/correlativos/roles con guardas de destino y acceso, f242185 genera respaldo V1 desde baseline prefiscal con venta sintética gravada, 085d1e2 integra workflow. No se desactivan triggers. Compara estados completos del subconjunto y comprueba venta, stock y separación entre titulares. CI pendiente, no constituye restauración real ni recuperación de todas las once secciones, Auth o Storage. Pendiente descargar copia actualizada, verificar y custodiar fuera de la base, elegir medio y recuperar con esquema compatible. Sin modificaciones de Producción, Testing ni Farmi Native.
+
+---
+
 ## Fase 62 — restauración cifrada sintética aprobada y puerta operativa real (15 diciembre 2026)
 
 - Build 49571068813 aprobado; seguridad 49571068884 job 152636449643 confirmó recuperación integral cifrada en PostgreSQL desechable (etapa completada success), suite completa y navegador aún en ejecución al consultar. Testing solo lectura: última copia V1 15/12 12:00 UTC, 16036364 bytes, 24 correlativos, hash correcto; última descarga 14/12 00:21 UTC, anterior a esta copia, 0 exportaciones actuales. Capacidad permanece crítica. Se documenta puerta operativa en docs/FARMI_WEB_CUSTODIA.md. Requerida descarga actualizada por administrador, selección de destino independiente y recuperación real V1 con esquema compatible. No se acredita Auth/Storage, operación de usuarios ni automatización externa. No aplicar restauración de fixture a un entorno real. No se modifica retención, cuota, datos reales, Producción, Testing ni Farmi Native.
