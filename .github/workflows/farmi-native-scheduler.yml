@@ -2,13 +2,13 @@ name: Farmi Native scheduler smoke
 on:
   push:
     branches: ['desktop/farmi-native-windows']
-    paths: ['native/desktop/**', 'native/program-update-stage.mjs', '.github/workflows/farmi-native-scheduler.yml']
+    paths: ['native/desktop/**', 'native/program-update-stage.mjs', 'native/program-update-backup.mjs', '.github/workflows/farmi-native-scheduler.yml']
 permissions:
   contents: read
 jobs:
   scheduler:
     runs-on: windows-2025
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -52,4 +52,25 @@ jobs:
           node --check native/program-update-stage.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node native/program-update-stage.mjs --ci "$package"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Rehearse guarded replacement of actual compiled desktop binaries
+        shell: pwsh
+        run: |
+          $legacy = Join-Path $env:RUNNER_TEMP 'farmi-old-source'
+          $oldPublish = Join-Path $env:RUNNER_TEMP 'farmi-old-publish'
+          $oldPackage = Join-Path $env:RUNNER_TEMP 'farmi-old-package'
+          $package = Join-Path $env:RUNNER_TEMP 'farmi-scheduler-package'
+          $coordinator = Join-Path $env:LOCALAPPDATA 'DIFARMAS-FarmiNativeProgram-v1'
+          # Fetch a pinned reviewed old revision, never change the working checkout.
+          git fetch --no-tags --depth=1 origin 99f4638666e66a54c1754f8d584e59211134d427
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git worktree add --detach "$legacy" 99f4638666e66a54c1754f8d584e59211134d427
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet publish (Join-Path $legacy 'native/desktop/Farmi.csproj') -c Release -r win-x64 --no-self-contained -o "$oldPublish"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $license = Join-Path (Split-Path (Get-Command node.exe).Source -Parent) 'LICENSE'
+          # Same current backend/SQL/runtime, distinct genuinely compiled old desktop.
+          node native/package-build.mjs "$oldPublish" "$oldPackage" "$license"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node native/program-update-stage.mjs --ci-real "$package" "$oldPackage" "$coordinator"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
