@@ -12,9 +12,9 @@ internal static class ManualProgramUpdate
 {
     [StructLayout(LayoutKind.Sequential)]
     private struct SessionInfo { public int Id; public IntPtr Station; public int State; }
-    [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     private static extern bool WTSEnumerateSessionsW(IntPtr server, int reserved, int version, out IntPtr sessions, out int count);
-    [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     private static extern bool WTSQuerySessionInformationW(IntPtr server, int id, int infoClass, out IntPtr buffer, out int bytes);
     [DllImport("wtsapi32.dll")]
     private static extern void WTSFreeMemory(IntPtr memory);
@@ -32,7 +32,7 @@ internal static class ManualProgramUpdate
             {
                 var session = Marshal.PtrToStructure<SessionInfo>(IntPtr.Add(sessions, i * Marshal.SizeOf<SessionInfo>()));
                 // Session 0 is services; listener and down/reset states are not logged-in users.
-                if (session.Id == 0 || session.State is 6 or 7 or 8 or 9) continue;
+                if (session.Id == 0 || session.State is 7 or 8 or 9) continue;
                 if (!WTSQuerySessionInformationW(IntPtr.Zero, session.Id, 5, out var buffer, out _))
                     throw new InvalidOperationException("No se pudo comprobar otra sesión de Windows.");
                 try
@@ -99,6 +99,74 @@ internal static class ManualProgramUpdate
         return (doc.RootElement.GetProperty("state").GetString()!, doc.RootElement.GetProperty("intent").GetString()!);
     }
 
+    private static void Execute(string parent, string folder, string script, string coordinator,
+        string mode, string oldHash, string newHash, string backupId, string mutexName, Action idle, Action sessionCheck)
+    {
+        var target = Path.Combine(parent, "DIFARMAS-FarmiNativeProgram-v1");
+        var backups = Path.Combine(parent, "DIFARMAS-FarmiNativePilot-v1", "backups");
+        using var guard = UpdateQuiescence.Acquire(mutexName, backups, target, idle);
+        var operationLock = Path.Combine(parent, ".farmi-program-update-lock");
+        // Exclusive acquisition; never remove a preexisting/unknown lock.
+        if (!UpdateQuiescence.CreateDirectoryW(operationLock, IntPtr.Zero))
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        try
+        {
+            var verified = Inspect(script, coordinator, folder, mode, oldHash, newHash, backupId, parent);
+            var candidate = Path.Combine(folder, "candidate");
+            var parked = Path.Combine(folder, "parked");
+            var intent = Path.Combine(folder, "activation-intent.json");
+            // Recheck immediately before the first rename. This is a supervised
+            // single-user pilot, not protection against arbitrary manual writes.
+            sessionCheck(); idle(); UpdateQuiescence.AssertNoPackagedProcess(target);
+            if (mode == "activate")
+            {
+                if (verified.State != "initial") throw new InvalidOperationException("Estado inicial no confirmado.");
+                using (var stream = new FileStream(intent, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    stream.Write(Encoding.UTF8.GetBytes(verified.Intent));
+                    stream.Flush(true);
+                }
+                Directory.Move(target, parked);
+                Directory.Move(candidate, target);
+            }
+            else
+            {
+                if (verified.State == "active") Directory.Move(target, candidate);
+                if (verified.State is "active" or "parked") Directory.Move(parked, target);
+                else if (verified.State != "initial") throw new InvalidOperationException("Estado de recuperación desconocido.");
+            }
+            Inspect(script, coordinator, folder, mode == "activate" ? "verify-active" : "verify-restored", oldHash, newHash, backupId, parent);
+        }
+        finally { Directory.Delete(operationLock, false); }
+    }
+
+    // Same transaction implementation, isolated hosted CI fixture only. No UI or
+    // real user/session mutation; the actual interactive-session check is manual.
+    internal static int RunCi(string parent, string folder, string mode, string oldHash, string newHash, string backupId)
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||
+            Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted") return 2;
+        try
+        {
+            var temp = Path.GetFullPath(Environment.GetEnvironmentVariable("RUNNER_TEMP") ?? throw new InvalidOperationException());
+            parent = Path.GetFullPath(parent); folder = Path.GetFullPath(folder);
+            if (!string.Equals(Path.GetDirectoryName(parent), temp, StringComparison.OrdinalIgnoreCase) ||
+                !Path.GetFileName(parent).StartsWith("farmi-real-update-ci-", StringComparison.Ordinal) ||
+                !string.Equals(Path.GetDirectoryName(folder), parent, StringComparison.OrdinalIgnoreCase) ||
+                !Path.GetFileName(folder).StartsWith("FarmiNativeProgramUpdate-", StringComparison.Ordinal) ||
+                mode is not ("activate" or "recover")) return 3;
+            var coordinator = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar);
+            var workspace = Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") ?? throw new InvalidOperationException();
+            var script = Path.Combine(workspace, "native", "program-update-stage.mjs");
+            EnsureSeparate(coordinator, parent);
+            Execute(parent, folder, script, coordinator, mode, oldHash, newHash, backupId,
+                @"Local\FarmiNativeUpdateTest-" + Path.GetFileName(parent),
+                () => BackupScheduler.AssertCiTaskAbsent("FarmiNativePilot-Backup-CI-Update-" + Path.GetFileName(parent)), () => {});
+            return 0;
+        }
+        catch { return 7; }
+    }
+
     internal static int Run(string mode, string folder, string script, string oldHash, string newHash, string backupId)
     {
         if (mode is not ("activate" or "recover")) return 2;
@@ -126,40 +194,8 @@ internal static class ManualProgramUpdate
             // The first corrected pilot has no registered backup task. Do not remove
             // or disable any task automatically, including ones from earlier pilots.
             Action idle = () => BackupScheduler.AssertLocalTaskAbsent(sid);
-            using var guard = UpdateQuiescence.Acquire(@"Local\FarmiNativePilot-v1-" + sid, backups, target, idle);
-            var operationLock = Path.Combine(parent, ".farmi-program-update-lock");
-            // Exclusive acquisition; never remove a preexisting/unknown lock.
-            if (!UpdateQuiescence.CreateDirectoryW(operationLock, IntPtr.Zero))
-                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
-            try
-            {
-                var verified = Inspect(script, coordinator, folder, mode, oldHash, newHash, backupId, parent);
-                var candidate = Path.Combine(folder, "candidate");
-                var parked = Path.Combine(folder, "parked");
-                var intent = Path.Combine(folder, "activation-intent.json");
-                // Recheck immediately before the first rename. This is a supervised
-                // single-user pilot, not protection against arbitrary manual writes.
-                AssertSingleInteractiveSession(); idle(); UpdateQuiescence.AssertNoPackagedProcess(target);
-                if (mode == "activate")
-                {
-                    if (verified.State != "initial") throw new InvalidOperationException("Estado inicial no confirmado.");
-                    using (var stream = new FileStream(intent, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                    {
-                        stream.Write(Encoding.UTF8.GetBytes(verified.Intent));
-                        stream.Flush(true);
-                    }
-                    Directory.Move(target, parked);
-                    Directory.Move(candidate, target);
-                }
-                else
-                {
-                    if (verified.State == "active") Directory.Move(target, candidate);
-                    if (verified.State is "active" or "parked") Directory.Move(parked, target);
-                    else if (verified.State != "initial") throw new InvalidOperationException("Estado de recuperación desconocido.");
-                }
-                Inspect(script, coordinator, folder, mode == "activate" ? "verify-active" : "verify-restored", oldHash, newHash, backupId, parent);
-            }
-            finally { Directory.Delete(operationLock, false); }
+            Execute(parent, folder, script, coordinator, mode, oldHash, newHash, backupId,
+                @"Local\FarmiNativePilot-v1-" + sid, idle, AssertSingleInteractiveSession);
             MessageBox.Show(mode == "activate" ? "Programa actualizado. La versión anterior se conserva. Comprueba Farmi antes de configurar los respaldos." :
                 "Programa anterior recuperado. No se restauró ni modificó la base de datos.", "Farmi · actualización supervisada");
             return 0;
