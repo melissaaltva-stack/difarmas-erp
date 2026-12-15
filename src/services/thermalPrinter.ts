@@ -121,7 +121,11 @@ async function connectPrinter(preferredPrinter?:string):Promise<PrinterConnectio
  if(prepared&&prepared.token===token&&prepared.printer===preferredPrinter?.trim()&&prepared.expires>Date.now()){
   const connection=await prepared.promise;
   if(warmPrinter===prepared)warmPrinter=null;
-  if(connection&&connection.qz.websocket.isActive())return connection;
+  if(connection&&connection.qz.websocket.isActive()){
+   // A warm connection is not proof that its queue is still available.
+   // Revalidate the exact selection before dispatch; never redirect.
+   return {...connection,printer:await resolvePrinter(connection.qz,connection.printer)};
+  }
  }
  const signed=await establishPrinterConnection(qz,token,5);
  return {qz,signed,printer:await resolvePrinter(qz,preferredPrinter)};
