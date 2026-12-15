@@ -1,3 +1,10 @@
+## Fase 68 — recuperación financiera aprobada y conciliación de imágenes compactas (15 diciembre 2026)
+
+- Fase 67: seguridad 49578857510 job 152664367702 success, incluida recuperación V1 y huellas de informes financieros; build 49578857533 success; navegador 49578857534 en ejecución al consultar. Corrección del administrador sintético validada sin desactivar controles. Recuperación real y medio externo siguen pendientes.
+- Testing solo SELECT: 1754 productos, 255 referencias compactas, 0 sin activo asociado y 257 activos; tabla privada con RLS y sin CRUD de los tres roles. Cinco funciones inspeccionadas, huellas y grants en docs/FISCAL_SCHEMA_RECONCILIATION.md. 4ece198 prueba auxiliares de imágenes y lectura compacta en CI, manteniendo los wrappers fiscales actuales; 6c9e6c4 integra validación de autorización, expansión en respaldo y exportación V2 y preservación de registros. CI pendiente. No equivale a paridad de migraciones ni recuperación real de imágenes/Auth/Storage. Pendiente revalidar y analizar optimización de escrituras sin sustituir el commit fiscal. Producción, Testing y Farmi Native permanecen intactos.
+
+---
+
 ## Fase 67 — corrección de autenticación en recuperación contable (15 diciembre 2026)
 
 - Fase 66: build 49576695175 y navegador 49576695168 completados success. Seguridad 49576695206 job 152656599219 falló en recuperación V1 al agregar asiento contable: ERROR Authentication required, private.farmi_current_erp_access llamado por private.farmi_guard_accounting durante UPDATE de ERP. No es fallo de producción ni se llegó a la comparación de huellas destino.
