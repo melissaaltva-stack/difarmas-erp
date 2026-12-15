@@ -1,3 +1,10 @@
+## Farmi Native — N03.18f, ensayo con respaldo PostgreSQL auténtico (15 diciembre 2026)
+
+- CI 49558248385 success: compilación de antiguo/nuevo lanzador, coordinador externo, sustitución y reversión reales en fixture, autoprueba de inicio y archivo de respaldo sintético aprobados. 8b38374 añade modo CI explícito con respaldo PostgreSQL de la base sintética del runner: verifica catálogo pg_restore 17, copia exclusiva de archivo/manifiesto/evidencia de restauración, huellas antes y después, conserva origen; no usa fallback de catálogo sintético en modo real. 5b554cd conecta el modo al coordinador; 8b1c369 integra el ensayo en suite integral. Pendiente aprobación del nuevo ensayo combinado; autoprueba de inicio no equivale a login ERP con datos reales.
+- Próximo: validar suite, preparar procedimiento manual de actualización limitada al lanzador en PC con cierre confirmado, respaldo nuevo y restauración aislada, exclusión de procesos y recuperación supervisada; no habilitar actualización automática sin autenticación del editor. No se toca instalación del usuario, Producción, Testing ni Docker.
+
+---
+
 ## Farmi Native — N03.18e, coordinador externo y ejecutables compilados (15 diciembre 2026)
 
 - CI 49557711876 success: respaldo sintético obligatorio, rechazo de evidencia incorrecta/expirada y bloqueo huérfano aprobados. Prueba real PostgreSQL de 49557711750 aún pendiente al iniciar fase. 95b2b48/fe6b069/395c450 conectan guardia Windows a proceso Node externo en CI alojada, con mutex de fixture, bloqueo de respaldos y consulta de tarea única ausente. 0466710 integra sustitución/reversión y autoprueba de inicio de ambos ejecutables; adc2b9b compila revisión antigua fija 99f4638 con backend/SQL/runtime idénticos al nuevo, sin alterar checkout vigente. El ensayo usa archivo de respaldo sintético (prueba PostgreSQL real separada), tarea ausente de fixture y autoprueba de inicio, no sesión operativa ni instalación real. Pendiente resultado, integración de evidencia real en transacción y validación de exclusión multisesión/recuperación supervisada antes de habilitar actualización del PC. No se toca Producción, Testing, Docker ni datos del usuario.
