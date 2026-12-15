@@ -119,6 +119,24 @@ describe('QZ printer connection coordination',()=>{
   expect(timing).toHaveBeenCalledTimes(1);
   expect(mock.qz.print).toHaveBeenCalledTimes(2);
  });
+ it('O07 refuses to redirect a missing explicitly selected queue to the available default',async()=>{
+  const {printLetterInvoice,prepareThermalPrinter}=await import('./thermalPrinter');
+  mock.qz.printers.find.mockResolvedValue(['Ticket']);
+  mock.qz.printers.getDefault.mockResolvedValue('Ticket');
+  const dispatch=vi.fn(),timing=vi.fn();
+  await prepareThermalPrinter('Letter');
+  await expect(printLetterInvoice(html,'Synthetic','Letter','carta','portrait',10,1,dispatch,timing)).rejects.toThrow('No se envió a otra impresora');
+  expect(mock.qz.printers.getDefault).not.toHaveBeenCalled();
+  expect(mock.qz.configs.create).not.toHaveBeenCalled();
+  expect(mock.qz.print).not.toHaveBeenCalled();
+  expect(dispatch).not.toHaveBeenCalled();
+  expect(timing).not.toHaveBeenCalled();
+  // Only an explicit later retry to the selected queue may submit a job.
+  mock.qz.printers.find.mockResolvedValue(['Ticket','Letter']);
+  await printLetterInvoice(html,'Synthetic','Letter','carta','portrait',10,1,dispatch,timing);
+  expect(mock.qz.configs.create).toHaveBeenCalledWith('Letter',expect.anything());
+  expect(mock.qz.print).toHaveBeenCalledTimes(1);
+ });
  it('uses the ordinary unsigned route when a signing-only warmup has no certificate',async()=>{
   const {prepareThermalPrinter,printLetterInvoice}=await import('./thermalPrinter');
   vi.stubGlobal('fetch',vi.fn(async()=>({ok:false,status:404})));
