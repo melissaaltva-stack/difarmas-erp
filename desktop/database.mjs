@@ -88,7 +88,7 @@ export async function openDatabase(home,master) {
  let started=false;
  try {
   if(!running){
-   execute('pg_ctl',['start','-D',data,'-l',join(home,'postgres.log'),'-o','-h 127.0.0.1 -p '+port+' -c timezone=America/Tegucigalpa -c max_connections=30 -c shared_buffers=32MB','-w','-t','90']);
+   execute('pg_ctl',['start','-D',data,'-l',join(home,'postgres.log'),'-o','-h 127.0.0.1 -p '+port+' -c timezone=America/Tegucigalpa -c max_connections=30 -c shared_buffers=32MB','-w','-t','90'],{stdio:'ignore'});
    started=true;
   }
   if(realpathSync((await admin.query('show data_directory')).rows[0].data_directory)!==realpathSync(data))throw new Error('Ruta de base no válida');
