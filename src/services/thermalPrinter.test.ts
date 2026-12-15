@@ -78,6 +78,26 @@ describe('QZ printer connection coordination',()=>{
   expect(mock.qz.websocket.connect).toHaveBeenCalledTimes(2);
   expect(mock.qz.print).toHaveBeenCalledTimes(1);
  });
+ it('reports thermal measurement separately while printer connection is pending',async()=>{
+  const {printThermalReceipt}=await import('./thermalPrinter');
+  const hold=gate();
+  const receipt={getBoundingClientRect:()=>({height:96}),scrollHeight:100};
+  const frame={title:'',setAttribute:vi.fn(),style:{cssText:''},remove:vi.fn(),onload:null as null|(()=>Promise<void>),srcdoc:'',contentDocument:{fonts:{ready:Promise.resolve()},images:[],querySelector:vi.fn(()=>receipt)}};
+  vi.stubGlobal('document',{createElement:vi.fn(()=>frame),body:{appendChild:vi.fn()}});
+  vi.stubGlobal('window',{setTimeout:globalThis.setTimeout,clearTimeout:globalThis.clearTimeout});
+  mock.qz.websocket.connect.mockImplementation(async()=>{await hold.promise;mock.state.active=true;});
+  const timing=vi.fn();
+  const printing=printThermalReceipt(html.replace('size:letter;margin:10mm','size:80mm 200mm;margin:0'),'Synthetic','Ticket',1,undefined,timing);
+  await vi.waitFor(()=>expect(mock.qz.websocket.connect).toHaveBeenCalledTimes(1));
+  await frame.onload!();
+  expect(frame.remove).toHaveBeenCalledTimes(1);
+  expect(mock.qz.print).not.toHaveBeenCalled();
+  hold.resolve();await printing;
+  expect(timing).toHaveBeenCalledTimes(1);
+  expect(Number.isFinite(timing.mock.calls[0][0].measurementMs)).toBe(true);
+  expect(mock.qz.configs.create).toHaveBeenCalledWith('Ticket',expect.objectContaining({size:{width:80,height:28}}));
+  expect(mock.qz.print).toHaveBeenCalledTimes(1);
+ });
  it('reports separate local connection and send durations only after QZ resolves',async()=>{
   const {printLetterInvoice}=await import('./thermalPrinter');
   const hold=gate();
