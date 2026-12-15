@@ -73,3 +73,10 @@ Revisión base 532a177: [compilación y pruebas unitarias](https://github.com/me
 | O14 | Unitarias mixedPaymentService: pagos y cambio, rechazo de asignación inválida | Venta mixta y crédito completas, cuenta por cobrar y stock |
 
 El registro de mediciones permanece vacío; ninguna latencia física se presume. Las pruebas nuevas O07/O08 no se consideran aprobadas hasta comprobar CI. No se autoriza liberación ni emisión fiscal.
+
+
+## Fase 82 — formas de pago y revalidación de impresión
+
+- Revisión 342e134: build [49586080277](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49586080277) y seguridad [49586080409](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49586080409) aprobados. O07 unitario aprobado. Etapa dirigida [49586080412](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs/49586080412) aprobada, incluido O08; ejecución general cancelada después de dicha etapa. Suite general anterior 49585235867 aprobada.
+- b36c120 incorpora tres pruebas de navegador simulado para O02/O14: transferencia con formato carta, pago combinado (L 12 efectivo + L 10 transferencia, L 2 cambio, L 20 neto, referencia requerida), crédito con cliente seleccionado y cuenta por cobrar por L 20. Comprueba venta única, stock, kardex, correlativo e impresión únicamente tras confirmación. Crédito y mixto deben conservar ruta completa, no delta simple. CI pendiente.
+- No se modifica la lógica de pago único por transferencia ni se verifica transferencia bancaria real. No se acredita servidor integral, impresora física ni autorización SAR.
