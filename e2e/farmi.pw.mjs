@@ -11,7 +11,7 @@ const printFormatFixture=(title,paper='A5')=>({
  paper,margin:paper==='ticket'?4:13,font:'Georgia',orientation:'landscape',logoWidth:30,columns:{},
 });
 const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
-async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,workspaceLoseAckOnce=false,companyAccountingFixture=false,persistFixture=false,writeLatencyMs=0,writeBandwidthBytesPerMs=0,posHistoryDelay=0}={}){
+async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,workspaceLoseAckOnce=false,companyAccountingFixture=false,persistFixture=false,writeLatencyMs=0,writeBandwidthBytesPerMs=0,posHistoryDelay=0,saleLoseAck=false}={}){
  let commits=0;let lostWorkspaceAck=false;const patches=[];const writeMetrics=[];const imageReads=[];const historyReads=[];const workspaceReads=[],workspaceWrites=[],workspaceSaved=[];const workspaceRows=new Map();let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
  const user={id:'11111111-1111-4111-8111-111111111111',aud:'authenticated',role:'authenticated',email:'audit@farmi.invalid',app_metadata:{farmi_active:true,farmi_role:hr?'RRHH':readOnly?'Solo lectura':'Administrador',farmi_permissions:hr?['rrhh']:['dashboard','ventas','inventario','facturacion_estandar']},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
  const token=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:user.id,aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600,app_metadata:user.app_metadata})+'.test';
@@ -135,6 +135,7 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
    writeMetrics.push({rpc,requestBytes,requestAt,responseReadyAt:Date.now()});
    if(deny)return json({code:'40001',message:'Inventory revision conflict',details:null,hint:null},409);
    if(persistFixture)Object.assign(fixture,structuredClone(patch));
+   if(saleLoseAck&&Array.isArray(patch.sales))return json({code:'08006',message:'Simulated lost sale acknowledgement'},503);
    return json({inventory_revision:'audit-rev-2',personal_revision:'2026-12-01T16:00:00Z'});
   }
   return json(null);
@@ -225,6 +226,60 @@ test('rejected simulated POS keeps cart and does not print',async({page})=>{
  }finally{backend.release();}
 });
 
+test.describe('operational POS synthetic acceptance',()=>{
+ test('O01 O03 confirms once after double activation and records checkout stages',async({page})=>{
+  const fixture=structuredClone({...empty,settings:printSettings});
+  const backend=await setup(page,{fixture,persistFixture:true});
+  try{
+   await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+   const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
+   await search.fill('AUDIT-001');await search.press('Enter');
+   await page.getByRole('button',{name:'Cobrar',exact:true}).click();
+   await page.getByRole('spinbutton',{name:'Monto entregado por el cliente',exact:true}).fill('20');
+   const button=page.getByRole('button',{name:'Confirmar cobro',exact:true});
+   await button.evaluate(el=>{el.click();el.click();});
+   await expect.poll(backend.commits).toBe(1);
+   await expect(page.getByRole('button',{name:'Confirmando guardado…'})).toBeDisabled();
+   expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
+   backend.release();
+   await expect(page.getByRole('heading',{name:'Factura lista'})).toBeVisible();
+   await expect.poll(()=>page.evaluate(()=>window.__auditPrints)).toBe(1);
+   const dialog=page.getByRole('dialog',{name:'Cobro y emisión de factura'});
+   const status=dialog.getByRole('status').filter({hasText:'Factura preparada:'});
+   await expect(status).toContainText('Validación:');
+   await expect(status).toContainText('Guardado:');
+   await expect(status).toContainText('Formato:');
+   expect(backend.commits()).toBe(1);
+   expect(fixture.sales).toHaveLength(1);
+   expect(fixture.products[0].stock).toBe(4);
+   expect(fixture.inventoryMovements).toHaveLength(1);
+   const number=fixture.sales[0].invoiceNumber;
+   await dialog.getByRole('button',{name:'Imprimir factura',exact:true}).click();
+   await expect.poll(()=>page.evaluate(()=>window.__auditPrints)).toBe(2);
+   expect(backend.commits()).toBe(1);
+   expect(fixture.sales[0].invoiceNumber).toBe(number);
+   expect(fixture.products[0].stock).toBe(4);
+   console.log('FARMI_POS_OPERATIONAL O01 O03: simulated sale and explicit reprint passed; no physical output');
+  }finally{backend.release();}
+ });
+ test('O05 lost sale acknowledgement never prints or automatically replays',async({page})=>{
+  const fixture=structuredClone({...empty,settings:printSettings});
+  const backend=await setup(page,{fixture,persistFixture:true,saleLoseAck:true});
+  try{
+   await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+   await checkout(page);await expect.poll(backend.commits).toBe(1);
+   backend.release();
+   await expect(page.getByText('Error de sincronización',{exact:true}).first()).toBeVisible();
+   await expect(page.getByRole('button',{name:'Confirmar cobro',exact:true})).toBeDisabled();
+   expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
+   expect(backend.commits()).toBe(1);
+   expect(fixture.sales).toHaveLength(1);
+   expect(fixture.products[0].stock).toBe(4);
+   expect(fixture.inventoryMovements).toHaveLength(1);
+   console.log('FARMI_POS_OPERATIONAL O05: simulated persisted sale with lost acknowledgement passed');
+  }finally{backend.release();}
+ });
+});
 async function enterPurchase(page,{submit=true,expiry='2099-12-31'}={}){
  await page.goto('/');
  await expect(page.locator('.topbar')).toBeVisible();
