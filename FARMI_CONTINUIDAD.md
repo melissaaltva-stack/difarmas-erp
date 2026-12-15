@@ -1,3 +1,10 @@
+## Farmi Native — N03.18d, respaldo obligatorio antes de activar (15 diciembre 2026)
+
+- CI 49429195388, 49429195399, 49428485296 y 49428995647 success; exclusión sintética de procesos/tarea y suites integrales previas aprobadas. 37a949e añade verificador externo de respaldo local: máximo una hora, SHA-256/tamaño/catálogo PostgreSQL 17, plan SQL idéntico, evidencia aislada ligada al identificador/hash y huellas válidas de las 11 tablas; es evidencia local, no firma ni comparación obligatoria con base activa. ae02bda integra esta condición en la transacción sintética antes de escribir intención/renombrar; rechaza ausencia, hash incorrecto y expiración. a602400 añade prueba integral con pg_dump y pg_restore reales de CI sintética. 72f0064 ensaya bloqueo huérfano creado por proceso terminado, rechazo sin eliminarlo y reversión después de retirar exclusivamente el bloqueo de la fixture. Pruebas nuevas pendientes.
+- Falta conectar la exclusión Windows al activador externo real, resolver coordinación entre sesiones, ensayar sustitución con binarios reales y definir recuperación supervisada de bloqueos reales. No se elimina automáticamente un bloqueo desconocido; no se autoriza activación local ni actualización automática. No se han modificado SQL, programa instalado, datos, Producción, Testing ni Docker.
+
+---
+
 ## Farmi Native — N03.18c, exclusión de procesos y respaldos durante actualización (14 diciembre 2026)
 
 - CI 49428995535 success: transacción, recuperación de interrupciones simuladas y reversión de N03.18b aprobadas. 56f7125 agrega primitivas de exclusión Windows: mutex de lanzamiento, creación exclusiva de .backup-lock, inspección de ejecutables Farmi/Node y callback de inactividad de tarea. 591e8f9 integra prueba CI de tarea propia deshabilitada/sin instancias, ausencia, mutex ocupado, bloqueo de respaldo preexistente, proceso Node sintético activo, rechazo y liberación de recursos propios. No detiene procesos ajenos, no deshabilita tareas; sólo finaliza el Node creado para su propio ensayo. Pruebas 49429195388 y 49429195399 pendientes.
