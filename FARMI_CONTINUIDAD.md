@@ -1,3 +1,11 @@
+## Fase 81 — trazabilidad operativa y nuevas pruebas de impresión (15 diciembre 2026)
+
+- Fase 80: build 49585235881 y seguridad 49585235787 completadas success; Browser smoke 49585235867 job 152687268999 etapa Operational POS acceptance on synthetic browser fixtures completada success, suite general aún en ejecución en consulta inicial. Fase 78 navegador 49583644661 success.
+- 2ebfe85 añade O07 unitario: impresora explícita ausente desde preparación, no usa predeterminada, no crea configuración ni envía, permite reintento explícito tras disponibilidad. 342e134 añade O08 de navegador: reimprime factura POS del historial, conserva documento, estado e inventario, cero escrituras. Nuevo CI pendiente. 27dceec documenta trazabilidad de los 14 casos O01–O14 en docs/FARMI_POS_VALIDACION_OPERATIVA.md, distinguiendo evidencia parcial, pruebas nuevas y pendientes operativos.
+- Siguiente: validar O07/O08, cubrir venta transferencia y pago mixto/crédito en navegador, evaluar desconexión después de precalentamiento sin redirigir y preparar validación integral aislada. No se realizó impresión física ni entorno de servidor adicional; recuperación real y medio externo siguen pendientes. Sin activación SAR ni despliegue. Producción, Testing y Farmi Native permanecen intactos.
+
+---
+
 ## Fase 80 — entorno de navegador aislado y aceptación POS automatizada (15 diciembre 2026)
 
 - Fase 78 seguridad 49583644464 completada success; navegador 49583644661 en ejecución al consultar. Fase 77 navegador 49583216072 success. Se reutiliza el entorno CI local Chromium con URL ficticia farmi-e2e.invalid y rutas simuladas; no se ha creado un proyecto Supabase adicional ni un despliegue operativo físico.
