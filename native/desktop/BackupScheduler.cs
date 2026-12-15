@@ -164,6 +164,16 @@ internal static class BackupScheduler
             throw new InvalidOperationException("La tarea de respaldo no está inactiva.");
     }
 
+    internal static void AssertCiTaskAbsent(string name)
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||
+            Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted" ||
+            !name.StartsWith("FarmiNativePilot-Backup-CI-Update-", StringComparison.Ordinal))
+            throw new InvalidOperationException("Consulta CI no autorizada.");
+        if (Find(Connect(), name) != null)
+            throw new InvalidOperationException("Tarea sintética ocupada.");
+    }
+
     internal static string Run(string action, string exe)
     {
         var spec = GetSpec(exe, false);
