@@ -1,3 +1,11 @@
+## Fase 71 — benchmark comparativo POS fiscal (15 diciembre 2026)
+
+- Fase 70: build 49580673016 aprobado; etapa Apply migrations and test access boundaries de seguridad 49580672916 job 152670872711 completada success, incluyendo POS compacto, correlativo compartido y rango agotado; suite completa y navegador aún en ejecución al consultar. Fase 69 seguridad 49580354567 completada success.
+- d35eef6 incorpora benchmark dentro del savepoint de rutas fiscales: catálogo exclusivamente sintético de 1754 productos y 255 imágenes adicionales de 8192 caracteres más prefijo; compara commit completo frente a delta POS con idéntico estado, misma venta y autorización. Una pasada de calentamiento por ruta, tres muestras medidas por ruta, orden alternado, mediana, tamaños JSON, controles de stock, imágenes, venta, movimientos, correlativo y enlace fiscal. Todas las operaciones y catálogo de benchmark revierten; conserva la prueba anterior. Etiqueta de logs FARMI_POS_BENCH_V1. Sin umbral de latencia arbitrario; no incluye red, navegador, impresión ni commit de transacción. CI pendiente, sin cifras todavía. No equivale a rendimiento de Testing real ni demuestra mejora antes de leer resultados.
+- Pendiente recuperación real, almacenamiento externo, capacidad, conciliación de esquemas y verificación operativa. Producción, Testing y Farmi Native sin cambios.
+
+---
+
 ## Fase 70 — POS rápido, imágenes compactas y correlativo fiscal común (15 diciembre 2026)
 
 - Fase 69: build 49580354508 completado success; etapa Apply migrations and test access boundaries de seguridad 49580354567 aprobada, suite aún en ejecución al consultar. cd471cf amplía el fixture de rutas optimizadas con venta POS posterior a factura estándar y compra, utilizando la imagen compacta vigente y el segundo número de una serie ficticia compartida. Verifica rechazo de movimiento incorrecto, conservación de revisiones/estado y numeración, enlace fiscal, rechazo de repetición con revisión vencida, agotamiento de rango en ambos módulos y ausencia de nuevos activos de imagen. CI pendiente. No modifica la implementación de producción ni demuestra ganancia de velocidad.
