@@ -1,3 +1,9 @@
+## Farmi Native — N03.18a, preparación de actualización reversible (14 diciembre 2026)
+
+- bbcac70 añade native/program-update-stage.mjs, herramienta externa de preparación, no empaquetada. Verifica paquetes y huellas explícitas de manifiestos, igualdad del plan y de todos los archivos excepto binarios .NET del lanzador y dos documentos de respaldo/escritorio; rechaza cambios en SQL, Node y backend. Copia programa anterior y candidato a carpeta hermana independiente con recibo, no activa ni modifica base. No autentica editor: sigue sin firma Authenticode. dcb5df0 añade prueba CI de preparación, rechazo de huella/archivo protegido, sustitución y reversión exclusivamente sintéticas (DLL alterada nunca se ejecuta, marcadores de datos y respaldo intactos). Pruebas pendientes; no hay activador operativo, ni protección contra interrupción durante activación real. Siguiente N03.18b: validar pruebas, diseñar bloqueo de procesos/tarea y recuperación de interrupciones, comprobar respaldo reciente antes de activación. No instalar en PC todavía. Producción, Testing y Docker intactos.
+
+---
+
 ## Farmi Native — N03.17e, registro COM aprobado en Windows (14 diciembre 2026)
 
 - Revisión e5ec46c: smoke 49428485348, job 152147086919, pasos de construcción/instalación sintética y registro/consulta/conflicto/retiro de tarea deshabilitada completados con success. El fallo 1200002 también quedó reproducido en suite anterior 49427759186. Corrección específica validada; no acredita ejecución de respaldo real a las 18:00. Suite integral 49428485296 aún pendiente. Próximo N03.18: preparar actualización reversible del directorio de programa, comprobar igualdad del plan SQL y copia íntegra anterior, conservar directorio de datos y respaldos, ensayar sustitución y reversión en entorno sintético; no instalar todavía. Producción, Testing y Docker intactos.
