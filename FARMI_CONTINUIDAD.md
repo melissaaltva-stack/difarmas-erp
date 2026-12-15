@@ -1,3 +1,11 @@
+## Fase 72 — publicación verificable de resultados de rendimiento (15 diciembre 2026)
+
+- Fase 70 seguridad 49580672916 completada success. Fase 71 build 49580943084 success y etapa Apply migrations and test access boundaries de 49580942598 (job 152671849484) completada success, incluyendo benchmark de 1754 productos. Suite restante en ejecución; descarga de log devolvió 404 BlobNotFound mientras el job seguía activo. No se registran tiempos inventados ni porcentaje de mejora.
+- dad4da1 añade scripts/report_pos_benchmark.py: exige un único resultado, configuración esperada, tres muestras válidas, medianas coherentes y tamaños positivos; publica reducciones con signo y límites de alcance. 1b1d392 captura exclusivamente salida del fixture en CI y genera resumen tras éxito de SQL con pipefail. 3d87a70 añade tres pruebas unitarias de resumen, duplicados/ausencia y evidencia inválida; 346ac82 integra las pruebas en workflow. Nuevo CI pendiente. Siguiente: recuperar mediciones confirmadas, compararlas y localizar cuellos de botella restantes; no declarar ganancia de producción. 
+- Sin despliegue, intervención de bases reales ni activación SAR. Recuperación real y medio externo siguen pendientes. Producción, Testing y Farmi Native intactos.
+
+---
+
 ## Fase 71 — benchmark comparativo POS fiscal (15 diciembre 2026)
 
 - Fase 70: build 49580673016 aprobado; etapa Apply migrations and test access boundaries de seguridad 49580672916 job 152670872711 completada success, incluyendo POS compacto, correlativo compartido y rango agotado; suite completa y navegador aún en ejecución al consultar. Fase 69 seguridad 49580354567 completada success.
