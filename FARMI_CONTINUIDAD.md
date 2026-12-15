@@ -1,3 +1,11 @@
+## Fase 88 — protección persistente en facturación estándar (15 diciembre 2026)
+
+- Fase 87: build 49598498273 y seguridad 49598498332 completadas success; Browser smoke 49598498205 etapa dirigida POS success, suite general aún en ejecución en consulta inicial. Fase 86 navegador general 49597773927 success. Bloqueo local POS, recuperación desde historial y descarte revisado aprobados en pruebas sintéticas.
+- afe41c3 comparte liberación del marcador únicamente para intento exacto; e41dd1e protege nueva factura estándar antes de onComplete con marcador separado por cuenta y módulo, bloquea emisión/guardado de pedido/edición mientras existe incertidumbre, conserva bloqueo ante fallo, y permite descarte explícito tras revisión con sincronización confirmada (o demo). 53cb8a7 limpia selección transitoria de pedido/cotización/lote de pedidos al descartar, sin modificar esos registros. No aplica marcador nuevo a edición de factura o pedido existente. 72f05a0 agrega caso O05 estándar con respuesta perdida, revisión avanzada, recarga, historial, cancelación y aceptación de descarte, sin nueva escritura ni impresión. dff47c7 comprueba liberación exacta estándar sin tocar borrador/guardia POS. Nuevo CI pendiente.
+- Límites: protección por navegador/cuenta/módulo, no exclusión entre POS y estándar, pestañas o equipos ni idempotencia central. Rechazo de guardado de causa indeterminada exige revisión conservadora. La confirmación del operador no es verificación automatizada del historial. No se garantiza seguridad si se borra almacenamiento. Pendiente validar CI y revisar cierre del navegador durante petición, fallo de QZ posterior al guardado y estrategia de identificador transaccional central. Recuperación real independiente, medio externo e impresión física pendientes. Sin activación SAR ni despliegue. Producción, Testing y Farmi Native permanecen intactos.
+
+---
+
 ## Fase 87 — protección local persistente de cobros POS inciertos (15 diciembre 2026)
 
 - Fase 86: build 49597774463 y seguridad 49597774152 completadas success; Browser smoke 49597773927 etapa dirigida POS success, suite general aún en ejecución. O05 revisión remota avanzada y recuperación de factura tras recarga aprobados en navegador simulado; no garantizaba impedir el recobro manual del carrito restaurado.
