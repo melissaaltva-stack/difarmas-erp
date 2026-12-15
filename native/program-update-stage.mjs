@@ -268,6 +268,62 @@ function ciReal(source,oldSource,coordinator,real=false){
   console.log('Real compiled old and new Farmi executables: guarded activation, startup self-test and rollback verified in disposable fixture. Backup: '+(real?'real PostgreSQL archive':'synthetic archive')+'.');
  }finally{rmSync(parent,{recursive:true,force:true});}
 }
+// Read-only validation for the local Windows supervisor. No rename, lock removal
+// or database operation is performed by this command.
+function localInspect(folder,mode,oldHash,newHash,id,coordinator){
+ const parent=packageDir(process.env.LOCALAPPDATA);
+ folder=packageDir(folder);coordinator=packageDir(coordinator);
+ if(relative(parent,folder).includes(sep)||!relative(parent,folder).startsWith('FarmiNativeProgramUpdate-')||!within(folder,parent))
+  throw Error('Carpeta de preparación no reconocida.');
+ const target=join(parent,programName),data=packageDir(join(parent,dataName));
+ for(const forbidden of [target,data,folder])if(within(coordinator,forbidden)||within(forbidden,coordinator))throw Error('Coordinador debe estar separado.');
+ const receipt=JSON.parse(readFileSync(join(folder,'stage-receipt.json'),'utf8'));
+ if(![oldHash,newHash].every(h=>/^[a-f0-9]{64}$/.test(h))||oldHash===newHash||
+    receipt.kind!=='FARMI_NATIVE_PROGRAM_UPDATE_STAGE'||receipt.format!==1||receipt.activated!==false||
+    receipt.oldManifestSha256!==oldHash||receipt.newManifestSha256!==newHash)throw Error('Recibo no coincide con huellas autorizadas.');
+ const checked=(p,h)=>{
+  const m=verifyPackage(p);
+  if(manifestHash(p)!==h||m.plan!==receipt.plan)throw Error('Paquete no reconocido.');
+  return m;
+ };
+ checked(coordinator,newHash);
+ const previous=checked(join(folder,'previous'),oldHash);
+ const state=(p,allowedHashes)=>{
+  // lstat also detects dangling links, which must not be interpreted as absent.
+  try{lstatSync(p);}catch(e){if(e.code==='ENOENT')return null;throw e;}
+  packageDir(p);
+  const h=manifestHash(p);
+  if(!allowedHashes.includes(h))throw Error('Estado desconocido; no se modifica.');
+  checked(p,h);return h;
+ };
+ const candidate=join(folder,'candidate'),parked=join(folder,'parked');
+ const v={target:state(target,[oldHash,newHash]),candidate:state(candidate,[newHash]),parked:state(parked,[oldHash])};
+ const next=v.candidate===newHash?candidate:v.target===newHash?target:null;
+ if(!next||JSON.stringify(checkCompatibility(previous,checked(next,newHash)))!==JSON.stringify(receipt.changed))throw Error('Candidato incompatible.');
+ const intent=join(folder,'activation-intent.json');
+ const expected=JSON.stringify({kind:'FARMI_NATIVE_PROGRAM_ACTIVATION_INTENT',format:1,oldHash,newHash,plan:receipt.plan})+'\n';
+ let registered=false;
+ try{
+  const st=lstatSync(intent);
+  if(!st.isFile()||st.isSymbolicLink()||st.nlink!==1||st.size>4096||readFileSync(intent,'utf8')!==expected)throw Error('Intención no reconocida.');
+  registered=true;
+ }catch(e){if(e.code!=='ENOENT')throw e;}
+ const initial=v.target===oldHash&&v.candidate===newHash&&v.parked===null;
+ const parkedOnly=v.target===null&&v.candidate===newHash&&v.parked===oldHash;
+ const active=v.target===newHash&&v.candidate===null&&v.parked===oldHash;
+ if(mode==='activate'){
+  if(registered||!initial)throw Error('Estado inicial no elegible.');
+  verifyUpdateBackup({root:join(data,'backups'),id,plan:receipt.plan,listArchive:realCatalog()});
+ }else if(mode==='recover'){
+  if(!registered||!(initial||parkedOnly||active))throw Error('Recuperación no elegible.');
+ }else if(mode==='verify-active'){
+  if(!registered||!active)throw Error('Activación no confirmada.');
+ }else if(mode==='verify-restored'){
+  if(!registered||!initial)throw Error('Reversión no confirmada.');
+ }else throw Error('Modo de comprobación no reconocido.');
+ return {state:initial?'initial':parkedOnly?'parked':active?'active':'unknown',intent:expected};
+}
+
 function ciTransaction(parent,folder,mode){
  const root=packageDir(join(parent,dataName,'backups'));
  if(!existsSync(join(root,'.backup-lock')))throw Error('Guardia externa no adquirida.');
@@ -287,6 +343,10 @@ try{
  else if(action==='--ci-transaction'&&process.argv.length===6){
   if(process.env.GITHUB_ACTIONS!=='true'||process.env.RUNNER_ENVIRONMENT!=='github-hosted')throw Error('CI alojada requerida.');
   ciTransaction(source,oldHash,newHash);
+ }
+ else if(action==='--local-inspect'&&process.argv.length===9){
+  const [,folder,mode,oldHash,newHash,id,coordinator]=process.argv.slice(2);
+  console.log(JSON.stringify(localInspect(folder,mode,oldHash,newHash,id,coordinator)));
  }
  else if(action==='--check'&&process.argv.length===6){
   const checked=inspectCandidate(process.env.LOCALAPPDATA,source,oldHash,newHash);
