@@ -26,7 +26,7 @@ def clean_fixture():
             raise ValueError("Synthetic fixture changed; review anchors")
     sys.stdout.write(text.replace(gap, "").replace(assertion, clean).replace(rollback, ""))
 
-def recover():
+def recover(version, sale_id):
     raw = sys.stdin.buffer.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
         raise ValueError("Synthetic envelope too large")
@@ -38,9 +38,9 @@ def recover():
         raise ValueError("Synthetic source checksum mismatch")
     count = int(sys.argv[3])
     payload = read_verified_payload(io.BytesIO(raw), checksum)
-    if payload["format"] != "farmi-logical-backup-v2":
-        raise ValueError("Expected fiscal V2 fixture")
-    if not any(row.get("sale_id") == "99709812" for row in payload["invoice_registry"]):
+    if payload["format"] != version:
+        raise ValueError("Unexpected synthetic fixture version")
+    if not any(row.get("sale_id") == sale_id for row in payload["invoice_registry"]):
         raise ValueError("Synthetic sale missing")
     if any(row.get("sale_id") == "monitor-gap-ci-only" for row in payload["invoice_registry"]):
         raise ValueError("Unreconciled negative fixture cannot be restored by strict custody")
@@ -82,6 +82,8 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--clean-fixture"]:
         clean_fixture()
     elif len(sys.argv) == 4 and sys.argv[1] == "--recover":
-        recover()
+        recover("farmi-logical-backup-v2", "99709812")
+    elif len(sys.argv) == 4 and sys.argv[1] == "--recover-v1":
+        recover("farmi-logical-backup-v1", "99701002")
     else:
         raise SystemExit("CI fixture mode required")
