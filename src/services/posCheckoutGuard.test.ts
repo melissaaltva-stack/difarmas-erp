@@ -1,5 +1,5 @@
 import {describe,expect,it,vi} from 'vitest';
-import {beginPosCheckout,finishPosCheckout,posCheckoutBlocked,readPosCheckoutAttempt} from './posCheckoutGuard';
+import {beginPosCheckout,finishPosCheckout,posCheckoutBlocked,readPosCheckoutAttempt,releasePosCheckoutAttempt} from './posCheckoutGuard';
 function storage(){
  const rows=new Map<string,string>();
  return {getItem:vi.fn((key:string)=>rows.get(key)??null),setItem:vi.fn((key:string,value:string)=>{rows.set(key,value);}),removeItem:vi.fn((key:string)=>{rows.delete(key);})};
@@ -29,6 +29,17 @@ describe('durable POS checkout guard',()=>{
   expect(()=>finishPosCheckout(s,key,attempt,draftKey,clean)).toThrow('quota');
   expect(s.removeItem).not.toHaveBeenCalled();
   expect(posCheckoutBlocked(s,key)).toBe(true);
+ });
+ it('releases only the matching standard attempt without touching persisted POS drafts',()=>{
+  const s=storage(),standardKey='standard-pending-owner-a',standard={draftId:'standard',attemptId:'standard-1'};
+  beginPosCheckout(s,key,attempt);s.setItem(draftKey,'unchanged POS draft');
+  beginPosCheckout(s,standardKey,standard);
+  expect(()=>releasePosCheckoutAttempt(s,standardKey,{...standard,attemptId:'other'})).toThrow('cambió');
+  expect(posCheckoutBlocked(s,standardKey)).toBe(true);
+  releasePosCheckoutAttempt(s,standardKey,standard);
+  expect(posCheckoutBlocked(s,standardKey)).toBe(false);
+  expect(readPosCheckoutAttempt(s,key)).toEqual(attempt);
+  expect(s.getItem(draftKey)).toBe('unchanged POS draft');
  });
  it('fails closed on corrupted storage, inaccessible storage and failed marker write',()=>{
   const s=storage();s.setItem(key,'broken');
