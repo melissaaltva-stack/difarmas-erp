@@ -46,3 +46,7 @@ CI [49407212497](https://github.com/melissaaltva-stack/difarmas-erp/actions/runs
 ## N03.17a — actualización de plataforma
 
 Se migra WinForms a net10.0-windows, SDK 10 y Desktop Runtime 10. CI verifica requisitos; manifiesto incluye dotnetMajor 10 y verifica TFM y frameworks del runtimeconfig; prueba negativa con hash regenerado y TFM 8. No se modifican SQL ni base, no se distribuye paquete. Revalidación integral pendiente. El workflow de construcción congelada anterior conserva evidencia histórica; no se ejecutará de nuevo para instalar .NET 8. Se congelará un SHA nuevo solo tras éxito.
+
+## N03.17b — validación física parcial (.NET 10)
+
+CI 49411953668 success, 29/29 unitarias y paquete .NET 10/first-run aprobados. Usuario confirma instalación, persistencia tras reinicio y acceso sin internet. Capturas muestran admin local, producto PRUEBA001, compra L 3000, simulación POS L 500/cambio L 100 sin venta guardada, cierre de caja ficticia L 1300 sin diferencia. Respaldo manual 777787 bytes y restauración aislada de 11 tablas verificados por salida compartida. Fallo del botón Respaldos, probable política PowerShell; se sustituye por COM y se añade autoprueba real de tarea deshabilitada temporal. Nueva revisión pendiente CI, instalación y ejecución física de programación. Sin firma, no fiscal ni comercial; no cambiar datos existentes ni políticas.

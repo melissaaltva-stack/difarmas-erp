@@ -11,6 +11,7 @@ internal static class Program
     static int Main(string[] args)
     {
         if (args.Length == 1 && args[0] == "--startup-self-test") return StartupRegistration.SyntheticTest();
+        if (args.Length == 1 && args[0] == "--backup-self-test") return BackupScheduler.SyntheticTest();
         bool autoStart = args.Length == 1 && args[0] == "--autostart";
         if (args.Length != 0 && !autoStart) return 2;
         ApplicationConfiguration.Initialize();
@@ -244,23 +245,8 @@ internal sealed class LauncherForm : Form
         finally { RefreshStartup(); }
     }
 
-    private static async Task<string> ScheduleAction(string action)
-    {
-        var root = AppContext.BaseDirectory;
-        var ps = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
-        var psi = new ProcessStartInfo(ps) { WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var arg in new[] { "-NoProfile", "-NonInteractive", "-File", Path.Combine(root, "native", "backup-schedule.ps1"), "-Action", action, "-Desktop", "-NodeExe", Path.Combine(root, "runtime", "node.exe") }) psi.ArgumentList.Add(arg);
-        var pg = Path.Combine(root, "postgres", "bin");
-        if (!File.Exists(Path.Combine(pg, "postgres.exe"))) pg = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PostgreSQL", "17", "bin");
-        psi.ArgumentList.Add("-PgBin"); psi.ArgumentList.Add(pg);
-        foreach (var key in psi.Environment.Keys.Where(k => k.StartsWith("NODE_", StringComparison.OrdinalIgnoreCase) || k.StartsWith("PG", StringComparison.OrdinalIgnoreCase) || k.Equals("FARMI_PG_BIN", StringComparison.OrdinalIgnoreCase)).ToArray()) psi.Environment.Remove(key);
-        using var child = new Process { StartInfo = psi };
-        if (!child.Start()) throw new InvalidOperationException();
-        var output = child.StandardOutput.ReadToEndAsync(); var error = child.StandardError.ReadToEndAsync();
-        await child.WaitForExitAsync(); string text = await output; await error;
-        if (child.ExitCode != 0) throw new InvalidOperationException();
-        return text;
-    }
+    private static Task<string> ScheduleAction(string action) =>
+        Task.Run(() => BackupScheduler.Run(action, Application.ExecutablePath));
 
     private async Task BackupSettings()
     {
@@ -283,7 +269,7 @@ internal sealed class LauncherForm : Form
                 : verified.Contains("FARMI_BACKUP_NOT_REGISTERED");
             MessageBox.Show(confirmed ? "Configuración confirmada. Los respaldos existentes se conservan." : "No se confirmó la configuración. Revisa el Programador de tareas.", "Respaldos", MessageBoxButtons.OK, confirmed ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         }
-        catch { MessageBox.Show("No se pudo consultar o configurar el respaldo. Revisa permisos y política de PowerShell; no se modificó esa política.", "Respaldos", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        catch { MessageBox.Show("No se pudo consultar o configurar el respaldo. Revisa permisos del Programador de tareas de Windows o una tarea existente no reconocida. No se modificaron las políticas de seguridad.", "Respaldos", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         finally { backupBusy = false; backups.Enabled = ready && !stopping; }
     }
 

@@ -29,3 +29,7 @@ Botón Respaldos en lanzador disponible tras arranque validado. Consulta tarea p
 ## Construcción local reproducible (N03.15c)
 
 Desde checkout independiente y limpio de la revisión candidata, utilizar native/build-pilot.ps1 con ExpectedCommit (SHA completo), OutputDirectory (existente y separado del repo/programa/datos), NodeLicense (licencia oficial Node 22 local). Preview solo verifica requisitos y rutas. Sin Preview construye en directorio temporal, comprueba ZIP extraído, registra commit y SHA-256 y entrega carpeta nueva sin publicar. Requiere SDK .NET 10, Git y Node 22 x64. No instala ni toca base; no certifica CI ni firma del paquete. Consultar PC_PILOT_CHECKLIST.md antes del ensayo en PC.
+
+## N03.17b — programación sin PowerShell
+
+El botón Respaldos usa Task Scheduler 2.0 COM directamente; no ejecuta .ps1 ni modifica políticas. Conserva tarea por SID, identidad, descripción y acción exacta; rechaza conflictos y tareas en ejecución. CI registra una tarea temporal deshabilitada y la retira; ejecución física pendiente. La herramienta manual de PowerShell histórica sigue disponible si la política lo permite. No se modifica la base ni se instala automáticamente esta revisión.

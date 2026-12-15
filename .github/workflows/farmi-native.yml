@@ -281,6 +281,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $startupTest = Start-Process -FilePath (Join-Path $installed 'Farmi.exe') -ArgumentList '--startup-self-test' -Wait -PassThru
           if ($startupTest.ExitCode -ne 0) { throw "Startup registration self-test failed: $($startupTest.ExitCode)" }
+          $backupTest = Start-Process -FilePath (Join-Path $installed 'Farmi.exe') -ArgumentList '--backup-self-test' -Wait -PassThru
+          if ($backupTest.ExitCode -ne 0) { throw "Native Task Scheduler self-test failed: $($backupTest.ExitCode)" }
+          Write-Output 'Native Task Scheduler: disabled test task created, ownership conflict rejected, removed.'
           & (Join-Path $installed 'runtime\node.exe') (Join-Path $installed 'native\launcher.mjs') status
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $duplicate = Start-Process -FilePath (Join-Path $package 'runtime\node.exe') -ArgumentList ('"' + (Join-Path $package 'package-install.mjs') + '" --install') -Wait -PassThru -NoNewWindow

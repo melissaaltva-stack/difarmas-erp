@@ -44,3 +44,7 @@ El destino debe existir, estar fuera del directorio de instalación y no contene
 ## Auditoría de recuperación (N03.11e)
 
 La prueba integrada de Windows usa un respaldo PostgreSQL real de la base sintética, cifra la copia, la importa a un directorio diferente, restaura esa copia importada en el clúster aislado y compara las huellas con el origen en reposo. El comando `backup-protection-ci` está limitado al runner alojado de CI; no debe ejecutarse sobre datos reales. Se normaliza la zona horaria en las huellas, se corrige el orden de copias cerca de medianoche UTC y se retira la salida descifrada incompleta si falla la autenticación. La prueba no acredita recuperación del instalador, acceso de usuarios ni copia física fuera del equipo. No sustituye una prueba con el medio externo y la clave custodiada por DIFARMÁS.
+
+## N03.17b — acceso nativo al Programador de tareas
+
+El botón del lanzador reemplaza la llamada PowerShell por la API COM de Windows. La tarea conserva Node empaquetado, argumentos fijos, SID, horario 18:00 y reintentos, sin contraseña ni elevación. Se prueba registro/consulta/conflicto/retiro de tarea temporal deshabilitada en CI; no acredita ejecución automática real. En PC del usuario, backup-create y backup-verify correctos (777787 bytes); backup-restore-check verificó 11 tablas en clúster aislado, sin comparación de registros con base activa. Error del botón anterior compatible con política de scripts bloqueada. Pendiente revalidar y entregar actualización del binario sin reemplazar datos.

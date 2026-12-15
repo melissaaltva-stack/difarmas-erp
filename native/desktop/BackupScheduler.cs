@@ -1,0 +1,164 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+using System.Xml.Linq;
+
+namespace Farmi.NativeDesktop;
+
+// Native Task Scheduler 2.0 COM API. No shell, PowerShell script, elevation or stored password.
+internal static class BackupScheduler
+{
+    private const string Marker = "FARMI_NATIVE_PILOT_BACKUP_V1";
+    private const int FileNotFound = unchecked((int)0x80070002);
+    private const int Create = 2, Update = 4, InteractiveToken = 3;
+    private static readonly XNamespace Ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+    private sealed record Spec(string Sid, string Name, string Root, string Node, string Arguments, string Pg, string Home);
+
+    private static string SafePath(string path)
+    {
+        if (!Path.IsPathFullyQualified(path) || path.IndexOfAny(new[] { '"', '%', '\r', '\n' }) >= 0)
+            throw new InvalidOperationException("Ruta de respaldo no admitida.");
+        return Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
+    }
+
+    private static Spec GetSpec(string exe, bool test)
+    {
+        if (!StartupRegistration.IsInstalled(exe)) throw new InvalidOperationException("Programa no instalado.");
+        var sid = WindowsIdentity.GetCurrent().User?.Value ?? throw new InvalidOperationException("Usuario no identificado.");
+        string root = SafePath(Path.GetDirectoryName(exe)!);
+        string node = SafePath(Path.Combine(root, "runtime", "node.exe"));
+        string launcher = SafePath(Path.Combine(root, "native", "launcher.mjs"));
+        string pg = Path.Combine(root, "postgres", "bin");
+        if (!File.Exists(Path.Combine(pg, "postgres.exe")))
+            pg = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PostgreSQL", "17", "bin");
+        pg = SafePath(pg);
+        string home = SafePath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DIFARMAS-FarmiNativePilot-v1"));
+        foreach (var f in new[] { node, launcher, Path.Combine(pg, "pg_dump.exe"), Path.Combine(pg, "pg_restore.exe"), Path.Combine(home, "installation.json") })
+            if (!File.Exists(f)) throw new InvalidOperationException("Componentes locales incompletos.");
+        var name = "FarmiNativePilot-Backup-v1-" + sid + (test ? "-CI-" + Guid.NewGuid().ToString("N") : "");
+        return new Spec(sid, name, root, node, $"\"{launcher}\" backup-scheduled \"{pg}\" \"{home}\"", pg, home);
+    }
+
+    private static XElement E(string n, params object[] content) => new(Ns + n, content);
+    private static string BuildXml(Spec spec, bool enabled)
+    {
+        string start = DateTime.Today.AddHours(18).ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
+        var task = E("Task", new XAttribute("version", "1.4"),
+            E("RegistrationInfo", E("Description", Marker)),
+            E("Triggers",
+                E("CalendarTrigger", E("Repetition", E("Interval", "PT1H"), E("Duration", "P1D"), E("StopAtDurationEnd", "false")),
+                    E("StartBoundary", start), E("Enabled", "true"), E("ScheduleByDay", E("DaysInterval", "1"))),
+                E("LogonTrigger", E("Enabled", "true"), E("UserId", spec.Sid))),
+            E("Principals", E("Principal", new XAttribute("id", "LocalUser"), E("UserId", spec.Sid), E("LogonType", "InteractiveToken"), E("RunLevel", "LeastPrivilege"))),
+            E("Settings", E("MultipleInstancesPolicy", "IgnoreNew"), E("DisallowStartIfOnBatteries", "false"),
+                E("StopIfGoingOnBatteries", "false"), E("StartWhenAvailable", "true"),
+                E("RunOnlyIfNetworkAvailable", "false"), E("Enabled", enabled ? "true" : "false"),
+                E("WakeToRun", "false"), E("ExecutionTimeLimit", "PT30M"),
+                E("RestartOnFailure", E("Interval", "PT30M"), E("Count", "3"))),
+            E("Actions", new XAttribute("Context", "LocalUser"), E("Exec", E("Command", spec.Node), E("Arguments", spec.Arguments), E("WorkingDirectory", spec.Root))));
+        return task.ToString(SaveOptions.DisableFormatting);
+    }
+
+    private static dynamic Connect()
+    {
+        var type = Type.GetTypeFromProgID("Schedule.Service", throwOnError: true)!;
+        dynamic svc = Activator.CreateInstance(type)!;
+        svc.Connect();
+        return svc.GetFolder(@"\");
+    }
+
+    private static object? Find(dynamic folder, string name)
+    {
+        try { return (object)folder.GetTask(name); }
+        catch (COMException ex) when (ex.HResult == FileNotFound) { return null; }
+    }
+
+    private static string ToSid(string user)
+    {
+        if (user.StartsWith("S-1-", StringComparison.OrdinalIgnoreCase)) return new SecurityIdentifier(user).Value;
+        return ((SecurityIdentifier)new NTAccount(user).Translate(typeof(SecurityIdentifier))).Value;
+    }
+
+    private static void AssertOwned(dynamic task, Spec spec)
+    {
+        dynamic def = task.Definition;
+        dynamic principal = def.Principal;
+        dynamic actions = def.Actions;
+        if ((string)task.Name != spec.Name || (string)task.Path != @"\" + spec.Name ||
+            (string)def.RegistrationInfo.Description != Marker ||
+            ToSid((string)principal.UserId) != spec.Sid ||
+            (int)principal.LogonType != InteractiveToken || (int)principal.RunLevel != 0 ||
+            (int)actions.Count != 1)
+            throw new InvalidOperationException("Tarea existente no reconocida; no se modifica.");
+        dynamic action = actions.Item(1);
+        if ((int)action.Type != 0 ||
+            !string.Equals((string)action.Path, spec.Node, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals((string)action.WorkingDirectory, spec.Root, StringComparison.OrdinalIgnoreCase) ||
+            (string)action.Arguments != spec.Arguments)
+            throw new InvalidOperationException("Acción de tarea no reconocida; no se modifica.");
+    }
+
+    private static string Apply(dynamic folder, Spec spec, string action, bool enabled = true)
+    {
+        object? existing = Find(folder, spec.Name);
+        if (existing != null) AssertOwned((dynamic)existing, spec);
+        if (action == "Status")
+        {
+            if (existing == null) return "FARMI_BACKUP_NOT_REGISTERED";
+            dynamic task = existing;
+            string state = (int)task.State switch { 1 => "FARMI_BACKUP_DISABLED", 2 or 3 => "FARMI_BACKUP_REGISTERED", 4 => "FARMI_BACKUP_RUNNING", _ => "FARMI_BACKUP_UNKNOWN" };
+            return state + "\nFARMI_BACKUP_RESULT=" + ((int)task.LastTaskResult).ToString(CultureInfo.InvariantCulture);
+        }
+        if (existing != null && (int)((dynamic)existing).State == 4)
+            throw new InvalidOperationException("Respaldo en ejecución; no se cambia la tarea.");
+        if (action == "Remove")
+        {
+            if (existing != null) folder.DeleteTask(spec.Name, 0);
+            if (Find(folder, spec.Name) != null) throw new InvalidOperationException("No se confirmó la retirada.");
+            return "FARMI_BACKUP_NOT_REGISTERED";
+        }
+        if (action != "Install") throw new ArgumentException("Acción no admitida.");
+        // CREATE only for an absent task, UPDATE only for a recognized one.
+        object registered = folder.RegisterTask(spec.Name, BuildXml(spec, enabled),
+            existing == null ? Create : Update, spec.Sid, null, InteractiveToken, null);
+        AssertOwned((dynamic)registered, spec);
+        return "FARMI_BACKUP_REGISTERED";
+    }
+
+    internal static string Run(string action, string exe)
+    {
+        var spec = GetSpec(exe, false);
+        return Apply(Connect(), spec, action);
+    }
+
+    internal static int SyntheticTest()
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||
+            Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted") return 2;
+        try
+        {
+            var spec = GetSpec(Application.ExecutablePath, true);
+            dynamic folder = Connect();
+            if (Find(folder, spec.Name) != null) return 1;
+            try
+            {
+                if (Apply(folder, spec, "Status") != "FARMI_BACKUP_NOT_REGISTERED") return 1;
+                // Disabled test task: exercise real registration but never run the action.
+                Apply(folder, spec, "Install", false);
+                if (!Apply(folder, spec, "Status").StartsWith("FARMI_BACKUP_DISABLED", StringComparison.Ordinal)) return 1;
+                var other = spec with { Arguments = spec.Arguments + " invalid" };
+                bool rejected = false;
+                try { Apply(folder, other, "Remove"); } catch (InvalidOperationException) { rejected = true; }
+                if (!rejected || Find(folder, spec.Name) == null) return 1;
+                Apply(folder, spec, "Remove");
+                return Find(folder, spec.Name) == null ? 0 : 1;
+            }
+            finally
+            {
+                // Remove only the uniquely named task whose full identity matches.
+                if (Find(folder, spec.Name) != null) Apply(folder, spec, "Remove");
+            }
+        }
+        catch { return 1; }
+    }
+}

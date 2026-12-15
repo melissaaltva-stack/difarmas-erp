@@ -1,3 +1,9 @@
+## Farmi Native — N03.17b, corrección de programación de respaldos (14 diciembre 2026)
+
+- CI 49411953668 success (.NET 10). Usuario instaló piloto, confirmó persistencia y acceso offline; capturas de inventario, compra L 3000, POS simulado L 500/cambio L 100, caja ficticia L 1300 sin diferencia. Respaldo manual 777787 bytes SHA-256 y catálogo verificados; restauración aislada 11 tablas, base original intacta. Botón Respaldos falla en PC con scripts deshabilitados; reemplaza PowerShell por COM Task Scheduler 2.0, misma tarea SID, identidad/acción exacta y rechazo de conflicto/ejecución. CI registra tarea temporal deshabilitada y elimina; pendiente resultado y actualización local conservando base. No se cambian políticas, SQL ni producción/Testing/Docker.
+
+---
+
 ## Farmi Native — N03.17a, migración a .NET 10 LTS (14 diciembre 2026)
 
 - Usuario confirma migración tras aviso fin de soporte de .NET 8; PostgreSQL 17 detectado en PC, Git disponible, Node 26 existente, SDK pendiente. Cambia WinForms a net10.0-windows, SDK y runtime 10, CI comprueba ambos, manifiesto dotnetMajor 10 y runtimeconfig, prueba negativa TFM anterior. Guías del candidato histórico marcadas no instalar. SQL/DB sin cambios. CI nuevo pendiente, no entregar ni usar asistente .NET 8 previo. Tras CI verde congelar nuevo SHA y revalidar build privado, configurar Node 22 portátil sin reemplazar 26. Producción, Testing y Docker intactos.
