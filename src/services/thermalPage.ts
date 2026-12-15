@@ -8,18 +8,22 @@ export function thermalPageHtml(html:string,heightMm:number):string{
  if(!Number.isFinite(heightMm)||heightMm<=0)throw new Error('Altura de ticket inválida.');
  return html.replace(/@page\{size:80mm\s+200mm;margin:0\}/,'@page{size:80mm '+heightMm+'mm;margin:0}');
 }
-export function prepareThermalPage(html:string):Promise<{heightMm:number;html:string}>{
+export function prepareThermalPage(html:string,signal?:AbortSignal):Promise<{heightMm:number;html:string}>{
  return new Promise((resolve,reject)=>{
+  // Reject invalid media before allocating a document or decoding images.
+  if(!/@page\{size:80mm\s+200mm;margin:0\}/.test(html)){reject(new Error('El formato térmico no es válido.'));return;}
+  if(signal?.aborted){reject(new Error('Se canceló la preparación del ticket.'));return;}
   const frame=document.createElement('iframe');
   frame.title='Medición de ticket térmico';
   frame.setAttribute('aria-hidden','true');
   frame.style.cssText='position:fixed;left:-10000px;top:0;width:80mm;height:1px;border:0;visibility:hidden;pointer-events:none;';
   let done=false;
   const finish=(error?:unknown,heightMm?:number)=>{
-   if(done)return;done=true;window.clearTimeout(timer);frame.remove();
+   if(done)return;done=true;window.clearTimeout(timer);signal?.removeEventListener('abort',cancel);frame.onload=null;frame.remove();
    if(error||heightMm===undefined)reject(error??new Error('No se pudo medir el ticket.'));
    else resolve({heightMm,html:thermalPageHtml(html,heightMm)});
   };
+  const cancel=()=>finish(new Error('Se canceló la preparación del ticket.'));
   const timer=window.setTimeout(()=>finish(new Error('No se pudo calcular el largo del ticket. Revisa las imágenes del formato.')),12000);
   frame.onload=async()=>{
    try{
@@ -33,8 +37,8 @@ export function prepareThermalPage(html:string):Promise<{heightMm:number;html:st
     finish(undefined,height);
    }catch(error){finish(error);}
   };
-  frame.srcdoc=html;
-  document.body.appendChild(frame);
+  signal?.addEventListener('abort',cancel,{once:true});
+  try{frame.srcdoc=html;document.body.appendChild(frame);}catch(error){finish(error);}
  });
 }
 
