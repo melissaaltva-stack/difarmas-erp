@@ -1,9 +1,12 @@
 // Stage a narrow desktop-only update. Never renames the installed program or touches the database.
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {existsSync,mkdtempSync,mkdirSync,readFileSync,writeFileSync,renameSync,rmSync,rmdirSync} from 'node:fs';
 import {join,resolve,relative,isAbsolute,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
+import {createLocalBackup} from './backup-lib.mjs';
+import {PILOT_TABLES} from './restore-lib.mjs';
+import {verifyUpdateBackup} from './program-update-backup.mjs';
 import {packageDir,verifyPackage,copyPackage,createPackageManifest,MANIFEST} from '../package-lib.mjs';
 
 const programName='DIFARMAS-FarmiNativeProgram-v1';
@@ -50,7 +53,7 @@ function stage(parent,source,oldHash,newHash){
 }
 // Transaction core is intentionally exercised only in hosted Windows CI.
 // No production activation command is exposed until process/task exclusion is verified.
-function transaction(parent,folder,mode,interrupt=''){
+function transaction(parent,folder,mode,interrupt='',backupGate=null){
  if(process.env.GITHUB_ACTIONS!=='true'||process.env.RUNNER_ENVIRONMENT!=='github-hosted'||process.platform!=='win32')
   throw Error('Activación operativa aún no habilitada.');
  parent=packageDir(parent);folder=packageDir(folder);
@@ -98,6 +101,8 @@ function transaction(parent,folder,mode,interrupt=''){
   if(mode==='activate'){
    if(existsSync(intent)||v.target!==oldHash||v.candidate!==newHash||v.parked!==null)
     throw Error('Activación no elegible; requiere revisión.');
+   if(typeof backupGate!=='function')throw Error('Respaldo previo no comprobado.');
+   backupGate(receipt.plan);
    // Persist intent before the first rename. Preserve the independent previous copy.
    writeFileSync(intent,expectedIntent,{flag:'wx',flush:true});
    if(interrupt==='after-intent')throw Error('Interrupción sintética.');
@@ -131,6 +136,20 @@ function ci(source){
   mkdirSync(target);mkdirSync(data);mkdirSync(candidate);
   copyPackage(source,target);copyPackage(source,candidate);
   mkdirSync(join(data,'backups'));writeFileSync(join(data,'installation.json'),'synthetic-data');writeFileSync(join(data,'backups','marker.txt'),'synthetic-backup');
+  const backupRoot=join(data,'backups'),plan=verifyPackage(target).plan;
+  // A synthetic archive and proof exercise the gate, never pretending to be PostgreSQL.
+  const toc='; Archive created at synthetic\n1; TABLE DATA public erp_state synthetic\n2; TABLE DATA private farmi_shared_inventory synthetic\n3; TABLE DATA farmi_native installation synthetic';
+  const listArchive=()=>toc;
+  const {manifest}=createLocalBackup({root:backupRoot,plan,dumpArchive:p=>writeFileSync(p,'synthetic logical archive'),listArchive});
+  const proofPath=join(backupRoot,manifest.id,'restore-proof-'+randomUUID()+'.json');
+  const proof={kind:'FARMI_NATIVE_RESTORE_CHECK',version:1,backupId:manifest.id,archiveSha256:manifest.sha256,verifiedAt:new Date().toISOString(),isolated:true,sourceCompared:false,applicationLoginVerified:false,operationalReplacement:false,tables:Object.fromEntries(PILOT_TABLES.map(t=>[t,{count:0,sha256:'0'.repeat(64)}]))};
+  const backupGate=p=>verifyUpdateBackup({root:backupRoot,id:manifest.id,plan:p,listArchive});
+  assert.throws(()=>backupGate(plan),/Falta restauración/);
+  writeFileSync(proofPath,JSON.stringify({...proof,archiveSha256:'1'.repeat(64)}));
+  assert.throws(()=>backupGate(plan),/Falta restauración/);
+  writeFileSync(proofPath,JSON.stringify(proof));
+  assert.equal(backupGate(plan).id,manifest.id);
+  assert.throws(()=>verifyUpdateBackup({root:backupRoot,id:manifest.id,plan,listArchive,now:new Date(Date.parse(manifest.createdAt)+3600001)}),/anterior a una hora/);
   const oldHash=manifestHash(target);
   // Synthetic file mutation only: never execute this deliberately modified DLL.
   const dll=join(candidate,'Farmi.dll');writeFileSync(dll,Buffer.concat([readFileSync(dll),Buffer.from('synthetic-update')]));
@@ -142,13 +161,15 @@ function ci(source){
   assert.equal(manifestHash(join(folder,'previous')),oldHash);
   assert.equal(manifestHash(join(folder,'candidate')),newHash);
   // Test normal activation and explicit rollback without executing the modified DLL.
-  assert.equal(transaction(parent,folder,'activate'),'activated');
+  assert.throws(()=>transaction(parent,folder,'activate'),/Respaldo previo no comprobado/);
+  assert.equal(manifestHash(target),oldHash);
+  assert.equal(transaction(parent,folder,'activate','',backupGate),'activated');
   assert.equal(manifestHash(target),newHash);verifyPackage(target);
   assert.equal(transaction(parent,folder,'recover'),'restored');
   assert.equal(manifestHash(target),oldHash);verifyPackage(target);
   for(const stop of ['after-intent','after-park','after-activate']){
    const interrupted=stage(parent,candidate,oldHash,newHash);
-   assert.throws(()=>transaction(parent,interrupted,'activate',stop),/Interrupción sintética/);
+   assert.throws(()=>transaction(parent,interrupted,'activate',stop,backupGate),/Interrupción sintética/);
    if(stop==='after-activate')assert.throws(()=>transaction(parent,interrupted,'recover','during-rollback'),/Interrupción sintética/);
    assert.equal(transaction(parent,interrupted,'recover'),'restored');
    assert.equal(manifestHash(target),oldHash);verifyPackage(target);
@@ -156,8 +177,9 @@ function ci(source){
   }
   const blocked=stage(parent,candidate,oldHash,newHash);
   const lock=join(parent,'.farmi-program-update-lock');mkdirSync(lock);
-  assert.throws(()=>transaction(parent,blocked,'activate'),/EEXIST/);
+  assert.throws(()=>transaction(parent,blocked,'activate','',backupGate),/EEXIST/);
   assert.equal(existsSync(lock),true);
+  assert.equal(existsSync(join(blocked,'activation-intent.json')),false);
   rmdirSync(lock);
   assert.equal(manifestHash(target),oldHash);
   assert.equal(readFileSync(join(data,'installation.json'),'utf8'),'synthetic-data');
@@ -167,7 +189,7 @@ function ci(source){
   rmSync(join(candidate,MANIFEST));createPackageManifest(candidate);
   assert.throws(()=>stage(parent,candidate,oldHash,manifestHash(candidate)),/fuera del alcance/);
   assert.equal(manifestHash(target),oldHash);
-  console.log('Program update: staging, protected files, exclusive lock, interrupted activation/rollback and data markers verified.');
+  console.log('Program update: staging, recent backup and matching restore proof, protected files, exclusive lock, interrupted activation/rollback and data markers verified.');
  }finally{rmSync(parent,{recursive:true,force:true});}
 }
 try{
