@@ -22,11 +22,21 @@ revoke all on function private.farmi_backup_capacity_model(bigint,bigint,bigint,
 create function public.farmi_backup_capacity()
 returns jsonb language plpgsql stable security definer set search_path='' set statement_timeout='5s' as $capacity_api$
 declare stored bigint; expired bigint; estimate bigint; latest timestamptz; at_time timestamptz:=now();
+ next_slot timestamptz; expired_at_slot bigint; database_bytes bigint; result jsonb;
 begin
- perform private.farmi_require_fiscal_admin();
+ perform private.farmi_require_backup_admin();
  select coalesce(sum(bytes),0),coalesce(sum(bytes) filter(where expires_at<=at_time),0) into stored,expired from private.farmi_backups;
  select bytes,created_at into estimate,latest from private.farmi_backups order by created_at desc,id limit 1;
- return private.farmi_backup_capacity_model(stored,expired,pg_database_size(current_database()),estimate,latest,at_time);
+ database_bytes:=pg_database_size(current_database());
+ -- Actual Testing cron runs at UTC midnight, 06, 12 and 18; this is a
+ -- forecast for that cadence, not a query of or change to the scheduler.
+ next_slot:=date_trunc('day',at_time at time zone 'UTC') at time zone 'UTC';
+ next_slot:=next_slot+interval '6 hours'*(floor(extract(hour from at_time at time zone 'UTC')/6)+1);
+ select coalesce(sum(bytes),0) into expired_at_slot from private.farmi_backups where expires_at<=next_slot;
+ result:=private.farmi_backup_capacity_model(stored,expired,database_bytes,estimate,latest,at_time);
+ return result||jsonb_build_object('nextScheduledSlotEstimate',next_slot,'expiredAtNextSlotBytes',expired_at_slot,
+  'nextSlotProjection',private.farmi_backup_capacity_model(stored,expired_at_slot,database_bytes,estimate,latest,next_slot),
+  'nextSlotEstimateBasis','six-hour UTC cadence; existing expirations only; database size held constant');
 end $capacity_api$;
 revoke all on function public.farmi_backup_capacity() from public,anon,authenticated,service_role;
 grant execute on function public.farmi_backup_capacity() to authenticated;
