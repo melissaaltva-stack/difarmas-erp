@@ -312,6 +312,72 @@ begin
   raise exception 'Invalid POS movement accepted';
  exception when invalid_parameter_value then null;end;
  if public.farmi_shared_inventory_read_compact() is distinct from pos_before or public.farmi_next_invoice_number('pos') is distinct from pos_number then raise exception 'Rejected POS movement altered state or sequence';end if;
+
+ -- CI-only benchmark, using the same valid POS sale on identical snapshots.
+ -- Each measured transaction is rolled back, including fiscal and audit rows.
+ -- Timings are server-side wall time, not browser/network latency.
+ declare
+  baseline jsonb; bench_before jsonb; bench_after jsonb; bench_products jsonb; bench_patch jsonb; bench_settings jsonb;
+  sample_started timestamptz; elapsed_ms numeric; full_ms numeric[]:=array[]::numeric[]; delta_ms numeric[]:=array[]::numeric[];
+  trial int; route_index int; route_name text; extra_count int; total_count int; full_bytes bigint; delta_bytes bigint;
+  full_median numeric; delta_median numeric;
+ begin
+  execute 'reset role';
+  select state into baseline from private.farmi_shared_inventory where singleton;
+  extra_count:=1754-jsonb_array_length(baseline->'products');
+  if extra_count<255 then raise exception 'Unexpected synthetic baseline size';end if;
+  select (baseline->'products')||jsonb_agg(jsonb_build_object(
+   'id',998100000+g,'code','CI-BENCH-'||g,'name','Synthetic benchmark product '||g,
+   'stock',20,'cost',10,'retail',20,'wholesale',20,'taxEnabled',false
+  )||case when g<=255 then jsonb_build_object('imageUrl','data:image/png;base64,'||repeat(md5(g::text),256)) else '{}'::jsonb end order by g)
+  into bench_products from generate_series(1,extra_count) g;
+  update private.farmi_shared_inventory set state=jsonb_set(baseline,'{products}',private.farmi_pack_catalog_images(bench_products)),revision=gen_random_uuid() where singleton;
+  execute 'set local role authenticated';
+  bench_before:=public.farmi_shared_inventory_read_compact();
+  total_count:=jsonb_array_length(bench_before->'state'->'products');
+  if total_count<>1754 then raise exception 'Benchmark catalog size mismatch';end if;
+  select jsonb_agg(case when x->>'id'='99709801' then jsonb_set(x,'{stock}',to_jsonb(pos_qty-1)) else x end order by ord)
+   into bench_products from jsonb_array_elements(bench_before->'state'->'products') with ordinality z(x,ord);
+  bench_settings:=jsonb_set(bench_before->'state'->'settings','{documentNumbering,factura,nextNumber}',to_jsonb((pos_number->>'sequence')::bigint+1));
+  bench_patch:=jsonb_build_object('sales',coalesce(bench_before->'state'->'sales','[]')||jsonb_build_array(pos_sale),
+   'products',bench_products,'inventoryMovements',coalesce(bench_before->'state'->'inventoryMovements','[]')||jsonb_build_array(pos_move),'settings',bench_settings);
+  full_bytes:=octet_length(bench_patch::text);
+  delta_bytes:=octet_length(jsonb_build_object('sale',pos_sale,'movements',jsonb_build_array(pos_move))::text);
+  -- Alternate order to reduce systematic warm-cache bias. Trial 0 is warm-up.
+  for trial in 0..3 loop
+   for route_index in 0..1 loop
+    route_name:=case when (trial+route_index)%2=0 then 'full' else 'delta' end;
+    begin
+     sample_started:=clock_timestamp();
+     if route_name='full' then
+      perform public.farmi_shared_inventory_commit((bench_before->>'inventory_revision')::uuid,(bench_before->>'personal_revision')::timestamptz,bench_patch);
+     else
+      perform public.farmi_save_pos_sale_delta((bench_before->>'inventory_revision')::uuid,(bench_before->>'personal_revision')::timestamptz,pos_sale,jsonb_build_array(pos_move));
+     end if;
+     elapsed_ms:=round(extract(epoch from clock_timestamp()-sample_started)*1000,3);
+     bench_after:=public.farmi_shared_inventory_read_compact();
+     if bench_after->'state'->'sales' is distinct from bench_patch->'sales'
+      or bench_after->'state'->'products' is distinct from bench_patch->'products'
+      or bench_after->'state'->'inventoryMovements' is distinct from bench_patch->'inventoryMovements'
+      or bench_after->'state'->'settings'->'documentNumbering'->'factura'->'nextNumber' is distinct from bench_settings->'documentNumbering'->'factura'->'nextNumber'
+      or (public.farmi_read_internal_fiscal_snapshot(pos_number->>'number','99709860')->'authorization'->>'id') is distinct from v::text
+      or public.farmi_catalog_image_read(99709801,ref2) is distinct from image2 then raise exception 'Benchmark route failed correctness check';end if;
+     raise exception using errcode='P7061',message='Rollback measured synthetic transaction';
+    exception when sqlstate 'P7061' then null;end;
+    if public.farmi_shared_inventory_read_compact() is distinct from bench_before or public.farmi_next_invoice_number('pos') is distinct from pos_number then raise exception 'Benchmark rollback changed state or number';end if;
+    if trial>0 then
+     if route_name='full' then full_ms:=array_append(full_ms,elapsed_ms);else delta_ms:=array_append(delta_ms,elapsed_ms);end if;
+    end if;
+   end loop;
+  end loop;
+  select round(percentile_cont(0.5) within group(order by t)::numeric,3) into full_median from unnest(full_ms) t;
+  select round(percentile_cont(0.5) within group(order by t)::numeric,3) into delta_median from unnest(delta_ms) t;
+  raise notice 'FARMI_POS_BENCH_V1 %',jsonb_build_object('products',total_count,'addedSyntheticImages',255,'samplesPerRoute',3,'warmupPerRoute',1,
+   'fullMs',full_ms,'deltaMs',delta_ms,'fullMedianMs',full_median,'deltaMedianMs',delta_median,'fullPayloadBytes',full_bytes,'deltaPayloadBytes',delta_bytes,
+   'scope','server-only; synthetic compact catalog; no network or transaction commit latency');
+  raise exception using errcode='P7062',message='Rollback benchmark catalog';
+ exception when sqlstate 'P7062' then null;end;
+ if public.farmi_shared_inventory_read_compact() is distinct from pos_before or public.farmi_next_invoice_number('pos') is distinct from pos_number then raise exception 'Benchmark catalog rollback changed original fixture';end if;
  pos_result:=public.farmi_save_pos_sale_delta((pos_before->>'inventory_revision')::uuid,(pos_before->>'personal_revision')::timestamptz,pos_sale,jsonb_build_array(pos_move));
  r:=public.farmi_shared_inventory_read_compact();
  if pos_result->>'inventory_revision' is distinct from r->>'inventory_revision' or pos_result->>'personal_revision' is distinct from r->>'personal_revision' or r->>'inventory_revision' is not distinct from pos_before->>'inventory_revision' then raise exception 'POS revision response mismatch';end if;
