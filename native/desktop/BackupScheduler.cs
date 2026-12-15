@@ -135,30 +135,51 @@ internal static class BackupScheduler
     {
         if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||
             Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted") return 2;
+        // WinExe has no reliable console. Return a bounded diagnostic code to CI:
+        // stage * 100000 + low 16 bits of HRESULT on exception;
+        // stage * 100000 on an unexpected assertion. Never output paths or credentials.
+        int stage = 10;
         try
         {
             var spec = GetSpec(Application.ExecutablePath, true);
+            stage = 11;
             dynamic folder = Connect();
-            if (Find(folder, spec.Name) != null) return 1;
+            stage = 12;
+            if (Find(folder, spec.Name) != null) return stage * 100000;
             try
             {
-                if (Apply(folder, spec, "Status") != "FARMI_BACKUP_NOT_REGISTERED") return 1;
+                stage = 13;
+                if (Apply(folder, spec, "Status") != "FARMI_BACKUP_NOT_REGISTERED") return stage * 100000;
                 // Disabled test task: exercise real registration but never run the action.
+                stage = 14;
                 Apply(folder, spec, "Install", false);
-                if (!Apply(folder, spec, "Status").StartsWith("FARMI_BACKUP_DISABLED", StringComparison.Ordinal)) return 1;
+                stage = 15;
+                if (!Apply(folder, spec, "Status").StartsWith("FARMI_BACKUP_DISABLED", StringComparison.Ordinal)) return stage * 100000;
+                stage = 16;
                 var other = spec with { Arguments = spec.Arguments + " invalid" };
                 bool rejected = false;
                 try { Apply(folder, other, "Remove"); } catch (InvalidOperationException) { rejected = true; }
-                if (!rejected || Find(folder, spec.Name) == null) return 1;
+                if (!rejected || Find(folder, spec.Name) == null) return stage * 100000;
+                stage = 17;
                 Apply(folder, spec, "Remove");
-                return Find(folder, spec.Name) == null ? 0 : 1;
+                stage = 18;
+                return Find(folder, spec.Name) == null ? 0 : stage * 100000;
             }
             finally
             {
                 // Remove only the uniquely named task whose full identity matches.
-                if (Find(folder, spec.Name) != null) Apply(folder, spec, "Remove");
+                // Preserve the original stage unless cleanup itself fails.
+                try
+                {
+                    if (Find(folder, spec.Name) != null) Apply(folder, spec, "Remove");
+                }
+                catch
+                {
+                    stage = 19;
+                    throw;
+                }
             }
         }
-        catch { return 1; }
+        catch (Exception ex) { return stage * 100000 + (ex.HResult & 0xFFFF); }
     }
 }
