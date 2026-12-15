@@ -5,7 +5,7 @@ import {existsSync,mkdtempSync,mkdirSync,readFileSync,writeFileSync,renameSync,r
 import {join,resolve,relative,isAbsolute,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
-import {createLocalBackup} from './backup-lib.mjs';
+import {createLocalBackup,backupNames} from './backup-lib.mjs';
 import {PILOT_TABLES} from './restore-lib.mjs';
 import {verifyUpdateBackup} from './program-update-backup.mjs';
 import {packageDir,verifyPackage,copyPackage,createPackageManifest,MANIFEST} from '../package-lib.mjs';
@@ -200,10 +200,52 @@ function ci(source){
   console.log('Program update: staging, recent backup and matching restore proof, protected files, exclusive lock, interrupted activation/rollback and data markers verified.');
  }finally{rmSync(parent,{recursive:true,force:true});}
 }
+// Hosted-only real executable rehearsal. The actual program and database profile
+// are outside the disposable fixture, and are never renamed or opened.
+function ciReal(source,oldSource,coordinator){
+ if(process.env.GITHUB_ACTIONS!=='true'||process.env.RUNNER_ENVIRONMENT!=='github-hosted'||process.platform!=='win32')throw Error('CI sintética Windows requerida.');
+ const parent=mkdtempSync(join(packageDir(process.env.RUNNER_TEMP),'farmi-real-update-ci-'));
+ try{
+  const target=join(parent,programName),data=join(parent,dataName),root=join(data,'backups');
+  mkdirSync(target);mkdirSync(data);mkdirSync(root);
+  copyPackage(oldSource,target);
+  writeFileSync(join(data,'installation.json'),'synthetic-data');writeFileSync(join(root,'marker.txt'),'synthetic-backup');
+  const plan=verifyPackage(target).plan;
+  const listArchive=()=>'; Archive created at synthetic\n1; TABLE DATA public erp_state synthetic\n2; TABLE DATA private farmi_shared_inventory synthetic\n3; TABLE DATA farmi_native installation synthetic';
+  const {manifest}=createLocalBackup({root,plan,dumpArchive:p=>writeFileSync(p,'synthetic logical archive'),listArchive});
+  writeFileSync(join(root,manifest.id,'restore-proof-'+randomUUID()+'.json'),JSON.stringify({kind:'FARMI_NATIVE_RESTORE_CHECK',version:1,backupId:manifest.id,archiveSha256:manifest.sha256,verifiedAt:new Date().toISOString(),isolated:true,sourceCompared:false,applicationLoginVerified:false,operationalReplacement:false,tables:Object.fromEntries(PILOT_TABLES.map(t=>[t,{count:0,sha256:'0'.repeat(64)}]))}));
+  const oldHash=manifestHash(target),newHash=manifestHash(source);
+  const folder=stage(parent,source,oldHash,newHash);
+  const call=(exe,args)=>{const r=spawnSync(exe,args,{windowsHide:true,timeout:120000,stdio:'inherit'});if(r.error||r.status!==0)throw Error('Ensayo ejecutable falló: '+r.status);};
+  const smoke=()=>call(join(target,'Farmi.exe'),['--startup-self-test']);
+  const guarded=mode=>call(join(coordinator,'Farmi.exe'),['--update-ci-guard',parent,folder,mode]);
+  smoke();
+  guarded('activate');assert.equal(manifestHash(target),newHash);verifyPackage(target);smoke();
+  guarded('recover');assert.equal(manifestHash(target),oldHash);verifyPackage(target);smoke();
+  assert.equal(readFileSync(join(data,'installation.json'),'utf8'),'synthetic-data');
+  assert.equal(readFileSync(join(root,'marker.txt'),'utf8'),'synthetic-backup');
+  assert.equal(existsSync(join(root,'.backup-lock')),false);
+  console.log('Real compiled old and new Farmi executables: guarded activation, startup self-test and rollback verified in disposable fixture.');
+ }finally{rmSync(parent,{recursive:true,force:true});}
+}
+function ciTransaction(parent,folder,mode){
+ const root=packageDir(join(parent,dataName,'backups'));
+ if(!existsSync(join(root,'.backup-lock')))throw Error('Guardia externa no adquirida.');
+ const id=backupNames(root)[0];
+ // Only the synthetic fixture uses a fake archive; the full database CI tests real pg_restore separately.
+ const listArchive=()=>'; Archive created at synthetic\n1; TABLE DATA public erp_state synthetic\n2; TABLE DATA private farmi_shared_inventory synthetic\n3; TABLE DATA farmi_native installation synthetic';
+ const result=transaction(parent,folder,mode,'',plan=>verifyUpdateBackup({root,id,plan,listArchive}));
+ console.log(result);
+}
 try{
  if(process.platform!=='win32'||process.arch!=='x64')throw Error('Windows x64 requerido.');
  const [action,source,oldHash,newHash]=process.argv.slice(2);
  if(action==='--ci'&&process.argv.length===4)ci(source);
+ else if(action==='--ci-real'&&process.argv.length===6)ciReal(source,oldHash,newHash);
+ else if(action==='--ci-transaction'&&process.argv.length===6){
+  if(process.env.GITHUB_ACTIONS!=='true'||process.env.RUNNER_ENVIRONMENT!=='github-hosted')throw Error('CI alojada requerida.');
+  ciTransaction(source,oldHash,newHash);
+ }
  else if(action==='--stage'&&process.argv.length===6){
   const folder=stage(process.env.LOCALAPPDATA,source,oldHash,newHash);
   console.log('Actualización preparada (NO activada): '+folder);
