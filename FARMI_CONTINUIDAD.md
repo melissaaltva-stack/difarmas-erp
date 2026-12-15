@@ -1,3 +1,11 @@
+## Fase 90 — venta interrumpida no persistida y revisión durante solicitud pendiente (15 diciembre 2026)
+
+- Fase 89: build 49600432463 e integración selectiva 49600432437 success. Browser smoke 49600432448 y seguridad 49600432564 en ejecución al consultar; no declarar aprobados los casos de cierre de pestaña.
+- f2424d9 parametriza las pruebas O05 de cierre de página en POS y estándar para cuatro casos: escritura persistida (dos existentes) y solicitud que termina sin persistencia (dos nuevos). En los nuevos se reabre página del mismo contexto antes de liberar la solicitud, se revisa historial vacío, se cancela explícitamente el descarte y se comprueba bloqueo mientras la solicitud sigue en vuelo. Tras liberar el servidor sintético sin persistencia se verifica nuevamente historial y bloqueo, se acepta descarte, se comprueba habilitación del formulario nuevo, una sola solicitud y numeración, cero ventas y movimientos, stock original 5 y cero impresión. No se toca lógica productiva. Build nuevo 49600674599 en cola; CI navegador pendiente de resultado.
+- Riesgo abierto: la ausencia de factura en el historial no prueba que una solicitud en vuelo haya fallado; el test cancela revisión por decisión del operador, no demuestra impedimento automático de un descarte prematuro. No hay idempotencia central ni confirmación transaccional del estado de operación. Siguiente: validar CI de fases 89/90, O06 fallo QZ tras guardado, diseñar reconciliación central con identidad estable por operación, rechazo de reutilización incompatible y confirmación verificable antes de desbloquear. Cierre del proceso completo, servidor real independiente, recuperación real, medio externo e impresión física pendientes. Sin activación SAR ni despliegue. Producción, Testing y Farmi Native permanecen intactos.
+
+---
+
 ## Fase 89 — cierre de pestaña durante guardado de venta (15 diciembre 2026)
 
 - Fase 88: build 49599926154 y seguridad 49599926046 success. Browser smoke 49599926057, etapa dirigida Operational POS acceptance on synthetic browser fixtures success; suite general todavía en ejecución al consultar. Evidencia sintética, no operación física ni servidor real.
