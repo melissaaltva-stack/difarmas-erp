@@ -28,7 +28,7 @@ function checkCompatibility(old,next){
  if(!changed.some(k=>k==='Farmi.exe'||k==='Farmi.dll'))throw Error('No hay cambio de binario de escritorio.');
  return changed.sort();
 }
-function stage(parent,source,oldHash,newHash){
+function inspectCandidate(parent,source,oldHash,newHash){
  parent=packageDir(parent);source=packageDir(source);
  const target=packageDir(join(parent,programName)),data=join(parent,dataName);
  if(within(source,target)||within(target,source)||within(source,data)||within(data,source))
@@ -37,6 +37,12 @@ function stage(parent,source,oldHash,newHash){
  const old=verifyPackage(target),next=verifyPackage(source);
  if(manifestHash(target)!==oldHash||manifestHash(source)!==newHash)throw Error('Manifiesto no coincide con la huella esperada.');
  const changed=checkCompatibility(old,next);
+ return {parent,source,target,plan:old.plan,oldHash,newHash,changed};
+}
+function stage(parent,source,oldHash,newHash){
+ const checked=inspectCandidate(parent,source,oldHash,newHash);
+ ({parent,source}=checked);
+ const {target,plan,changed}=checked;
  const folder=mkdtempSync(join(parent,'FarmiNativeProgramUpdate-'));
  try{
   const previous=join(folder,'previous'),candidate=join(folder,'candidate');
@@ -45,7 +51,7 @@ function stage(parent,source,oldHash,newHash){
   if(manifestHash(previous)!==oldHash||manifestHash(candidate)!==newHash||manifestHash(target)!==oldHash)
    throw Error('La copia o el programa cambió durante preparación.');
   verifyPackage(target);
-  const receipt={kind:'FARMI_NATIVE_PROGRAM_UPDATE_STAGE',format:1,plan:old.plan,oldManifestSha256:oldHash,newManifestSha256:newHash,changed,activated:false};
+  const receipt={kind:'FARMI_NATIVE_PROGRAM_UPDATE_STAGE',format:1,plan,oldManifestSha256:oldHash,newManifestSha256:newHash,changed,activated:false};
   writeFileSync(join(folder,'stage-receipt.json'),JSON.stringify(receipt,null,2)+'\n',{flag:'wx'});
   return folder;
  }catch(e){ // Retain partial copies for diagnosis; never delete the live program or data.
@@ -157,6 +163,11 @@ function ci(source){
   rmSync(join(candidate,MANIFEST));createPackageManifest(candidate);
   const newHash=manifestHash(candidate);
   assert.throws(()=>stage(parent,candidate,'0'.repeat(64),newHash),/huella esperada/);
+  const beforeCheck=readdirSync(parent).sort();
+  const checked=inspectCandidate(parent,candidate,oldHash,newHash);
+  assert.deepEqual(checked.changed,['Farmi.dll']);
+  assert.deepEqual(readdirSync(parent).sort(),beforeCheck);
+  assert.equal(manifestHash(target),oldHash);
   const folder=stage(parent,candidate,oldHash,newHash);
   assert.equal(manifestHash(target),oldHash);
   assert.equal(manifestHash(join(folder,'previous')),oldHash);
@@ -277,8 +288,12 @@ try{
   if(process.env.GITHUB_ACTIONS!=='true'||process.env.RUNNER_ENVIRONMENT!=='github-hosted')throw Error('CI alojada requerida.');
   ciTransaction(source,oldHash,newHash);
  }
+ else if(action==='--check'&&process.argv.length===6){
+  const checked=inspectCandidate(process.env.LOCALAPPDATA,source,oldHash,newHash);
+  console.log(JSON.stringify({kind:'FARMI_NATIVE_UPDATE_COMPATIBILITY',plan:checked.plan,oldManifestSha256:checked.oldHash,newManifestSha256:checked.newHash,changed:checked.changed,activated:false},null,2));
+ }
  else if(action==='--stage'&&process.argv.length===6){
   const folder=stage(process.env.LOCALAPPDATA,source,oldHash,newHash);
   console.log('Actualización preparada (NO activada): '+folder);
- }else throw Error('Uso: node native/program-update-stage.mjs --stage RUTA_CANDIDATO SHA_ANTERIOR SHA_NUEVO');
+ }else throw Error('Uso: node native/program-update-stage.mjs --check|--stage RUTA_CANDIDATO SHA_ANTERIOR SHA_NUEVO');
 }catch(e){console.error(e.message);process.exitCode=1;}
