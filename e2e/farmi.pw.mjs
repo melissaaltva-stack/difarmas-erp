@@ -12,7 +12,7 @@ const printFormatFixture=(title,paper='A5')=>({
 });
 const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
 async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,workspaceLoseAckOnce=false,companyAccountingFixture=false,persistFixture=false,writeLatencyMs=0,writeBandwidthBytesPerMs=0,posHistoryDelay=0,saleLoseAck=false,exhaustInvoiceRange=false}={}){
- let commits=0;let lostWorkspaceAck=false;const patches=[];const writeMetrics=[];const invoiceNumberRequests=[];const imageReads=[];const historyReads=[];const workspaceReads=[],workspaceWrites=[],workspaceSaved=[];const workspaceRows=new Map();let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
+ let commits=0;let lostWorkspaceAck=false;let lostSaleCommitted=false;const recoveryReads=[];const patches=[];const writeMetrics=[];const invoiceNumberRequests=[];const imageReads=[];const historyReads=[];const workspaceReads=[],workspaceWrites=[],workspaceSaved=[];const workspaceRows=new Map();let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
  const user={id:'11111111-1111-4111-8111-111111111111',aud:'authenticated',role:'authenticated',email:'audit@farmi.invalid',app_metadata:{farmi_active:true,farmi_role:hr?'RRHH':readOnly?'Solo lectura':'Administrador',farmi_permissions:hr?['rrhh']:['dashboard','ventas','inventario','facturacion_estandar']},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
  const token=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:user.id,aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600,app_metadata:user.app_metadata})+'.test';
  const session={access_token:token,refresh_token:'test-refresh-token',token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user};
@@ -72,7 +72,10 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
    const body=route.request().postDataJSON();
    return json({scope:'company-accounting',from:body.p_from,to:body.p_to,code:body.p_code,offset:body.p_offset,workspaces:2,issues:[],accounts:[{code:'1101',name:'Caja prueba',type:'Activo',nature:'Deudora',active:true,openingDebit:5,openingCredit:0,debit:20,credit:0,closingDebit:25,closingCredit:0}],rows:[{ownerId:'fixture',ownerLabel:'Cuenta prueba',entryId:'ASI-EMPRESA',date:body.p_from,description:'Movimiento consolidado',reference:'REF',code:'1101',lineDescription:'',debit:20,credit:0,ordinal:1,runningDebit:25,runningCredit:0}],totals:{debit:20,credit:20,opening_debit:5,opening_credit:0,closing_debit:25,closing_credit:0,income:20,costs:0,expenses:0,result:20,entries:1},lineCount:101});
   }
-  if(['/rest/v1/rpc/farmi_shared_inventory_read','/rest/v1/rpc/farmi_shared_inventory_read_compact'].includes(url.pathname))return json({state:fixture,inventory_revision:'audit-rev-1',personal_revision:null});
+  if(['/rest/v1/rpc/farmi_shared_inventory_read','/rest/v1/rpc/farmi_shared_inventory_read_compact'].includes(url.pathname)){
+   if(lostSaleCommitted)recoveryReads.push(url.pathname);
+   return json({state:fixture,inventory_revision:lostSaleCommitted?'audit-rev-2':'audit-rev-1',personal_revision:lostSaleCommitted?'2026-12-01T16:00:00Z':null});
+  }
   if(url.pathname==='/rest/v1/rpc/farmi_catalog_image_read'){
    const body=route.request().postDataJSON();imageReads.push(body);
    const p=fixture.products.find(p=>p.id===body.p_product_id&&p.imageUrl===body.p_reference);
@@ -140,12 +143,12 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
    writeMetrics.push({rpc,requestBytes,requestAt,responseReadyAt:Date.now()});
    if(deny)return json({code:'40001',message:'Inventory revision conflict',details:null,hint:null},409);
    if(persistFixture)Object.assign(fixture,structuredClone(patch));
-   if(saleLoseAck&&Array.isArray(patch.sales))return json({code:'08006',message:'Simulated lost sale acknowledgement'},503);
+   if(saleLoseAck&&Array.isArray(patch.sales)){lostSaleCommitted=persistFixture;return json({code:'08006',message:'Simulated lost sale acknowledgement'},503);}
    return json({inventory_revision:'audit-rev-2',personal_revision:'2026-12-01T16:00:00Z'});
   }
   return json(null);
  });
- return {commits:()=>commits,patches,writeMetrics,invoiceNumberRequests,imageReads,historyReads,workspaceReads,workspaceWrites,workspaceSaved,release:()=>{if(!released){released=true;resolveCommit();}}};
+ return {commits:()=>commits,patches,writeMetrics,recoveryReads,invoiceNumberRequests,imageReads,historyReads,workspaceReads,workspaceWrites,workspaceSaved,release:()=>{if(!released){released=true;resolveCommit();}}};
 }
 async function openPos(page){
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -475,7 +478,28 @@ test.describe('operational POS synthetic acceptance',()=>{
    expect(fixture.sales).toHaveLength(1);
    expect(fixture.products[0].stock).toBe(4);
    expect(fixture.inventoryMovements).toHaveLength(1);
-   console.log('FARMI_POS_OPERATIONAL O05: simulated persisted sale with lost acknowledgement passed');
+   // The advanced server revision must not silently unlock the stale draft.
+   await expect.poll(()=>backend.recoveryReads.length,{timeout:10000}).toBeGreaterThan(0);
+   await expect(page.getByText('Error de sincronización',{exact:true}).first()).toBeVisible();
+   await expect(page.getByRole('button',{name:'Confirmar cobro',exact:true})).toBeDisabled();
+   expect(backend.commits()).toBe(1);
+   const saved=structuredClone(fixture);
+   const number=saved.sales[0].invoiceNumber;
+   await page.reload();
+   await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+   const pos=page.getByRole('button',{name:'Ventas / POS',exact:true});
+   await pos.click();
+   await page.getByRole('button',{name:'Historial de documentos',exact:true}).click();
+   const history=page.getByRole('dialog',{name:'Historial de documentos',exact:true});
+   await history.getByRole('button',{name:'Todo el historial',exact:true}).click();
+   await expect(history.locator('tbody tr').filter({hasText:number})).toHaveCount(1);
+   expect(backend.commits()).toBe(1);
+   expect(backend.invoiceNumberRequests).toEqual(['pos']);
+   expect(fixture).toEqual(saved);
+   expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
+   // Explicit recovery is a history read, not an automatic replay.
+   // Reload does not prove a restored local cart is safe to charge again.
+   console.log('FARMI_POS_OPERATIONAL O05: advanced revision, read-only recovery and historical invoice after reload; no replay');
   }finally{backend.release();}
  });
 });
