@@ -78,6 +78,27 @@ describe('QZ printer connection coordination',()=>{
   expect(mock.qz.websocket.connect).toHaveBeenCalledTimes(2);
   expect(mock.qz.print).toHaveBeenCalledTimes(1);
  });
+ it('reports separate local connection and send durations only after QZ resolves',async()=>{
+  const {printLetterInvoice}=await import('./thermalPrinter');
+  const hold=gate();
+  mock.qz.print.mockImplementationOnce(()=>hold.promise);
+  const timing=vi.fn();
+  const dispatch=vi.fn();
+  const printing=printLetterInvoice(html,'Synthetic','Letter','carta','portrait',10,1,dispatch,timing);
+  await vi.waitFor(()=>expect(mock.qz.print).toHaveBeenCalledTimes(1));
+  expect(dispatch).toHaveBeenCalledTimes(1);
+  expect(timing).not.toHaveBeenCalled();
+  hold.resolve();await printing;
+  expect(timing).toHaveBeenCalledTimes(1);
+  const sample=timing.mock.calls[0][0];
+  expect(Number.isFinite(sample.connectionMs)&&sample.connectionMs>=0).toBe(true);
+  expect(Number.isFinite(sample.sendMs)&&sample.sendMs>=0).toBe(true);
+  expect(sample.measurementMs).toBeUndefined();
+  mock.qz.print.mockRejectedValueOnce(new Error('uncertain printer response'));
+  await expect(printLetterInvoice(html,'Synthetic','Letter','carta','portrait',10,1,dispatch,timing)).rejects.toThrow('uncertain printer response');
+  expect(timing).toHaveBeenCalledTimes(1);
+  expect(mock.qz.print).toHaveBeenCalledTimes(2);
+ });
  it('uses the ordinary unsigned route when a signing-only warmup has no certificate',async()=>{
   const {prepareThermalPrinter,printLetterInvoice}=await import('./thermalPrinter');
   vi.stubGlobal('fetch',vi.fn(async()=>({ok:false,status:404})));
