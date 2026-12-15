@@ -30,6 +30,11 @@ jobs:
         run: npm run test:browser -- --grep 'integrated procurement'
         env:
           VERCEL: '1'
+      - name: Operational POS acceptance on synthetic browser fixtures
+        if: github.ref == 'refs/heads/feat/qa-farmi-81-revalidation'
+        run: npm run test:browser -- --grep 'operational POS synthetic acceptance|authenticated simulated POS waits for confirmation|rejected simulated POS keeps cart'
+        env:
+          VERCEL: '1'
       - run: npm run test:browser
         env:
           VERCEL: '1'
