@@ -1,5 +1,6 @@
 // Stage a narrow desktop-only update. Never renames the installed program or touches the database.
 import {createHash,randomUUID} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
 import {existsSync,mkdtempSync,mkdirSync,readFileSync,writeFileSync,renameSync,rmSync,rmdirSync} from 'node:fs';
 import {join,resolve,relative,isAbsolute,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -176,11 +177,18 @@ function ci(source){
    assert.equal(transaction(parent,interrupted,'recover'),'restored');
   }
   const blocked=stage(parent,candidate,oldHash,newHash);
-  const lock=join(parent,'.farmi-program-update-lock');mkdirSync(lock);
+  const lock=join(parent,'.farmi-program-update-lock');
+  // Simulate an exited owner leaving an orphaned directory. A missing process
+  // alone is not authorization to remove a lock on a user's machine.
+  const owner=spawnSync(process.execPath,['-e',"require('node:fs').mkdirSync(process.argv[1]);process.exit(77)",lock],{windowsHide:true,timeout:10000});
+  assert.equal(owner.status,77);
   assert.throws(()=>transaction(parent,blocked,'activate','',backupGate),/EEXIST/);
   assert.equal(existsSync(lock),true);
   assert.equal(existsSync(join(blocked,'activation-intent.json')),false);
+  // Remove only the orphan deliberately created in this disposable fixture.
   rmdirSync(lock);
+  assert.equal(transaction(parent,blocked,'activate','',backupGate),'activated');
+  assert.equal(transaction(parent,blocked,'recover'),'restored');
   assert.equal(manifestHash(target),oldHash);
   assert.equal(readFileSync(join(data,'installation.json'),'utf8'),'synthetic-data');
   assert.equal(readFileSync(join(data,'backups','marker.txt'),'utf8'),'synthetic-backup');
