@@ -1,3 +1,11 @@
+## Fase 80 — entorno de navegador aislado y aceptación POS automatizada (15 diciembre 2026)
+
+- Fase 78 seguridad 49583644464 completada success; navegador 49583644661 en ejecución al consultar. Fase 77 navegador 49583216072 success. Se reutiliza el entorno CI local Chromium con URL ficticia farmi-e2e.invalid y rutas simuladas; no se ha creado un proyecto Supabase adicional ni un despliegue operativo físico.
+- 2daf647 amplía fixture navegador con pérdida de acuse después de persistencia exclusivamente sintética. Añade casos O01/O03 (doble activación, un guardado, stock y movimiento únicos, diagnóstico, reimpresión explícita sin otra venta) y O05 (respuesta perdida tras venta simulada persistida, no impresión ni reenvío automático, interfaz bloqueada). 532a177 agrega etapa dirigida en Browser smoke junto con casos existentes de espera de confirmación y rechazo. CI pendiente. O05 no acredita recuperación tras recarga ni reconciliación con servidor real; O01/O03 no acreditan impresión física; no marcar los 14 casos como aprobados. Pruebas SQL en PostgreSQL desechable y pruebas unitarias QZ son evidencia complementaria, no prueba integral de red/QZ real.
+- Siguiente: verificar resultados de la etapa dirigida, mapear casos a evidencias existentes y cubrir faltantes. Entorno operativo con base independiente y QZ físico, recuperación real y medio externo siguen pendientes. Sin activación SAR ni despliegue. Producción, Testing y Farmi Native permanecen intactos.
+
+---
+
 ## Fase 79 — protocolo de aceptación operativa POS e impresión (15 diciembre 2026)
 
 - Fase 78: build 49583644469 job 152681557169 completado success, compilación y npm test aprobados. Seguridad 49583644464 y navegador 49583644661 en ejecución al consultar; fase 77 seguridad 49583216171 success.
