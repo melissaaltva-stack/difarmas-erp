@@ -4739,7 +4739,9 @@ test('Inventory shortcuts share rows and export actions fit the heading',async({
  for(const width of [1440,1280,768,390,320]){
   await page.setViewportSize({width,height:844});
   const rects=await page.locator('.inventory-tabs-bar .inventory-tab').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
-  expect(rects).toHaveLength(8);
+  const losses=process.env.VITE_FARMI_INVENTORY_LOSSES==='true';
+  await expect(page.getByRole('tab',{name:/Pérdidas y bajas/})).toHaveCount(losses?1:0);
+  expect(rects).toHaveLength(losses?9:8);
   expect(rects.every(rect=>rect.right<=width+1&&Math.abs(rect.height-rects[0].height)<1)).toBe(true);
   if(width>=768){
    const title=await page.locator('.inventory-list-heading-copy').boundingBox();
