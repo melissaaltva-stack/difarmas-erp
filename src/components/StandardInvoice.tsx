@@ -120,7 +120,7 @@ export function StandardInvoice({historicalAccess=false,userId, demoMode=false,o
  const add=(p:Product,option=selectedInvoiceUnit(p))=>{if(invoiceOrderId!==null){setError('Este pedido ya tiene sus existencias reservadas. Factúralo sin cambiar los productos; para modificarlo, vuelve a Pedidos y usa Editar.');return;}const old=cart.find(x=>x.id===p.id);if(old&&old.baseUnitsPerSale!==option.unitsPerPresentation){setError(`Quita la línea actual de ${p.name} antes de cambiar su presentación.`);return;}const baseInCart=cart.filter(x=>x.id===p.id).reduce((sum,item)=>sum+item.qty*(item.baseUnitsPerSale??1),0);const availableBase=p.stock+reservedForCurrentEdit(p.id);if(baseInCart+option.unitsPerPresentation>availableBase){setError(`No hay existencias suficientes para ${option.name} de ${p.name}.`);return;}const price=priceFor(p,priceList,option.unitsPerPresentation,option.name);if(!Number.isFinite(price)||price<=0){setError(`Configura un precio válido para ${option.name} de ${p.name}.`);return;}const newQty=(old?.qty??0)+1;const applyPromotion=priceList!=='Precio de venta mayoreo'&&option.unitsPerPresentation===1&&promotionIsActive(p);setCart(current=>old?current.map(x=>x.id===p.id?{...x,qty:newQty,promotionApplied:applyPromotion}:x):[...current,{...p,cost:p.cost*option.unitsPerPresentation,qty:1,price,saleUnit:option.name,baseUnitsPerSale:option.unitsPerPresentation,promotionApplied:applyPromotion}]);setLineAdjustments(current=>({...current,[p.id]:{unit:option.name,discountPercent:applyPromotion?promotionDiscountPercent(p,newQty):(old?current[p.id]?.discountPercent??0:0),taxPercent:current[p.id]?.taxPercent??(p.taxEnabled===false?0:(p.taxRate??settings.billingInfo?.isvRate??15))}}));setError('');setSearch('');};
  const updateQty=(id:number,qty:number)=>{const item=cart.find(p=>p.id===id);if(!item)return;const nextQty=Math.max(1,Math.min(Math.floor(item.stock/(item.baseUnitsPerSale??1)),Math.floor(qty)||1));setCart(current=>current.map(p=>p.id===id?{...p,qty:nextQty}:p));if(item.promotionApplied)setLineAdjustments(current=>({...current,[id]:{...(current[id]??{unit:item.saleUnit||item.baseUnitName||item.presentation||'Unidad',taxPercent:item.taxEnabled===false?0:(item.taxRate??settings.billingInfo?.isvRate??15)}),discountPercent:promotionDiscountPercent(item,nextQty)}}));};
   const togglePromotion=(id:number)=>{const item=cart.find(p=>p.id===id);if(!item)return;const apply=!item.promotionApplied;setCart(current=>current.map(p=>p.id===id?{...p,promotionApplied:apply}:p));setLineAdjustments(current=>({...current,[id]:{...(current[id]??{unit:item.saleUnit||item.baseUnitName||item.presentation||'Unidad',taxPercent:item.taxEnabled===false?0:(item.taxRate??settings.billingInfo?.isvRate??15)}),discountPercent:apply?promotionDiscountPercent(item,item.qty):0}}));};
- const saveAsOrder=()=>{if(checkoutIsBlocked())return;setError('');setNotice('');if(!cart.length){setError('Agrega al menos un producto al pedido.');return;}const ok=onSaveOrder(cart.map(item=>({...item})),customer==='Consumidor Final'?'':customer,rtn,total);if(!ok){setError('No se pudo guardar el pedido. Verifica las existencias y la sincronización.');return;}setCart([]);setLineAdjustments({});setInvoiceOrderId(null);setOrderEditId(null);setSearch('');setNotice('');};
+ const saveAsOrder=()=>{if(checkoutIsBlocked())return;setError('');setNotice('');if(!cart.length){setError('Agrega al menos un producto al pedido.');return;}const ok=onSaveOrder(cart.map(item=>({...item})),normalize(customer)==='consumidor final'?'':customer.trim(),rtn,total);if(!ok){setError('No se pudo guardar el pedido. Verifica las existencias y la sincronización.');return;}setCart([]);setLineAdjustments({});setInvoiceOrderId(null);setOrderEditId(null);setSearch('');setNotice('');};
  const submitting=useRef(false);
  const [confirmingInvoice,setConfirmingInvoice]=useState(false);
  const discardReviewedCheckout=()=>{
@@ -143,13 +143,13 @@ export function StandardInvoice({historicalAccess=false,userId, demoMode=false,o
  const submit=async()=>{
   if(submitting.current||checkoutIsBlocked())return;
   setError('');setNotice('');
-  if(orderEditId!==null){const ok=onUpdateOrder(orderEditId,cart.map(item=>({...item})),customer==='Consumidor Final'?'':customer,rtn,total);if(!ok){setError('No se pudieron guardar los cambios del pedido. Verifica las existencias disponibles y la sincronización.');return;}setCart([]);setLineAdjustments({});setOrderEditId(null);setSearch('');setNotice('');return;}
+  if(orderEditId!==null){const ok=onUpdateOrder(orderEditId,cart.map(item=>({...item})),normalize(customer)==='consumidor final'?'':customer.trim(),rtn,total);if(!ok){setError('No se pudieron guardar los cambios del pedido. Verifica las existencias disponibles y la sincronización.');return;}setCart([]);setLineAdjustments({});setOrderEditId(null);setSearch('');setNotice('');return;}
   if(!cart.length){setError('Agrega al menos un producto a la factura.');return;}
   const effectiveCredit=editingInvoice?Boolean(editingInvoice.dueDate):!mixedMode&&credit;
   const capturedPayments=editingInvoice||effectiveCredit?undefined:mixedMode?mixed.payments:single.payments;
   if(!editingInvoice&&(!showPaymentModal||(!effectiveCredit&&(mixedMode?mixed.error:single.error)))){setError(mixedMode?mixed.error??'Confirma el cobro.':single.error??'Confirma el cobro.');return;}
   if(editingInvoice?.payments?.length&&toCents(total)!==toCents(editingInvoice.total)){setError('La factura tiene pagos registrados. Para cambiar su total, realiza la devolución o ajuste correspondiente.');return;}
-  if(effectiveCredit&&(!customer.trim()||customer==='Consumidor Final'||!maxDate)){setError('Para venta al crédito, selecciona un cliente y la fecha máxima de pago.');return;}if(maxDate<invoiceDate){setError('La fecha máxima no puede ser anterior a la fecha de factura.');return;}
+  if(effectiveCredit&&(!customer.trim()||normalize(customer)==='consumidor final'||!maxDate||(!editingInvoice&&!invoiceOrderId&&!quoteToInvoice&&!resolveDocumentCustomer(customers.filter(c=>c.active!==false),customer,rtn,customerCode)))){setError('Para venta al crédito, selecciona un cliente y la fecha máxima de pago.');return;}if(maxDate<invoiceDate){setError('La fecha máxima no puede ser anterior a la fecha de factura.');return;}
   if(!invoiceOrderId&&orderEditId===null&&cart.some(p=>p.qty*(p.baseUnitsPerSale??1)>(products.find(x=>x.id===p.id)?.stock??0))){setError('El inventario cambió. Revisa las cantidades antes de guardar.');return;}
   const sold:CartItem[]=cart.map(p=>({...p}));
   const effectiveTerms=effectiveCredit?'Crédito':'Contado';
@@ -167,8 +167,8 @@ export function StandardInvoice({historicalAccess=false,userId, demoMode=false,o
   let record:SaleRecord|false;
   try {
     record=editingInvoice
-      ? await onUpdateInvoice(editingInvoice.id,sold,customer==='Consumidor Final'?'':customer,rtn,details)
-      : await onComplete(sold,customer==='Consumidor Final'?'':customer,effectiveCredit?maxDate:'',rtn,nextInvoice.number,details,nextInvoice.sequence,capturedPayments);
+      ? await onUpdateInvoice(editingInvoice.id,sold,normalize(customer)==='consumidor final'?'':customer.trim(),rtn,details)
+      : await onComplete(sold,normalize(customer)==='consumidor final'?'':customer.trim(),effectiveCredit?maxDate:'',rtn,nextInvoice.number,details,nextInvoice.sequence,capturedPayments);
   }catch{setError('No se confirmó el guardado. Verifica el historial antes de repetir.');return;}
   finally{submitting.current=false;setConfirmingInvoice(false);}
   if(!record){setError('No se confirmó el guardado. Conserva el carrito y verifica sincronización e historial antes de repetir.');return;}
@@ -176,6 +176,10 @@ export function StandardInvoice({historicalAccess=false,userId, demoMode=false,o
   const shouldPrintAfterSave=!editingInvoice;
   setInvoiceOrderId(null);setBatchIds([]);setBatchNumbers([]);onClearOrderBatch?.();setCart([]);setLineAdjustments({});setSearch('');setEditingInvoice(null);setNotice('');
   setNotes('');setIncludeNotes(true);
+  // Clear occasional recipients after confirmation so the next invoice starts anonymous.
+  if(!resolveDocumentCustomer(customers.filter(c=>c.active!==false),customer,rtn,customerCode)){
+   setCustomerCode('');setCustomer('Consumidor Final');setCustomerSearch('Consumidor Final');setCustomerPickerOpen(false);setRtn('');setCustomerAddress('');setCustomerPhone('');
+  }
   if(attempt){
    // A confirmed invoice is not a failed sale if marker cleanup fails.
    // Preserve the block; the saved document may still be printed.
@@ -211,11 +215,12 @@ export function StandardInvoice({historicalAccess=false,userId, demoMode=false,o
      query={customerSearch}
      open={customerPickerOpen}
      onOpenChange={setCustomerPickerOpen}
-     onQueryChange={value=>{setCustomerCode('');setCustomerSearch(value);setCustomer('');setRtn('');setCustomerAddress('');setCustomerPhone('');}}
+     onQueryChange={value=>{setCustomerCode('');setCustomerSearch(value);setCustomer(value);setRtn('');setCustomerAddress('');setCustomerPhone('');}}
      onSelect={selectedCustomer=>{setCustomerCode(selectedCustomer?.code??'');setCustomer(selectedCustomer?.name??'Consumidor Final');setCustomerSearch(selectedCustomer?.name??'Consumidor Final');setRtn(selectedCustomer?.rtn??'');setCustomerAddress(selectedCustomer?.address??'');setCustomerPhone(selectedCustomer?.phone??'');}}
+     onUseUnregistered={batchActive?undefined:name=>{setCustomerCode('');setCustomer(name);setCustomerSearch(name);}}
      onRegisterNew={batchActive?undefined:()=>{setNewCustomer(true);setError('');}}
      includeConsumerFinal
-     placeholder="Buscar cliente por nombre, código o RTN">
+     placeholder="Buscar cliente o escribir nombre para la factura">
      <div className="invoice-payment-inline"><label className="field-label" htmlFor="standard-invoice-payment">Forma de pago</label><select id="standard-invoice-payment" value={payment} onChange={e=>setPayment(e.target.value)}>{paymentMethods.map(m=><option key={m.id} value={m.name}>{m.name}</option>)}</select></div>
     </CustomerSearchInput>
    </div>

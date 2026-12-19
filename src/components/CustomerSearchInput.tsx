@@ -10,6 +10,7 @@ type Props = {
  onOpenChange: (open:boolean)=>void;
  onSelect: (customer:Customer|null)=>void;
  onRegisterNew?: ()=>void;
+ onUseUnregistered?: (name:string)=>void;
  disabled?: boolean;
  id: string;
  placeholder?: string;
@@ -20,7 +21,7 @@ type Props = {
 
 const normalize=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es').replace(/[^a-z0-9]/g,'');
 
-export function CustomerSearchInput({customers,query,onQueryChange,open,onOpenChange,onSelect,onRegisterNew,id,placeholder='Buscar por nombre, código o RTN',includeConsumerFinal=false,disabled=false,label,children}:Props){
+export function CustomerSearchInput({customers,query,onQueryChange,open,onOpenChange,onSelect,onRegisterNew,onUseUnregistered,id,placeholder='Buscar por nombre, código o RTN',includeConsumerFinal=false,disabled=false,label,children}:Props){
  const matches=useMemo(()=>{
   const needle=normalize(query);
   return customers.filter(customer=>customer.active!==false)
@@ -28,6 +29,7 @@ export function CustomerSearchInput({customers,query,onQueryChange,open,onOpenCh
    .slice(0,8);
  },[customers,query]);
  const showConsumerFinal=includeConsumerFinal&&(!normalize(query)||normalize('Consumidor Final').includes(normalize(query))||normalize(query).includes(normalize('Consumidor Final')));
+ const occasionalName=onUseUnregistered&&query.trim()&&normalize(query)!==normalize('Consumidor Final')&&!matches.some(customer=>normalize(customer.name)===normalize(query))?query.trim():'';
  return <div className="invoice-customer-select-row customer-search-row">
   <div className="customer-search-picker">
    {label&&<label className="field-label" htmlFor={id}>{label}</label>}
@@ -35,7 +37,7 @@ export function CustomerSearchInput({customers,query,onQueryChange,open,onOpenCh
     <Search size={17}/>
     <input id={id} type="text" autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={id+'-results'} value={query} placeholder={placeholder} disabled={disabled}
      onFocus={()=>onOpenChange(true)} onBlur={()=>onOpenChange(false)} onChange={event=>{onQueryChange(event.target.value);onOpenChange(true);}}
-     onKeyDown={event=>{if(event.key==='Escape')onOpenChange(false);if(event.key==='Enter'&&open&&!onRegisterNew&&matches.length===1){event.preventDefault();onSelect(matches[0]);onOpenChange(false);}}}/>
+     onKeyDown={event=>{if(event.key==='Escape')onOpenChange(false);if(event.key==='Enter'&&open){if(occasionalName&&onUseUnregistered){event.preventDefault();onUseUnregistered(occasionalName);onOpenChange(false);}else if(!onRegisterNew&&matches.length===1){event.preventDefault();onSelect(matches[0]);onOpenChange(false);}}}}/>
    </div>
    {open&&<div id={id+'-results'} className="customer-search-results" role="listbox" aria-label="Clientes encontrados">
     {showConsumerFinal&&<button type="button" role="option" aria-selected={normalize(query)===normalize('Consumidor Final')} className="customer-search-option" onMouseDown={event=>event.preventDefault()} onClick={()=>{onSelect(null);onOpenChange(false);}}>
@@ -45,7 +47,10 @@ export function CustomerSearchInput({customers,query,onQueryChange,open,onOpenCh
      <strong>{customer.name}</strong>
      <small>{[customer.code?'Código: '+customer.code:'',customer.rtn?'RTN: '+customer.rtn:''].filter(Boolean).join(' · ')||'Cliente registrado'}</small>
     </button>)}
-    {!showConsumerFinal&&matches.length===0&&<div className="customer-search-empty">{onRegisterNew?'No se encontraron clientes. Puedes registrar uno nuevo.':'No se encontraron clientes activos.'}</div>}
+    {occasionalName&&onUseUnregistered&&<button type="button" role="option" aria-selected={false} className="customer-search-option" onMouseDown={event=>event.preventDefault()} onClick={()=>{onUseUnregistered(occasionalName);onOpenChange(false);}}>
+     <strong>Usar nombre sin registrar</strong><small>{occasionalName} · Solo en esta factura</small>
+    </button>}
+    {!occasionalName&&!showConsumerFinal&&matches.length===0&&<div className="customer-search-empty">{onRegisterNew?'No se encontraron clientes. Puedes registrar uno nuevo.':'No se encontraron clientes activos.'}</div>}
    </div>}
   </div>
   {onRegisterNew&&<button className="icon-btn register-customer-icon" type="button" aria-label="Registrar nuevo cliente" title="Registrar nuevo cliente" onMouseDown={event=>event.preventDefault()} onClick={()=>{onOpenChange(false);onRegisterNew();}}><UserPlus size={17}/></button>}

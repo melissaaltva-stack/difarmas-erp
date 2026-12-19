@@ -243,7 +243,71 @@ test('rejected simulated POS keeps cart and does not print',async({page})=>{
 });
 
 test.describe('operational POS synthetic acceptance',()=>{
- test('POS and standard invoices advance one counter across reloads',async({page})=>{
+ for(const kind of ['pos','standard']){
+  test('occasional customer name is saved and printed without registration in '+kind,async({page})=>{
+   const registered={id:9301,name:'Cliente habitual de prueba',code:'CI-9301',phone:'00000000',rtn:'08011990000001',active:true,notes:''};
+   const fixture=structuredClone({...empty,settings:printSettings,customers:[registered]});
+   const backend=await setup(page,{fixture,persistFixture:true});backend.release();
+   const standard=kind==='standard',name='María José & Asociados',rtn='08011990000002';
+   await openPos(page);
+   await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+   if(standard)await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',false);
+   const input=page.getByRole('combobox',{name:'Cliente',exact:true});
+   const tax=standard?page.locator('#standard-invoice-rtn'):page.getByLabel('RTN (opcional)',{exact:true});
+   await input.fill(registered.name);
+   await page.getByRole('option').filter({hasText:registered.name}).click();
+   await expect(tax).toHaveValue(registered.rtn);
+   await input.fill('  '+name+'  ');
+   await expect(tax).toHaveValue('');
+   const useName=page.getByRole('option',{name:/Usar nombre sin registrar/});
+   await expect(useName).toBeVisible();
+   // Direct typing suffices in standard; the POS explicit choice is also supported.
+   if(!standard)await useName.click();
+   await tax.fill(rtn);
+   if(standard){
+    await page.getByRole('textbox',{name:'Buscar producto',exact:true}).fill(product.code);
+    await page.locator('.invoice-product-add').filter({hasText:product.name}).click();
+    await page.getByRole('button',{name:'Imprimir factura',exact:true}).click();
+    const dialog=page.getByRole('dialog',{name:'Cobro y emisión de factura'});
+    await dialog.getByRole('combobox',{name:/Forma de pago/}).selectOption('Efectivo');
+    await dialog.getByRole('spinbutton',{name:'Monto recibido',exact:true}).fill('23');
+    await dialog.getByLabel('Formato de impresión de factura estándar').selectOption('carta');
+    await dialog.getByRole('button',{name:'Confirmar cobro',exact:true}).click();
+   }else await checkout(page,{beforeConfirm:async()=>{await page.getByRole('dialog',{name:'Cobro y emisión de factura'}).getByLabel('Formato de factura').selectOption('ticket');}});
+   await expect.poll(()=>fixture.sales.length).toBe(1);
+   await expect.poll(()=>page.evaluate(()=>window.__auditPrints)).toBe(1);
+   expect(fixture.sales[0].customer).toBe(name);
+   expect(fixture.sales[0].customerRtn).toBe(rtn);
+   expect(fixture.customers).toEqual([registered]);
+   expect(backend.patches.every(patch=>!('customers' in patch))).toBe(true);
+   let printed=page.locator('iframe[data-print-called="yes"]').last().contentFrame();
+   await expect(printed.locator('[data-layout-id="customer"]')).toContainText(name);
+   await expect(printed.locator('[data-layout-id="customerRtn"]')).toContainText(rtn);
+   if(!standard){
+    await expect(page.getByRole('heading',{name:'Factura lista'})).toBeVisible();
+    await page.getByRole('button',{name:'Cerrar ventana de cobro',exact:true}).click();
+   }
+   if(standard)await expect(input).toHaveValue('Consumidor Final');
+   else await expect(input).toHaveValue('');
+   await expect(tax).toHaveValue('');
+   await page.getByRole('button',{name:/Historial de documentos/}).click();
+   const history=page.getByRole('dialog',{name:'Historial de documentos',exact:true});
+   await history.getByRole('button',{name:'Todo el historial',exact:true}).click();
+   const row=history.locator('tbody tr').filter({hasText:fixture.sales[0].invoiceNumber});
+   await expect(row).toContainText(name);
+   await row.getByRole('button',{name:'Ver detalle',exact:true}).click();
+   await history.getByLabel('Formato de reimpresión de factura').selectOption(standard?'ticket':'carta');
+   await history.getByRole('button',{name:'Reimprimir factura',exact:true}).click();
+   await expect.poll(()=>page.evaluate(()=>window.__auditPrints)).toBe(2);
+   printed=page.locator('iframe[data-print-called="yes"]').last().contentFrame();
+   await expect(printed.locator('[data-layout-id="customer"]')).toContainText(name);
+   await expect(printed.locator('[data-layout-id="customerRtn"]')).toContainText(rtn);
+   expect(backend.commits()).toBe(1);
+   expect(backend.invoiceNumberRequests).toEqual([kind]);
+   expect(fixture.customers).toEqual([registered]);
+  });
+ }
+  test('POS and standard invoices advance one counter across reloads',async({page})=>{
   const fixture=structuredClone({...empty,settings:printSettings});
   const backend=await setup(page,{fixture,persistFixture:true});backend.release();
   for(const [i,kind] of ['pos','standard','pos'].entries()){

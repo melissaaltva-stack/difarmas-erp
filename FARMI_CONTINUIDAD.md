@@ -1,3 +1,11 @@
+## Testing · Nombre de cliente ocasional en facturas (19 diciembre 2026)
+
+- Rama feat/qa-farmi-81-revalidation. En Facturación estándar, escribir el nombre en Cliente lo guarda en el documento, aunque no se elija un registro; se añade la opción Usar nombre sin registrar. En Ventas/POS se hace visible esa opción y se cierra el selector al salir. No crea clientes automáticamente. El RTN se puede escribir en el campo existente. El nombre ocasional se limpia tras confirmar la factura estándar, y se conserva en el historial para reimpresión. Para el crédito nuevo estándar se conserva la selección de un cliente registrado; no se alteran los contratos de guardado, correlativos, inventario, impuestos ni permisos. Pruebas de navegador con nombres acentuados y RTN ficticio, cambio desde un cliente registrado, impresión ticket/carta, reimpresión y ausencia de escritura de clientes. Pendiente CI y preview. Producción intacta.
+
+- Base anterior dfe10e04: preview READY y base Farmi-testing verificada; build 50551916895 (694 pruebas), seguridad PostgreSQL 50551916971 (incluido correlativo compartido bajo concurrencia), navegador 50551916919 (136 aprobadas y 16 omitidas en la suite general), integración selectiva 50551916879 y rendimiento 50551916866 completaron success.
+
+---
+
 ## Testing · Correlativo compartido de Ventas y Facturación (19 diciembre 2026)
 
 - Rama feat/qa-farmi-81-revalidation. La función instalada elegía una serie fija de diez dígitos para estándar. Se usa la configuración de factura y el registro común por serie para ambos módulos. El tipo sigue determinando permisos. El siguiente contador se valida al guardar con la revisión y el bloqueo compartido. En modo local se consulta el historial de ambos módulos.
