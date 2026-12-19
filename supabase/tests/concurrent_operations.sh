@@ -75,7 +75,7 @@ SQL
 
 if [[ "$db" == farmi_unified ]]; then
  sql <<'SQL'
-do $
+do $check$
 declare k text;
 begin
  if (select count(*) from private.farmi_invoice_registry where invoice_number='qa-race-00000017')<>1 then
@@ -88,7 +88,7 @@ begin
    raise exception 'Both modules must see the winner and advance exactly once';
   end if;
  end loop;
-end $;
+end $check$;
 SQL
  echo "POS and standard race: one issued number, next candidate shared"
  exit 0
