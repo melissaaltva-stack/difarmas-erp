@@ -1,3 +1,5 @@
+import { invoiceSequence as getInvoiceSequence } from '../services/invoiceSequence';
+import { validateFiscalAuthorization } from '../services/fiscalService';
 import {prepareOrderBatch,orderCustomerIdentity} from '../services/orderBatch';
 import {validEstimatedMargin} from '../services/breakEven';
 import {normalizeProductLocations,appendPhysicalLocation} from '../services/productLocations';
@@ -777,7 +779,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       setAccountingEntries(nextEntries);
     });
   };
-  const recordSale=async(sold:CartItem[],customer='',dueDate='',customerRtn='',invoiceNumber='',invoiceDetails?:StandardInvoiceDetails,posSequence?:number,payments?:SalePayment[],posReceipt?:PosReceiptDetails):Promise<SaleRecord|false>=>{
+  const recordSale=async(sold:CartItem[],customer='',dueDate='',customerRtn='',invoiceNumber='',invoiceDetails?:StandardInvoiceDetails,invoiceSequence?:number,payments?:SalePayment[],posReceipt?:PosReceiptDetails):Promise<SaleRecord|false>=>{
     if (!canWriteSnapshotNow() || saleInProgress.current) return false;
     if (!sold.length || sold.some(item => !Number.isInteger(item.qty) || item.qty <= 0 || !validBaseMultiplier(item.baseUnitsPerSale))) return false;
     const mixedPayments=payments===undefined?undefined:validateStoredMixedPayment(payments,settings.paymentMethods??defaultPosPaymentMethods,invoiceDetails?invoiceDetails.lines.reduce((sum,line)=>sum+line.lineTotal,0):sold.reduce((sum,item)=>sum+item.price*item.qty,0));
@@ -789,8 +791,14 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       numberingInProgress.current=true;
       try{
         const candidate=await getCentralInvoiceNumber(invoiceDetails?'standard':'pos');
+        const expected=getInvoiceSequence(settings);
+        const rangeError=validateFiscalAuthorization(settings.billingInfo,candidate.sequence,settings.rtn);
+        if(rangeError||expected.error||candidate.sequence<expected.sequence||candidate.sequence>99999999||
+          candidate.number!==expected.number.slice(0,-8)+String(candidate.sequence).padStart(8,'0')){
+          throw new Error(rangeError||expected.error||'La serie central de facturas cambió. Recarga y revisa la configuración.');
+        }
         invoiceNumber=candidate.number;
-        if(!invoiceDetails)posSequence=candidate.sequence;
+        invoiceSequence=candidate.sequence;
       }catch(error){
         setSyncError(error instanceof Error?error.message:'No se pudo obtener el correlativo central.');
         return false;
@@ -857,14 +865,14 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     const nextSales=[...sales,sale];
     const nextReceivables=saleIsCredit?[...receivables,createReceivableFromSale(sale,customer,dueDate)]:receivables;
     let nextSettings=settings;
-    if(posSequence!==undefined){
-      if(!Number.isSafeInteger(posSequence)||posSequence<1||posSequence>=Number.MAX_SAFE_INTEGER)return false;
+    if(invoiceSequence!==undefined){
+      if(!Number.isSafeInteger(invoiceSequence)||invoiceSequence<1||invoiceSequence>=Number.MAX_SAFE_INTEGER)return false;
       const numbering=settings.documentNumbering??{factura:{prefix:'FAC-',nextNumber:1},orden_compra:{prefix:'OC-',nextNumber:1},nota_debito:{prefix:'ND-',nextNumber:1},nota_credito:{prefix:'NC-',nextNumber:1},orden_entrega:{prefix:'OE-',nextNumber:1}};
-      if(!numbering||posSequence<(numbering.factura?.nextNumber??1))return false;
-      nextSettings={...settings,documentNumbering:{...numbering,factura:{...numbering.factura,prefix:numbering.factura?.prefix??'FAC-',nextNumber:posSequence+1}}};
+      if(!numbering||invoiceSequence<(numbering.factura?.nextNumber??1))return false;
+      nextSettings={...settings,documentNumbering:{...numbering,factura:{...numbering.factura,prefix:numbering.factura?.prefix??'FAC-',nextNumber:invoiceSequence+1}}};
     }
     const next={...snapshot,products:nextProducts,inventoryMovements:nextMovements,inventoryLots:nextLots,lotKardex:nextKardex,orders:nextOrders,sales:nextSales,receivables:nextReceivables,settings:nextSettings};
-    const ok=await confirmSaleSnapshot(next,()=>{setProducts(nextProducts);setInventoryMovements(nextMovements);setInventoryLots(nextLots);setLotKardex(nextKardex);setOrders(nextOrders);setSales(nextSales);setReceivables(nextReceivables);setSettings(nextSettings);},()=>!invoiceDetails&&posSequence!==undefined?savePosSaleDelta(userId,next,sale,posSequence):saveErpSnapshot(userId,next));
+    const ok=await confirmSaleSnapshot(next,()=>{setProducts(nextProducts);setInventoryMovements(nextMovements);setInventoryLots(nextLots);setLotKardex(nextKardex);setOrders(nextOrders);setSales(nextSales);setReceivables(nextReceivables);setSettings(nextSettings);},()=>!invoiceDetails&&invoiceSequence!==undefined?savePosSaleDelta(userId,next,sale,invoiceSequence):saveErpSnapshot(userId,next));
     return ok?sale:false;
   };
 

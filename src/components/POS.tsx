@@ -1,3 +1,4 @@
+import { sharedInventoryEnabled } from '../services/remoteErpState';
 import {publishFloatingFeedback} from '../services/floatingAlerts';
 import {resolveDocumentCustomer} from '../services/customerDocumentCode';
 import {CustomerCodeField} from './CustomerCodeField';
@@ -26,7 +27,7 @@ const ReceivablesModule=lazy(()=>import('./FinancialModules').then(m=>({default:
 import { ExpiryRecommendations } from './ExpiryRecommendations';
 import { getExpiryAlert } from '../services/expiryAlertService';
 import { localDateKey } from '../utils/dates';
-import { normalizeFiscalCode, validateFiscalAuthorization } from '../services/fiscalService';
+import { invoiceSequence as getInvoiceSequence } from '../services/invoiceSequence';
 import { nextCustomerCode } from '../services/customerCodeService';
 import './pos-missing-product.css';
 
@@ -68,7 +69,7 @@ const readPosDrafts=(key:string,fallback:{cart:CartItem[];saleType:'minorista'|'
 };
 
 
-export function POS({historicalAccess=false,orders,products,fefoProductIds=[],customers,cart,setCart,saleType,setSaleType,payment,setPayment,search,setSearch,onComplete,settings,onRecordMissingProduct,sales,saleAdjustments,onRecordAdjustment,onCreateCustomer,onSaveOrder,receivables,setReceivables,transactions,setTransactions,saveFinance,remoteReady,syncStatus,canAccessReceivables,onOpenCashClosure,onOpenCashMovements,demoMode=false,userId='session'}:{historicalAccess?:boolean;orders:OrderRecord[];products:Product[];fefoProductIds?:number[];customers:Customer[];cart:CartItem[];setCart:(c:CartItem[]|((current:CartItem[])=>CartItem[]))=>void;saleType:'minorista'|'mayorista';setSaleType:(v:'minorista'|'mayorista')=>void;payment:string;setPayment:(v:string)=>void;search:string;setSearch:(v:string)=>void;onComplete:(sold:CartItem[],customer?:string,dueDate?:string,customerRtn?:string,invoiceNumber?:string,details?:undefined,posSequence?:number,payments?:SalePayment[],posReceipt?:PosReceiptDetails)=>Promise<SaleRecord|false>;settings:ErpSettings;onRecordMissingProduct:(request:{name:string;presentation:string;quantity:number;notes:string})=>boolean;sales:SaleRecord[];saleAdjustments:SaleAdjustmentRecord[];onRecordAdjustment:(record:SaleAdjustmentRecord)=>Promise<boolean>;onCreateCustomer:(customer:Customer)=>void;onSaveOrder:(items:CartItem[],customer:string,customerRtn:string,total:number,details:OrderPrintDetails)=>Promise<OrderRecord|null>;receivables:Receivable[];setReceivables:Dispatch<SetStateAction<Receivable[]>>;transactions:PaymentTransaction[];setTransactions:Dispatch<SetStateAction<PaymentTransaction[]>>;saveFinance:SaveFinance;remoteReady:boolean;syncStatus:'loading'|'saving'|'synced'|'error';canAccessReceivables:boolean;onOpenCashClosure?:()=>void;onOpenCashMovements?:()=>void;demoMode?:boolean;userId?:string}) {
+export function POS({historicalAccess=false,orders,products,fefoProductIds=[],customers,cart,setCart,saleType,setSaleType,payment,setPayment,search,setSearch,onComplete,settings,onRecordMissingProduct,sales,saleAdjustments,onRecordAdjustment,onCreateCustomer,onSaveOrder,receivables,setReceivables,transactions,setTransactions,saveFinance,remoteReady,syncStatus,canAccessReceivables,onOpenCashClosure,onOpenCashMovements,demoMode=false,userId='session'}:{historicalAccess?:boolean;orders:OrderRecord[];products:Product[];fefoProductIds?:number[];customers:Customer[];cart:CartItem[];setCart:(c:CartItem[]|((current:CartItem[])=>CartItem[]))=>void;saleType:'minorista'|'mayorista';setSaleType:(v:'minorista'|'mayorista')=>void;payment:string;setPayment:(v:string)=>void;search:string;setSearch:(v:string)=>void;onComplete:(sold:CartItem[],customer?:string,dueDate?:string,customerRtn?:string,invoiceNumber?:string,details?:undefined,invoiceSequence?:number,payments?:SalePayment[],posReceipt?:PosReceiptDetails)=>Promise<SaleRecord|false>;settings:ErpSettings;onRecordMissingProduct:(request:{name:string;presentation:string;quantity:number;notes:string})=>boolean;sales:SaleRecord[];saleAdjustments:SaleAdjustmentRecord[];onRecordAdjustment:(record:SaleAdjustmentRecord)=>Promise<boolean>;onCreateCustomer:(customer:Customer)=>void;onSaveOrder:(items:CartItem[],customer:string,customerRtn:string,total:number,details:OrderPrintDetails)=>Promise<OrderRecord|null>;receivables:Receivable[];setReceivables:Dispatch<SetStateAction<Receivable[]>>;transactions:PaymentTransaction[];setTransactions:Dispatch<SetStateAction<PaymentTransaction[]>>;saveFinance:SaveFinance;remoteReady:boolean;syncStatus:'loading'|'saving'|'synced'|'error';canAccessReceivables:boolean;onOpenCashClosure?:()=>void;onOpenCashMovements?:()=>void;demoMode?:boolean;userId?:string}) {
 
   const draftStorageKey='farmi_pos_drafts_'+userId;
   const checkoutGuardKey='farmi_pos_pending_checkout_'+userId;
@@ -386,20 +387,9 @@ export function POS({historicalAccess=false,orders,products,fefoProductIds=[],cu
     if(!mixedMode&&!isCredit&&(!amountReceived.trim()||!Number.isFinite(received)||toCents(received)<toCents(total))){setError('Ingresa un monto recibido igual o mayor al total de la venta.');return;}
     const requestedByProduct=new Map<number,number>();cart.forEach(item=>requestedByProduct.set(item.id,(requestedByProduct.get(item.id)??0)+item.qty*(item.baseUnitsPerSale??1)));
     if([...requestedByProduct.entries()].some(([id,qty])=>qty>(currentProducts.get(id)?.stock??0))){setError('El carrito supera el stock disponible. Actualiza las cantidades.');return;}
-    const numbering=settings.documentNumbering??{factura:{prefix:'FAC-',nextNumber:1},orden_compra:{prefix:'OC-',nextNumber:1},nota_debito:{prefix:'ND-',nextNumber:1},nota_credito:{prefix:'NC-',nextNumber:1},orden_entrega:{prefix:'OE-',nextNumber:1}};
-    const storedInvoiceSequence=Math.max(1,numbering.factura?.nextNumber??1);
-    const fiscal=settings.billingInfo;
-    const firstAuthorizedNumber=Number(normalizeFiscalCode(fiscal?.authorizedRangeStart));
-    const hasAuthorizedStart=Number.isSafeInteger(firstAuthorizedNumber)&&firstAuthorizedNumber>0;
-    const invoiceSequence=fiscal?.cai?.trim()&&hasAuthorizedStart
-      ? Math.max(storedInvoiceSequence,firstAuthorizedNumber)
-      : storedInvoiceSequence;
-    const fiscalError=validateFiscalAuthorization(fiscal,invoiceSequence,settings.rtn);
+    const {number:invoiceNumber,sequence:invoiceSequence,error:fiscalError}=getInvoiceSequence(settings, !demoMode&&sharedInventoryEnabled()?[]:sales);
     if(fiscalError){setError(fiscalError);return;}
-    const fiscalConfigured=Boolean(fiscal?.cai?.trim());
-    const invoiceNumber=fiscalConfigured
-      ? `${fiscal?.invoiceSeries?.trim()??''}${String(invoiceSequence).padStart(8,'0')}`
-      : `${numbering.factura?.prefix??'FAC-'}${String(invoiceSequence).padStart(8,'0')}`;
+    const fiscalConfigured=Boolean(settings.billingInfo?.cai?.trim());
     const customerName=customer.trim()||'Consumidor final';
     const attempt={draftId:activeDraftId,attemptId:crypto.randomUUID()};
     try{

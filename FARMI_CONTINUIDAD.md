@@ -1,3 +1,10 @@
+## Testing · Correlativo compartido de Ventas y Facturación (19 diciembre 2026)
+
+- Rama feat/qa-farmi-81-revalidation. La función instalada elegía una serie fija de diez dígitos para estándar. Se usa la configuración de factura y el registro común por serie para ambos módulos. El tipo sigue determinando permisos. El siguiente contador se valida al guardar con la revisión y el bloqueo compartido. En modo local se consulta el historial de ambos módulos.
+- Cambio exclusivo de Farmi-testing en supabase/operations/testing_unified_invoice_sequence.sql. No renumerar registros, activar SAR ni promover a Producción. Base previa de Testing con 34 números registrados y sin CAI. Recargar pestañas antiguas tras desplegar. Validación prevista con PostgreSQL desechable, pruebas unitarias y recorrido POS → estándar → POS. Pendiente comprobar resultados y preview. No se acredita emisión fiscal oficial ni prueba física en dos equipos.
+
+---
+
 ## Pérdidas — diseño compacto alineado con Farmi (15 diciembre 2026)
 
 - Usuario solicita mejorar página según captura del preview da5972b. Se sustituye barra heredada por FarmiFilterBar y FarmiFilterField, icono de limpiar, búsqueda separada alineada con exportaciones, cuatro indicadores compactos, tabla estándar con columnas ajustadas y estado vacío discreto. Aviso de simulación visible y compacto; formulario con búsqueda y selector de ancho completo. CSS exclusivamente acotado a la página y diálogo; tokens comunes de Farmi para ambos temas. Tabla de escritorio sin ancho mínimo heredado; móvil contiene desplazamiento en la tabla. Prueba de diseño sintética comprueba alineación, altura, filtros, no desbordamiento y capturas desktop/móvil. Pendiente validación CI y preview. No se altera lógica de baja, persistencia, permisos, bases ni producción.

@@ -107,7 +107,8 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
    const kind=route.request().postDataJSON().p_kind;
    invoiceNumberRequests.push(kind);
    if(exhaustInvoiceRange)return json({code:'22023',message:'Invoice range exhausted',details:null,hint:null},400);
-   return json({number:'FAC-00000001',sequence:1,kind});
+   const sequence=fixture.settings?.documentNumbering?.factura?.nextNumber??1;
+   return json({number:'FAC-'+String(sequence).padStart(8,'0'),sequence,kind});
   }
   if(['/rest/v1/rpc/farmi_shared_inventory_commit','/rest/v1/rpc/farmi_save_catalog_delta','/rest/v1/rpc/farmi_save_purchase_delta','/rest/v1/rpc/farmi_save_shared_product_delta','/rest/v1/rpc/farmi_save_pos_sale_delta','/rest/v1/rpc/farmi_candidate_purchase_incremental'].includes(url.pathname)){
    const body=route.request().postDataJSON();
@@ -133,7 +134,9 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
     patch={products:next,...(body.p_movement?{inventoryMovements:[body.p_movement]}:{})};
    }else if(url.pathname.endsWith('_pos_sale_delta')){
     if(!body.p_sale||!Array.isArray(body.p_movements)||body.p_patch||body.p_changed_products)return json({code:'22023',message:'Invalid POS delta'},400);
-    patch={sales:[...(fixture.sales??[]),body.p_sale],inventoryMovements:[...(fixture.inventoryMovements??[]),...body.p_movements],products:fixture.products.map(p=>{const movement=body.p_movements.find(m=>m.productId===p.id);return movement?{...p,stock:movement.stockAfter}:p;})};
+    const numbering=fixture.settings?.documentNumbering??{};
+    const nextNumber=Number(body.p_sale.invoiceNumber.slice(-8))+1;
+    patch={settings:{...fixture.settings,documentNumbering:{...numbering,factura:{prefix:'FAC-',nextNumber}}},sales:[...(fixture.sales??[]),body.p_sale],inventoryMovements:[...(fixture.inventoryMovements??[]),...body.p_movements],products:fixture.products.map(p=>{const movement=body.p_movements.find(m=>m.productId===p.id);return movement?{...p,stock:movement.stockAfter}:p;})};
    }else if(Array.isArray(body.p_changed_products)){
     patch={...patch,products:fixture.products.map(p=>body.p_changed_products.find(next=>next.id===p.id)??p)};
    }
@@ -240,6 +243,32 @@ test('rejected simulated POS keeps cart and does not print',async({page})=>{
 });
 
 test.describe('operational POS synthetic acceptance',()=>{
+ test('POS and standard invoices advance one counter across reloads',async({page})=>{
+  const fixture=structuredClone({...empty,settings:printSettings});
+  const backend=await setup(page,{fixture,persistFixture:true});backend.release();
+  for(const [i,kind] of ['pos','standard','pos'].entries()){
+   await openPos(page);
+   await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+   if(kind==='pos')await checkout(page);
+   else{
+    await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',false);
+    await page.getByRole('textbox',{name:'Buscar producto',exact:true}).fill(product.code);
+    await page.locator('.invoice-product-add').filter({hasText:product.name}).click();
+    await page.getByRole('button',{name:'Imprimir factura',exact:true}).click();
+    const dialog=page.getByRole('dialog',{name:'Cobro y emisión de factura'});
+    await dialog.getByRole('combobox',{name:/Forma de pago/}).selectOption('Efectivo');
+    await dialog.getByRole('spinbutton',{name:'Monto recibido',exact:true}).fill('23');
+    await dialog.getByRole('button',{name:'Confirmar cobro',exact:true}).click();
+   }
+   await expect.poll(()=>fixture.sales.length).toBe(i+1);
+   await expect.poll(()=>page.evaluate(()=>window.__auditPrints)).toBeGreaterThan(0);
+   expect(fixture.settings.documentNumbering.factura.nextNumber).toBe(i+2);
+  }
+  expect(backend.invoiceNumberRequests).toEqual(['pos','standard','pos']);
+  expect(fixture.sales.map(s=>s.invoiceNumber)).toEqual(['FAC-00000001','FAC-00000002','FAC-00000003']);
+  expect(fixture.products[0].stock).toBe(2);
+  expect(fixture.inventoryMovements).toHaveLength(3);
+ });
  test('O01 O03 confirms once after double activation and records checkout stages',async({page})=>{
   const fixture=structuredClone({...empty,settings:printSettings});
   const backend=await setup(page,{fixture,persistFixture:true});

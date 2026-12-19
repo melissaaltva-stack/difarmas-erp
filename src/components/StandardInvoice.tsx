@@ -1,3 +1,4 @@
+import { invoiceSequence } from '../services/invoiceSequence';
 import {prepareOrderBatch} from '../services/orderBatch';
 import {publishFloatingFeedback} from '../services/floatingAlerts';
 import {createPosHistoryReader} from '../services/posHistoryPage';
@@ -33,11 +34,10 @@ export function buildInvoicePrintHtml(invoice:SaleRecord,settings:ErpSettings,pr
 }
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
 const normalize=(v:string)=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().trim();
-const nextInvoiceNumber=(numbers:string[])=>{const highest=numbers.reduce((max,value)=>{const match=value.trim().match(/(\d{10})$/);const sequence=match?Number(match[1]):0;return Number.isSafeInteger(sequence)?Math.max(max,sequence):max;},100002036);return `001-001-${String(highest+1).padStart(10,'0')}`;};
 const formatExpiry=(value:string)=>{const match=value.match(/^(\d{4})-(\d{2})-(\d{2})$/);return match?`${match[3]}/${match[2]}/${match[1]}`:value;};
 
 const DocumentHistory=lazy(()=>import('./DocumentHistory').then(m=>({default:m.DocumentHistory})));
-export function StandardInvoice({historicalAccess=false,userId, demoMode=false,orders,products,customers,sales,settings,payment,setPayment,onComplete,onUpdateInvoice,onCreateCustomer,onSaveOrder,onUpdateOrder,orderBatchIds,onClearOrderBatch,onClearInvoiceSource,orderToInvoice,orderToEdit,quoteToInvoice,canAccessReceivables=false,receivables=[],setReceivables,transactions=[],setTransactions,saveFinance,remoteReady=false,syncStatus='loading'}:{historicalAccess?:boolean;userId:string;demoMode?:boolean;orders:OrderRecord[];canAccessReceivables?:boolean;receivables?:Receivable[];setReceivables?:Dispatch<SetStateAction<Receivable[]>>;transactions?:PaymentTransaction[];setTransactions?:Dispatch<SetStateAction<PaymentTransaction[]>>;saveFinance?:SaveFinance;remoteReady?:boolean;syncStatus?:'loading'|'saving'|'synced'|'error';products:Product[];customers:Customer[];sales:SaleRecord[];settings:ErpSettings;payment:string;setPayment:(v:string)=>void;onComplete:(sold:CartItem[],customer?:string,dueDate?:string,customerRtn?:string,invoiceNumber?:string,details?:StandardInvoiceDetails,posSequence?:number,payments?:SalePayment[])=>Promise<SaleRecord|false>;onUpdateInvoice:(invoiceId:number,sold:CartItem[],customer:string,customerRtn:string,details?:StandardInvoiceDetails)=>Promise<SaleRecord|false>;onCreateCustomer:(customer:Customer)=>void;onSaveOrder:(items:CartItem[],customer:string,rtn:string,total:number)=>boolean;onUpdateOrder:(id:number,items:CartItem[],customer:string,rtn:string,total:number)=>boolean;orderBatchIds?:number[];onClearOrderBatch?:()=>void;onClearInvoiceSource?:()=>void;orderToInvoice?:OrderRecord;orderToEdit?:OrderRecord;quoteToInvoice?:QuoteRecord}) {
+export function StandardInvoice({historicalAccess=false,userId, demoMode=false,orders,products,customers,sales,settings,payment,setPayment,onComplete,onUpdateInvoice,onCreateCustomer,onSaveOrder,onUpdateOrder,orderBatchIds,onClearOrderBatch,onClearInvoiceSource,orderToInvoice,orderToEdit,quoteToInvoice,canAccessReceivables=false,receivables=[],setReceivables,transactions=[],setTransactions,saveFinance,remoteReady=false,syncStatus='loading'}:{historicalAccess?:boolean;userId:string;demoMode?:boolean;orders:OrderRecord[];canAccessReceivables?:boolean;receivables?:Receivable[];setReceivables?:Dispatch<SetStateAction<Receivable[]>>;transactions?:PaymentTransaction[];setTransactions?:Dispatch<SetStateAction<PaymentTransaction[]>>;saveFinance?:SaveFinance;remoteReady?:boolean;syncStatus?:'loading'|'saving'|'synced'|'error';products:Product[];customers:Customer[];sales:SaleRecord[];settings:ErpSettings;payment:string;setPayment:(v:string)=>void;onComplete:(sold:CartItem[],customer?:string,dueDate?:string,customerRtn?:string,invoiceNumber?:string,details?:StandardInvoiceDetails,invoiceSequence?:number,payments?:SalePayment[])=>Promise<SaleRecord|false>;onUpdateInvoice:(invoiceId:number,sold:CartItem[],customer:string,customerRtn:string,details?:StandardInvoiceDetails)=>Promise<SaleRecord|false>;onCreateCustomer:(customer:Customer)=>void;onSaveOrder:(items:CartItem[],customer:string,rtn:string,total:number)=>boolean;onUpdateOrder:(id:number,items:CartItem[],customer:string,rtn:string,total:number)=>boolean;orderBatchIds?:number[];onClearOrderBatch?:()=>void;onClearInvoiceSource?:()=>void;orderToInvoice?:OrderRecord;orderToEdit?:OrderRecord;quoteToInvoice?:QuoteRecord}) {
  const checkoutGuardKey='farmi_standard_pending_checkout_'+userId;
  const readCheckoutBlocked=()=>{try{return posCheckoutBlocked(localStorage,checkoutGuardKey);}catch{return true;}};
  const [checkoutBlocked,setCheckoutBlocked]=useState(readCheckoutBlocked);
@@ -56,8 +56,10 @@ export function StandardInvoice({historicalAccess=false,userId, demoMode=false,o
  const [batchNumbers,setBatchNumbers]=useState<string[]>([]);
  const loadedBatch=useRef('');
  const batchActive=batchIds.length>1;
- const [search,setSearch]=useState(''),[cart,setCart]=useState<CartItem[]>([]),[invoiceOrderId,setInvoiceOrderId]=useState<number|null>(null),[orderEditId,setOrderEditId]=useState<number|null>(null),[customer,setCustomer]=useState('Consumidor Final'),[customerSearch,setCustomerSearch]=useState('Consumidor Final'),[customerPickerOpen,setCustomerPickerOpen]=useState(false),[rtn,setRtn]=useState(''),[customerAddress,setCustomerAddress]=useState(''),[customerPhone,setCustomerPhone]=useState(''),[terms,setTerms]=useState('Contado'),[notes,setNotes]=useState(''),[includeNotes,setIncludeNotes]=useState(true),[priceList,setPriceList]=useState('Precio de venta 1'),[seller,setSeller]=useState('General'),[invoiceDate,setInvoiceDate]=useState(today()),[maxDate,setMaxDate]=useState(today()),[invoiceNumber,setInvoiceNumber]=useState(()=>nextInvoiceNumber(sales.filter(s=>s.type==='factura_estandar').map(s=>s.invoiceNumber??''))),[lineAdjustments,setLineAdjustments]=useState<Record<number,{unit:string;discountPercent:number;taxPercent:number}>>({}),[taxDrafts,setTaxDrafts]=useState<Record<number,string>>({}),[presentationSelections,setPresentationSelections]=useState<Record<number,string>>({});
+ const [search,setSearch]=useState(''),[cart,setCart]=useState<CartItem[]>([]),[invoiceOrderId,setInvoiceOrderId]=useState<number|null>(null),[orderEditId,setOrderEditId]=useState<number|null>(null),[customer,setCustomer]=useState('Consumidor Final'),[customerSearch,setCustomerSearch]=useState('Consumidor Final'),[customerPickerOpen,setCustomerPickerOpen]=useState(false),[rtn,setRtn]=useState(''),[customerAddress,setCustomerAddress]=useState(''),[customerPhone,setCustomerPhone]=useState(''),[terms,setTerms]=useState('Contado'),[notes,setNotes]=useState(''),[includeNotes,setIncludeNotes]=useState(true),[priceList,setPriceList]=useState('Precio de venta 1'),[seller,setSeller]=useState('General'),[invoiceDate,setInvoiceDate]=useState(today()),[maxDate,setMaxDate]=useState(today()),[lineAdjustments,setLineAdjustments]=useState<Record<number,{unit:string;discountPercent:number;taxPercent:number}>>({}),[taxDrafts,setTaxDrafts]=useState<Record<number,string>>({}),[presentationSelections,setPresentationSelections]=useState<Record<number,string>>({});
  const [notice,setNotice]=useState(''),[error,setError]=useState(''),[editingInvoice,setEditingInvoice]=useState<SaleRecord|null>(null),[showHistory,setShowHistory]=useState(false),[aiModalOpen,setAiModalOpen]=useState(false),[newCustomer,setNewCustomer]=useState(false),[newName,setNewName]=useState(''),[newRtn,setNewRtn]=useState('');const [expandedProductDetails,setExpandedProductDetails]=useState<Record<number,boolean>>({});
+ const centralNumbering=!demoMode&&sharedInventoryEnabled();
+ const nextInvoice=useMemo(()=>invoiceSequence(settings,centralNumbering?[]:sales),[settings,centralNumbering,sales]);
  useEffect(()=>{
   if(!orderBatchIds?.length){loadedBatch.current='';return;}
   const key=JSON.stringify(orderBatchIds);if(loadedBatch.current===key)return;loadedBatch.current=key;
@@ -153,8 +155,8 @@ export function StandardInvoice({historicalAccess=false,userId, demoMode=false,o
   const effectiveTerms=effectiveCredit?'Crédito':'Contado';
   if(cart.some(item=>products.find(p=>p.id===item.id)?.priceIncludesTax===true)){setError('Los precios con ISV incluido requieren revisión antes de facturar.');return;}
   const details:StandardInvoiceDetails={invoiceDate,maxDate,terms:effectiveTerms,priceList,seller,customerAddress,customerPhone,notes:includeNotes?notes:'',discountTotal,taxTotal,orderId:batchActive?undefined:invoiceOrderId??undefined,orderIds:batchActive?batchIds:undefined,lines:calculatedLines.map(line=>({productId:line.product.id,unit:line.unit,baseUnitsPerSale:line.product.baseUnitsPerSale??1,discountPercent:line.discountPercent,taxPercent:line.taxPercent,discountAmount:line.discountAmount,taxAmount:line.taxAmount,lineTotal:line.lineTotal,netTotal:line.netTotal}))};
-  const number=invoiceNumber.trim()||nextInvoiceNumber(sales.filter(s=>s.type==='factura_estandar').map(s=>s.invoiceNumber??''));
-  if(!sharedInventoryEnabled()&&!editingInvoice&&sales.some(s=>s.type==='factura_estandar'&&(s.invoiceNumber??'').trim().toLocaleLowerCase()===number.toLocaleLowerCase())){setError('Ese número de factura ya está registrado. Verifica el correlativo antes de continuar.');return;}
+  if(!editingInvoice&&nextInvoice.error){setError(nextInvoice.error);return;}
+
   let attempt:PosCheckoutAttempt|undefined;
   if(!editingInvoice){
    attempt={draftId:'standard',attemptId:crypto.randomUUID()};
@@ -166,14 +168,14 @@ export function StandardInvoice({historicalAccess=false,userId, demoMode=false,o
   try {
     record=editingInvoice
       ? await onUpdateInvoice(editingInvoice.id,sold,customer==='Consumidor Final'?'':customer,rtn,details)
-      : await onComplete(sold,customer==='Consumidor Final'?'':customer,effectiveCredit?maxDate:'',rtn,number,details,undefined,capturedPayments);
+      : await onComplete(sold,customer==='Consumidor Final'?'':customer,effectiveCredit?maxDate:'',rtn,nextInvoice.number,details,nextInvoice.sequence,capturedPayments);
   }catch{setError('No se confirmó el guardado. Verifica el historial antes de repetir.');return;}
   finally{submitting.current=false;setConfirmingInvoice(false);}
   if(!record){setError('No se confirmó el guardado. Conserva el carrito y verifica sincronización e historial antes de repetir.');return;}
   setShowPaymentModal(false);
   const shouldPrintAfterSave=!editingInvoice;
   setInvoiceOrderId(null);setBatchIds([]);setBatchNumbers([]);onClearOrderBatch?.();setCart([]);setLineAdjustments({});setSearch('');setEditingInvoice(null);setNotice('');
-  setInvoiceNumber(nextInvoiceNumber([...sales.filter(s=>s.type==='factura_estandar').map(s=>s.invoiceNumber??''),record.invoiceNumber??number]));setNotes('');setIncludeNotes(true);
+  setNotes('');setIncludeNotes(true);
   if(attempt){
    // A confirmed invoice is not a failed sale if marker cleanup fails.
    // Preserve the block; the saved document may still be printed.
@@ -196,7 +198,7 @@ export function StandardInvoice({historicalAccess=false,userId, demoMode=false,o
  <section className="card invoice-header-card">
   <div className="invoice-header-grid">
    <div className="invoice-top-fields-row">
-    <div className="invoice-field invoice-field-number"><label className="field-label" htmlFor="standard-invoice-number">N.º de factura</label><input id="standard-invoice-number" value={sharedInventoryEnabled()&&!editingInvoice?"Asignado al guardar":invoiceNumber} readOnly={sharedInventoryEnabled()||!!editingInvoice} onChange={e=>setInvoiceNumber(e.target.value)} /></div>
+    <div className="invoice-field invoice-field-number"><label className="field-label" htmlFor="standard-invoice-number">N.º de factura</label><input id="standard-invoice-number" value={editingInvoice?.invoiceNumber??(centralNumbering?"Asignado al guardar":nextInvoice.number)} readOnly /></div>
     <div className="invoice-field invoice-field-seller"><label className="field-label" htmlFor="standard-invoice-seller">Vendedor</label><select id="standard-invoice-seller" value={seller} onChange={e=>setSeller(e.target.value)}><option>General</option>{(settings.users??[]).filter(u=>u.active).map(u=><option key={u.id} value={u.name}>{u.name}</option>)}</select></div>
     <div className="invoice-field invoice-field-date"><label className="field-label" htmlFor="standard-invoice-date">Fecha</label><input id="standard-invoice-date" type="date" disabled={batchActive} value={invoiceDate} onChange={e=>{setInvoiceDate(e.target.value);setCart(current=>current.map(p=>({...p,promotionApplied:false})));setLineAdjustments(current=>Object.fromEntries(Object.entries(current).map(([id,value])=>[id,{...value,discountPercent:0}])));}} /></div>
     <div className="invoice-field invoice-field-max-date"><label className="field-label" htmlFor="standard-invoice-max-date">Fecha máxima</label><input id="standard-invoice-max-date" type="date" min={invoiceDate} value={maxDate} onChange={e=>setMaxDate(e.target.value)} /></div>

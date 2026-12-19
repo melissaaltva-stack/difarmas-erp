@@ -40,6 +40,13 @@ jobs:
             else
               docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 --single-transaction -d postgres -f - < "$file"
             fi
+            if [[ "$file" == "supabase/migrations/20261207220412_pos_sale_delta_transaction_v2.sql" ]]; then
+              {
+                echo 'begin;'
+                cat supabase/operations/testing_unified_invoice_sequence.sql supabase/tests/testing_unified_invoice_sequence.sql
+                echo 'rollback;'
+              } | docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 -d postgres -f -
+            fi
             if [[ "$file" == "supabase/tests/staged_current_backup_export.sql" ]]; then
               docker exec ${{ job.services.postgres.id }} pg_dump -U postgres -Fc -d postgres -f /tmp/farmi-v1-baseline.dump
             fi
