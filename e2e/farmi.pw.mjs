@@ -501,7 +501,8 @@ test.describe('operational POS synthetic acceptance',()=>{
     expect(fixture.sales).toHaveLength(0);
     expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
     backend.release();
-    await expect(page.getByRole('alert').filter({hasText:/está guardada, pero no se pudo/})).toContainText('No se pudo validar el permiso de impresión');
+    const feedback=standard?page:page.getByRole('dialog',{name:'Cobro y emisión de factura'});
+    await expect(feedback.getByRole('alert').filter({hasText:/está guardada, pero no se pudo/})).toContainText('No se pudo validar el permiso de impresión');
     expect(certificateRequests).toBeGreaterThan(0);
     expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
     expect(fixture.sales).toHaveLength(1);

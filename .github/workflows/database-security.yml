@@ -46,6 +46,7 @@ jobs:
                 cat supabase/operations/testing_unified_invoice_sequence.sql supabase/tests/testing_unified_invoice_sequence.sql
                 echo 'rollback;'
               } | docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 -d postgres -f -
+              bash supabase/tests/concurrent_operations.sh "${{ job.services.postgres.id }}" unified
             fi
             if [[ "$file" == "supabase/tests/staged_current_backup_export.sql" ]]; then
               docker exec ${{ job.services.postgres.id }} pg_dump -U postgres -Fc -d postgres -f /tmp/farmi-v1-baseline.dump

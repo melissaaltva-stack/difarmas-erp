@@ -9,8 +9,14 @@ trap 'rm -rf "$tmp"' EXIT
 admin=11111111-1111-4111-8111-111111111111
 seller=22222222-2222-4222-8222-222222222222
 sql(){ docker exec -i "$cid" psql -X -U postgres -v ON_ERROR_STOP=1 -At -d "$db" "$@"; }
-docker exec "$cid" createdb -U postgres "$db"
-docker exec "$cid" pg_restore -U postgres --exit-on-error --single-transaction -d "$db" /tmp/farmi-test.dump
+if [[ "${2:-}" == unified ]]; then
+ db=farmi_unified
+ docker exec "$cid" createdb -U postgres -T postgres "$db"
+ sql --single-transaction -f - < supabase/operations/testing_unified_invoice_sequence.sql
+else
+ docker exec "$cid" createdb -U postgres "$db"
+ docker exec "$cid" pg_restore -U postgres --exit-on-error --single-transaction -d "$db" /tmp/farmi-test.dump
+fi
 sql < supabase/tests/concurrent_operations_fixture.sql
 
 # Hold the winning transaction open. The losing connection must demonstrably wait on a lock.
@@ -66,6 +72,27 @@ do $$ begin
  if (select count(*) from private.farmi_shared_inventory i cross join lateral jsonb_array_elements(i.state->'inventoryMovements') m where m->'productId'='99501003'::jsonb and m->>'type'='Venta')<>1 then raise exception 'Expected one inventory movement';end if;
 end $$;
 SQL
+
+if [[ "$db" == farmi_unified ]]; then
+ sql <<'SQL'
+do $
+declare k text;
+begin
+ if (select count(*) from private.farmi_invoice_registry where invoice_number='qa-race-00000017')<>1 then
+  raise exception 'Expected one issued number';
+ end if;
+ execute 'set local role authenticated';
+ perform set_config('request.jwt.claims','{"sub":"22222222-2222-4222-8222-222222222222"}',true);
+ foreach k in array array['pos','standard'] loop
+  if public.farmi_next_invoice_number(k)->>'number' is distinct from 'QA-RACE-00000018' then
+   raise exception 'Both modules must see the winner and advance exactly once';
+  end if;
+ end loop;
+end $;
+SQL
+ echo "POS and standard race: one issued number, next candidate shared"
+ exit 0
+fi
 
 # Two distinct bank collections compete for a 100 HNL debt, 70 HNL each.
 rev=$(sql -c "select updated_at from public.erp_state where user_id='$seller'")
