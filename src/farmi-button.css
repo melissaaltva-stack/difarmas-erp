@@ -37,7 +37,11 @@
    text-transform:none!important;
    letter-spacing:normal!important;
    cursor:pointer;
+   transition:background-color .15s ease,border-color .15s ease,color .15s ease!important;
    -webkit-tap-highlight-color:transparent;
+  }
+  @media(prefers-reduced-motion:reduce){
+   #root .app button.farmi-button[data-farmi-button]{transition:none!important;}
   }
   #root .app button.farmi-button[data-farmi-button-size="control"]{
    min-height:var(--farmi-button-effective-height)!important;

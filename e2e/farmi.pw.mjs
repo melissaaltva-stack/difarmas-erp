@@ -5662,10 +5662,15 @@ test('Farmi phase 11 active mobile workspace stays in the tab strip without chan
 });
 
 
-async function checkUniversalButtonContract(page,context){
+async function checkUniversalButtonContract(page,context,scope=".app"){
  // Resolve variables in each button's actual themed context rather than
  // comparing hardcoded RGB colors or assuming the default personal density.
- const result=await page.evaluate(()=>{
+ const result=await page.evaluate(async scope=>{
+  const selector=scope+" button.farmi-button[data-farmi-button]";
+  // Measure the settled state; the prior clicked control can be fading out of hover.
+  await new Promise(requestAnimationFrame);
+  const transitions=[...document.querySelectorAll(selector)].flatMap(el=>el.getAnimations()).filter(animation=>animation instanceof CSSTransition);
+  await Promise.all(transitions.map(animation=>animation.finished.catch(()=>{})));
   const visible=el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(el).visibility!=='hidden'};
   const resolve=(button,property,variable)=>{
    const probe=document.createElement('i');
@@ -5673,7 +5678,7 @@ async function checkUniversalButtonContract(page,context){
    probe.style.position='absolute';probe.style.visibility='hidden';probe.style.pointerEvents='none';
    button.append(probe);const value=getComputedStyle(probe).getPropertyValue(property);probe.remove();return value;
   };
-  return [...document.querySelectorAll('.app button.farmi-button[data-farmi-button]')].filter(visible).map(button=>{
+  return [...document.querySelectorAll(selector)].filter(visible).map(button=>{
    const s=getComputedStyle(button),r=button.getBoundingClientRect();
    const pressed=button.getAttribute('aria-pressed')==='true'&&['secondary','outline'].includes(button.dataset.farmiButton);
    const glyphs=[...button.querySelectorAll(':scope > svg')].map(e=>({width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height}));
@@ -5684,7 +5689,7 @@ async function checkUniversalButtonContract(page,context){
     color:s.color,expectedColor:resolve(button,'color','--farmi-button-ink'),align:s.alignItems,justify:s.justifyContent,
     glyphs,expectedGlyph:parseFloat(s.getPropertyValue('--farmi-button-icon-size')),disabled:button.disabled,opacity:s.opacity};
   });
- });
+ },scope);
  expect(result.length,context+' must use the shared action component').toBeGreaterThan(0);
  for(const b of result){
   const label=context+' / '+b.label;
@@ -5735,7 +5740,7 @@ test('Farmi phase 12 universal buttons match across modules and themes',async({p
   await visualNavigate(page,'Inventario',null,'Inventario',width<761);
   await page.getByRole('button',{name:'Nuevo producto',exact:true}).click();
   await expect(page.locator('.product-edit-modal')).toBeVisible();await page.mouse.move(0,0);
-  await checkUniversalButtonContract(page,'Editor de producto-'+theme+'-'+width);
+  await checkUniversalButtonContract(page,'Editor de producto-'+theme+'-'+width,'.product-edit-modal');
   await page.locator('.product-edit-modal').getByRole('button',{name:'Cancelar',exact:true}).click();
  }
  expect(backend.commits()).toBe(0);
