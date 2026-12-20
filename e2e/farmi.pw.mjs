@@ -5724,6 +5724,13 @@ test('Farmi phase 12 universal buttons match across modules and themes',async({p
    await visualNavigate(page,...route,width<761);
    await page.mouse.move(0,0);
    await checkUniversalButtonContract(page,route[2]+'-'+theme+'-'+width);
+   if(route[2]==='Reportes e impresión'){
+    await expect(page.getByRole('button',{name:'Descargar reporte',exact:true})).toHaveAttribute('data-farmi-button','secondary');
+    await page.getByLabel('Tipo de reporte').selectOption('catalogo');await page.mouse.move(0,0);
+    await expect(page.getByRole('button',{name:'Descargar catálogo',exact:true})).toHaveAttribute('data-farmi-button','secondary');
+    await checkUniversalButtonContract(page,'Catálogo-'+theme+'-'+width);
+    await page.getByLabel('Tipo de reporte').selectOption('resumen');
+   }
   }
   await visualNavigate(page,'Inventario',null,'Inventario',width<761);
   await page.getByRole('button',{name:'Nuevo producto',exact:true}).click();

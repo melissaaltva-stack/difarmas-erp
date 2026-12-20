@@ -1,8 +1,8 @@
 ## Testing · Experiencia de usuario — fase 12 (20 diciembre 2026)
 
 - Rama feat/qa-farmi-81-revalidation; base 988d7066ef6ea7d1abe551f72ebe4219453f4199. Fase 11: 33 casos prioritarios y 159 de batería completa aprobados, 16 omitidos; run 50683767521 aprobado. Build, integración, seguridad y rendimiento aprobados.
-- Petición: botones realmente uniformes entre páginas. Implementado FarmiButton y contrato visual único de variantes/estados/tamaños, con 435 instancias en 69 componentes; los eventos, tipos de botón, atributos, clases heredadas y reglas de negocio se conservan. Se exceptúan controles especializados (escaneo, cantidades, cobro compacto, pestañas/navegación, cierre de diálogo). Sin cambios en datos, SQL, permisos, fiscalidad o producción.
-- Pruebas de navegador de diseño compartido: 10 módulos en claro/escritorio y oscuro/móvil y editor de producto; regresión general e integración selectiva. Pendiente resultado CI y preview. No promover a producción sin aceptación operativa.
+- Petición: botones realmente uniformes entre páginas. Implementado FarmiButton y contrato visual único de variantes/estados/tamaños, con 440 instancias en 69 componentes; los eventos, tipos de botón, atributos, clases heredadas y reglas de negocio se conservan. Se exceptúan controles especializados (escaneo, cantidades, cobro compacto, pestañas/navegación, cierre de diálogo). Sin cambios en datos, SQL, permisos, fiscalidad o producción.
+- Pruebas de navegador de diseño compartido: 10 módulos en claro/escritorio y oscuro/móvil y editor de producto; regresión general e integración selectiva. Primer CI: 33 casos prioritarios aprobados y 1 fallo del nuevo contrato (Reporte inicial no tenía botón migrado; run 50691780865). Se migran descarga de reporte/catálogo de dos iconos, descarga histórica, recepción de transferencia y búsqueda de imagen. Nueva validación pendiente. No promover a producción sin aceptación operativa.
 
 ## Testing · Experiencia de usuario — fase 11 (20 diciembre 2026)
 
