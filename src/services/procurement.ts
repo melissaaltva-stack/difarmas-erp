@@ -19,7 +19,7 @@ export function validateProcurementDetails(details:ProcurementDetails):string{
  if(details.lines.some(l=>!text(l.name)||!Number.isSafeInteger(l.quantity)||l.quantity<1||l.quantity>1000000||!text(l.unit)||(l.purchaseTaxRate!==undefined&&![0,15,18].includes(l.purchaseTaxRate))||(l.estimatedCost!==null&&(!Number.isFinite(l.estimatedCost)||l.estimatedCost<0))))return 'Revisa nombres, cantidades, unidades y costos.';
  if(new Set(details.offers.map(o=>o.id)).size!==details.offers.length||new Set(details.offers.map(o=>o.supplierId)).size!==details.offers.length)return 'Solo una oferta por proveedor.';
  for(const offer of details.offers){
-  if(!text(offer.supplier)||!Number.isSafeInteger(offer.supplierId)||new Set(offer.lines.map(l=>l.lineId)).size!==offer.lines.length||offer.lines.some(l=>!details.lines.some(row=>row.id===l.lineId)||(l.unitCost!==null&&(!Number.isFinite(l.unitCost)||l.unitCost<0))||!Number.isSafeInteger(l.availableQty)||l.availableQty<0||l.availableQty>1000000||typeof l.quoted!=='boolean'))return 'Revisa los datos de las cotizaciones.';
+  if(!text(offer.supplier)||!Number.isSafeInteger(offer.supplierId)||(offer.expectedDate&&!isValidDateOnly(offer.expectedDate))||(offer.paymentMethod!==undefined&&!['Efectivo','Transferencia','Crédito'].includes(offer.paymentMethod))||new Set(offer.lines.map(l=>l.lineId)).size!==offer.lines.length||offer.lines.some(l=>!details.lines.some(row=>row.id===l.lineId)||(l.unitCost!==null&&(!Number.isFinite(l.unitCost)||l.unitCost<0))||!Number.isSafeInteger(l.availableQty)||l.availableQty<0||l.availableQty>1000000||typeof l.quoted!=='boolean'||(l.expiry&&!isValidDateOnly(l.expiry))))return 'Revisa los datos de las cotizaciones.';
  }
  return '';
 }
@@ -46,11 +46,11 @@ export function procurementItems(details:ProcurementDetails,products:Product[]):
 }
 export function convertProcurement(record:PurchaseLogisticsRecord,offerId:string,products:Product[]):PurchaseLogisticsRecord{
  const details=record.procurement;
- if(!details||details.kind!=='solicitud'||record.status==='Cancelada')throw Error('La solicitud no está disponible.');
+ if(!details||details.kind!=='solicitud'||record.status==='Cancelada'||details.generatedOrderIds?.length)throw Error('La solicitud no está disponible.');
  const offer=details.offers.find(o=>o.id===offerId);
  if(!offer||!offerComplete(details,offer))throw Error('La oferta debe cubrir todas las cantidades solicitadas.');
  const next:ProcurementDetails={...details,kind:'orden',orderNumber:procurementNumber('OC'),selectedOfferId:offerId};
- return {...record,procurement:next,supplier:offer.supplier,status:'Confirmada',items:procurementItems(next,products),total:offerTotal(next,offer)!};
+ return {...record,procurement:next,supplier:offer.supplier,status:'Confirmada',expectedDate:offer.expectedDate||record.expectedDate,paymentMethod:offer.paymentMethod??record.paymentMethod,paymentTerms:offer.paymentTerms||record.paymentTerms,items:procurementItems(next,products),total:offerTotal(next,offer)!};
 }
 export function remainingProcurementItems(record:PurchaseLogisticsRecord):PurchaseItem[]{
  const received=new Map<string,number>();
@@ -64,6 +64,8 @@ export function canReceiveProcurement(record:PurchaseLogisticsRecord,products:Pr
 }
 export function validateProcurementChange(previous:PurchaseLogisticsRecord|undefined,next:PurchaseLogisticsRecord,products:Product[]):string{
  if(!next.procurement)return 'Registro de orden inválido.';
+ if(previous?.procurement?.generatedOrderIds?.length||next.procurement.generatedOrderIds?.length)return 'La solicitud ya generó órdenes y no se puede editar.';
+ if(next.procurement.sourceRequestId!==previous?.procurement?.sourceRequestId)return 'No se puede cambiar la solicitud de origen.';
  const issue=validateProcurementDetails(next.procurement);if(issue)return issue;
  if(previous&&(!previous.procurement||previous.status==='Recibida'||previous.status==='Cancelada'||(previous.receivedItems??[]).length||previous.purchaseRegistered))return 'No se puede editar una orden con recepción registrada o cancelada.';
  if(next.receivedItems?.length||next.purchaseId!==undefined||next.purchaseRegistered||next.receivedAt)return 'La recepción debe confirmarse por separado.';
@@ -132,14 +134,16 @@ export function purchaseOrderFromCart(cart:PurchaseItem[],products:Product[],sup
 
 /** Unknown products remain quotation lines, not catalog products or receipts. */
 export function purchaseQuotationFromCart(cart:PurchaseItem[],products:Product[],manual:ProcurementLine[],supplier:Supplier|undefined,expectedDate:string,notes:string,paymentMethod:PurchaseLogisticsRecord['paymentMethod'],paymentTerms:string):PurchaseLogisticsRecord{
- if(!manual.length||manual.some(l=>l.productId!==undefined))throw Error('Agrega productos no registrados válidos.');
+ if((!cart.length&&!manual.length)||manual.some(l=>l.productId!==undefined))throw Error('Agrega productos válidos para cotizar.');
  if(expectedDate&&!isValidDateOnly(expectedDate))throw Error('Revisa la fecha prevista de entrega.');
  if(supplier&&(!supplier.active||!supplier.name.trim()||!Number.isSafeInteger(supplier.id)))throw Error('Selecciona un proveedor activo.');
  const request=cart.length?procurementFromCart(cart,products):newProcurement();
  const lines=request.procurement!.lines.map(line=>{
   const rows=cart.filter(i=>i.id===line.productId);
   if(rows.some(i=>!Number.isFinite(i.unitCost)||i.unitCost<0||!Number.isSafeInteger(i.qty)||i.qty<=0))throw Error('Revisa los costos y cantidades.');
-  return {...line,estimatedCost:rows.reduce((sum,i)=>sum+i.qty*i.unitCost,0)/line.quantity};
+  const rates=rows.map(i=>i.purchaseTaxRate??(i.taxEnabled?Number(i.taxRate??15):0));
+  if(rates.some(rate=>![0,15,18].includes(rate)||rate!==rates[0]))throw Error('Unifica el ISV por producto en la solicitud.');
+  return {...line,estimatedCost:rows.reduce((sum,i)=>sum+i.qty*i.unitCost,0)/line.quantity,purchaseTaxRate:rates[0]};
  });
  const allLines=[...lines,...manual.map(l=>({...l,name:l.name.trim(),unit:l.unit.trim()}))];
  const offers:ProcurementOffer[]=supplier?[{id:crypto.randomUUID(),supplierId:supplier.id,supplier:supplier.name,date:request.createdAt.slice(0,10),notes:'Pendiente de cotización',lines:allLines.map(l=>({lineId:l.id,quoted:false,unitCost:null,availableQty:0}))}]:[];
@@ -158,4 +162,47 @@ export function procurementLinesFromRequests(requests:readonly import('../domain
   ids.add(id);
  }
  return next;
+}
+
+export type ProcurementSelection={lineId:string;offerId:string};
+export function comparisonForProcurement(details:ProcurementDetails,suppliers:readonly Supplier[]){
+ return details.lines.map(line=>{
+  const options=details.offers.map(offer=>{
+   const quote=offer.lines.find(q=>q.lineId===line.id);
+   const supplier=suppliers.find(s=>s.id===offer.supplierId&&s.active);
+   const eligible=Boolean(supplier&&quote?.quoted&&quote.unitCost!==null&&Number.isFinite(quote.unitCost)&&quote.unitCost>=0&&Number.isSafeInteger(quote.availableQty)&&quote.availableQty>=line.quantity);
+   return {offer,quote,eligible};
+  });
+  const best=options.filter(o=>o.eligible).sort((a,b)=>a.quote!.unitCost!-b.quote!.unitCost!||a.offer.supplier.localeCompare(b.offer.supplier,'es-HN')||a.offer.id.localeCompare(b.offer.id))[0];
+  return {line,options,bestOfferId:best?.offer.id};
+ });
+}
+
+/** Pure plan. Every requested line must belong to exactly one eligible offer.
+ * No stock, purchase, or payable changes. The caller persists all records and
+ * the locked source request together, under the existing revision guard. */
+export function allocateProcurement(record:PurchaseLogisticsRecord,selections:readonly ProcurementSelection[],products:Product[],suppliers:readonly Supplier[]):{request:PurchaseLogisticsRecord;orders:PurchaseLogisticsRecord[]}{
+ const details=record.procurement;
+ if(!details||details.kind!=='solicitud'||record.status!=='Solicitada'||details.generatedOrderIds?.length||details.sourceRequestId)throw Error('La solicitud ya fue convertida o no está disponible.');
+ const issue=validateProcurementChange(undefined,record,products);if(issue)throw Error(issue);
+ if(selections.length!==details.lines.length||new Set(selections.map(s=>s.lineId)).size!==selections.length)throw Error('Selecciona un proveedor por cada producto solicitado.');
+ const rows=comparisonForProcurement(details,suppliers),groups=new Map<string,ProcurementLine[]>();
+ for(const row of rows){
+  const selection=selections.find(s=>s.lineId===row.line.id);
+  const option=row.options.find(o=>o.offer.id===selection?.offerId&&o.eligible);
+  if(!option)throw Error('Revisa la cotización y disponibilidad de '+row.line.name+'.');
+  const lines=groups.get(option.offer.id)??[];lines.push(row.line);groups.set(option.offer.id,lines);
+ }
+ const now=new Date().toISOString();
+ const orders=[...groups].map(([offerId,lines])=>{
+  const selected=details.offers.find(o=>o.id===offerId)!;
+  const offer={...selected,lines:selected.lines.filter(q=>lines.some(l=>l.id===q.lineId))};
+  const orderDetails:ProcurementDetails={kind:'orden',requestNumber:details.requestNumber,orderNumber:procurementNumber('OC'),selectedOfferId:offerId,lines:structuredClone(lines),offers:[structuredClone(offer)]};
+  const subtotal=offerTotal(orderDetails,offer)!;
+  const tax=lines.reduce((sum,l)=>sum+l.quantity*(offer.lines.find(q=>q.lineId===l.id)?.unitCost??0)*(l.purchaseTaxRate??0)/100,0);
+  const order:PurchaseLogisticsRecord={...newProcurement(),createdAt:now,status:'Confirmada',supplier:offer.supplier,expectedDate:offer.expectedDate||record.expectedDate,notes:record.notes,paymentMethod:offer.paymentMethod??record.paymentMethod,paymentTerms:offer.paymentTerms||record.paymentTerms,procurement:orderDetails,items:procurementItems(orderDetails,products),total:Number((subtotal+tax).toFixed(2))};
+  const error=validateProcurementChange(undefined,order,products);if(error)throw Error(error);
+  return {...order,procurement:{...orderDetails,sourceRequestId:record.id}};
+ });
+ return {request:{...record,procurement:{...details,generatedOrderIds:orders.map(o=>o.id)}},orders};
 }

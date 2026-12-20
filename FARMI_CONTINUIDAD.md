@@ -1,3 +1,14 @@
+# Continuidad — Compras por cotización (Testing, 20/12/2026)
+
+- Rama: `feat/qa-farmi-81-revalidation`. Producción / main sin modificaciones.
+- Nueva compra: tipo de documento Solicitud de cotización, incluso si todos los productos existen en catálogo. Las solicitudes no reciben inventario ni generan deuda.
+- Historial de órdenes: ofertas con disponibilidad, precio neto, vencimiento ofrecido, plazo, forma y términos de pago; comparador por producto y selección manual o por mejor precio elegible.
+- Generación por proveedor en una sola confirmación de snapshot: solicitud original bloqueada y órdenes independientes enlazadas. Se conserva la conversión histórica de una sola oferta; no se divide una misma línea entre varios proveedores.
+- La recepción y CxP existentes se mantienen: productos vinculados, factura real guardada, recepciones parciales y deuda una sola vez por factura/orden. La interfaz de recepción permite varios lotes FEFO por línea, con límite acumulado de unidades pendientes. Los vencimientos ofrecidos son informativos; los reales se capturan al recibir.
+- Validación: pruebas unitarias agregadas; confirmar compilación, pruebas y preview de este commit en CI y Vercel antes de promover. Probar en Testing con dos proveedores, cotización parcial, recepción e impresión física. No promover automáticamente.
+
+---
+
 ## Testing · Experiencia de usuario — fase 12 (20 diciembre 2026)
 
 - Rama feat/qa-farmi-81-revalidation; base 988d7066ef6ea7d1abe551f72ebe4219453f4199. Fase 11: 33 casos prioritarios y 159 de batería completa aprobados, 16 omitidos; run 50683767521 aprobado. Build, integración, seguridad y rendimiento aprobados.

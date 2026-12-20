@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import type {Product,ProcurementOffer,PurchaseLogisticsRecord} from '../domain/types';
-import {newProcurement,procurementLine,convertProcurement,offerComplete,offerTotal,validateProcurementChange,remainingProcurementItems,canReceiveProcurement,procurementItems,purchaseOrderFromCart,purchaseQuotationFromCart ,procurementLinesFromRequests} from './procurement';
+import {newProcurement,procurementLine,convertProcurement,offerComplete,offerTotal,validateProcurementChange,remainingProcurementItems,canReceiveProcurement,procurementItems,purchaseOrderFromCart,purchaseQuotationFromCart ,procurementLinesFromRequests,allocateProcurement,comparisonForProcurement} from './procurement';
 import {pendingPurchaseQuantities} from './purchasePlanner';
 
 const product:Product={id:1,code:'P001',name:'Producto existente',category:'Medicamentos',laboratory:'Prueba',presentation:'Caja',cost:10,retail:20,wholesale:15,stock:5,minStock:1,lot:'',expiry:'',supplier:'',imageUrl:'data:image/png;base64,AAAA'};
@@ -129,4 +129,55 @@ it('imports only pending POS requests once, keeping the requested details and no
  expect(lines[0].productId).toBeUndefined();
  expect(procurementLinesFromRequests([request],lines)).toEqual(lines);
  expect(request.status).toBe('Pendiente');
+});
+
+describe('allocation by quoted product',()=>{
+ const suppliers=[{id:1,name:'Proveedor A',contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Crédito',notes:'',active:true},{id:2,name:'Proveedor B',contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true}];
+ const scenario=()=>{
+  const request=fixture(),a=request.procurement.offers[0];
+  a.lines[1].unitCost=25;
+  a.expectedDate='2027-01-05';a.paymentTerms='Crédito a 30 días';a.paymentMethod='Crédito';
+  request.procurement.lines[0].purchaseTaxRate=15;
+  const b:ProcurementOffer={...a,id:'vendor-2',supplierId:2,supplier:'Proveedor B',paymentMethod:'Efectivo',paymentTerms:'Contado',lines:a.lines.map((l,i)=>({...l,unitCost:i===0?12:5}))};
+  request.procurement.offers.push(b);return request;
+ };
+ it('chooses the best eligible price per product and creates separately linked orders without stock or debt',()=>{
+  const request=scenario();
+  const rows=comparisonForProcurement(request.procurement,suppliers);
+  expect(rows.map(r=>r.bestOfferId)).toEqual(['vendor-1','vendor-2']);
+  const plan=allocateProcurement(request,rows.map(r=>({lineId:r.line.id,offerId:r.bestOfferId!})),[product],suppliers);
+  expect(plan.orders).toHaveLength(2);
+  expect(new Set(plan.orders.map(o=>o.id)).size).toBe(2);
+  expect(new Set(plan.orders.map(o=>o.procurement?.orderNumber)).size).toBe(2);
+  expect(plan.request.procurement?.generatedOrderIds).toEqual(plan.orders.map(o=>o.id));
+  expect(plan.request.procurement?.offers).toEqual(request.procurement.offers);
+  expect(plan.request.status).toBe('Solicitada');
+  expect(plan.orders.every(o=>o.procurement?.sourceRequestId===request.id&&o.procurement?.lines.length===1&&!o.invoiceNumber&&!o.purchaseRegistered&&!o.receivedItems?.length)).toBe(true);
+  expect(plan.orders[0]).toMatchObject({supplier:'Proveedor A',status:'Confirmada',total:27.6,paymentMethod:'Crédito',paymentTerms:'Crédito a 30 días',expectedDate:'2027-01-05'});
+  expect(plan.orders[0].items[0]).toMatchObject({id:1,qty:3,unitCost:8,purchaseTaxRate:15});
+  expect(plan.orders[1].items).toEqual([]);
+  expect(product.stock).toBe(5);
+  expect(pendingPurchaseQuantities([plan.request,...plan.orders]).get(1)).toBe(3);
+  expect(()=>allocateProcurement(plan.request,rows.map(r=>({lineId:r.line.id,offerId:r.bestOfferId!})),[product],suppliers)).toThrow(/convertida/);
+  expect(()=>convertProcurement(plan.request,'vendor-1',[product])).toThrow();
+  expect(validateProcurementChange(plan.request,plan.request,[product])).not.toBe('');
+  expect(validateProcurementChange(plan.orders[0],{...plan.orders[0],invoiceNumber:'F1',invoiceDate:'2026-12-20',dueDate:'2027-01-20'},[product])).toBe('');
+ });
+ it('rejects incomplete, repeated, inactive or insufficient allocations',()=>{
+  const request=scenario(),[a,b]=request.procurement.lines;
+  const chosen=[{lineId:a.id,offerId:'vendor-1'},{lineId:b.id,offerId:'vendor-2'}];
+  expect(()=>allocateProcurement(request,chosen.slice(0,1),[product],suppliers)).toThrow();
+  expect(()=>allocateProcurement(request,[chosen[0],chosen[0]],[product],suppliers)).toThrow();
+  expect(()=>allocateProcurement(request,chosen,[product],[suppliers[0],{...suppliers[1],active:false}])).toThrow();
+  request.procurement.offers[1].lines[1].availableQty=1;
+  expect(comparisonForProcurement(request.procurement,suppliers)[1].bestOfferId).toBe('vendor-1');
+  expect(()=>allocateProcurement(request,chosen,[product],suppliers)).toThrow();
+ });
+ it('accepts requests using only catalog products and preserves the tax rate in base units',()=>{
+  const request=purchaseQuotationFromCart([{...product,qty:2,unitCost:12,purchaseTaxRate:15}],[product],[],undefined,'','','Efectivo','Contado');
+  expect(request.procurement?.lines[0]).toMatchObject({productId:1,quantity:2,estimatedCost:12,purchaseTaxRate:15});
+  expect(request.procurement?.offers).toEqual([]);
+  expect(request.items).toEqual([]);
+  expect(request.total).toBe(0);
+ });
 });
