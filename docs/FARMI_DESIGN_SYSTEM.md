@@ -49,3 +49,10 @@ El resumen, cobro e impresión de ventas POS muestran el impuesto calculado sobr
 - Formularios de proveedores usan la estructura visual de clientes (identificación, contacto, notas, estado, pago, acciones). El alta rápida conserva su diálogo nativo y confirmación de guardado. Filas accesibles con teclado.
 - Compras: búsqueda de catálogo e historial con controles compartidos, coincidencias del proveedor sin tildes, reinicio de paginación y resumen alineado; las búsquedas no modifican el carrito. No cambia la búsqueda RPC de historial, reglas de compras, lotes ni cálculo de ISV.
 - Próxima fase propuesta: Finanzas (CxC, CxP, caja y reportes financieros) con especial atención a estados y acciones irreversibles.
+
+## Fase 4 — Finanzas y caja (Testing)
+- Cuentas por cobrar y pagar: buscador compartido F2/Esc, coincidencia de palabras sin tildes para descubrimiento (no modifica asociación de cuentas); estados y filtro de facturas, saldo estimado antes del registro y referencia de transferencia obligatoria señalada donde ya era exigida. Mantener acciones de impresión y confirmación reales.
+- Historiales de gastos, ventas, cobros/pagos, movimientos y cierres con búsqueda y paginación; exportaciones de listas filtran los mismos registros. Cada sección conserva su consulta. No afecta importes, operaciones ni datos de formularios.
+- Compras recibidas y reportes comparten controles de búsqueda. Reporte de resumen indica explícitamente que el texto solo afecta saldos por cobrar/pagar; limpiar filtros conserva tipo de reporte y configuración de catálogo. Cierres permiten buscar fecha/observación.
+- Caja: un cierre confirmado se consulta con saldos, conteo y diferencia guardados; no se recalcula ni se confunde con el conteo de caja abierto. Otros movimientos netos se muestran juntos porque el registro no conserva entradas/salidas manuales por separado. Impresión y persistencia permanecen iguales.
+- Próxima fase propuesta: Reportes especializados, Contabilidad y Configuración; auditoría visual de formatos y preferencias, sin cambiar reglas fiscales ni contables.

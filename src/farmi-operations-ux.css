@@ -22,3 +22,21 @@
  #root .app .customer-clickable-row:focus-visible{outline:2px solid var(--farmi-ui-ink);outline-offset:-2px}
  #root .app .purchase-new-supplier-modal .customer-form-header{margin-bottom:12px}
 }
+
+/* Phase 4 — screen-only financial controls; no changes to printed documents. */
+@media screen{
+ #root .app .farmi-finance-history-search{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;margin:8px 0}
+ #root .app .farmi-finance-history-search>.search{flex:1 1 220px;min-width:0}
+ #root .app .farmi-finance-history-search>.count{white-space:nowrap;color:var(--farmi-ui-muted)}
+ #root .app .farmi-payment-balance{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #root .app .farmi-payment-balance>div{display:flex;flex-direction:column;min-width:0;gap:3px}
+ #root .app .farmi-payment-balance>div:last-child{text-align:right}
+ #root .app .farmi-finance-status[data-state="paid"]{background:var(--farmi-ux-success-bg);color:var(--farmi-ux-success-ink)}
+ #root .app .farmi-finance-status[data-state="overdue"]{background:var(--farmi-ux-error-bg);color:var(--farmi-ux-error-ink)}
+ #root .app .farmi-finance-status[data-state="pending"]{background:var(--farmi-ux-pending-bg);color:var(--farmi-ux-pending-ink)}
+ #root .app .farmi-report-search-field{display:flex;flex-direction:column;min-width:0;gap:4px}
+ #root .app .farmi-report-search-field>.search{min-width:0;height:var(--farmi-control-height,36px)}
+ #root .app .farmi-report-filter-scope{margin:0;line-height:1.4}
+ #root .app :is(.receivables-ledger-summary,.cash-closing-metric,.cash-difference,.cash-closing-line,.cash-closing-formula) strong{font-variant-numeric:tabular-nums}
+ @media(max-width:640px){#root .app .farmi-finance-history-search>.search{flex-basis:100%}}
+}
