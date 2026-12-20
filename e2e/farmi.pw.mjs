@@ -5349,7 +5349,7 @@ test('Farmi phase 6 notifications UX filters alerts and marks only the chosen no
  await expect(row).toHaveCount(1);await expect(root.locator('tbody tr').filter({hasText:'Medicamento Luis'})).toHaveCount(0);
  await expect(root.getByText(/Marcar todas como leídas incluye las alertas fuera de los filtros/)).toBeVisible();
  await row.getByRole('button',{name:/Marcar como leída:/}).click();await expect(row).toHaveCount(0);
- await root.getByLabel('Estado',{exact:true}).selectOption('read');await expect(row).toBeVisible();
+ await root.getByRole('combobox',{name:'Estado de lectura',exact:true}).selectOption('read');await expect(row).toBeVisible();
  await root.getByRole('button',{name:'Limpiar',exact:true}).click();
  await expect(root.locator('tbody tr').filter({hasText:'Medicamento Luis'})).toContainText('Sin leer');
  await page.setViewportSize({width:390,height:844});await expect(search).toBeVisible();expect(backend.commits()).toBe(0);
