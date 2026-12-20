@@ -1,3 +1,4 @@
+import {FarmiButton} from './FarmiButton';
 import {OperationalSearch} from './OperationalSearch';
 import {productLocationLabel} from '../services/productLocations';
 import {spanishTextProps} from '../services/spanishAccents';
@@ -44,7 +45,7 @@ export function DocumentProductLine({product,unit,quantity,price,discount,tax,to
   </div></td>
   <td>{quantity}</td><td>{price}</td><td>{discount}</td><td>{tax}</td>
   <td><strong>{total}</strong><small className="invoice-code">Neto {net}</small></td>
-  <td><button type="button" className="icon-button" disabled={removeDisabled} aria-label={'Quitar '+product.name} onClick={onRemove}><Trash2 size={16}/></button></td>
+  <td><FarmiButton variant="danger" size="icon" type="button" className="icon-button" disabled={removeDisabled} aria-label={'Quitar '+product.name} onClick={onRemove}><Trash2 size={16}/></FarmiButton></td>
  </tr>;
 }
 

@@ -1,3 +1,4 @@
+import {FarmiButton} from './FarmiButton';
 import {FarmiTable,useColumnFilters} from './FarmiTable';
 import {spanishTextProps} from '../services/spanishAccents';
 import {ListPagination,useListPagination} from './ListPagination';
@@ -28,7 +29,7 @@ export function InventoryTransfers({products,transfers,onCreate,onReceive,canWri
       {product&&<p className="inventory-transfer-stock"><Package size={15}/> Disponible para traslado: <strong>{product.stock}</strong>{product.unitInventoryEnabled?' '+(product.baseUnitName||'unidades'):''}</p>}
       <label>Observación (opcional)<input value={note} {...spanishTextProps(value=>setNote(value))} maxLength={240} placeholder="Motivo o referencia"/></label>
       {error&&<p className="inventory-transfer-error" role="alert">{error}</p>}
-      <div className="modal-actions"><button type="submit" className="primary" disabled={!canWrite||!product||locationOptions.length===0||!locationOptions.some(item=>item.value===origin)||!locationOptions.some(item=>item.value===destination)||Number(quantity)<1||Number(quantity)>product.stock||origin===destination}><Truck size={16}/> Registrar salida</button></div>
+      <div className="modal-actions"><FarmiButton variant="primary" type="submit" className="primary" disabled={!canWrite||!product||locationOptions.length===0||!locationOptions.some(item=>item.value===origin)||!locationOptions.some(item=>item.value===destination)||Number(quantity)<1||Number(quantity)>product.stock||origin===destination}><Truck size={16}/> Registrar salida</FarmiButton></div>
       {locationOptions.length===0&&<p className="inventory-transfer-note">Primero registra y activa sucursales y almacenes en Configuración.</p>}{!canWrite&&<p className="inventory-transfer-note">Espera a que el sistema esté sincronizado para registrar traslados.</p>}
     </form>
     <InventoryTransferHistory transfers={transfers} onReceive={onReceive} canWrite={canWrite}/>

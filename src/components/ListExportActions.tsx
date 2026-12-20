@@ -1,3 +1,4 @@
+import {FarmiButton} from './FarmiButton';
 import {useRef,useState} from 'react';
 import { safeSpreadsheetText } from '../services/reportingService';
 import { FileSpreadsheet, FileText } from 'lucide-react';
@@ -44,8 +45,8 @@ export function ListExportActions<T>({ title, rows, columns,loadRows,total,disab
     }catch(cause){popup.close();setError(cause instanceof Error?cause.message:'No se pudo exportar el listado.');}finally{busyRef.current=false;setBusy(false);}
   };
   return <div className="list-export-actions" aria-label={'Exportar ' + title}>
-    <button type="button" className="secondary" onClick={exportPdf} disabled={disabled||busy||!(total??rows.length)} title="Exportar listado a PDF"><FileText size={15}/> PDF</button>
-    <button type="button" className="secondary" onClick={exportExcel} disabled={disabled||busy||!(total??rows.length)} title="Exportar listado a Excel"><FileSpreadsheet size={15}/> Excel</button>
+    <FarmiButton variant="secondary" type="button" className="secondary" onClick={exportPdf} disabled={disabled||busy||!(total??rows.length)} title="Exportar listado a PDF"><FileText size={15}/> PDF</FarmiButton>
+    <FarmiButton variant="secondary" type="button" className="secondary" onClick={exportExcel} disabled={disabled||busy||!(total??rows.length)} title="Exportar listado a Excel"><FileSpreadsheet size={15}/> Excel</FarmiButton>
     {error&&<span role="alert" className="form-error">{error}</span>}
   </div>;
 }

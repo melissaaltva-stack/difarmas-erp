@@ -1,3 +1,4 @@
+import {FarmiButton} from './FarmiButton';
 import { useMemo, useRef, useState } from 'react';
 import { Download, FileSpreadsheet, Upload, X, CheckCircle2, AlertCircle } from 'lucide-react';
 import type { Product, ProductCatalogs } from '../domain/types';
@@ -116,8 +117,8 @@ export function ProductExcelImport({ products, catalogs, onImport, onClose }: Pr
         <button type="button" className="icon-btn" aria-label="Cerrar" onClick={onClose}><X size={18}/></button>
       </header>
       <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', alignItems: 'center' }}>
-        <button type="button" className="secondary" onClick={downloadTemplate}><Download size={15}/> Descargar plantilla Excel</button>
-        <button type="button" className="primary" disabled={busy} onClick={() => inputRef.current?.click()}><Upload size={15}/> Seleccionar archivo</button>
+        <FarmiButton variant="secondary" type="button" className="secondary" onClick={downloadTemplate}><Download size={15}/> Descargar plantilla Excel</FarmiButton>
+        <FarmiButton variant="primary" type="button" className="primary" disabled={busy} onClick={() => inputRef.current?.click()}><Upload size={15}/> Seleccionar archivo</FarmiButton>
         <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" hidden onChange={event => processFile(event.target.files?.[0])}/>
         <span className="helper">{fileName || 'Formatos: .xlsx, .xls y .csv'}</span>
       </div>
@@ -133,8 +134,8 @@ export function ProductExcelImport({ products, catalogs, onImport, onClose }: Pr
         {rows.length > 50 && <small className="helper">Se muestran los primeros 50; se importarán los {rows.length} productos válidos.</small>}
       </div>}
       <footer style={{ display: 'flex', justifyContent: 'flex-end', gap: 9, paddingTop: 12, borderTop: '1px solid var(--border-color,#e5e7eb)' }}>
-        <button type="button" className="secondary" onClick={onClose}>Cerrar</button>
-        <button type="button" className="primary" disabled={!rows.length || busy} onClick={confirmImport}><Upload size={15}/> Importar {rows.length || ''} producto(s)</button>
+        <FarmiButton variant="secondary" type="button" className="secondary" onClick={onClose}>Cerrar</FarmiButton>
+        <FarmiButton variant="primary" type="button" className="primary" disabled={!rows.length || busy} onClick={confirmImport}><Upload size={15}/> Importar {rows.length || ''} producto(s)</FarmiButton>
       </footer>
     </section>
   </div>;

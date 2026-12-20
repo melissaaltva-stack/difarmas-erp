@@ -1,3 +1,9 @@
+## Testing · Experiencia de usuario — fase 12 (20 diciembre 2026)
+
+- Rama feat/qa-farmi-81-revalidation; base 988d7066ef6ea7d1abe551f72ebe4219453f4199. Fase 11: 33 casos prioritarios y 159 de batería completa aprobados, 16 omitidos; run 50683767521 aprobado. Build, integración, seguridad y rendimiento aprobados.
+- Petición: botones realmente uniformes entre páginas. Implementado FarmiButton y contrato visual único de variantes/estados/tamaños, con 435 instancias en 69 componentes; los eventos, tipos de botón, atributos, clases heredadas y reglas de negocio se conservan. Se exceptúan controles especializados (escaneo, cantidades, cobro compacto, pestañas/navegación, cierre de diálogo). Sin cambios en datos, SQL, permisos, fiscalidad o producción.
+- Pruebas de navegador de diseño compartido: 10 módulos en claro/escritorio y oscuro/móvil y editor de producto; regresión general e integración selectiva. Pendiente resultado CI y preview. No promover a producción sin aceptación operativa.
+
 ## Testing · Experiencia de usuario — fase 11 (20 diciembre 2026)
 
 - Rama feat/qa-farmi-81-revalidation, base 3a14a0035caf0b69d7e649ff4542e23214d1158d: fase 10 READY, pruebas prioritarias de navegador, build, seguridad e integración aprobadas; regresión completa: 156 aprobadas, 16 omitidas, 1 fallo (run 50682325472, botón Cancelar de editor de producto a 36 px en perfil móvil apaisado). Se retira la imposición de altura ordinaria de fase 10 únicamente en el pie especializado del editor para recuperar su altura táctil previa.

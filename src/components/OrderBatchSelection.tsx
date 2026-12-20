@@ -1,3 +1,4 @@
+import {FarmiButton} from './FarmiButton';
 import {useState,useMemo,useRef,useEffect} from 'react';
 import {FileText,X} from 'lucide-react';
 import type {OrderRecord,Product} from '../domain/types';
@@ -20,5 +21,5 @@ export function OrderBatchToolbar({selection,onInvoice,disabled=false}:{selectio
  const {selected,plan,clear}=selection;
  if(!selected.length)return null;
  const sum=selected.reduce((s,o)=>s+o.total,0);
- return <div className="farmi-order-batch-toolbar"><div><strong>{selected.length} pedido(s) seleccionado(s)</strong><small>{new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'}).format(sum)}</small></div><button type="button" className="secondary" onClick={clear}><X size={14}/> Limpiar selección</button><button type="button" className="primary" disabled={disabled||!plan?.ok} onClick={()=>{if(!plan?.ok)return;if(!window.confirm('Se cargarán '+selected.length+' pedidos en una sola factura. Los pedidos permanecerán pendientes hasta confirmar el cobro. ¿Continuar?'))return;if(onInvoice(plan.batch.ids))clear();}}><FileText size={16}/> Facturar seleccionados</button>{plan&&!plan.ok&&<p role="alert" className="form-error">{plan.error}</p>}</div>;
+ return <div className="farmi-order-batch-toolbar"><div><strong>{selected.length} pedido(s) seleccionado(s)</strong><small>{new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'}).format(sum)}</small></div><FarmiButton variant="secondary" type="button" className="secondary" onClick={clear}><X size={14}/> Limpiar selección</FarmiButton><FarmiButton variant="primary" type="button" className="primary" disabled={disabled||!plan?.ok} onClick={()=>{if(!plan?.ok)return;if(!window.confirm('Se cargarán '+selected.length+' pedidos en una sola factura. Los pedidos permanecerán pendientes hasta confirmar el cobro. ¿Continuar?'))return;if(onInvoice(plan.batch.ids))clear();}}><FileText size={16}/> Facturar seleccionados</FarmiButton>{plan&&!plan.ok&&<p role="alert" className="form-error">{plan.error}</p>}</div>;
 }

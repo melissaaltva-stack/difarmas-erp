@@ -1,3 +1,4 @@
+import {FarmiButton} from './FarmiButton';
 import {useCallback,useEffect,useState,type ReactNode,type SetStateAction} from 'react';
 import {usePersonalPreferences} from './PersonalPreferences';
 export const LIST_PAGE_SIZE=25;
@@ -23,5 +24,5 @@ export function ListPagination({page,pages,total,setPage,position='bottom',pageS
  const personal=usePersonalPreferences();
  const pageSize=explicitPageSize??personal.pageSize;
  if(!total&&!showEmpty)return null;
- return <nav className={['farmi-list-pagination','farmi-pagination-'+position,className].filter(Boolean).join(' ')} data-pagination-position={position} aria-label={position==='top'?'Paginación superior':'Paginación inferior'}><span>{summary??<>Mostrando {total?(page-1)*pageSize+1:0}–{Math.min(page*pageSize,total)} de {total}</>}</span><div><button type="button" className="secondary" disabled={disabled||page<=1} onClick={()=>setPage(page-1)}>Anterior</button><span aria-live={position==='top'?'polite':undefined} aria-atomic={position==='top'?true:undefined} aria-current="page">Página {page} de {pages}</span><button type="button" className="secondary" disabled={disabled||page>=pages} onClick={()=>setPage(page+1)}>Siguiente</button></div></nav>;
+ return <nav className={['farmi-list-pagination','farmi-pagination-'+position,className].filter(Boolean).join(' ')} data-pagination-position={position} aria-label={position==='top'?'Paginación superior':'Paginación inferior'}><span>{summary??<>Mostrando {total?(page-1)*pageSize+1:0}–{Math.min(page*pageSize,total)} de {total}</>}</span><div><FarmiButton variant="secondary" type="button" className="secondary" disabled={disabled||page<=1} onClick={()=>setPage(page-1)}>Anterior</FarmiButton><span aria-live={position==='top'?'polite':undefined} aria-atomic={position==='top'?true:undefined} aria-current="page">Página {page} de {pages}</span><FarmiButton variant="secondary" type="button" className="secondary" disabled={disabled||page>=pages} onClick={()=>setPage(page+1)}>Siguiente</FarmiButton></div></nav>;
 }

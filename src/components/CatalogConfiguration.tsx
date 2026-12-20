@@ -1,3 +1,4 @@
+import {FarmiButton} from './FarmiButton';
 import {ProductPhoto} from './ProductPhoto';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Boxes,Filter,FlaskConical,Layers,Search,Tag,X} from 'lucide-react';
@@ -47,7 +48,7 @@ export function CatalogConfiguration({products,presentations,options,query,onApp
     </section>
     <section className="catalog-config-panel" aria-labelledby="catalog-labs-title">
      <h3 id="catalog-labs-title"><span className="catalog-section-icon"><FlaskConical size={17} aria-hidden="true"/></span>Laboratorios <small>({draft.laboratories.length||'todos'})</small></h3>
-     <div className="catalog-lab-tools"><div className="search catalog-lab-search"><Search size={16} aria-hidden="true"/><input value={labQuery} onChange={e=>setLabQuery(e.target.value)} placeholder="Buscar laboratorio..." aria-label="Buscar laboratorio"/></div><button className="secondary" type="button" onClick={()=>patch({laboratories:[]})}>Todos</button></div>
+     <div className="catalog-lab-tools"><div className="search catalog-lab-search"><Search size={16} aria-hidden="true"/><input value={labQuery} onChange={e=>setLabQuery(e.target.value)} placeholder="Buscar laboratorio..." aria-label="Buscar laboratorio"/></div><FarmiButton variant="secondary" className="secondary" type="button" onClick={()=>patch({laboratories:[]})}>Todos</FarmiButton></div>
      <div className="catalog-lab-list">{visibleLabs.map(l=><label key={l} className="catalog-check"><input type="checkbox" checked={draft.laboratories.includes(l)} onChange={e=>patch({laboratories:e.target.checked?[...draft.laboratories,l]:draft.laboratories.filter(v=>v!==l)})}/><span>{l}</span></label>)}{!visibleLabs.length&&<p>No se encontraron laboratorios.</p>}</div>
     </section>
     <section className="catalog-config-panel" aria-labelledby="catalog-fields-title">
@@ -59,6 +60,6 @@ export function CatalogConfiguration({products,presentations,options,query,onApp
     </section>
    </div>
   </div>
-  <footer className="catalog-config-footer"><button className="secondary" type="button" onClick={()=>{setDraft(defaultCatalogOptions);setLabQuery('');}}>Restablecer</button><button className="secondary" type="button" onClick={close}>Cancelar</button><button className="primary" type="button" onClick={()=>{ref.current?.close();onApply(draft);}}>Aplicar configuración</button></footer>
+  <footer className="catalog-config-footer"><FarmiButton variant="secondary" className="secondary" type="button" onClick={()=>{setDraft(defaultCatalogOptions);setLabQuery('');}}>Restablecer</FarmiButton><FarmiButton variant="secondary" className="secondary" type="button" onClick={close}>Cancelar</FarmiButton><FarmiButton variant="primary" className="primary" type="button" onClick={()=>{ref.current?.close();onApply(draft);}}>Aplicar configuración</FarmiButton></footer>
  </dialog>;
 }

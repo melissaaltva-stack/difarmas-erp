@@ -1,3 +1,4 @@
+import {FarmiButton} from './FarmiButton';
 import {isCatalogImageReference} from '../services/catalogImageReference';
 import {resolveCatalogExportImages} from '../services/catalogImageRead';
 import {buildCatalogHtml} from '../services/productCatalog';
@@ -32,6 +33,6 @@ export function CatalogDownload(props:DownloadProps){
  <header className="catalog-config-header"><span className="catalog-config-mark"><Download size={22}/></span><div className="catalog-config-title"><h2 id="catalog-download-title">{report?'Descargar reporte':'Descargar catálogo'}</h2><p>{report?report.title+' · '+count+' registros':count+' productos · '+(props.options?.sort==='laboratory'?'Por laboratorios':'Orden seleccionado')}</p></div><button type="button" className="icon-btn" aria-label="Cerrar" onClick={close} disabled={busy}><X size={18}/></button></header>
  <div className="catalog-download-options" role="radiogroup" aria-label="Formato de archivo">{choices.map(({value,label,extension,description,Icon})=><label key={value} className={'catalog-download-option'+(format===value?' selected':'')}><input name="catalog-file-format" type="radio" checked={format===value} onChange={()=>setFormat(value)} disabled={busy}/><span className="catalog-section-icon"><Icon size={18}/></span><span className="catalog-download-copy"><strong>{label} <small>{extension}</small></strong><span>{description}</span></span></label>)}</div>
  {error&&<p role="alert" className="form-error">{error}</p>}
- <footer className="catalog-config-footer"><button type="button" className="secondary" onClick={close} disabled={busy}>Cancelar</button><button type="button" className="primary" onClick={()=>void submit()} disabled={busy||!allowDownload}><Download size={16}/>{busy?'Generando…':format==='pdf'?'Guardar PDF':'Descargar archivo'}</button></footer>
+ <footer className="catalog-config-footer"><FarmiButton variant="secondary" type="button" className="secondary" onClick={close} disabled={busy}>Cancelar</FarmiButton><FarmiButton variant="primary" type="button" className="primary" onClick={()=>void submit()} disabled={busy||!allowDownload}><Download size={16}/>{busy?'Generando…':format==='pdf'?'Guardar PDF':'Descargar archivo'}</FarmiButton></footer>
  </dialog>;
 }

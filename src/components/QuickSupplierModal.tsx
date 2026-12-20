@@ -1,3 +1,4 @@
+import {FarmiButton} from './FarmiButton';
 import { useEffect, useId, useRef, useState } from 'react';
 import { X, Truck, Save } from 'lucide-react';
 import type { Supplier } from '../domain/types';
@@ -75,8 +76,8 @@ export function QuickSupplierModal({title='Nuevo proveedor',description,onSave,o
     </fieldset>
     {error&&<p className="form-error" role="alert">{error}</p>}
     <div className="modal-actions">
-      <button type="button" className="secondary" onClick={close} disabled={saving}>Cancelar</button>
-      <button type="button" className="primary" onClick={()=>void save()} disabled={saving}><Save size={16} aria-hidden="true"/>{saving?'Guardando…':'Guardar proveedor'}</button>
+      <FarmiButton variant="secondary" type="button" className="secondary" onClick={close} disabled={saving}>Cancelar</FarmiButton>
+      <FarmiButton variant="primary" type="button" className="primary" onClick={()=>void save()} disabled={saving}><Save size={16} aria-hidden="true"/>{saving?'Guardando…':'Guardar proveedor'}</FarmiButton>
     </div>
   </dialog>;
 }

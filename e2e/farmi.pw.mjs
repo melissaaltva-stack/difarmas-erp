@@ -5660,3 +5660,76 @@ test('Farmi phase 11 active mobile workspace stays in the tab strip without chan
  await page.setViewportSize({width:1440,height:900});await expect.poll(visible).toBe(true);
  expect(backend.commits()).toBe(0);
 });
+
+
+async function checkUniversalButtonContract(page,context){
+ // Resolve variables in each button's actual themed context rather than
+ // comparing hardcoded RGB colors or assuming the default personal density.
+ const result=await page.evaluate(()=>{
+  const visible=el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(el).visibility!=='hidden'};
+  const resolve=(button,property,variable)=>{
+   const probe=document.createElement('i');
+   probe.style.setProperty(property,'var('+variable+')');
+   probe.style.position='absolute';probe.style.visibility='hidden';probe.style.pointerEvents='none';
+   button.append(probe);const value=getComputedStyle(probe).getPropertyValue(property);probe.remove();return value;
+  };
+  return [...document.querySelectorAll('.app button.farmi-button[data-farmi-button]')].filter(visible).map(button=>{
+   const s=getComputedStyle(button),r=button.getBoundingClientRect();
+   const pressed=button.getAttribute('aria-pressed')==='true'&&['secondary','outline'].includes(button.dataset.farmiButton);
+   const glyphs=[...button.querySelectorAll(':scope > svg')].map(e=>({width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height}));
+   return {label:button.getAttribute('aria-label')||button.textContent.trim(),variant:button.dataset.farmiButton,size:button.dataset.farmiButtonSize,
+    font:s.fontSize,expectedFont:s.getPropertyValue('--farmi-ui-font').trim(),radius:s.borderTopLeftRadius,expectedRadius:s.getPropertyValue('--farmi-control-radius').trim(),
+    minimum:s.minHeight,expectedHeight:parseFloat(s.getPropertyValue('--farmi-button-effective-height')),height:r.height,width:r.width,
+    background:s.backgroundColor,expectedBackground:resolve(button,'background-color',pressed?'--farmi-pro-head':'--farmi-button-bg'),
+    color:s.color,expectedColor:resolve(button,'color','--farmi-button-ink'),align:s.alignItems,justify:s.justifyContent,
+    glyphs,expectedGlyph:parseFloat(s.getPropertyValue('--farmi-button-icon-size')),disabled:button.disabled,opacity:s.opacity};
+  });
+ });
+ expect(result.length,context+' must use the shared action component').toBeGreaterThan(0);
+ for(const b of result){
+  const label=context+' / '+b.label;
+  expect(b.font,label+' font').toBe(b.expectedFont);
+  expect(b.radius,label+' radius').toBe(b.expectedRadius);
+  expect(b.background,label+' background').toBe(b.expectedBackground);
+  expect(b.color,label+' text color').toBe(b.expectedColor);
+  expect(b.align,label+' align').toBe('center');expect(b.justify,label+' justify').toBe('center');
+  expect(parseFloat(b.minimum),label+' minimum').toBeCloseTo(b.expectedHeight,0);
+  expect(b.height,label+' height').toBeGreaterThanOrEqual(b.expectedHeight-1);
+  if(b.size==='icon'){expect(b.width,label+' icon width').toBeCloseTo(b.expectedHeight,0);expect(b.height,label+' icon height').toBeCloseTo(b.expectedHeight,0);}
+  if(b.disabled)expect(b.opacity,label+' disabled opacity').toBe('0.55');
+  for(const glyph of b.glyphs){expect(glyph.width,label+' glyph width').toBeCloseTo(b.expectedGlyph,0);expect(glyph.height,label+' glyph height').toBeCloseTo(b.expectedGlyph,0);}
+ }
+ console.log('FARMI_BUTTON_CONTRACT '+context+' '+result.length+' '+JSON.stringify([...new Set(result.map(b=>b.variant+'/'+b.size))]));
+}
+test('Farmi phase 12 universal buttons match across modules and themes',async({page})=>{
+ test.setTimeout(180000);
+ const supplier={id:71,name:'Proveedor de prueba visual',contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true};
+ const backend=await setup(page,{fixture:{...visualFixture,suppliers:[supplier]}});backend.release();
+ await page.setViewportSize({width:1440,height:900});await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ const routes=[
+  ['Inventario',null,'Inventario'],['Clientes','Registros de clientes','Clientes'],
+  ['Compras','Registros de proveedores','Proveedores'],['Compras','Lista de compras','Lista de compras'],
+  ['Facturación','Facturación estándar','Facturación estándar'],['Facturación','Redes sociales','Redes sociales / Ventas'],
+  ['Finanzas','Cuentas por cobrar','Cuentas por cobrar'],['Reportes e impresión',null,'Reportes e impresión'],
+  ['Recursos Humanos',null,'Recursos Humanos'],['Configuración',null,'Configuración']
+ ];
+ for(const [width,height,theme] of [[1440,900,'light'],[390,844,'dark']]){
+  await page.setViewportSize({width,height});
+  if(await page.locator('html').getAttribute('data-theme')!==theme){
+   await page.locator('.topbar').getByRole('switch').click();
+   await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+  }
+  for(const route of routes){
+   await visualNavigate(page,...route,width<761);
+   await page.mouse.move(0,0);
+   await checkUniversalButtonContract(page,route[2]+'-'+theme+'-'+width);
+  }
+  await visualNavigate(page,'Inventario',null,'Inventario',width<761);
+  await page.getByRole('button',{name:'Nuevo producto',exact:true}).click();
+  await expect(page.locator('.product-edit-modal')).toBeVisible();await page.mouse.move(0,0);
+  await checkUniversalButtonContract(page,'Editor de producto-'+theme+'-'+width);
+  await page.locator('.product-edit-modal').getByRole('button',{name:'Cancelar',exact:true}).click();
+ }
+ expect(backend.commits()).toBe(0);
+});

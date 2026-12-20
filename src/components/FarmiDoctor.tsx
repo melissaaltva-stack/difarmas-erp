@@ -1,3 +1,4 @@
+import {FarmiButton} from './FarmiButton';
 import { useState } from 'react';
 import { AlertTriangle, HeartPulse, LoaderCircle, Send, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
 import type { FormEvent } from 'react';
@@ -52,7 +53,7 @@ export function FarmiDoctor() {
     <section className="card farmi-doctor-chat">
       <div className="card-title farmi-doctor-chat-head">
         <div><div><h3><Sparkles size={18}/> Conversación con Farmi</h3><p>Describe la situación sin incluir nombres ni datos personales.</p></div></div>
-        <button className="secondary" type="button" disabled={!messages.length||busy} onClick={()=>{setMessages([]);setError('');setDraft('');}}><Trash2 size={15}/> Limpiar</button>
+        <FarmiButton variant="secondary" className="secondary" type="button" disabled={!messages.length||busy} onClick={()=>{setMessages([]);setError('');setDraft('');}}><Trash2 size={15}/> Limpiar</FarmiButton>
       </div>
       <div className="farmi-doctor-emergency"><AlertTriangle size={17}/><span>Si hay dificultad para respirar, dolor intenso de pecho, signos de derrame cerebral, pérdida del conocimiento, sangrado abundante o una emergencia, busca atención inmediata.</span></div>
       <div className="farmi-doctor-messages" aria-live="polite">
@@ -63,7 +64,7 @@ export function FarmiDoctor() {
       {error&&<p className="form-error" role="alert">{error}</p>}
       <form className="farmi-doctor-form" onSubmit={send}>
         <textarea disabled={busy} value={draft} onChange={e=>setDraft(e.target.value)} maxLength={1800} rows={3} placeholder="Escribe tu consulta de salud…" aria-label="Consulta para Farmi" />
-        <button className="primary" type="submit" disabled={busy||!draft.trim()}><Send size={16}/>{busy?'Consultando…':'Enviar consulta'}</button>
+        <FarmiButton variant="primary" className="primary" type="submit" disabled={busy||!draft.trim()}><Send size={16}/>{busy?'Consultando…':'Enviar consulta'}</FarmiButton>
       </form>
       <div className="farmi-doctor-footnote">No compartas identidad, teléfono, dirección, expedientes ni fotografías identificables. La conversación no se guarda en el historial del ERP.</div>
     </section>

@@ -1,3 +1,4 @@
+import {FarmiButton} from './FarmiButton';
 import {Plus} from 'lucide-react';
 import {OperationalSearch} from './OperationalSearch';
 
@@ -7,7 +8,7 @@ export function DirectorySearchToolbar({label,clearLabel,placeholder,value,onCha
   <div className="customer-search-actions-row">
    <OperationalSearch className="search" label={label} clearLabel={clearLabel} placeholder={placeholder} value={value} onChange={onChange}/>
    <span className="count" role="status">{count}</span>
-   <button type="button" className="primary" onClick={onCreate}><Plus size={17} aria-hidden="true"/> {createLabel}</button>
+   <FarmiButton variant="primary" type="button" className="primary" onClick={onCreate}><Plus size={17} aria-hidden="true"/> {createLabel}</FarmiButton>
   </div>
  </div>;
 }
