@@ -1,3 +1,9 @@
+## Testing · Experiencia de usuario — fase 11 (20 diciembre 2026)
+
+- Rama feat/qa-farmi-81-revalidation, base 3a14a0035caf0b69d7e649ff4542e23214d1158d: fase 10 READY, pruebas prioritarias de navegador, build, seguridad e integración aprobadas; regresión completa: 156 aprobadas, 16 omitidas, 1 fallo (run 50682325472, botón Cancelar de editor de producto a 36 px en perfil móvil apaisado). Se retira la imposición de altura ordinaria de fase 10 únicamente en el pie especializado del editor para recuperar su altura táctil previa.
+- La anchura de acciones de inventario se adapta a los tres tamaños de densidad; tipografía y padding responden a preferencias. Pestañas con texto legible, glifos compartidos, foco visible y cierre táctil de 44 px; se revela la pestaña activa al navegar o cambiar el ancho solo dentro de la tira horizontal. Submenús móviles más legibles. No se modifican reglas de negocio, facturación, permisos, datos, SQL ni producción.
+- Dos regresiones nuevas con datos sintéticos incluidas en CI prioritaria. Pendiente validar CI y preview del nuevo commit, luego realizar aceptación física (impresión, dispositivos simultáneos, inventario y restauración de respaldo real en aislamiento). No promover a producción.
+
 ## Testing · Experiencia de usuario — fase 7 (20 diciembre 2026)
 
 - Rama feat/qa-farmi-81-revalidation, base cf1635e5: fase 6 READY; 713 unitarias, 22 casos específicos de navegador, 153 de batería completa y 16 omitidos, workflows aprobados. Auditoría de 211 mediciones automatizadas de pantalla (197 casos identificados): sin desbordamiento general ni acciones fuera de ancho en los casos medidos, en perfiles de escritorio, portátil, tablet y móvil (temas claro/oscuro según perfil). No equivale a revisión visual manual ni dispositivos físicos.

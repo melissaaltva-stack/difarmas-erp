@@ -5586,3 +5586,77 @@ test('Farmi phase 7 column filters support keyboard, accent tolerant search and 
  await page.keyboard.press('Escape');await expect(menu).toHaveCount(0);
  expect(backend.commits()).toBe(0);
 });
+
+
+test('Farmi phase 11 personal table density and text keep inventory actions inside their cell',async({page})=>{
+ test.setTimeout(120000);
+ const backend=await setup(page,{fixture:overlapFixture});backend.release();
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ const preferencesKey='farmi-personal-preferences:11111111-1111-4111-8111-111111111111';
+ for(const [density,tableText,size] of [['compact','small',30],['standard','standard',34],['comfortable','large',38]]){
+  await page.evaluate(({key,density,tableText})=>localStorage.setItem(key,JSON.stringify({density,tableText})),{key:preferencesKey,density,tableText});
+  await page.setViewportSize({width:1440,height:900});await page.reload();
+  await expect(page.locator('.app')).toHaveAttribute('data-table-density',density);
+  await expect(page.locator('.app')).toHaveAttribute('data-table-text',tableText);
+  await visualNavigate(page,'Inventario',null,'Inventario',false);
+  const table=page.locator('.inventory-products-table:visible');
+  await expect(table.locator('tbody tr')).toHaveCount(2);
+  for(const width of [1440,390]){
+   await page.setViewportSize({width,height:900});
+   for(const end of [false,true]){
+    await table.evaluate((el,end)=>{el.parentElement.scrollLeft=end?el.parentElement.scrollWidth:0;},end);
+    const result=await table.evaluate(el=>{
+     const bounds=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
+     const tokens=getComputedStyle(el);
+     return {density:tokens.getPropertyValue('--farmi-list-action-size').trim(),font:tokens.getPropertyValue('--farmi-list-cell-font').trim(),productFont:getComputedStyle(el.querySelector('.product-cell strong')).fontSize,viewport:innerWidth,pageWidth:document.documentElement.scrollWidth,rows:[...el.tBodies[0].rows].map(row=>{
+      const cell=row.querySelector('.inventory-actions-cell'),expiry=row.querySelector('.inventory-expiry-cell');
+      return {cell:bounds(cell),expiry:bounds(expiry),badge:bounds(expiry.querySelector('.stock')),buttons:[...cell.querySelectorAll('button')].map(bounds)};
+     })};
+    });
+    expect(parseFloat(result.density)).toBe(size);
+    if(tableText!=='standard')expect(parseFloat(result.productFont)).toBe(parseFloat(result.font)+1);
+    expect(result.pageWidth).toBeLessThanOrEqual(width+4);
+    for(const row of result.rows){
+     expect(row.badge.right).toBeLessThanOrEqual(row.expiry.right+1);
+     expect(row.buttons).toHaveLength(4);
+     for(const [index,button] of row.buttons.entries()){
+      expect(button.width).toBeCloseTo(size,0);expect(button.height).toBeCloseTo(size,0);
+      expect(button.left).toBeGreaterThanOrEqual(row.cell.left-1);expect(button.right).toBeLessThanOrEqual(row.cell.right+1);
+      expect(button.top).toBeGreaterThanOrEqual(row.cell.top-1);expect(button.bottom).toBeLessThanOrEqual(row.cell.bottom+1);
+      if(index)expect(button.left-row.buttons[index-1].right).toBeGreaterThanOrEqual(5);
+     }
+    }
+    console.log('FARMI_PHASE11_DENSITY '+density+' '+width+' '+(end?'end':'start'));
+   }
+  }
+ }
+ expect(backend.commits()).toBe(0);
+});
+
+test('Farmi phase 11 active mobile workspace stays in the tab strip without changing focus',async({page})=>{
+ test.setTimeout(120000);
+ const backend=await setup(page,{fixture:visualFixture});backend.release();
+ await page.setViewportSize({width:390,height:844});await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ const routes=[['Inventario',null,'Inventario'],['Clientes','Registros de clientes','Clientes'],['Compras','Registros de proveedores','Proveedores'],['Reportes e impresión',null,'Reportes e impresión']];
+ const track=page.locator('.farmi-workspace-track'),active=track.locator('.farmi-workspace-tab.is-active');
+ const visible=()=>active.evaluate(tab=>{const t=tab.getBoundingClientRect(),v=tab.parentElement.getBoundingClientRect();return t.left>=v.left-1&&t.right<=v.right+1;});
+ for(const route of routes){
+  await visualNavigate(page,...route,true);
+  await expect(active.locator('.farmi-workspace-select')).toHaveAttribute('aria-current','page');
+  await expect.poll(visible).toBe(true);
+  for(const selector of ['.farmi-workspace-select','.farmi-workspace-close']){
+   const b=await active.locator(selector).boundingBox();
+   expect(b.height).toBeGreaterThanOrEqual(44);
+   if(selector.endsWith('close'))expect(b.width).toBeGreaterThanOrEqual(44);
+  }
+ }
+ await expect.poll(()=>track.evaluate(el=>el.scrollLeft)).toBeGreaterThan(0);
+ await expect(page.getByLabel('Cantidad de módulos abiertos')).toHaveText('4/5');
+ await page.setViewportSize({width:320,height:740});await expect.poll(visible).toBe(true);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(324);
+ await visualNavigate(page,...routes[0],true);
+ await expect.poll(visible).toBe(true);await expect.poll(()=>track.evaluate(el=>el.scrollLeft)).toBeLessThanOrEqual(2);
+ await page.setViewportSize({width:1440,height:900});await expect.poll(visible).toBe(true);
+ expect(backend.commits()).toBe(0);
+});

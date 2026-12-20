@@ -103,3 +103,10 @@ El resumen, cobro e impresión de ventas POS muestran el impuesto calculado sobr
 - Semántica: lápiz para editar, prohibición para desactivar (no papelera), confirmación para reactivar; guardar usa disquete en formularios equivalentes. La papelera conserva el significado de eliminar. Se mantienen nombres accesibles, estados deshabilitados y todas las reglas de negocio.
 - Grupos de acciones de cabecera: alineación final, separación 8 px, ajuste de línea; iconos de 16 px y altura ordinaria 36/44 px. Acciones al pie de formulario mantienen el orden y las excepciones de la edición de producto, el escaneo, cierre, cambios de cantidad, impresión y pestañas.
 - Pruebas específicas con inventario, clientes/CRM, proveedores y empleados con registros sintéticos, a distintos anchos; CI y preview pendientes.
+
+
+## Fase 11 — Legibilidad personalizada y navegación (Testing)
+- Inventario: la columna de cuatro acciones deriva su anchura del tamaño y separación de iconos compartidos, con espacio para padding y borde; 30/34/38 px según densidad. La tipografía de producto y metadatos sigue las preferencias de tabla. Se conserva el scroll local y la columna de vencimiento.
+- Pestañas: título de control ordinario, indicador activo con color de foco contrastado, glifos de 16 px y contadores de 12 px. En móvil, objetivos táctiles de 44 px y submenús legibles. Al seleccionar un módulo o redimensionar el espacio de trabajo, la pestaña activa se revela exclusivamente mediante scroll horizontal de la tira, sin cambiar el foco ni desplazar el contenido principal.
+- Regresión fase 10: el pie especializado de producto debe conservar su propia altura táctil incluso en móvil apaisado; se excluye del mínimo de altura de acciones ordinarias y se incluye la prueba completa de diálogo móvil en CI prioritaria.
+- Pruebas con preferencias locales del usuario sintético y navegación móvil, incluida transición a 320 px y retorno a escritorio. No alteran registros ni permisos. Validación CI pendiente.

@@ -840,7 +840,7 @@
   #root .app .inventory-products-table col.inventory-col-stock {width:72px}
   #root .app .inventory-products-table col.inventory-col-location {width:112px}
   #root .app .inventory-products-table col.inventory-col-expiry {width:104px}
-  #root .app .inventory-products-table col.inventory-col-actions {width:172px}
+  #root .app .inventory-products-table col.inventory-col-actions {width:calc(4 * var(--farmi-list-action-size) + 3 * var(--farmi-list-action-gap) + 22px)}
   #root .app .inventory-products-table :is(th,td):nth-child(n) {
     box-sizing:border-box;
     width:auto !important;
@@ -849,7 +849,7 @@
     position:static !important;
     inset:auto !important;
     z-index:auto !important;
-    padding:7px 6px !important;
+    padding:var(--farmi-list-cell-padding) !important;
     vertical-align:middle;
     white-space:normal;
     overflow-wrap:anywhere;
@@ -865,7 +865,7 @@
     max-width:100%;
     white-space:normal !important;
     overflow-wrap:anywhere;
-    font-size:12px !important;
+    font-size:var(--farmi-list-meta-font) !important;
     line-height:1.35;
   }
   #root .app .inventory-products-table :is(th,td).inventory-actions-cell {
@@ -906,11 +906,11 @@
   #root .app .inventory-products-table .product-cell strong {
     white-space:normal !important;
     overflow-wrap:anywhere;
-    font-size:14px !important;
+    font-size:calc(var(--farmi-list-cell-font) + 1px) !important;
     line-height:1.35;
   }
   #root .app .inventory-products-table .product-cell small {
-    font-size:12px !important;
+    font-size:var(--farmi-list-meta-font) !important;
     white-space:normal !important;
     overflow-wrap:anywhere;
   }
@@ -1239,7 +1239,7 @@
   #root .app .inventory-page-head-compact {justify-content:flex-end !important}
   #root .app .customer-search-actions-row {align-items:center !important;gap:8px !important}
   #root .app .customer-search-actions-row > .primary {margin-inline-start:auto}
-  #root .app .inventory-products-table .inventory-row-actions {gap:6px}
+  #root .app .inventory-products-table .inventory-row-actions {gap:var(--farmi-list-action-gap)}
   @media(max-width:560px) {
     #root .app :is(.dashboard-content,.inventory-page,.customers-page,.orders-page,.quotes-page) > .card:not(.table-wrap):not(.inventory-toolbar):not(.metric) {padding:10px !important}
     #root .app .farmi-filter-bar > label {flex:1 1 120px;max-width:100%}

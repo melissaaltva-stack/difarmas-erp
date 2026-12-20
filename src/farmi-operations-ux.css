@@ -230,7 +230,7 @@
  :root #root .app.app :is(.farmi-page,.modal,.invoice-history-modal) :is(.modal-actions:not(.product-edit-footer),.customer-form-footer,.payment-modal-actions,.medication-modal-footer,.product-edit-footer-actions,.pos-missing-footer,.catalog-config-footer){
   align-items:center!important;gap:var(--farmi-action-group-gap)!important;flex-wrap:wrap;
  }
- :root #root .app.app :is(.farmi-page,.modal,.invoice-history-modal) :is(:is(.inventory-actions,.hr-header-actions,.report-actions,.receivables-ledger-actions,.list-export-actions,.purchase-order-list-actions,.accounting-print-actions),:is(.modal-actions:not(.product-edit-footer),.customer-form-footer,.payment-modal-actions,.medication-modal-footer,.product-edit-footer-actions,.pos-missing-footer,.catalog-config-footer)) > button:is(.primary,.secondary,.outline):not(:where(.icon-btn,.icon-button,.danger-icon)){
+ :root #root .app.app :is(.farmi-page,.modal,.invoice-history-modal) :is(:is(.inventory-actions,.hr-header-actions,.report-actions,.receivables-ledger-actions,.list-export-actions,.purchase-order-list-actions,.accounting-print-actions),:is(.modal-actions:not(.product-edit-footer),.customer-form-footer,.payment-modal-actions,.medication-modal-footer,.pos-missing-footer,.catalog-config-footer)) > button:is(.primary,.secondary,.outline):not(:where(.icon-btn,.icon-button,.danger-icon)){
   display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:var(--farmi-list-action-gap)!important;
   max-width:100%;min-height:var(--farmi-page-control-height)!important;
  }
