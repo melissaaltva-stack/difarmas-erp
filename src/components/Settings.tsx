@@ -1,3 +1,7 @@
+import {SectionNavigation} from './SectionNavigation';
+import {OperationalSearch} from './OperationalSearch';
+import {FarmiFilterBar,FarmiFilterField} from './FarmiFilters';
+import {directoryMatches} from '../services/directorySearch';
 import {publishFloatingFeedback} from '../services/floatingAlerts';
 import {SystemPreferences} from './SystemPreferences';
 import {MenuAppearance} from './MenuAppearance';
@@ -32,6 +36,7 @@ const rolePermissions:Record<UserAccess['role'],Module[]> = {
   'Solo lectura':['dashboard','contabilidad','ventas','redes_sociales','clientes','cotizaciones','inventario','compras','finanzas','cuentas_cobrar','cuentas_pagar','reportes','asistente_ia','proveedores']
 };
 const roleOptions:UserAccess['role'][]=['Administrador','Supervisor','Ventas','Compras','Finanzas','RRHH','Solo lectura'];
+type SettingsTab='empresa'|'documentos'|'usuarios'|'sistema'|'monedas'|'locations'|'backups'|'preferences'|'appearance';
 type ManagedUser = {id:string;email:string;username?:string;name:string;role:UserAccess['role'];permissions:Module[];active:boolean;createdAt:string;lastSignInAt:string|null;emailConfirmed:boolean;isAdmin:boolean};
 type AdminApiResult = {isAdmin?:boolean;canBootstrap?:boolean;users?:ManagedUser[];user?:ManagedUser;message?:string;error?:string};
 function formatFiscalSeries(value:string):string {
@@ -46,15 +51,28 @@ function normalizeFiscalRange(value:string|undefined):string {
 }
 
 export function Settings({settings,setSettings,saveDocumentSettings,userEmail,userId,orders,customers,canManageBackups=false,canEditPreferences=false,goalSettings,menuLayout='sidebar',onMenuLayoutChange}:{menuLayout?:MenuLayout;onMenuLayoutChange?:(value:MenuLayout)=>void;canEditPreferences?:boolean;goalSettings?:ReactNode;canManageBackups?:boolean;settings:ErpSettings;setSettings:(s:ErpSettings)=>void;saveDocumentSettings:(s:ErpSettings,notice?:{title:string;description:string})=>Promise<boolean>;userEmail:string;userId:string;orders:OrderRecord[];customers:Customer[]}) {
-  const [tab,setTab]=useState<'empresa'|'documentos'|'usuarios'|'sistema'|'monedas'|'locations'|'backups'|'preferences'|'appearance'>('documentos');
+  const [tab,setTab]=useState<SettingsTab>('documentos');
   const [selected,setSelected]=useState<DocumentTemplate['id']|'cotizacion'>('factura');
   const [notice,setNotice]=useState('');
+  const [documentState,setDocumentState]=useState({dirty:false,busy:false});
+  const selectTab=(next:SettingsTab)=>{
+    if(next===tab)return;
+    if(tab==='documentos'){
+      if(documentState.busy){setNotice('Espera a que termine la operación del formato.');return;}
+      if(documentState.dirty&&!window.confirm('¿Descartar los cambios sin guardar del formato?'))return;
+      setDocumentState({dirty:false,busy:false});setNotice('');
+    }
+    setTab(next);
+  };
   const [createNotice,setCreateNotice]=useState<{error:boolean;text:string}|null>(null);
   const [newEmail,setNewEmail]=useState('');
   const [newUsername,setNewUsername]=useState('');
   const [newName,setNewName]=useState('');
   const [newRole,setNewRole]=useState<UserAccess['role']>('Ventas');
   const [managedUsers,setManagedUsers]=useState<ManagedUser[]>([]);
+  const [managedQuery,setManagedQuery]=useState('');
+  const [managedRole,setManagedRole]=useState<UserAccess['role']|''>('');
+  const [managedStatus,setManagedStatus]=useState<'all'|'active'|'inactive'>('all');
   const [userAdminStatus,setUserAdminStatus]=useState<'checking'|'admin'|'bootstrap'|'blocked'>('checking');
   const [bootstrapToken,setBootstrapToken]=useState('');
   const [adminBusy,setAdminBusy]=useState(false);
@@ -268,21 +286,23 @@ export function Settings({settings,setSettings,saveDocumentSettings,userEmail,us
     {id:'nota_credito',name:'Nota de crédito'},{id:'orden_entrega',name:'Orden de entrega'}
   ] as const;
 
+  const userMatches=(user:ManagedUser)=>directoryMatches([user.name,user.username,user.email],managedQuery)&&(!managedRole||user.role===managedRole)&&(managedStatus==='all'||user.active===(managedStatus==='active'));
+  const visibleManagedUsers=managedUsers.filter(user=>userMatches(user)||user.id===managedUserEdit||user.id===managedPasswordEdit);
+  const settingsSections:{id:SettingsTab;label:string;icon:ReactNode}[]=[
+    {id:'documentos',label:'Formatos de documentos',icon:<FileText size={17}/>},
+    {id:'empresa',label:'Datos de empresa',icon:<Building2 size={17}/>},
+    {id:'usuarios',label:'Usuarios y permisos',icon:<Users size={17}/>},
+    {id:'monedas',label:'Monedas y pagos',icon:<Coins size={17}/>},
+    {id:'locations',label:'Sucursales y almacenes',icon:<Warehouse size={17}/>}
+  ];
+  if(onMenuLayoutChange)settingsSections.push({id:'appearance',label:'Apariencia',icon:<Eye size={17}/>});
+  settingsSections.push({id:'preferences',label:'Preferencias del sistema',icon:<ShieldCheck size={17}/>},{id:'sistema',label:'Sistema',icon:<ShieldCheck size={17}/>});
+  if(canManageBackups)settingsSections.push({id:'backups',label:'Copias de seguridad',icon:<DatabaseBackup size={17}/>});
   return <div className="content settings-page">
 
-    <div className="settings-tabs" role="tablist">
-      <button className={tab==='documentos'?'active':''} onClick={()=>setTab('documentos')}><FileText size={17}/> Formatos de documentos</button>
-      <button className={tab==='empresa'?'active':''} onClick={()=>setTab('empresa')}><Building2 size={17}/> Datos de empresa</button>
-      <button className={tab==='usuarios'?'active':''} onClick={()=>setTab('usuarios')}><Users size={17}/> Usuarios y permisos</button>
-      <button className={tab==='monedas'?'active':''} onClick={()=>setTab('monedas')}><Coins size={17}/> Monedas y pagos</button>
-      <button className={tab==='locations'?'active':''} onClick={()=>setTab('locations')}><Warehouse size={17}/> Sucursales y almacenes</button>
-      {onMenuLayoutChange&&<button type="button" className={tab==='appearance'?'active':''} onClick={()=>setTab('appearance')}><Eye size={17}/> Apariencia</button>}
-      <button className={tab==='preferences'?'active':''} onClick={()=>setTab('preferences')}><ShieldCheck size={17}/> Preferencias del sistema</button>
-      <button className={tab==='sistema'?'active':''} onClick={()=>setTab('sistema')}><ShieldCheck size={17}/> Sistema</button>
-      {canManageBackups&&<button type="button" className={tab==='backups'?'active':''} onClick={()=>setTab('backups')}><DatabaseBackup size={17}/> Copias de seguridad</button>}
-    </div>
+    <SectionNavigation<SettingsTab> label="Secciones de configuración" className="settings-tabs" active={tab} onSelect={selectTab} items={settingsSections}/>
     {notice&&<div className="settings-notice" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Cerrar aviso">×</button></div>}
-    {tab==='documentos'&&<DocumentDesigner settings={settings} orders={orders} customers={customers} onSave={async next=>{
+    {tab==='documentos'&&<DocumentDesigner settings={settings} orders={orders} customers={customers} onDraftStateChange={setDocumentState} onSave={async next=>{
       setNotice('');
       const saved=await saveDocumentSettings(next,{title:'Formato guardado',description:'El formato de documento se guardó correctamente.'});
       if(!saved)setNotice('No se confirmó el guardado del formato. Revisa la sincronización.');
@@ -307,7 +327,14 @@ export function Settings({settings,setSettings,saveDocumentSettings,userEmail,us
           <p className="settings-hint"><Info size={16}/>{accountMode==='invite'?'El correo de invitación depende de la configuración de correo de Supabase.':accountMode==='username'?'El vendedor entrará con el usuario y la contraseña asignados. No necesita correo; si pierde la contraseña, el administrador puede asignar otra desde la lista de cuentas.':'Se crea una cuenta confirmada con contraseña, sin enviar invitación. Puedes asignar otra contraseña desde la lista si fuera necesario.'}</p>
         </section>
         <section className="card settings-editor managed-accounts-card"><div className="settings-section-head"><div><h3>Cuentas registradas ({managedUsers.length})</h3><p>Administra roles, permisos, acceso y contraseñas. Las cuentas con usuario no dependen del correo.</p></div><button className="secondary" type="button" disabled={adminBusy} onClick={()=>{setAdminBusy(true);void refreshManagedUsers().then(()=>publishFloatingFeedback('success','Lista actualizada','Se consultaron las cuentas registradas.')).catch(error=>setNotice(error instanceof Error?error.message:'No se pudo actualizar la lista.')).finally(()=>setAdminBusy(false));}}><RefreshCw size={15}/> Actualizar</button></div>
-          {managedUsers.length===0?<p className="settings-empty">No hay cuentas registradas todavía.</p>:managedUsers.map(user=><div className="access-user admin-managed-user" key={user.id}>
+          <div className="farmi-managed-user-search"><OperationalSearch className="search" label="Buscar cuentas registradas" clearLabel="Limpiar búsqueda de cuentas" placeholder="Nombre, usuario o correo..." value={managedQuery} onChange={setManagedQuery}/></div>
+          <FarmiFilterBar label="Filtros de cuentas registradas" className="farmi-managed-user-filters">
+            <FarmiFilterField label="Filtrar por rol" icon="user"><select value={managedRole} onChange={e=>setManagedRole(e.target.value as UserAccess['role']|'')}><option value="">Todos los roles</option>{roleOptions.map(role=><option key={role}>{role}</option>)}</select></FarmiFilterField>
+            <FarmiFilterField label="Filtrar por estado" icon="status"><select value={managedStatus} onChange={e=>setManagedStatus(e.target.value as 'all'|'active'|'inactive')}><option value="all">Todos los estados</option><option value="active">Activas</option><option value="inactive">Inactivas</option></select></FarmiFilterField>
+            <button type="button" className="secondary" onClick={()=>{setManagedQuery('');setManagedRole('');setManagedStatus('all');}}>Limpiar filtros</button><span className="count" role="status">{visibleManagedUsers.length} de {managedUsers.length} cuentas</span>
+          </FarmiFilterBar>
+          {visibleManagedUsers.some(user=>!userMatches(user))&&<p className="helper">Se mantiene visible la cuenta con una edición abierta.</p>}
+          {visibleManagedUsers.length===0?<p className="settings-empty">{managedUsers.length?'No hay cuentas que coincidan con los filtros.':'No hay cuentas registradas todavía.'}</p>:visibleManagedUsers.map(user=><div className="access-user admin-managed-user" key={user.id}>
             <div className="access-user-head"><div className="access-avatar">{(user.name||user.username||user.email).slice(0,1).toUpperCase()}</div><div className="access-user-identity"><strong>{user.name}</strong><small>{user.username?'Usuario de acceso: '+user.username:user.email}</small><small>{user.username?'Inicio de sesión con usuario y contraseña':user.emailConfirmed?'Correo confirmado':'Invitación/confirmación pendiente'}{user.lastSignInAt?' · Último acceso: '+new Date(user.lastSignInAt).toLocaleString('es-HN'):' · Sin acceso registrado'}</small></div><span className={user.active?'stock':'stock low'}>{user.active?'Activo':'Inactivo'}</span>{user.isAdmin&&<span className="pill">Administrador</span>}</div>
             <div className="access-user-controls"><label className="managed-account-role">Rol<select value={user.role} disabled={adminBusy||user.id===userId} onChange={e=>{const role=e.target.value as UserAccess['role'];void updateManagedUser(user,{role,permissions:[...rolePermissions[role]]});}}>{roleOptions.map(role=><option key={role}>{role}</option>)}</select></label><label className="access-active"><input type="checkbox" checked={user.active} disabled={adminBusy||user.id===userId} onChange={e=>void updateManagedUser(user,{active:e.target.checked})}/> Acceso activo</label><button className="secondary" type="button" onClick={()=>setManagedUserEdit(managedUserEdit===user.id?null:user.id)}>{managedUserEdit===user.id?'Ocultar permisos':'Editar permisos'}</button>{user.username?<button className="secondary" type="button" disabled={adminBusy} onClick={()=>{setManagedPasswordEdit(managedPasswordEdit===user.id?null:user.id);setManagedPassword('');}}><KeyRound size={14}/>{managedPasswordEdit===user.id?'Cerrar cambio':'Asignar contraseña nueva'}</button>:<button className="secondary" type="button" disabled={adminBusy} onClick={()=>void sendRecovery(user)}><Mail size={14}/> Recuperar contraseña</button>}</div>
             {managedPasswordEdit===user.id&&<div className="settings-form-grid"><label className="admin-password-field">Nueva contraseña para {user.username}<input type="password" autoComplete="new-password" minLength={12} value={managedPassword} onChange={e=>setManagedPassword(e.target.value)} placeholder="Mínimo 12 caracteres"/></label><div className="settings-form-action"><button className="primary" type="button" disabled={adminBusy||managedPassword.length<12} onClick={()=>void resetManagedPassword(user)}><KeyRound size={15}/>{adminBusy?'Guardando…':'Guardar contraseña nueva'}</button></div></div>}

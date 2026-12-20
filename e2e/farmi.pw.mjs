@@ -1776,6 +1776,9 @@ test('accounting prints every general tab and consolidated report without writes
  const printDoc=page.frameLocator('iframe[data-farmi-accounting-print]');
  for(const [tab,heading] of [['Resumen','Resumen contable'],['Nuevo asiento','Nuevo asiento · Borrador no contabilizado'],['Libro diario','Libro diario'],['Libro mayor','Libro mayor'],['Balance de comprobación','Balance de comprobación'],['Estado de resultados','Estado de resultados'],['Catálogo de cuentas','Catálogo de cuentas']]){
   await tabs.getByRole('button',{name:tab,exact:true}).click();
+  if(tab==='Libro diario')await root.getByRole('textbox',{name:'Buscar en libro diario'}).fill('ASI-PRUEBA-34');
+  if(tab==='Libro mayor')await root.getByRole('textbox',{name:'Buscar en libro mayor'}).fill('ASI-PRUEBA-34');
+  if(tab==='Catálogo de cuentas')await root.getByRole('textbox',{name:'Buscar en catálogo de cuentas'}).fill('caja');
   await root.getByRole('button',{name:tab==='Nuevo asiento'?'Imprimir borrador':'Imprimir informe',exact:true}).click();
   await expect(printFrame).toHaveAttribute('data-print-called','yes');
   await expect(printDoc.locator('h1')).toHaveText(heading);
@@ -1783,6 +1786,7 @@ test('accounting prints every general tab and consolidated report without writes
   if(tab==='Libro diario'){await expect(printDoc.locator('tbody tr')).toHaveCount(70);await expect(printDoc.locator('body')).toContainText('ASI-PRUEBA-34');}
   if(tab==='Libro mayor')await expect(printDoc.locator('tbody tr')).toHaveCount(35);
   if(tab==='Nuevo asiento')await expect(printDoc.locator('body')).toContainText('BORRADOR NO CONTABILIZADO');
+  if(tab==='Catálogo de cuentas')await expect(printDoc.locator('tbody tr')).toHaveCount(2);
  }
  const company=root.getByRole('region',{name:'Contabilidad empresarial consolidada'});
  for(const [tab,title] of [['Balance de comprobación','Balance de comprobación empresarial'],['Libro diario','Libro diario empresarial'],['Libro mayor','Libro mayor empresarial']]){
@@ -5204,4 +5208,84 @@ test('Farmi finance UX: closed cash uses saved amounts and searches preserve the
  await reportSearch.fill('cliente');await expect(report.getByText(/La búsqueda solo filtra los saldos/)).toBeVisible();
  await report.getByRole('button',{name:'Limpiar filtros',exact:true}).click();await expect(reportSearch).toHaveValue('');
  expect(backend.commits()).toBe(0);
+});
+
+
+test('Farmi accounting UX filters and draft balance keep ledger and printing independent',async({page})=>{
+ const date=new Date(),day=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+ const accountingAccounts=[{id:'1101',code:'1101',name:'Caja prueba',type:'Activo',nature:'Deudora',active:true},{id:'4101',code:'4101',name:'Ingresos prueba',type:'Ingreso',nature:'Acreedora',active:true}];
+ const accountingEntries=['Compra María','Venta Luis'].map((description,i)=>({id:'ASI-UX-'+i,date:day,description,reference:'REF-'+i,lines:[{accountId:'1101',description:'Caja',debit:20+i,credit:0},{accountId:'4101',description:'Ingreso',debit:0,credit:20+i}],status:'Contabilizado',createdAt:new Date().toISOString()}));
+ const backend=await setup(page,{fixture:{...empty,accountingAccounts,accountingEntries}});backend.release();
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,'Contabilidad',null,'Contabilidad',false);
+ const root=page.locator('.accounting-page:visible'),tabs=root.locator(':scope > .accounting-tabs');
+ await tabs.getByRole('button',{name:'Libro diario',exact:true}).click();
+ await expect(tabs.getByRole('button',{name:'Libro diario',exact:true})).toHaveAttribute('aria-pressed','true');
+ const search=root.getByRole('textbox',{name:'Buscar en libro diario'});
+ await page.keyboard.press('F2');await expect(search).toBeFocused();
+ await search.fill('maria compra');
+ await expect(root.getByText('1 de 2 registros',{exact:true})).toBeVisible();
+ await expect(root.locator('tbody tr').filter({hasText:'Compra María'})).toHaveCount(1);
+ await expect(root.locator('tbody tr').filter({hasText:'Venta Luis'})).toHaveCount(0);
+ await search.press('Escape');await expect(root.getByText('2 de 2 registros',{exact:true})).toBeVisible();
+ await tabs.getByRole('button',{name:'Nuevo asiento',exact:true}).click();
+ const state=root.getByRole('status',{name:'Estado del cuadre'});
+ await expect(state).toContainText('Sin importes');
+ await root.getByRole('spinbutton',{name:'Debe línea 1'}).fill('30');
+ await root.getByRole('spinbutton',{name:'Haber línea 2'}).fill('20');
+ await expect(state).toContainText('Debe y haber no cuadran');
+ await root.getByRole('spinbutton',{name:'Haber línea 2'}).fill('30');
+ await expect(state).toContainText('Debe y haber cuadrados');
+ await tabs.getByRole('button',{name:'Catálogo de cuentas',exact:true}).click();
+ await root.getByRole('textbox',{name:'Buscar en catálogo de cuentas'}).fill('caja');
+ await expect(root.getByText('1 de 2 registros',{exact:true})).toBeVisible();
+ await expect(root.getByText('Caja prueba',{exact:true})).toBeVisible();
+ await tabs.getByRole('button',{name:'Nuevo asiento',exact:true}).click();
+ await expect(state).toContainText('Debe y haber cuadrados');
+ await page.setViewportSize({width:390,height:844});
+ await expect(root.getByRole('spinbutton',{name:'Debe línea 1'})).toBeVisible();
+ expect(backend.commits()).toBe(0);
+});
+
+test('Farmi settings UX preserves unsaved formats and filters registered accounts without writes',async({page})=>{
+ const backend=await setup(page);backend.release();let writes=0;
+ const base={email:'test@users.farmi.invalid',username:'test-user',name:'María Núñez',role:'Ventas',permissions:['ventas'],active:true,createdAt:'2026-12-01',lastSignInAt:null,emailConfirmed:true,isAdmin:false};
+ const users=[{...base,id:'11111111-2222-4333-8444-555555555555'},{...base,id:'22222222-2222-4333-8444-555555555555',name:'Otro administrador',role:'Administrador',active:false,isAdmin:true,username:undefined,email:'admin@example.invalid'}];
+ await page.route('**/api/admin-users',async route=>{
+  const body=route.request().postDataJSON();
+  if(body.action==='status')return route.fulfill({json:{isAdmin:true}});
+  if(body.action==='list')return route.fulfill({json:{users}});
+  writes++;return route.fulfill({status:400,json:{error:'Unexpected write'}});
+ });
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Configuración',exact:true}).click();
+ const nav=page.getByRole('navigation',{name:'Secciones de configuración'});
+ const designer=page.locator('.full-designer');
+ await designer.getByRole('button',{name:'+ Agregar a la hoja',exact:true}).click();
+ await expect(designer.getByRole('status').filter({hasText:'Cambios sin guardar'})).toBeVisible();
+ page.once('dialog',dialog=>dialog.dismiss());
+ await nav.getByRole('button',{name:'Usuarios y permisos'}).click();
+ await expect(designer).toBeVisible();
+ page.once('dialog',dialog=>dialog.accept());
+ await nav.getByRole('button',{name:'Usuarios y permisos'}).click();
+ await expect(nav.getByRole('button',{name:'Usuarios y permisos'})).toHaveAttribute('aria-pressed','true');
+ const list=page.locator('.managed-accounts-card'),search=list.getByRole('textbox',{name:'Buscar cuentas registradas'});
+ await expect(list.locator('.admin-managed-user')).toHaveCount(2);
+ await page.keyboard.press('F2');await expect(search).toBeFocused();
+ await search.fill('nunez maria');await expect(list.locator('.admin-managed-user')).toHaveCount(1);
+ await list.getByRole('button',{name:'Editar permisos'}).click();
+ await search.fill('no coincide');
+ await expect(list.locator('.admin-managed-user')).toHaveCount(1);
+ await expect(list.getByText('Se mantiene visible la cuenta con una edición abierta.')).toBeVisible();
+ await list.getByRole('button',{name:'Ocultar permisos'}).click();
+ await expect(list.getByText('No hay cuentas que coincidan con los filtros.')).toBeVisible();
+ await list.getByRole('button',{name:'Limpiar filtros'}).click();await expect(list.locator('.admin-managed-user')).toHaveCount(2);
+ await list.getByLabel('Filtrar por estado').selectOption('inactive');
+ await expect(list.locator('.admin-managed-user')).toHaveCount(1);
+ await expect(list.getByText('Otro administrador',{exact:true})).toBeVisible();
+ await list.getByRole('button',{name:'Limpiar filtros'}).click();
+ await list.getByLabel('Filtrar por rol').selectOption('Ventas');
+ await expect(list.locator('.admin-managed-user')).toHaveCount(1);
+ await page.setViewportSize({width:390,height:844});await expect(search).toBeVisible();
+ expect(writes).toBe(0);expect(backend.commits()).toBe(0);
 });

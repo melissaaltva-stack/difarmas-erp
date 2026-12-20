@@ -56,3 +56,11 @@ El resumen, cobro e impresión de ventas POS muestran el impuesto calculado sobr
 - Compras recibidas y reportes comparten controles de búsqueda. Reporte de resumen indica explícitamente que el texto solo afecta saldos por cobrar/pagar; limpiar filtros conserva tipo de reporte y configuración de catálogo. Cierres permiten buscar fecha/observación.
 - Caja: un cierre confirmado se consulta con saldos, conteo y diferencia guardados; no se recalcula ni se confunde con el conteo de caja abierto. Otros movimientos netos se muestran juntos porque el registro no conserva entradas/salidas manuales por separado. Impresión y persistencia permanecen iguales.
 - Próxima fase propuesta: Reportes especializados, Contabilidad y Configuración; auditoría visual de formatos y preferencias, sin cambiar reglas fiscales ni contables.
+
+
+## Fase 5 — Contabilidad y Configuración (Testing)
+- Navegación de subsecciones compartida, estado activo accesible y controles adaptables. Período contable con filtros comunes, restablecimiento y aviso de fechas inválidas.
+- Diario, mayor y catálogo: búsqueda independiente sin tildes, F2/Esc y paginación. La búsqueda solo afecta la vista; los saldos e informes impresos conservan la totalidad de su ámbito original. Las tablas consolidadas conservan consultas y paginación del servidor.
+- Borrador: indicador del cuadre de importes en centavos, etiquetas de línea y disposición móvil. La validación y persistencia del asiento no cambian.
+- Configuración: búsqueda, filtros de rol/estado en cuentas registradas conservando ediciones abiertas; no cambian permisos o identidad. El diseñador advierte antes de abandonar un formato sin guardar hacia otra subsección y bloquea el cambio mientras guarda o carga imagen. Preferencias muestran estado de edición. Sin cambios de autorización fiscal, datos, plantillas de impresión, SQL ni producción.
+- Siguiente fase propuesta: Reportes especializados, RRHH, Redes sociales, Notificaciones y revisión visual transversal, priorizando controles existentes.
