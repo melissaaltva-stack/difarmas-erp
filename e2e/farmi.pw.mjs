@@ -1218,6 +1218,55 @@ async function expectVisualControlContract(page,title){
  console.log('FARMI_CONTROL_CONTRACT '+title+' '+JSON.stringify(result));
  return result.checked;
 }
+async function expectSurfaceContract(page,title){
+ const result=await page.evaluate(({cards,headings,legacy})=>{
+  const panel=document.querySelector('.farmi-module-panel:not([data-workspace-inactive="true"])');
+  const root=document.querySelector('.farmi-page');
+  if(!panel||!root)return {checked:0,issues:[]};
+  const probe=document.createElement('div');
+  probe.style.cssText='background:var(--farmi-ui-paper);border-radius:var(--farmi-card-radius);color:var(--farmi-ui-ink);font-size:var(--farmi-ui-section)';
+  root.append(probe);const s=getComputedStyle(probe);const expected={bg:s.backgroundColor,radius:s.borderTopLeftRadius,heading:s.fontSize,ink:s.color};
+  probe.style.cssText='background:var(--farmi-pro-head);font-size:var(--farmi-list-heading-font);color:var(--farmi-ui-caption)';
+  const t=getComputedStyle(probe);const table={bg:t.backgroundColor,font:t.fontSize,fg:t.color};probe.remove();
+  const issues=[];let checked=0;
+  const visible=n=>n.getBoundingClientRect().width>1&&n.getBoundingClientRect().height>1&&getComputedStyle(n).visibility!=='hidden';
+  for(const card of panel.querySelectorAll(cards)){
+   if(!visible(card))continue;
+   const a=getComputedStyle(card);checked++;
+   if(a.backgroundColor!==expected.bg||a.borderTopLeftRadius!==expected.radius)issues.push({kind:'card',className:card.className,actual:{bg:a.backgroundColor,radius:a.borderTopLeftRadius},expected});
+  }
+  for(const h of panel.querySelectorAll(headings+' h3')){
+   if(!visible(h))continue;
+   const a=getComputedStyle(h);checked++;
+   if(a.fontSize!==expected.heading||a.color!==expected.ink)issues.push({kind:'title',label:h.textContent.trim().slice(0,50),actual:{font:a.fontSize,fg:a.color},expected});
+  }
+  for(const th of panel.querySelectorAll('table[data-farmi-list="true"] > thead > tr > th, '+legacy+' > thead > tr > th')){
+   if(!visible(th)||th.getBoundingClientRect().width<2)continue;
+   const a=getComputedStyle(th);checked++;
+   if(a.backgroundColor!==table.bg||a.fontSize!==table.font||a.color!==table.fg)issues.push({kind:'table header',label:th.textContent.trim().slice(0,50),actual:{bg:a.backgroundColor,font:a.fontSize,fg:a.color},expected:table});
+  }
+  return {checked,issues};
+ },{cards:".card:not(:where(.card .card,.dashboard-hero,.metric,.hr-metric,.alert-card,.pos-expiry-alert,.results,.search-pos,.inventory-toolbar,.farmi-default-filters,.farmi-filter-search-row,.sales-document-workspace,.orders-tab-panel,.purchase-inline-header,.report-print,.farmi-operation-warning,[role=\"alert\"]))",headings:":is(.card-title,.section-heading,.hr-panel-heading,.accounting-section-head,.settings-section-head,.receivables-ledger-head)",legacy:":is(.table-wrap,.finance-table,.hr-table-wrap,.inventory-products-scroll) > table:not([data-farmi-list=\"true\"]):not(:where(.sales-document-page *, .standard-invoice *, .report-print *, .farmi-accounting-draft-table,.catalog-laboratory-table,.product-pricing-table))"});
+ console.log('FARMI_SURFACE_CONTRACT '+title+' '+JSON.stringify(result));
+ expect.soft(result.issues,title+' surfaces '+JSON.stringify(result)).toEqual([]);
+}
+async function expectDialogSurfaceContract(dialog){
+ const result=await dialog.evaluate((el,headerSelector)=>{
+  const probe=document.createElement('span');
+  probe.style.cssText='background:var(--farmi-dialog-surface);border-radius:var(--farmi-modal-radius);font-size:var(--farmi-dialog-title-size);color:var(--farmi-ui-ink)';
+  el.append(probe);const s=getComputedStyle(probe);const expected={bg:s.backgroundColor,radius:s.borderTopLeftRadius,title:s.fontSize,ink:s.color};probe.remove();
+  const a=getComputedStyle(el),issues=[];
+  if(a.backgroundColor!==expected.bg||a.borderTopLeftRadius!==expected.radius)issues.push({kind:'dialog',actual:{bg:a.backgroundColor,radius:a.borderTopLeftRadius},expected});
+  const heading=Array.from(el.querySelectorAll(headerSelector+' :is(h2,h3)')).find(n=>n.getBoundingClientRect().width>1&&n.getBoundingClientRect().height>1);
+  if(heading){
+   const h=getComputedStyle(heading);
+   if(h.fontSize!==expected.title||h.color!==expected.ink)issues.push({kind:'dialog title',label:heading.textContent.trim(),actual:{font:h.fontSize,fg:h.color},expected});
+  }
+  return {issues,checkedTitle:!!heading};
+ },":is(.modal-head,.modal-header,.dialog-head,.dialog-header,.customer-form-header,.customer-detail-header,.inventory-detail-head,.invoice-history-heading,.invoice-ai-modal-header,.pos-receivables-modal-head,.pos-cash-closure-header,.pos-cash-movement-header,.medication-modal-header,.orders-pending-modal-header,.purchase-detail-heading,.purchase-pricing-header,.returns-modal-head)");
+ expect.soft(result.issues,'dialog surface '+JSON.stringify(result)).toEqual([]);
+ console.log('FARMI_DIALOG_CONTRACT '+JSON.stringify(result));
+}
 for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name:'desktop-dark',width:1440,height:900,dark:true},{name:'laptop-light',width:1280,height:800,dark:false},{name:'tablet-light',width:768,height:900,dark:false},{name:'mobile-light',width:390,height:844,dark:false},{name:'mobile-dark',width:390,height:844,dark:true}]){
  test('visual system '+mode.name,async({page},testInfo)=>{
   test.setTimeout(150000);
@@ -1237,6 +1286,7 @@ for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name
    await visualNavigate(page,parent,child,title,mobile);
    await expectSharedPageLayout(page,title);
    await expectVisualControlContract(page,title);
+   await expectSurfaceContract(page,title);
    // Shared document actions have a consistent touch height, without enlarging row icons.
    if(mode.width<=650&&[2,3,4].includes(i)){
     const actions=page.locator('.farmi-module-panel:not([data-workspace-inactive="true"]) .sales-document-page .invoice-cart .invoice-actions button:visible');
@@ -1286,6 +1336,7 @@ for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name
     }
     await page.getByRole('button',{name:'Nuevo producto',exact:true}).click();
     await expect(page.locator('.product-edit-modal')).toBeVisible();
+    await expectDialogSurfaceContract(page.locator('.product-edit-modal'));
     const modal=await visualCapture(page,testInfo,mode.name+'-product-modal',{emit:mode.name==='desktop-dark'});
     expect(modal.dialogs[0].width).toBeLessThanOrEqual(mode.width);
     const footer=await page.locator('.product-edit-modal > .modal-actions').evaluate(el=>({bottom:el.getBoundingClientRect().bottom,modalBottom:el.parentElement.getBoundingClientRect().bottom}));
@@ -1304,6 +1355,7 @@ async function inspectDialog(page,testInfo,mode,slug,selector,closeName){
  await expect(dialog).toBeVisible();
  // Wait for actual finance contents rather than the Suspense loading frame.
  await expect(dialog.getByText(/Cargando (cierre|movimientos) de caja/)).toHaveCount(0);
+ await expectDialogSurfaceContract(dialog);
  const bounds=await dialog.evaluate(el=>{
   const r=el.getBoundingClientRect(),style=getComputedStyle(el);
   return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,radius:style.borderTopLeftRadius,bg:style.backgroundColor,scrollHeight:el.scrollHeight,clientHeight:el.clientHeight};

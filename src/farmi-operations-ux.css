@@ -140,3 +140,57 @@
   border-radius:var(--farmi-control-radius)!important;font-size:var(--farmi-ui-font)!important;
  }
 }
+
+/* Phase 9 — equivalent surfaces, title hierarchy and listing headers.
+   Screen only. The panel/transaction-specific geometry, semantic states,
+   report previews and fiscal print layout are intentionally untouched. */
+@media screen {
+ :root #root .app.app .farmi-page .card:not(:where(.card .card,.dashboard-hero,.metric,.hr-metric,.alert-card,.pos-expiry-alert,.results,.search-pos,.inventory-toolbar,.farmi-default-filters,.farmi-filter-search-row,.sales-document-workspace,.orders-tab-panel,.purchase-inline-header,.report-print,.farmi-operation-warning,[role="alert"])){
+  background-color:var(--farmi-ui-paper)!important;
+  border-radius:var(--farmi-card-radius)!important;
+  border-color:var(--farmi-ui-line)!important;
+ }
+ :root #root .app.app .farmi-page :is(.card-title,.section-heading,.hr-panel-heading,.accounting-section-head,.settings-section-head,.receivables-ledger-head){
+  min-width:0;gap:var(--farmi-space-2);
+ }
+ :root #root .app.app .farmi-page :is(.card-title,.section-heading,.hr-panel-heading,.accounting-section-head,.settings-section-head,.receivables-ledger-head) h3{
+  color:var(--farmi-ui-ink)!important;
+  font-size:var(--farmi-ui-section)!important;
+  font-weight:700;line-height:1.35;letter-spacing:-.01em;
+  margin:0;text-align:start;overflow-wrap:anywhere;
+ }
+ :root #root .app.app .farmi-page :is(.card-title,.section-heading,.hr-panel-heading,.accounting-section-head,.settings-section-head,.receivables-ledger-head) p{
+  color:var(--farmi-ui-caption)!important;
+  font-size:var(--farmi-ui-meta)!important;line-height:1.45;
+ }
+ /* Dialogs remain their existing sizes, scroll containers and focus scopes. */
+ :root #root .app.app :is(.modal,dialog.modal,.modal-card,.customer-modal,.social-modal,.medication-modal,.invoice-history-modal,.invoice-ai-modal,.pos-receivables-modal,.pos-cash-closure-modal,.pos-cash-movement-modal,.orders-pending-modal):not(:where(.modal-backdrop,[class$="-backdrop"],.sales-expiry-config-dialog)){
+  background-color:var(--farmi-dialog-surface)!important;
+  border-radius:var(--farmi-modal-radius)!important;
+  border-color:var(--farmi-ui-line)!important;
+  box-shadow:var(--farmi-ui-dialog-shadow);
+ }
+ :root #root .app.app :is(.modal,dialog.modal,.modal-card,.customer-modal,.social-modal,.medication-modal,.invoice-history-modal,.invoice-ai-modal,.pos-receivables-modal,.pos-cash-closure-modal,.pos-cash-movement-modal,.orders-pending-modal):not(:where(.modal-backdrop,[class$="-backdrop"],.sales-expiry-config-dialog)) :is(.modal-head,.modal-header,.dialog-head,.dialog-header,.customer-form-header,.customer-detail-header,.inventory-detail-head,.invoice-history-heading,.invoice-ai-modal-header,.pos-receivables-modal-head,.pos-cash-closure-header,.pos-cash-movement-header,.medication-modal-header,.orders-pending-modal-header,.purchase-detail-heading,.purchase-pricing-header,.returns-modal-head){
+  min-width:0;gap:var(--farmi-space-2);
+ }
+ :root #root .app.app :is(.modal,dialog.modal,.modal-card,.customer-modal,.social-modal,.medication-modal,.invoice-history-modal,.invoice-ai-modal,.pos-receivables-modal,.pos-cash-closure-modal,.pos-cash-movement-modal,.orders-pending-modal):not(:where(.modal-backdrop,[class$="-backdrop"],.sales-expiry-config-dialog)) :is(.modal-head,.modal-header,.dialog-head,.dialog-header,.customer-form-header,.customer-detail-header,.inventory-detail-head,.invoice-history-heading,.invoice-ai-modal-header,.pos-receivables-modal-head,.pos-cash-closure-header,.pos-cash-movement-header,.medication-modal-header,.orders-pending-modal-header,.purchase-detail-heading,.purchase-pricing-header,.returns-modal-head) :is(h2,h3){
+  color:var(--farmi-ui-ink)!important;
+  font-size:var(--farmi-dialog-title-size)!important;
+  font-weight:700;line-height:1.3;letter-spacing:-.015em;
+  margin:0;text-align:start;overflow-wrap:anywhere;
+ }
+ :root #root .app.app :is(.modal,dialog.modal,.modal-card,.customer-modal,.social-modal,.medication-modal,.invoice-history-modal,.invoice-ai-modal,.pos-receivables-modal,.pos-cash-closure-modal,.pos-cash-movement-modal,.orders-pending-modal):not(:where(.modal-backdrop,[class$="-backdrop"],.sales-expiry-config-dialog)) :is(.modal-head,.modal-header,.dialog-head,.dialog-header,.customer-form-header,.customer-detail-header,.inventory-detail-head,.invoice-history-heading,.invoice-ai-modal-header,.pos-receivables-modal-head,.pos-cash-closure-header,.pos-cash-movement-header,.medication-modal-header,.orders-pending-modal-header,.purchase-detail-heading,.purchase-pricing-header,.returns-modal-head) p{
+  color:var(--farmi-ui-caption)!important;
+  font-size:var(--farmi-ui-meta)!important;line-height:1.45;
+ }
+ /* Match the established list header visual hierarchy on remaining
+    ordinary tables without changing column or row geometry. */
+ :root #root .app.app .farmi-page :is(.table-wrap,.finance-table,.hr-table-wrap,.inventory-products-scroll) > table:not([data-farmi-list="true"]):not(:where(.sales-document-page *, .standard-invoice *, .report-print *, .farmi-accounting-draft-table,.catalog-laboratory-table,.product-pricing-table)) > thead > tr > th {
+  background-color:var(--farmi-pro-head)!important;
+  color:var(--farmi-ui-caption)!important;
+  border-bottom-color:var(--farmi-ui-line)!important;
+  font-size:var(--farmi-list-heading-font)!important;
+  font-weight:700;line-height:1.35;text-transform:uppercase;
+  letter-spacing:.015em;
+ }
+}

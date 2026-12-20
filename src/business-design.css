@@ -12,6 +12,9 @@
     --farmi-card-radius:10px;
     --farmi-control-radius:7px;
     --farmi-modal-radius:12px;
+    --farmi-ui-section:15px;
+    --farmi-dialog-title-size:var(--farmi-ui-heading);
+    --farmi-dialog-surface:var(--farmi-ui-paper);
     --farmi-ui-shadow:0 1px 2px rgba(19,45,36,.035);
     --farmi-panel:var(--farmi-ui-paper);
     --farmi-page-gutter:16px;
@@ -87,7 +90,7 @@
     text-align:start;
   }
   #root .app :is(.card-title,.page-head,.section-heading,.modal-head,.hr-panel-heading,.accounting-section-head,.receivables-ledger-head) :is(h2,h3,p) {text-align:start}
-  #root .app :is(.card-title,.section-heading,.modal-head,.hr-panel-heading,.accounting-section-head) h3 {font-size:15px !important;font-weight:700;letter-spacing:-.01em}
+  #root .app :is(.card-title,.section-heading,.modal-head,.hr-panel-heading,.accounting-section-head) h3 {font-size:var(--farmi-ui-section) !important;font-weight:700;letter-spacing:-.01em}
   #root .app :is(.card-title,.section-heading,.modal-head) p {color:var(--farmi-ui-caption);font-size:12px !important}
   #root .app :is(.card,.modal) {border-color:var(--farmi-ui-line) !important}
   #root .app .card {box-shadow:var(--farmi-ui-shadow)}
@@ -247,6 +250,7 @@
       --farmi-page-gutter:10px;
       --farmi-page-gap:8px;
       --farmi-page-control-height:44px;
+      --farmi-dialog-title-size:16px;
     }
   }
 }

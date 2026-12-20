@@ -87,3 +87,11 @@ El resumen, cobro e impresión de ventas POS muestran el impuesto calculado sobr
 - Campos de formulario etiquetados: mismo radio, fuente y altura mínima; sin alterar texto de etiquetas, indicadores de error, edición de tabla, selectores especiales ni formatos impresos.
 - Regresión: contrato de búsquedas y filtros en las seis configuraciones del recorrido visual de navegador. Escritorio claro y móvil oscuro se incluyen además en el grupo prioritario de CI.
 - Pendiente validar el nuevo commit y registrar el resultado. Producción intacta.
+
+
+## Fase 9 — Superficies, encabezados y diálogos (Testing)
+- Auditoría posterior a la fase 8: 281 mediciones sin desbordamiento global o de grupos de acciones; 155 pruebas completas aprobadas y 16 omitidas (run 50658825941). Diez diálogos examinados en escritorio oscuro y móvil claro: historial con radio de 10 px frente a 12 px del resto; superficies oscuras 21/33/31 y 27/42/39 en diálogos y tarjetas equivalentes.
+- Tarjetas de operación ordinarias: papel de tema, radio 10 px y borde de tema; tarjetas semánticas, métricas, contenedores internos, menús emergentes y documentos de impresión conservan su diseño.
+- Encabezados ordinarios de sección: 15 px, peso y tinta compartidos; metadatos 12 px. Diálogos: superficie común, radio 12 px, título 18 px (16 px móvil), descripción 12 px y cierre con radio de control común. No alterar sus dimensiones, scroll, foco ni comportamiento.
+- Tablas: tokens de encabezados existentes de FarmiTable también en tablas ordinarias heredadas, sin cambiar geometría de columnas, importes ni documentos.
+- Pruebas: contrato computado de superficies y encabezados en recorrido de seis tamaños/temas; contrato de ventanas secundarias de escritorio oscuro y móvil claro. Regresión prioritaria en CI; validación pendiente del nuevo commit.

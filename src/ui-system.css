@@ -1333,7 +1333,7 @@
     width:34px!important;min-width:34px!important;max-width:34px!important;
     height:34px!important;min-height:34px!important;max-height:34px!important;
     flex:0 0 34px!important;padding:0!important;gap:0!important;
-    border:0!important;border-radius:8px!important;
+    border:0!important;border-radius:var(--farmi-control-radius)!important;
     background:var(--farmi-ui-secondary-bg,#e4f2ed)!important;
     color:var(--farmi-ui-secondary-ink,#17664f)!important;
     font-family:Arial,sans-serif!important;font-size:20px!important;font-weight:400!important;line-height:1!important;box-shadow:none!important;

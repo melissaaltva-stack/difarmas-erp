@@ -2,9 +2,9 @@
    actions, data and printing remain owned by each module. Use FarmiTable. */
 @media screen {
  :root{
-  --farmi-list-heading-font:12px;
+  --farmi-list-heading-font:var(--farmi-ui-meta);
   --farmi-list-cell-font:13px;
-  --farmi-list-meta-font:12px;
+  --farmi-list-meta-font:var(--farmi-ui-meta);
   --farmi-list-cell-padding:7px 6px;
   --farmi-list-row-even:var(--farmi-pro-soft);
   --farmi-list-row-odd:var(--farmi-ui-paper);
