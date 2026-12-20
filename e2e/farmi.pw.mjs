@@ -3736,6 +3736,62 @@ test('integrated procurement awards distinct products in one confirmed write',as
  expect(backend.commits()).toBe(3);
 });
 
+test('integrated procurement receives multiple FEFO lots on credit without duplicate debt',async({page})=>{
+ test.setTimeout(90000);
+ const supplier={id:91,name:'Proveedor lotes a crédito',contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Crédito',notes:'',active:true};
+ const line={id:'credit-line-1',productId:product.id,name:product.name,strength:'',presentation:'Unidad',laboratory:product.laboratory,quantity:6,unit:'Unidad',estimatedCost:10,purchaseTaxRate:15,notes:''};
+ const offer={id:'credit-offer-1',supplierId:supplier.id,supplier:supplier.name,date:'2026-12-20',notes:'',paymentMethod:'Crédito',paymentTerms:'30 días',lines:[{lineId:line.id,quoted:true,unitCost:10,availableQty:6}]};
+ const ref='OC-20261220-CREDITLOTS01';
+ const order={id:'credit-order-1',supplier:supplier.name,createdAt:'2026-12-20T12:00:00Z',expectedDate:'2026-12-21',carrier:'',trackingNumber:'',status:'Confirmada',items:[{...product,purchaseLineId:line.id,qty:6,unitCost:10,purchaseUnit:'Unidad',baseUnitsPerPurchase:1,purchaseTaxRate:15,lot:'',expiry:''}],paymentMethod:'Crédito',dueDate:'2027-01-19',invoiceNumber:'CI-CREDIT-LOT-001',invoiceDate:'2026-12-20',notes:'Prueba sintética',total:69,paymentTerms:'30 días',incident:'',procurement:{kind:'orden',requestNumber:'SC-20261220-CREDITLOTS01',orderNumber:ref,selectedOfferId:offer.id,lines:[line],offers:[offer]}};
+ const opening={id:'credit-opening',productId:product.id,lotCode:'AUDIT-OPEN',expiry:'2099-12-31',receivedAt:'2026-12-01T12:00:00Z',supplier:'CI',unitCost:10,quantityReceived:5,quantityRemaining:5,sourceReference:'CI-OPEN',opening:true};
+ const movement={id:'credit-opening-kardex',lotId:opening.id,productId:product.id,productName:product.name,lotCode:opening.lotCode,expiry:opening.expiry,type:'Apertura',quantity:5,stockBefore:0,stockAfter:5,unitCost:10,reference:'CI-OPEN',date:opening.receivedAt};
+ const fixture=structuredClone({...empty,products:[{...product}],suppliers:[supplier],purchaseLogistics:[order],inventoryLots:[opening],lotKardex:[movement],fefoProductIds:[product.id],purchaseCostHistory:[],settings:printSettings});
+ const backend=await setup(page,{fixture,persistFixture:true});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
+ await page.getByRole('button',{name:'Historial de órdenes',exact:true}).click();
+ const history=page.getByRole('dialog',{name:'Historial de órdenes de compra',exact:true});
+ const open=()=>history.getByRole('button',{name:'Ver '+ref,exact:true}).click();
+ const receive=()=>history.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
+ const confirm=history.getByRole('button',{name:'Confirmar recepción',exact:true});
+ const field=(name,n=1)=>history.getByLabel(name+' '+product.name+(n===1?'':' lote '+n),{exact:true});
+ await open();await receive();
+ await history.getByRole('button',{name:'Agregar lote '+product.name,exact:true}).click();
+ await field('qty').fill('2');await field('qty',2).fill('5');
+ await expect(confirm).toBeDisabled();expect(backend.commits()).toBe(0);
+ await field('qty',2).fill('3');
+ await field('lot').fill('CI-LOT-A');await field('lot',2).fill('CI-LOT-B');
+ await field('expiry').fill('2098-01-31');
+ // A positive FEFO row with no expiration date must not be saved.
+ await confirm.click();
+ await expect(history.getByRole('alert').filter({hasText:'Revisa las cantidades, costos, lotes y vencimientos FEFO.'})).toBeVisible();
+ expect(backend.commits()).toBe(0);
+ await field('expiry',2).fill('2098-06-30');await confirm.click();
+ await expect.poll(backend.commits).toBe(1);
+ await expect.poll(()=>fixture.purchaseLogistics[0].status).toBe('Recepción parcial');
+ expect(fixture.purchaseLogistics[0].receivedItems.map(i=>[i.lot,i.qty,i.expiry])).toEqual([['CI-LOT-A',2,'2098-01-31'],['CI-LOT-B',3,'2098-06-30']]);
+ expect(fixture.products[0].stock).toBe(10);
+ expect(fixture.inventoryLots.filter(l=>!l.opening).map(l=>[l.lotCode,l.quantityRemaining,l.expiry])).toEqual([['CI-LOT-A',2,'2098-01-31'],['CI-LOT-B',3,'2098-06-30']]);
+ expect(fixture.lotKardex.filter(m=>m.type==='Compra')).toHaveLength(2);
+ expect(fixture.purchases).toHaveLength(1);expect(fixture.payables).toHaveLength(1);
+ const purchaseId=fixture.purchases[0].id;
+ expect(fixture.purchases[0]).toMatchObject({invoiceNumber:order.invoiceNumber,total:69,paymentMethod:'Crédito'});
+ expect(fixture.payables[0]).toMatchObject({purchaseId,supplier:supplier.name,total:69,paid:0,dueDate:order.dueDate});
+ await open();await receive();
+ await expect(field('qty')).toHaveValue('1');
+ await field('lot').fill('CI-LOT-C');await field('expiry').fill('2098-12-31');await confirm.click();
+ await expect.poll(backend.commits).toBe(2);
+ await expect.poll(()=>fixture.purchaseLogistics[0].status).toBe('Recibida');
+ expect(fixture.products[0].stock).toBe(11);
+ expect(fixture.inventoryLots.filter(l=>!l.opening)).toHaveLength(3);
+ expect(fixture.lotKardex.filter(m=>m.type==='Compra')).toHaveLength(3);
+ expect(fixture.purchases).toHaveLength(1);expect(fixture.purchases[0].id).toBe(purchaseId);
+ expect(fixture.payables).toHaveLength(1);expect(fixture.payables[0].total).toBe(69);
+ await open();await expect(history.getByRole('button',{name:'Recibir mercancía',exact:true})).toBeDisabled();
+ expect(backend.commits()).toBe(2);
+ console.log('FARMI_PROCUREMENT: credit and three distinct FEFO lots; overreceipt rejected, two atomic receipts, one invoice and one payable.');
+});
+
 test('integrated procurement compares suppliers and receives a linked new product in two batches without duplication',async({page})=>{
  test.setTimeout(90000);
  const supplier=(id,name)=>({id,name,contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true});

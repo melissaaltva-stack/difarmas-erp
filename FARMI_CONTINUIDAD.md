@@ -5,7 +5,8 @@
 - Historial de órdenes: ofertas con disponibilidad, precio neto, vencimiento ofrecido, plazo, forma y términos de pago; comparador por producto y selección manual o por mejor precio elegible.
 - Generación por proveedor en una sola confirmación de snapshot: solicitud original bloqueada y órdenes independientes enlazadas. Se conserva la conversión histórica de una sola oferta; no se divide una misma línea entre varios proveedores.
 - La recepción y CxP existentes se mantienen: productos vinculados, factura real guardada, recepciones parciales y deuda una sola vez por factura/orden. La interfaz de recepción permite varios lotes FEFO por línea, con límite acumulado de unidades pendientes. Los vencimientos ofrecidos son informativos; los reales se capturan al recibir.
-- Validación: pruebas unitarias agregadas; confirmar compilación, pruebas y preview de este commit en CI y Vercel antes de promover. Probar en Testing con dos proveedores, cotización parcial, recepción e impresión física. No promover automáticamente.
+- Validación de 4e58037: Vercel READY, compilación y 716 pruebas unitarias aprobadas (85 archivos), grupo de compras integrado y UX operativo aprobados en GitHub Actions (ejecución 50694392487). Producción sin cambios.
+- Ampliación de la validación: prueba sintética específica de recepción a crédito de tres lotes en dos entregas, rechazo de exceso y fecha de vencimiento ausente, una sola compra y una sola CxP; el grupo de compras se ejecuta primero en Browser smoke. Consultar su resultado antes de promover. Impresión física y aceptación con usuarios reales aún pendientes. No promover automáticamente.
 
 ---
 
