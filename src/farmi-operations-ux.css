@@ -145,7 +145,7 @@
    Screen only. The panel/transaction-specific geometry, semantic states,
    report previews and fiscal print layout are intentionally untouched. */
 @media screen {
- :root #root .app.app .farmi-page .card:not(:where(.card .card,.dashboard-hero,.metric,.hr-metric,.alert-card,.pos-expiry-alert,.results,.search-pos,.inventory-toolbar,.farmi-default-filters,.farmi-filter-search-row,.sales-document-workspace,.orders-tab-panel,.purchase-inline-header,.report-print,.farmi-operation-warning,[role="alert"])){
+ :root #root .app.app .farmi-page .card:not(:where(.card .card,.modal,.modal-card,.customer-modal,.social-modal,.medication-modal,.invoice-history-modal,.invoice-ai-modal,.pos-receivables-modal,.pos-cash-closure-modal,.pos-cash-movement-modal,.orders-pending-modal,.dashboard-hero,.metric,.hr-metric,.alert-card,.pos-expiry-alert,.results,.search-pos,.inventory-toolbar,.farmi-default-filters,.farmi-filter-search-row,.sales-document-workspace,.orders-tab-panel,.purchase-inline-header,.report-print,.farmi-operation-warning,[role="alert"])){
   background-color:var(--farmi-ui-paper)!important;
   border-radius:var(--farmi-card-radius)!important;
   border-color:var(--farmi-ui-line)!important;
@@ -182,6 +182,10 @@
  :root #root .app.app :is(.modal,dialog.modal,.modal-card,.customer-modal,.social-modal,.medication-modal,.invoice-history-modal,.invoice-ai-modal,.pos-receivables-modal,.pos-cash-closure-modal,.pos-cash-movement-modal,.orders-pending-modal):not(:where(.modal-backdrop,[class$="-backdrop"],.sales-expiry-config-dialog)) :is(.modal-head,.modal-header,.dialog-head,.dialog-header,.customer-form-header,.customer-detail-header,.inventory-detail-head,.invoice-history-heading,.invoice-ai-modal-header,.pos-receivables-modal-head,.pos-cash-closure-header,.pos-cash-movement-header,.medication-modal-header,.orders-pending-modal-header,.purchase-detail-heading,.purchase-pricing-header,.returns-modal-head) p{
   color:var(--farmi-ui-caption)!important;
   font-size:var(--farmi-ui-meta)!important;line-height:1.45;
+ }
+ /* The history window also carries .card and was receiving page-card geometry. */
+ :root #root .app.app .farmi-page .invoice-history-modal{
+  border-radius:var(--farmi-modal-radius)!important;
  }
  /* Match the established list header visual hierarchy on remaining
     ordinary tables without changing column or row geometry. */

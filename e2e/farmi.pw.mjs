@@ -1225,9 +1225,9 @@ async function expectSurfaceContract(page,title){
   if(!panel||!root)return {checked:0,issues:[]};
   const probe=document.createElement('div');
   probe.style.cssText='background:var(--farmi-ui-paper);border-radius:var(--farmi-card-radius);color:var(--farmi-ui-ink);font-size:var(--farmi-ui-section)';
-  root.append(probe);const s=getComputedStyle(probe);const expected={bg:s.backgroundColor,radius:s.borderTopLeftRadius,heading:s.fontSize,ink:s.color};
+  root.append(probe);const s=getComputedStyle(probe);const expected={bg:s.backgroundColor,radius:s.borderTopLeftRadius,heading:getComputedStyle(root).getPropertyValue('--farmi-ui-section').trim(),ink:s.color};
   probe.style.cssText='background:var(--farmi-pro-head);font-size:var(--farmi-list-heading-font);color:var(--farmi-ui-caption)';
-  const t=getComputedStyle(probe);const table={bg:t.backgroundColor,font:t.fontSize,fg:t.color};probe.remove();
+  const t=getComputedStyle(probe);const table={bg:t.backgroundColor,font:getComputedStyle(root).getPropertyValue('--farmi-list-heading-font').trim(),fg:t.color};probe.remove();
   const issues=[];let checked=0;
   const visible=n=>n.getBoundingClientRect().width>1&&n.getBoundingClientRect().height>1&&getComputedStyle(n).visibility!=='hidden';
   for(const card of panel.querySelectorAll(cards)){
@@ -1246,7 +1246,7 @@ async function expectSurfaceContract(page,title){
    if(a.backgroundColor!==table.bg||a.fontSize!==table.font||a.color!==table.fg)issues.push({kind:'table header',label:th.textContent.trim().slice(0,50),actual:{bg:a.backgroundColor,font:a.fontSize,fg:a.color},expected:table});
   }
   return {checked,issues};
- },{cards:".card:not(:where(.card .card,.dashboard-hero,.metric,.hr-metric,.alert-card,.pos-expiry-alert,.results,.search-pos,.inventory-toolbar,.farmi-default-filters,.farmi-filter-search-row,.sales-document-workspace,.orders-tab-panel,.purchase-inline-header,.report-print,.farmi-operation-warning,[role=\"alert\"]))",headings:":is(.card-title,.section-heading,.hr-panel-heading,.accounting-section-head,.settings-section-head,.receivables-ledger-head)",legacy:":is(.table-wrap,.finance-table,.hr-table-wrap,.inventory-products-scroll) > table:not([data-farmi-list=\"true\"]):not(:where(.sales-document-page *, .standard-invoice *, .report-print *, .farmi-accounting-draft-table,.catalog-laboratory-table,.product-pricing-table))"});
+ },{cards:".card:not(:where(.card .card,.modal,.modal-card,.customer-modal,.social-modal,.medication-modal,.invoice-history-modal,.invoice-ai-modal,.pos-receivables-modal,.pos-cash-closure-modal,.pos-cash-movement-modal,.orders-pending-modal,.dashboard-hero,.metric,.hr-metric,.alert-card,.pos-expiry-alert,.results,.search-pos,.inventory-toolbar,.farmi-default-filters,.farmi-filter-search-row,.sales-document-workspace,.orders-tab-panel,.purchase-inline-header,.report-print,.farmi-operation-warning,[role=\"alert\"]))",headings:":is(.card-title,.section-heading,.hr-panel-heading,.accounting-section-head,.settings-section-head,.receivables-ledger-head)",legacy:":is(.table-wrap,.finance-table,.hr-table-wrap,.inventory-products-scroll) > table:not([data-farmi-list=\"true\"]):not(:where(.sales-document-page *, .standard-invoice *, .report-print *, .farmi-accounting-draft-table,.catalog-laboratory-table,.product-pricing-table))"});
  console.log('FARMI_SURFACE_CONTRACT '+title+' '+JSON.stringify(result));
  expect.soft(result.issues,title+' surfaces '+JSON.stringify(result)).toEqual([]);
 }
@@ -1254,7 +1254,7 @@ async function expectDialogSurfaceContract(dialog){
  const result=await dialog.evaluate((el,headerSelector)=>{
   const probe=document.createElement('span');
   probe.style.cssText='background:var(--farmi-dialog-surface);border-radius:var(--farmi-modal-radius);font-size:var(--farmi-dialog-title-size);color:var(--farmi-ui-ink)';
-  el.append(probe);const s=getComputedStyle(probe);const expected={bg:s.backgroundColor,radius:s.borderTopLeftRadius,title:s.fontSize,ink:s.color};probe.remove();
+  el.append(probe);const s=getComputedStyle(probe);const expected={bg:s.backgroundColor,radius:s.borderTopLeftRadius,title:getComputedStyle(el).getPropertyValue('--farmi-dialog-title-size').trim(),ink:s.color};probe.remove();
   const a=getComputedStyle(el),issues=[];
   if(a.backgroundColor!==expected.bg||a.borderTopLeftRadius!==expected.radius)issues.push({kind:'dialog',actual:{bg:a.backgroundColor,radius:a.borderTopLeftRadius},expected});
   const heading=Array.from(el.querySelectorAll(headerSelector+' :is(h2,h3)')).find(n=>n.getBoundingClientRect().width>1&&n.getBoundingClientRect().height>1);
