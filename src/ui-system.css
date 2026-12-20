@@ -537,7 +537,7 @@
   }
   #root .app :is(.customer-form-grid,.hr-form-grid,.receivables-payment-fields,.modal .form-grid) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),select,textarea) {
     font-family:inherit;
-    border-radius:8px !important;
+    border-radius:var(--farmi-control-radius) !important;
     min-width:0;
     max-width:100%;
   }

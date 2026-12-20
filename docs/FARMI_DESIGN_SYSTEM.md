@@ -78,3 +78,12 @@ El resumen, cobro e impresión de ventas POS muestran el impuesto calculado sobr
 - Paginadores compartidos: cambio de criterio o tamaño vuelve a página 1; si solo cambia la cantidad de registros, conservar página válida o ajustar a última. Anuncio de página únicamente arriba, botones de 44 px en pantallas pequeñas/táctiles.
 - Filtros de columnas: entrada de búsqueda enfocada, coincidencias tolerantes a tildes y orden de palabras; Escape, aplicar y limpiar devuelven el foco sin desplazar la página. Cierre al salir de contexto, panel acotado al viewport visible y áreas táctiles ampliadas. F2 no desplaza foco desde menús y diálogos activos. No alterar reglas de datos, selección exacta de valores, orden ni impresión.
 - Dos casos de regresión específicos, complementarios a los escenarios de navegador de fases anteriores. Pendientes de CI y de aceptación física.
+
+
+## Fase 8 — Contrato visual transversal (Testing)
+- Mantener los tokens de marca y tema actuales: papel/campo, tinta y borde, tipografía de controles 14 px, radio de control 7 px y altura estándar de 36 px (44 px en modo móvil).
+- Búsqueda operativa: mismo campo compuesto, borde, radio, tipografía y estado de foco en las pantallas y diálogos. Mantener tamaño del escáner POS y las acciones especiales de cobro.
+- Filtros: mismo tamaño de texto de controles que formularios, altura y radio compartidos; etiquetas y metadatos conservan jerarquía. Paginación compartida: altura y tipografía de control ordinario; iconos de fila conservan densidad.
+- Campos de formulario etiquetados: mismo radio, fuente y altura mínima; sin alterar texto de etiquetas, indicadores de error, edición de tabla, selectores especiales ni formatos impresos.
+- Regresión: contrato de búsquedas y filtros en las seis configuraciones del recorrido visual de navegador. Escritorio claro y móvil oscuro se incluyen además en el grupo prioritario de CI.
+- Pendiente validar el nuevo commit y registrar el resultado. Producción intacta.

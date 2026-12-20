@@ -95,3 +95,48 @@
   #root .app .hr-panel .farmi-default-filters>button{width:100%}
  }
 }
+
+/* Phase 8 — visual contract for equivalent controls throughout Farmi.
+   Use the existing theme tokens; do not change document/print layouts, row
+   actions, special POS scanner/checkout geometry, or business semantics. */
+@media screen{
+ #root .app .farmi-page .farmi-operational-search.farmi-operational-search,
+ #root .app .modal .farmi-operational-search.farmi-operational-search{
+  box-sizing:border-box;align-items:center;gap:8px;
+  min-width:0;border:1px solid var(--farmi-ui-line)!important;
+  border-radius:var(--farmi-control-radius)!important;
+  background-color:var(--farmi-ui-field)!important;color:var(--farmi-ui-caption);
+ }
+ #root .app :is(.farmi-page,.modal) .farmi-operational-search.farmi-operational-search:not(.search-pos){
+  height:var(--farmi-page-control-height)!important;
+  min-height:var(--farmi-page-control-height)!important;
+  padding:0 10px!important;
+ }
+ #root .app :is(.farmi-page,.modal) .farmi-operational-search.farmi-operational-search:focus-within{
+  border-color:var(--farmi-ui-primary)!important;box-shadow:0 0 0 2px var(--farmi-pro-focus);
+ }
+ #root .app :is(.farmi-page,.modal) .farmi-operational-search.farmi-operational-search>input{
+  box-sizing:border-box;flex:1 1 0!important;min-width:0!important;width:0!important;
+  height:100%!important;min-height:0!important;padding:0!important;margin:0!important;
+  border:0!important;box-shadow:none!important;background:transparent!important;
+  color:var(--farmi-ui-ink)!important;font-size:var(--farmi-ui-font)!important;
+ }
+ /* Shared filters have the same field typography as ordinary inputs. */
+ #root .app .farmi-page .farmi-default-filters .farmi-default-filter-field>:is(input,select),
+ #root .app .farmi-page .farmi-default-filters :is(button.primary,button.secondary){
+  font-size:var(--farmi-ui-font)!important;
+  border-radius:var(--farmi-control-radius)!important;
+ }
+ /* Labelled, standalone form controls only. Inline quantities, colour/file
+    pickers, toggles, native popup controls and table editors remain separate. */
+ #root .app :is(.form-grid,.customer-form-grid,.settings-form-grid,.accounting-form-grid,.hr-form-grid,.receivables-payment-fields) label>:is(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range],[type=hidden],[type=button],[type=submit],[type=reset]),select,textarea):not(:where(td *,[aria-invalid=true],.invalid,.error)){
+  box-sizing:border-box;font-family:inherit;font-size:var(--farmi-ui-font)!important;
+  border-radius:var(--farmi-control-radius)!important;
+ }
+ #root .app :is(.form-grid,.customer-form-grid,.settings-form-grid,.accounting-form-grid,.hr-form-grid,.receivables-payment-fields) label>:is(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range],[type=hidden],[type=button],[type=submit],[type=reset]),select):not(:where(td *,[aria-invalid=true],.invalid,.error)){
+  min-height:var(--farmi-page-control-height)!important;
+ }
+ #root .app .farmi-page :is(button.primary,button.secondary,button.outline):not(:where(.type,.inventory-tab,.icon-btn,.icon-button,td button,.checkout-btn,.danger,.remove)){
+  border-radius:var(--farmi-control-radius)!important;font-size:var(--farmi-ui-font)!important;
+ }
+}

@@ -94,7 +94,7 @@
  #root .app .farmi-default-filter-label svg{flex:0 0 16px;color:var(--farmi-ui-secondary-ink);}
  #root .app .farmi-default-filters .farmi-default-filter-field>:is(select,input){
   width:auto!important;min-width:105px;max-width:210px;height:var(--farmi-filter-height)!important;min-height:var(--farmi-filter-height)!important;
-  padding:0 9px!important;margin:0!important;box-sizing:border-box;font:inherit;font-size:12px!important;
+  padding:0 9px!important;margin:0!important;box-sizing:border-box;font:inherit;font-size:var(--farmi-ui-font)!important;
   color:var(--farmi-ui-ink)!important;background-color:var(--farmi-ui-field)!important;border:1px solid var(--farmi-ui-line)!important;border-radius:var(--farmi-control-radius)!important;
  }
  #root .app .farmi-default-filters .farmi-filter-check{
@@ -103,7 +103,7 @@
  #root .app .farmi-default-filters .farmi-filter-check input{width:15px;height:15px;accent-color:var(--farmi-ui-primary,#16856b);margin:0;}
  #root .app .farmi-default-filters :is(button.primary,button.secondary){
   display:inline-flex;align-items:center;justify-content:center;gap:6px;width:auto!important;max-width:100%;
-  height:var(--farmi-filter-height)!important;min-height:var(--farmi-filter-height)!important;margin:0!important;padding:0 10px!important;font-size:12px!important;white-space:nowrap;
+  height:var(--farmi-filter-height)!important;min-height:var(--farmi-filter-height)!important;margin:0!important;padding:0 10px!important;font-size:var(--farmi-ui-font)!important;white-space:nowrap;
  }
  #root .app .farmi-default-filters .invoice-history-filter-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;}
  #root .app .inventory-default-filters #inventory-section-select{min-width:130px;}
@@ -139,7 +139,7 @@
  #root .app .farmi-list-pagination[data-pagination-position="top"]{border-top:0!important;border-bottom:1px solid var(--farmi-ui-line)!important;}
  #root .app .farmi-list-pagination[data-pagination-position="bottom"]{border-bottom:0!important;border-top:1px solid var(--farmi-ui-line)!important;}
  #root .app .farmi-list-pagination[data-pagination-position]>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
- #root .app .farmi-list-pagination[data-pagination-position] button{min-height:34px!important;margin:0!important;white-space:nowrap;font-size:12px!important;}
+ #root .app .farmi-list-pagination[data-pagination-position] button{min-height:var(--farmi-page-control-height)!important;margin:0!important;white-space:nowrap;font-size:var(--farmi-ui-font)!important;}
  @media(max-width:560px){
   #root .app .farmi-list-pagination[data-pagination-position]{justify-content:center!important;text-align:center;}
   #root .app .farmi-list-pagination[data-pagination-position]>div{justify-content:center;}

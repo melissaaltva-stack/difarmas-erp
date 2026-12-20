@@ -1249,3 +1249,8 @@ En un chat nuevo: «Continúa Farmi desde el archivo FARMI_CONTINUIDAD.md de la 
 - 2026-12-09: POS — Registro de producto solicitado y producto no disponible abren el mismo diálogo modal nativo compacto, conservando campos, guardado y aviso. Cierre por X, Cancelar o Escape; se agregó prueba de escritorio/móvil y guardado sin modificar inventario. Validación CI y preview pendientes.
 
 - 2026-12-09: Configuración de banda — selectores con altura y bordes de los campos Farmi, encabezado arrastrable con mouse o toque, límites del área visible y recentrado al abrir; sin cambios en guardado, pausa o preferencias. Se amplió prueba de navegador; CI y preview pendientes.
+
+
+## 2026-12-20 — Fase 8: auditoría de identidad visual (Farmi Testing)
+Rama: feat/qa-farmi-81-revalidation. Base de auditoría: 235a93262592e66682c1c253e0cef4102dd90021. CI previo: 155 pruebas de navegador aprobadas y 16 omitidas, 211 capturas/mediciones sin desbordamiento global ni acciones fuera de grupo (run 50629462539).
+Se encontraron diferencias de tamaño de texto/altura de filtros y de paginación, radio de campos en formularios y geometría de búsquedas entre módulos. Se unificaron estilos de los componentes compartidos usando los tokens existentes, conservando escáner POS, cobro, iconos de fila, estados semánticos, impresión y toda lógica de negocio. Se amplió el recorrido de navegador con comprobaciones de estilos computados de búsquedas y filtros; el grupo prioritario ejecuta escritorio claro y móvil oscuro. Ver docs/FARMI_DESIGN_SYSTEM.md. Validación del nuevo commit y preview pendientes. No se modificó main ni la base de datos.

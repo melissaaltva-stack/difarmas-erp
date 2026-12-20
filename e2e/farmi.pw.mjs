@@ -1186,6 +1186,38 @@ async function expectSharedDirectoryStyle(page,title){
  await expect(list.locator('.inventory-toolbar:visible').first()).toHaveCSS('border-radius',tokens.cardRadius);
  await expect(list.locator(table+' thead th:visible').first()).toHaveCSS('background-color',tokens.table);
 }
+async function expectVisualControlContract(page,title){
+ const result=await page.evaluate(()=>{
+  const panel=document.querySelector('.farmi-module-panel:not([data-workspace-inactive="true"])');
+  const root=document.querySelector('.farmi-page');
+  if(!panel||!root)return {checked:0,issues:[]};
+  const probe=document.createElement('div');
+  probe.style.cssText='height:var(--farmi-page-control-height);font-size:var(--farmi-ui-font);border-radius:var(--farmi-control-radius);background:var(--farmi-ui-field)';
+  root.append(probe);
+  const style=getComputedStyle(probe),expected={height:parseFloat(style.height),font:style.fontSize,radius:style.borderTopLeftRadius,bg:style.backgroundColor};probe.remove();
+  const issues=[];let checked=0;
+  const visible=n=>n.getBoundingClientRect().width>0&&n.getBoundingClientRect().height>0&&getComputedStyle(n).visibility!=='hidden';
+  for(const wrapper of panel.querySelectorAll('.farmi-operational-search')){
+   if(!visible(wrapper))continue;
+   const input=wrapper.querySelector('input');if(!input||!visible(input))continue;
+   const s=getComputedStyle(wrapper),f=getComputedStyle(input),r=wrapper.getBoundingClientRect(),b=input.getBoundingClientRect();
+   const label=input.getAttribute('aria-label')||input.placeholder||'search';
+   checked++;
+   if(s.borderTopLeftRadius!==expected.radius||s.backgroundColor!==expected.bg||f.fontSize!==expected.font||f.borderTopWidth!=='0px')issues.push({label,expected,actual:{radius:s.borderTopLeftRadius,bg:s.backgroundColor,font:f.fontSize,border:f.borderTopWidth}});
+   if(!wrapper.classList.contains('search-pos')&&Math.abs(r.height-expected.height)>1)issues.push({label,height:r.height,expected:expected.height});
+   if(b.left<r.left-1||b.right>r.right+1||b.top<r.top-1||b.bottom>r.bottom+1)issues.push({label,overflow:true});
+  }
+  for(const field of panel.querySelectorAll('.farmi-default-filters .farmi-default-filter-field > :is(input,select)')){
+   if(!visible(field))continue;
+   const s=getComputedStyle(field),r=field.getBoundingClientRect();checked++;
+   if(Math.abs(r.height-expected.height)>1||s.fontSize!==expected.font||s.borderTopLeftRadius!==expected.radius||s.backgroundColor!==expected.bg)issues.push({label:field.getAttribute('aria-label')||field.parentElement.textContent.trim().slice(0,50),expected,actual:{height:r.height,font:s.fontSize,radius:s.borderTopLeftRadius,bg:s.backgroundColor}});
+  }
+  return {checked,issues};
+ });
+ expect(result.issues,title+' visual controls '+JSON.stringify(result)).toEqual([]);
+ console.log('FARMI_CONTROL_CONTRACT '+title+' '+JSON.stringify(result));
+ return result.checked;
+}
 for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name:'desktop-dark',width:1440,height:900,dark:true},{name:'laptop-light',width:1280,height:800,dark:false},{name:'tablet-light',width:768,height:900,dark:false},{name:'mobile-light',width:390,height:844,dark:false},{name:'mobile-dark',width:390,height:844,dark:true}]){
  test('visual system '+mode.name,async({page},testInfo)=>{
   test.setTimeout(150000);
@@ -1204,6 +1236,7 @@ for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name
    const [parent,child,title]=routes[i];
    await visualNavigate(page,parent,child,title,mobile);
    await expectSharedPageLayout(page,title);
+   await expectVisualControlContract(page,title);
    // Shared document actions have a consistent touch height, without enlarging row icons.
    if(mode.width<=650&&[2,3,4].includes(i)){
     const actions=page.locator('.farmi-module-panel:not([data-workspace-inactive="true"]) .sales-document-page .invoice-cart .invoice-actions button:visible');
