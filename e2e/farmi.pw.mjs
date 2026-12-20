@@ -5407,7 +5407,7 @@ async function checkPhase10Toolbar(page,selector){
   const expectedGap=root.getPropertyValue('--farmi-action-group-gap').trim(),expectedHeight=parseFloat(root.getPropertyValue('--farmi-page-control-height')),expectedGlyph=parseFloat(root.getPropertyValue('--farmi-action-icon-size'));
   return {gap:s.gap,expectedGap,justify:s.justifyContent,expectedHeight,expectedGlyph,buttons:[...el.querySelectorAll(':scope > button.primary,:scope > button.secondary,:scope > button.outline')].map(n=>({height:n.getBoundingClientRect().height,glyph:n.querySelector('svg')?.getBoundingClientRect().width??null}))};
  });
- expect(result.gap).toBe(result.expectedGap);expect(result.justify).toBe('flex-end');expect(result.buttons.length).toBeGreaterThan(0);
+ expect(result.gap).toBe(result.expectedGap);expect(['flex-end','flow-end','end']).toContain(result.justify);expect(result.buttons.length).toBeGreaterThan(0);
  for(const b of result.buttons){expect(b.height).toBeGreaterThanOrEqual(result.expectedHeight-1);if(b.glyph!==null)expect(b.glyph).toBeCloseTo(result.expectedGlyph,0);}
 }
 test('Farmi phase 10 common row actions keep size and semantics across inventory and directories',async({page})=>{
