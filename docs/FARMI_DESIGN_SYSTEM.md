@@ -32,3 +32,11 @@
 
 ## Próxima etapa
 Auditoría visual con evidencia de los módulos de ventas, facturación, inventario, compras, finanzas, clientes/proveedores, reportes y configuración. Ajustar componentes especializados que permanezcan fuera del contrato sin cambiar reglas operativas. Medir tiempos y clics con usuarios de DIFARMÁS antes de ampliar cambios de flujo.
+
+## Fase 2 — Operación diaria (Testing)
+- Búsqueda operacional compartida: F2 enfoca la búsqueda del módulo visible, Esc borra solo la consulta. El botón limpiar recupera el foco y los diálogos conservan control de teclado. Enter en POS conserva el escaneo exacto.
+- POS: etiquetas accesibles en cantidades y quitar, aviso previo al bloqueo existente de productos con ISV. No cambia el cálculo.
+- Facturación estándar: indicador FEFO para lotes activos, en resultados y detalle. Evita mostrar la fecha heredada.
+- Inventario: restablece búsqueda, contenedor, sin ubicación, vencimientos y columnas; vuelve a página 1 sin cambiar stock ni selección.
+- Estilos únicamente de pantalla, con tokens existentes. Pruebas sintéticas de teclado, borrador, ISV, FEFO y ancho móvil.
+- Próxima fase: clientes, proveedores y compras.

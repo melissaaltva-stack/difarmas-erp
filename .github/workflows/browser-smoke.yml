@@ -28,8 +28,8 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_fixture
           VITE_FARMI_SHARED_INVENTORY: 'true'
           VITE_FARMI_CLOUD_WORKSPACES: 'true'
-      - name: Farmi UX navigation and multiple product lots with synthetic data
-        run: npm run test:browser -- --grep 'Farmi UX navigation|product multiple lots'
+      - name: Farmi operational UX, navigation and multiple product lots with synthetic data
+        run: npm run test:browser -- --grep 'Farmi operational UX|Farmi UX navigation|product multiple lots'
       - name: Revalidate integrated procurement cases (#81)
         if: github.ref == 'refs/heads/feat/qa-farmi-81-revalidation'
         run: npm run test:browser -- --grep 'integrated procurement'

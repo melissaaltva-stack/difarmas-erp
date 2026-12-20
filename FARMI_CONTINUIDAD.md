@@ -1,3 +1,8 @@
+## Testing · Experiencia de usuario — fase 2 (20 diciembre 2026)
+
+- Rama feat/qa-farmi-81-revalidation. Base 74c83651: build, navegador y seguridad DB success, preview READY. Se incorpora búsqueda operacional F2/Esc/limpiar en POS, documentos comerciales e Inventario, acciones de carrito accesibles, aviso previo del bloqueo existente de productos con ISV en POS, indicador FEFO en Facturación estándar y restablecimiento de filtros de inventario. No altera cálculo fiscal, correlativos, FEFO, escrituras, permisos ni impresión.
+- Se añaden dos pruebas sintéticas específicas a la primera etapa del workflow de navegador. Validar resultado CI y preview. Producción intacta. Próxima fase: Clientes, Proveedores y Compras.
+
 ## Testing · Experiencia de usuario y sistema de diseño — fase 1 (19 diciembre 2026)
 
 - Rama feat/qa-farmi-81-revalidation. Se revisaron capas CSS compartidas y se agregó un contrato UX de pantalla sobre tokens existentes: buscador de módulos por nombre/sinónimos (Ctrl+K, flechas, Enter y Escape), filtrado por permisos reales, accesos rápidos de Dashboard, selección de navegación, foco, estados de sincronización, ordenamiento accesible y estilo unificado de lotes. Respeta preferencias, permisos, límites de pestañas, tema e impresión. Documentado en docs/FARMI_DESIGN_SYSTEM.md.
