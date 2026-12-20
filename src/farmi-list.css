@@ -9,7 +9,10 @@
   --farmi-list-row-even:var(--farmi-pro-soft);
   --farmi-list-row-odd:var(--farmi-ui-paper);
   --farmi-list-row-hover:var(--farmi-pro-head);
-  --farmi-list-action-size:34px;
+  --farmi-list-action-size:var(--farmi-icon-height);
+  --farmi-list-action-gap:6px;
+  --farmi-action-icon-size:16px;
+  --farmi-action-group-gap:var(--farmi-space-2);
  }
  #root .app table.farmi-table.farmi-table--list[data-farmi-list="true"]{
   width:100%;border-spacing:0;font-variant-numeric:tabular-nums;
@@ -54,7 +57,7 @@
   padding:0;border-radius:var(--farmi-control-radius);
  }
  #root .app table.farmi-table.farmi-table--list[data-farmi-list="true"] > tbody > tr > td :is(.icon-btn,.icon-button)>svg{
-  width:16px;height:16px;flex-shrink:0;
+  width:var(--farmi-action-icon-size);height:var(--farmi-action-icon-size);flex-shrink:0;
  }
  #root .app table.farmi-table.farmi-table--list[data-farmi-list="true"] > :is(thead,tbody) > tr > :is(th,td) input[type="checkbox"]{
   accent-color:var(--farmi-ui-primary,#16856b);

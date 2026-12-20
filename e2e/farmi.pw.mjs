@@ -5375,6 +5375,74 @@ test('Farmi settings UX preserves unsaved formats and filters registered account
  expect(writes).toBe(0);expect(backend.commits()).toBe(0);
 });
 
+
+async function checkPhase10Actions(page,selector,expectCount,expectedIcons){
+ const group=page.locator(selector+':visible').first();
+ await expect(group).toBeVisible();
+ const result=await group.evaluate((el,{rowbtn})=>{
+  const rect=n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};
+  const s=getComputedStyle(el),root=getComputedStyle(document.documentElement),bounds=rect(el);
+  return {bounds,gap:s.gap,expectedGap:root.getPropertyValue('--farmi-list-action-gap').trim(),expectedSize:parseFloat(root.getPropertyValue('--farmi-list-action-size')),expectedGlyph:parseFloat(root.getPropertyValue('--farmi-action-icon-size')),expectedRadius:root.getPropertyValue('--farmi-control-radius').trim(),buttons:Array.from(el.querySelectorAll(':scope > '+rowbtn)).map(n=>({label:n.getAttribute('aria-label'),bounds:rect(n),glyph:rect(n.querySelector('svg')),icon:n.querySelector('svg').getAttribute('class'),radius:getComputedStyle(n).borderTopLeftRadius,align:getComputedStyle(n).alignItems,justify:getComputedStyle(n).justifyContent}))};
+ },{rowbtn:"button:is(.icon-btn,.icon-button):has(>svg:only-child):not(:has(span))"});
+ expect(result.buttons.length).toBe(expectCount);
+ expect(result.gap).toBe(result.expectedGap);
+ for(const [i,button] of result.buttons.entries()){
+  expect(button.label).toBeTruthy();
+  expect(button.bounds.width).toBeCloseTo(result.expectedSize,0);expect(button.bounds.height).toBeCloseTo(result.expectedSize,0);
+  expect(button.glyph.width).toBeCloseTo(result.expectedGlyph,0);expect(button.glyph.height).toBeCloseTo(result.expectedGlyph,0);
+  expect(button.radius).toBe(result.expectedRadius);
+  expect(button.align).toBe('center');expect(button.justify).toBe('center');
+  expect(button.bounds.left).toBeGreaterThanOrEqual(result.bounds.left-1);expect(button.bounds.right).toBeLessThanOrEqual(result.bounds.right+1);
+  expect(button.bounds.top).toBeGreaterThanOrEqual(result.bounds.top-1);expect(button.bounds.bottom).toBeLessThanOrEqual(result.bounds.bottom+1);
+  if(expectedIcons[i])expect(button.icon).toContain('lucide-'+expectedIcons[i]);
+ }
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(4);
+ console.log('FARMI_ACTION_CONTRACT '+selector+' '+JSON.stringify(result));
+}
+async function checkPhase10Toolbar(page,selector){
+ const group=page.locator(selector+':visible').first();
+ await expect(group).toBeVisible();
+ const result=await group.evaluate(el=>{
+  const s=getComputedStyle(el),root=getComputedStyle(document.documentElement);
+  const expectedGap=root.getPropertyValue('--farmi-action-group-gap').trim(),expectedHeight=parseFloat(root.getPropertyValue('--farmi-page-control-height')),expectedGlyph=parseFloat(root.getPropertyValue('--farmi-action-icon-size'));
+  return {gap:s.gap,expectedGap,justify:s.justifyContent,expectedHeight,expectedGlyph,buttons:[...el.querySelectorAll(':scope > button.primary,:scope > button.secondary,:scope > button.outline')].map(n=>({height:n.getBoundingClientRect().height,glyph:n.querySelector('svg')?.getBoundingClientRect().width??null}))};
+ });
+ expect(result.gap).toBe(result.expectedGap);expect(result.justify).toBe('flex-end');expect(result.buttons.length).toBeGreaterThan(0);
+ for(const b of result.buttons){expect(b.height).toBeGreaterThanOrEqual(result.expectedHeight-1);if(b.glyph!==null)expect(b.glyph).toBeCloseTo(result.expectedGlyph,0);}
+}
+test('Farmi phase 10 common row actions keep size and semantics across inventory and directories',async({page})=>{
+ test.setTimeout(120000);
+ const supplier={id:71,name:'Proveedor de diseño visual con nombre extenso',contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true};
+ const backend=await setup(page,{fixture:{...visualFixture,products:[{...product,name:'Producto de prueba visual con nombre extenso'}],suppliers:[supplier]}});backend.release();
+ await page.setViewportSize({width:1440,height:900});await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ for(const [route,selector,count,icons] of [
+  [['Inventario',null,'Inventario'],'.inventory-row-actions',4,['package','pencil','ban','trash-2']],
+  [['Clientes','Registros de clientes','Clientes'],'.customer-actions',2,['pencil','ban']],
+  [['Clientes','CRM comercial','CRM comercial'],'.customer-actions',3,['history','pencil','ban']],
+  [['Compras','Registros de proveedores','Proveedores'],'.supplier-actions',2,['pencil','ban']]
+ ]){
+  await page.setViewportSize({width:1440,height:900});await visualNavigate(page,...route,false);
+  for(const width of [1440,1024,390]){
+   await page.setViewportSize({width,height:844});
+   await checkPhase10Actions(page,selector,count,icons);
+   if(await page.locator('.list-export-actions:visible').count())await checkPhase10Toolbar(page,'.list-export-actions');
+  }
+ }
+ expect(backend.commits()).toBe(0);
+});
+test('Farmi phase 10 personnel deactivation uses ban rather than destructive delete and shared row geometry',async({page})=>{
+ const day='2026-12-20',now=day+'T12:00:00Z';
+ const employee={id:'emp-a',employee_code:'EMP-001',full_name:'Colaborador de prueba visual',position:'Auxiliar',department:'Ventas',phone:'',email:'',hire_date:day,contract_type:'Permanente',status:'Activo',emergency_contact:'',notes:'',created_at:now,updated_at:now};
+ const backend=await setup(page,{hr:true,hrRecords:{hr_employees:[employee],hr_attendance:[],hr_leave_requests:[]}});backend.release();await page.goto('/');
+ await expect(page.locator('.hr-page:visible .hr-row-actions')).toHaveCount(1);
+ for(const width of [1440,390]){await page.setViewportSize({width,height:844});await checkPhase10Actions(page,'.hr-row-actions',2,['pencil','ban']);}
+ await page.locator('.hr-row-actions:visible').first().getByRole('button',{name:'Editar Colaborador de prueba visual'}).click();
+ const modal=page.locator('.hr-employee-modal');await expect(modal).toBeVisible();
+ await checkPhase10Toolbar(page,'.hr-employee-modal .modal-actions');
+ await expect(modal.getByRole('button',{name:'Guardar expediente'}).locator('svg')).toHaveClass(/lucide-save/);
+ await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
+ expect(backend.commits()).toBe(0);
+});
 test('Farmi phase 6 HR UX filters all three directories without writes',async({page})=>{
  const date=new Date(),day=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
  const base={employee_code:'EMP-001',full_name:'María Núñez',position:'Auxiliar de farmacia',department:'Ventas',phone:'',email:'',hire_date:day,contract_type:'Permanente',status:'Activo',emergency_contact:'',notes:'',created_at:date.toISOString(),updated_at:date.toISOString()};

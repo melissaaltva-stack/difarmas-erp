@@ -198,3 +198,40 @@
   letter-spacing:.015em;
  }
 }
+
+/* Phase 10 — action rhythm and icon semantics. Standard record actions use
+   one geometry; dedicated scanner, close, quantity, tab and column-filter
+   controls keep their established density. All rules are screen-only. */
+@media screen {
+ :root #root .app.app :is(.farmi-page,.modal,.invoice-history-modal) :is(.inventory-row-actions,.customer-actions,.supplier-actions,.hr-row-actions,.notification-row-actions,.invoice-history-actions,.quote-row-actions,.orders-pending-actions):where(td *){
+  min-width:0!important;max-width:100%;align-items:center!important;
+  gap:var(--farmi-list-action-gap)!important;
+ }
+ :root #root .app.app :is(.farmi-page,.modal,.invoice-history-modal) :is(.inventory-row-actions,.customer-actions,.supplier-actions,.hr-row-actions,.notification-row-actions,.invoice-history-actions,.quote-row-actions,.orders-pending-actions):not(.inventory-row-actions):where(td *){
+  display:flex!important;flex-direction:row!important;flex-wrap:wrap!important;
+  justify-content:center!important;white-space:normal!important;
+ }
+ :root #root .app.app :is(.farmi-page,.modal,.invoice-history-modal) :is(.inventory-row-actions,.customer-actions,.supplier-actions,.hr-row-actions,.notification-row-actions,.invoice-history-actions,.quote-row-actions,.orders-pending-actions):where(td *) > button:is(.icon-btn,.icon-button):has(>svg:only-child):not(:has(span)){
+  box-sizing:border-box!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  width:var(--farmi-list-action-size)!important;min-width:var(--farmi-list-action-size)!important;max-width:var(--farmi-list-action-size)!important;
+  height:var(--farmi-list-action-size)!important;min-height:var(--farmi-list-action-size)!important;max-height:var(--farmi-list-action-size)!important;
+  flex:0 0 var(--farmi-list-action-size)!important;padding:0!important;border-radius:var(--farmi-control-radius)!important;
+ }
+ :root #root .app.app :is(.farmi-page,.modal,.invoice-history-modal) :is(.inventory-row-actions,.customer-actions,.supplier-actions,.hr-row-actions,.notification-row-actions,.invoice-history-actions,.quote-row-actions,.orders-pending-actions):where(td *) > button:is(.icon-btn,.icon-button):has(>svg:only-child):not(:has(span)) > svg,
+ :root #root .app.app :is(.farmi-page,.modal,.invoice-history-modal) :is(:is(.inventory-actions,.hr-header-actions,.report-actions,.receivables-ledger-actions,.list-export-actions,.purchase-order-list-actions,.accounting-print-actions),:is(.modal-actions:not(.product-edit-footer),.customer-form-footer,.payment-modal-actions,.medication-modal-footer,.product-edit-footer-actions,.pos-missing-footer,.catalog-config-footer)) > button:is(.primary,.secondary,.outline):not(:where(.icon-btn,.icon-button,.danger-icon)) > svg{
+  width:var(--farmi-action-icon-size)!important;height:var(--farmi-action-icon-size)!important;
+  min-width:var(--farmi-action-icon-size)!important;min-height:var(--farmi-action-icon-size)!important;
+  flex:0 0 var(--farmi-action-icon-size)!important;
+ }
+ :root #root .app.app :is(.farmi-page,.modal,.invoice-history-modal) :is(.inventory-actions,.hr-header-actions,.report-actions,.receivables-ledger-actions,.list-export-actions,.purchase-order-list-actions,.accounting-print-actions){
+  display:flex!important;align-items:center!important;justify-content:flex-end!important;flex-wrap:wrap!important;
+  gap:var(--farmi-action-group-gap)!important;min-width:0;max-width:100%;
+ }
+ :root #root .app.app :is(.farmi-page,.modal,.invoice-history-modal) :is(.modal-actions:not(.product-edit-footer),.customer-form-footer,.payment-modal-actions,.medication-modal-footer,.product-edit-footer-actions,.pos-missing-footer,.catalog-config-footer){
+  align-items:center!important;gap:var(--farmi-action-group-gap)!important;flex-wrap:wrap;
+ }
+ :root #root .app.app :is(.farmi-page,.modal,.invoice-history-modal) :is(:is(.inventory-actions,.hr-header-actions,.report-actions,.receivables-ledger-actions,.list-export-actions,.purchase-order-list-actions,.accounting-print-actions),:is(.modal-actions:not(.product-edit-footer),.customer-form-footer,.payment-modal-actions,.medication-modal-footer,.product-edit-footer-actions,.pos-missing-footer,.catalog-config-footer)) > button:is(.primary,.secondary,.outline):not(:where(.icon-btn,.icon-button,.danger-icon)){
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:var(--farmi-list-action-gap)!important;
+  max-width:100%;min-height:var(--farmi-page-control-height)!important;
+ }
+}

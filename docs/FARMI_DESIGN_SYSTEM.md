@@ -95,3 +95,11 @@ El resumen, cobro e impresión de ventas POS muestran el impuesto calculado sobr
 - Encabezados ordinarios de sección: 15 px, peso y tinta compartidos; metadatos 12 px. Diálogos: superficie común, radio 12 px, título 18 px (16 px móvil), descripción 12 px y cierre con radio de control común. No alterar sus dimensiones, scroll, foco ni comportamiento.
 - Tablas: tokens de encabezados existentes de FarmiTable también en tablas ordinarias heredadas, sin cambiar geometría de columnas, importes ni documentos.
 - Pruebas: contrato computado de superficies y encabezados en recorrido de seis tamaños/temas; contrato de ventanas secundarias de escritorio oscuro y móvil claro. Regresión prioritaria en CI; validación pendiente del nuevo commit.
+
+
+## Fase 10 — Iconografía y distribución de acciones (Testing)
+- Fase 9 validada: 155 pruebas completas aprobadas (16 omitidas), 301 mediciones sin desbordamientos globales/de acciones, 918 comprobaciones de superficies/títulos/encabezados y 48 de diálogos sin discrepancias; run 50661147501.
+- Acciones de registro: cuadrado de 34 px y glifo de 16 px, centrados; radio 7 px y separación 6 px. Los directorios permiten salto de fila dentro de su celda para mantener los iconos y evitar solapamiento. No se altera la cuadrícula de cuatro acciones del inventario.
+- Semántica: lápiz para editar, prohibición para desactivar (no papelera), confirmación para reactivar; guardar usa disquete en formularios equivalentes. La papelera conserva el significado de eliminar. Se mantienen nombres accesibles, estados deshabilitados y todas las reglas de negocio.
+- Grupos de acciones de cabecera: alineación final, separación 8 px, ajuste de línea; iconos de 16 px y altura ordinaria 36/44 px. Acciones al pie de formulario mantienen el orden y las excepciones de la edición de producto, el escaneo, cierre, cambios de cantidad, impresión y pestañas.
+- Pruebas específicas con inventario, clientes/CRM, proveedores y empleados con registros sintéticos, a distintos anchos; CI y preview pendientes.
