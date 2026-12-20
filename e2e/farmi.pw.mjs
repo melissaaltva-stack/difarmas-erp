@@ -5417,7 +5417,7 @@ test('Farmi phase 10 common row actions keep size and semantics across inventory
  await page.setViewportSize({width:1440,height:900});await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
  for(const [route,selector,count,icons] of [
   [['Inventario',null,'Inventario'],'.inventory-row-actions',4,['package','pencil','ban','trash-2']],
-  [['Clientes','Registros de clientes','Clientes'],'.customer-actions',2,['pencil','ban']],
+  [['Clientes','Registros de clientes','Clientes'],'.customer-actions',3,['history','pencil','ban']],
   [['Clientes','CRM comercial','CRM comercial'],'.customer-actions',3,['history','pencil','ban']],
   [['Compras','Registros de proveedores','Proveedores'],'.supplier-actions',2,['pencil','ban']]
  ]){
