@@ -50,7 +50,8 @@ export function convertProcurement(record:PurchaseLogisticsRecord,offerId:string
  const offer=details.offers.find(o=>o.id===offerId);
  if(!offer||!offerComplete(details,offer))throw Error('La oferta debe cubrir todas las cantidades solicitadas.');
  const next:ProcurementDetails={...details,kind:'orden',orderNumber:procurementNumber('OC'),selectedOfferId:offerId};
- return {...record,procurement:next,supplier:offer.supplier,status:'Confirmada',expectedDate:offer.expectedDate||record.expectedDate,paymentMethod:offer.paymentMethod??record.paymentMethod,paymentTerms:offer.paymentTerms||record.paymentTerms,items:procurementItems(next,products),total:offerTotal(next,offer)!};
+ const tax=details.lines.reduce((sum,l)=>sum+l.quantity*(offer.lines.find(q=>q.lineId===l.id)?.unitCost??0)*(l.purchaseTaxRate??0)/100,0);
+ return {...record,procurement:next,supplier:offer.supplier,status:'Confirmada',expectedDate:offer.expectedDate||record.expectedDate,paymentMethod:offer.paymentMethod??record.paymentMethod,paymentTerms:offer.paymentTerms||(offer.paymentMethod?offer.paymentMethod==='Crédito'?'Crédito':'Contado - '+offer.paymentMethod:record.paymentTerms),items:procurementItems(next,products),total:Number((offerTotal(next,offer)!+tax).toFixed(2))};
 }
 export function remainingProcurementItems(record:PurchaseLogisticsRecord):PurchaseItem[]{
  const received=new Map<string,number>();
@@ -200,7 +201,7 @@ export function allocateProcurement(record:PurchaseLogisticsRecord,selections:re
   const orderDetails:ProcurementDetails={kind:'orden',requestNumber:details.requestNumber,orderNumber:procurementNumber('OC'),selectedOfferId:offerId,lines:structuredClone(lines),offers:[structuredClone(offer)]};
   const subtotal=offerTotal(orderDetails,offer)!;
   const tax=lines.reduce((sum,l)=>sum+l.quantity*(offer.lines.find(q=>q.lineId===l.id)?.unitCost??0)*(l.purchaseTaxRate??0)/100,0);
-  const order:PurchaseLogisticsRecord={...newProcurement(),createdAt:now,status:'Confirmada',supplier:offer.supplier,expectedDate:offer.expectedDate||record.expectedDate,notes:record.notes,paymentMethod:offer.paymentMethod??record.paymentMethod,paymentTerms:offer.paymentTerms||record.paymentTerms,procurement:orderDetails,items:procurementItems(orderDetails,products),total:Number((subtotal+tax).toFixed(2))};
+  const order:PurchaseLogisticsRecord={...newProcurement(),createdAt:now,status:'Confirmada',supplier:offer.supplier,expectedDate:offer.expectedDate||record.expectedDate,notes:record.notes,paymentMethod:offer.paymentMethod??record.paymentMethod,paymentTerms:offer.paymentTerms||(offer.paymentMethod?offer.paymentMethod==='Crédito'?'Crédito':'Contado - '+offer.paymentMethod:record.paymentTerms),procurement:orderDetails,items:procurementItems(orderDetails,products),total:Number((subtotal+tax).toFixed(2))};
   const error=validateProcurementChange(undefined,order,products);if(error)throw Error(error);
   return {...order,procurement:{...orderDetails,sourceRequestId:record.id}};
  });

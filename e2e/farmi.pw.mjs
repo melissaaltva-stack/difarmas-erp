@@ -3683,6 +3683,59 @@ test('Nueva compra saves an order without stock or debt and receives it once fro
  await expect(history.getByRole('button',{name:'Recibir mercancía',exact:true})).toBeDisabled();
 });
 
+test('integrated procurement awards distinct products in one confirmed write',async({page})=>{
+ test.setTimeout(90000);
+ const supplier=(id,name)=>({id,name,contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true});
+ const second={...product,id:2,code:'AUDIT-002',name:'Segundo medicamento',stock:3};
+ const fixture={...empty,products:[{...product},second],suppliers:[supplier(11,'Proveedor A'),supplier(12,'Proveedor B')],purchaseLogistics:[]};
+ const backend=await setup(page,{fixture,persistFixture:true});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
+ await page.getByRole('combobox',{name:'Tipo de documento'}).selectOption('solicitud');
+ const search=page.getByPlaceholder('Buscar producto para agregar...');
+ for(const p of [product,second]){
+  await search.fill(p.name);await page.getByRole('button',{name:'Agregar '+p.name+' a la compra',exact:true}).click();
+ }
+ await page.getByRole('button',{name:'Guardar solicitud de cotización',exact:true}).click();
+ await expect.poll(backend.commits).toBe(1);
+ const requestId=fixture.purchaseLogistics[0].id,requestNumber=fixture.purchaseLogistics[0].procurement.requestNumber;
+ expect(fixture.purchaseLogistics[0].items).toEqual([]);
+ await page.getByRole('button',{name:'Historial de órdenes',exact:true}).click();
+ const history=page.getByRole('dialog',{name:'Historial de órdenes de compra',exact:true});
+ await history.getByRole('button',{name:'Ver '+requestNumber,exact:true}).click();
+ await history.getByRole('button',{name:'Ofertas de proveedores',exact:true}).click();
+ const offers=page.getByRole('dialog',{name:'Ofertas de proveedores',exact:true});
+ for(const [id,name,costs] of [[11,'Proveedor A',[8,12]],[12,'Proveedor B',[11,7]]]){
+  await offers.getByLabel('Proveedor para cotizar').selectOption(String(id));
+  await offers.getByRole('button',{name:'Agregar proveedor'}).click();
+  for(const [index,p] of [product,second].entries()){
+   await offers.getByLabel('Precio '+p.name+' '+name,{exact:true}).fill(String(costs[index]));
+   await offers.getByLabel('Disponibilidad '+p.name+' '+name,{exact:true}).fill('1');
+   await offers.getByLabel('Cotizado '+p.name+' '+name,{exact:true}).check();
+  }
+ }
+ await offers.getByRole('button',{name:'Seleccionar mejores precios'}).click();
+ const generate=offers.getByRole('button',{name:'Generar órdenes por proveedor'});
+ await expect(generate).toBeDisabled();
+ await offers.getByRole('button',{name:'Guardar ofertas',exact:true}).click();
+ await expect.poll(backend.commits).toBe(2);
+ await expect(generate).toBeEnabled();
+ page.once('dialog',d=>d.accept());await generate.click();
+ await expect.poll(backend.commits).toBe(3);
+ await expect(offers).toHaveCount(0);
+ const source=fixture.purchaseLogistics.find(r=>r.id===requestId),orders=fixture.purchaseLogistics.filter(r=>r.id!==requestId);
+ expect(orders).toHaveLength(2);expect(source.procurement.generatedOrderIds).toEqual(orders.map(o=>o.id));
+ expect(orders.find(o=>o.supplier==='Proveedor A').items[0]).toMatchObject({id:product.id,qty:1,unitCost:8});
+ expect(orders.find(o=>o.supplier==='Proveedor B').items[0]).toMatchObject({id:second.id,qty:1,unitCost:7});
+ expect(orders.every(o=>o.procurement.sourceRequestId===requestId&&!o.purchaseRegistered)).toBe(true);
+ expect(fixture.products.map(p=>p.stock)).toEqual([5,3]);expect(fixture.purchases).toHaveLength(0);expect(fixture.payables).toHaveLength(0);
+ await history.getByRole('button',{name:'Ver '+requestNumber,exact:true}).click();
+ await expect(history.getByRole('heading',{name:'Órdenes generadas',exact:true})).toBeVisible();
+ await history.getByRole('button',{name:'Ofertas de proveedores',exact:true}).click();
+ await expect(offers.getByRole('button',{name:'Generar órdenes por proveedor'})).toHaveCount(0);
+ expect(backend.commits()).toBe(3);
+});
+
 test('integrated procurement compares suppliers and receives a linked new product in two batches without duplication',async({page})=>{
  test.setTimeout(90000);
  const supplier=(id,name)=>({id,name,contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true});
