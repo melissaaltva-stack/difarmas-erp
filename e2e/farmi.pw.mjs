@@ -5380,3 +5380,56 @@ test('Farmi phase 6 report UX paginates viewed rows while PDF and CSV contain al
  await search.fill('nunez 32');await expect(rows).toHaveCount(1);await expect(rows).toContainText('Cliente Núñez 32');
  expect(backend.commits()).toBe(0);
 });
+
+
+test('Farmi phase 7 pagination resets to first page when filtering sharply reduces page count',async({page})=>{
+ const customers=Array.from({length:65},(_,i)=>({id:100+i,name:(i<35?'Cliente Núñez ':'Otro cliente ')+String(i).padStart(2,'0'),phone:'00000000',creditLimit:200,active:true,notes:''}));
+ const backend=await setup(page,{fixture:{...empty,customers}});backend.release();
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,'Reportes e impresión',null,'Reportes e impresión',false);
+ const toolbar=page.locator('.report-compact-toolbar:visible');
+ await toolbar.getByLabel('Tipo de reporte').selectOption('clientes');
+ const search=toolbar.getByRole('textbox',{name:'Buscar cliente',exact:true});
+ const report=page.locator('.report-print:visible'),rows=report.locator('tbody tr');
+ const top=report.getByRole('navigation',{name:'Paginación superior'}),bottom=report.getByRole('navigation',{name:'Paginación inferior'});
+ await expect(top).toContainText('Página 1 de 3');
+ await top.getByRole('button',{name:'Siguiente'}).click();await bottom.getByRole('button',{name:'Siguiente'}).click();
+ await expect(top).toContainText('Página 3 de 3');await expect(rows).toHaveCount(15);
+ await search.fill('nunez');
+ await expect(top).toContainText('Página 1 de 2');await expect(bottom).toContainText('Página 1 de 2');
+ await expect(rows).toHaveCount(25);await expect(top).toContainText('1–25 de 35');
+ await page.evaluate(()=>window.dispatchEvent(new Event('beforeprint')));await expect(rows).toHaveCount(35);
+ await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));await expect(rows).toHaveCount(25);
+ await search.fill('');await expect(top).toContainText('Página 1 de 3');
+ await page.setViewportSize({width:320,height:568});
+ const next=top.getByRole('button',{name:'Siguiente'});await expect(next).toBeVisible();
+ const bounds=await next.boundingBox();expect(bounds.height).toBeGreaterThanOrEqual(44);expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(321);
+ expect(backend.commits()).toBe(0);
+});
+
+test('Farmi phase 7 column filters support keyboard, accent tolerant search and narrow viewport',async({page})=>{
+ const products=[{...product,id:101,code:'FOL-101',name:'Ácido fólico',stock:12},{...product,id:102,code:'OTR-102',name:'Otro medicamento',stock:24}];
+ const backend=await setup(page,{fixture:{...empty,products}});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ const trigger=page.getByRole('button',{name:'Filtrar columna Producto',exact:true});
+ const menu=page.getByRole('dialog',{name:'Filtro de Producto',exact:true});
+ const search=menu.getByRole('textbox',{name:'Buscar valores de Producto',exact:true});
+ const rows=page.locator('.inventory-products-table tbody tr');
+ await trigger.focus();await page.keyboard.press('Enter');
+ await expect(search).toBeFocused();await expect(trigger).toHaveAttribute('aria-expanded','true');
+ await search.fill('folico acido');await expect(menu.getByRole('checkbox',{name:/Ácido fólico/i})).toBeVisible();
+ await expect(menu.getByRole('checkbox',{name:/Otro medicamento/i})).toHaveCount(0);
+ await page.keyboard.press('F2');await expect(search).toBeFocused();
+ await page.keyboard.press('Escape');await expect(menu).toHaveCount(0);await expect(trigger).toBeFocused();await expect(rows).toHaveCount(2);
+ await page.keyboard.press('Enter');await expect(search).toBeFocused();
+ await search.fill('folico acido');await menu.getByRole('button',{name:'Seleccionar solo coincidencias (1)',exact:true}).click();
+ await menu.getByRole('button',{name:'Aplicar',exact:true}).click();
+ await expect(rows).toHaveCount(1);await expect(rows).toContainText('Ácido fólico');await expect(trigger).toBeFocused();
+ await trigger.click();await menu.getByRole('button',{name:'Limpiar',exact:true}).click();await expect(rows).toHaveCount(2);
+ await page.setViewportSize({width:320,height:568});await trigger.click();await expect(menu).toBeVisible();
+ const bounds=await menu.boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.y).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(321);expect(bounds.y+bounds.height).toBeLessThanOrEqual(569);
+ expect((await menu.getByRole('button',{name:'Aplicar',exact:true}).boundingBox()).height).toBeGreaterThanOrEqual(44);
+ await page.keyboard.press('Escape');await expect(menu).toHaveCount(0);
+ expect(backend.commits()).toBe(0);
+});

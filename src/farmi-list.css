@@ -300,3 +300,16 @@
  }
  #root .app .farmi-page .directory-search-toolbar > .customer-search-actions-row > .search > svg {flex:0 0 17px;}
 }
+
+/* Phase 7: shared menus keep usable touch targets without enlarging table rows. */
+@media screen {
+ #root .app .farmi-column-menu {overscroll-behavior:contain;scroll-padding-block:10px;}
+ #root .app .farmi-column-menu :is(button,input):focus-visible {outline:2px solid var(--farmi-ui-primary);outline-offset:2px;}
+ @media(max-width:760px),(pointer:coarse) {
+  #root .app .farmi-list-pagination[data-pagination-position] button,
+  #root .app .farmi-column-menu button,
+  #root .app .farmi-column-menu>.farmi-column-check,
+  #root .app .farmi-column-menu .farmi-column-options>.farmi-column-check {min-height:44px!important;box-sizing:border-box;touch-action:manipulation;}
+  #root .app .farmi-column-menu>input {min-height:44px!important;font-size:16px!important;}
+ }
+}

@@ -10,7 +10,7 @@ export function OperationalSearch({className,label,clearLabel,placeholder,value,
    if(event.defaultPrevented||event.isComposing||event.key!=='F2'||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
    const target=input.current;
    if(!target||!isVisible(target))return;
-   if(Array.from(document.querySelectorAll<HTMLElement>('dialog[open],[role="dialog"],.modal-backdrop')).some(isVisible))return;
+   if(Array.from(document.querySelectorAll<HTMLElement>('dialog[open],[role="dialog"],.modal-backdrop,.farmi-dropdown-popup,.farmi-calendar-popup')).some(isVisible))return;
    event.preventDefault();target.focus();
   };
   document.addEventListener('keydown',keydown);

@@ -29,7 +29,7 @@ jobs:
           VITE_FARMI_SHARED_INVENTORY: 'true'
           VITE_FARMI_CLOUD_WORKSPACES: 'true'
       - name: Farmi operational UX, navigation and multiple product lots with synthetic data
-        run: npm run test:browser -- --grep 'Farmi phase 6|Farmi accounting UX|Farmi settings UX|accounting prints every general tab|registered account rows align|Farmi finance UX|Finance receivables opens|Finance payables uses|Finance received purchases|Farmi directory UX|Farmi operational UX|Farmi UX navigation|product multiple lots|O10 POS|POS compact sale summary'
+        run: npm run test:browser -- --grep 'Farmi phase 7|Farmi phase 6|Farmi accounting UX|Farmi settings UX|accounting prints every general tab|registered account rows align|Farmi finance UX|Finance receivables opens|Finance payables uses|Finance received purchases|Farmi directory UX|Farmi operational UX|Farmi UX navigation|product multiple lots|O10 POS|POS compact sale summary'
       - name: Revalidate integrated procurement cases (#81)
         if: github.ref == 'refs/heads/feat/qa-farmi-81-revalidation'
         run: npm run test:browser -- --grep 'integrated procurement'
