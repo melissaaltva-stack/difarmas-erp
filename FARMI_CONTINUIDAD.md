@@ -1,3 +1,8 @@
+## Testing · ISV en Ventas/POS (20 diciembre 2026)
+
+- Rama feat/qa-farmi-81-revalidation. Corrección versionada POS 1: toma la tasa 0/15/18 de la configuración vigente del producto, calcula descuentos por línea y factura, base neta e ISV redondeados por línea, total, cambio, utilidad sin ISV, historial, devoluciones e impresión ticket/carta. El formato de una venta gravada muestra subtotal, descuento e ISV aun si su plantilla los ocultaba; no modifica las plantillas guardadas. Precios explícitamente con ISV incluido y tasas inválidas conservan bloqueo de revisión, compartido con el contrato estándar. La tasa no se infiere en productos legados sin configuración.
+- Se actualiza únicamente el validador de precios Testing en supabase/operations/testing_pos_isv.sql: preserva catálogo, permisos y precisión anterior para estándar y POS legado sin impuestos. Los documentos históricos no cambian. Pruebas unitarias de centavos, tasas y devoluciones; navegador sintético de carrito mixto de tasas, impresión, stock y rechazo; pruebas SQL directas y RPC delta/commit en transacción desechable. Pendiente comprobar CI, aplicar operación solamente en Farmi-testing y validar desplegado. Producción intacta.
+
 ## Testing · Experiencia de usuario — fase 2 (20 diciembre 2026)
 
 - Rama feat/qa-farmi-81-revalidation. Base 74c83651: build, navegador y seguridad DB success, preview READY. Se incorpora búsqueda operacional F2/Esc/limpiar en POS, documentos comerciales e Inventario, acciones de carrito accesibles, aviso previo del bloqueo existente de productos con ISV en POS, indicador FEFO en Facturación estándar y restablecimiento de filtros de inventario. No altera cálculo fiscal, correlativos, FEFO, escrituras, permisos ni impresión.

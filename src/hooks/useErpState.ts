@@ -14,6 +14,7 @@ import type { CartItem, CashClosure, CashMovement, CashOpeningBalance, Customer,
 import { loadJson as loadStoredJson, saveJson as saveStoredJson, loadNumber as loadStoredNumber, saveNumber as saveStoredNumber } from '../utils/storage';
 import { applyPurchaseToInventory, applySaleToInventory, purchaseItemsInBaseUnits } from '../services/inventoryService';
 import { fractionPlan } from '../services/fractionService';
+import {catalogPosTaxes,summarizePosPricing} from '../services/posPricing';
 import { buildSaleRecord, createReceivableFromSale } from '../services/salesService';
 import { createPayableFromPurchase } from '../services/purchaseService';
 import { createInventoryMovementsForPurchase, createInventoryMovementsForSale } from '../services/inventoryMovementService';
@@ -783,7 +784,13 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   const recordSale=async(sold:CartItem[],customer='',dueDate='',customerRtn='',invoiceNumber='',invoiceDetails?:StandardInvoiceDetails,invoiceSequence?:number,payments?:SalePayment[],posReceipt?:PosReceiptDetails):Promise<SaleRecord|false>=>{
     if (!canWriteSnapshotNow() || saleInProgress.current) return false;
     if (!sold.length || sold.some(item => !Number.isInteger(item.qty) || item.qty <= 0 || !validBaseMultiplier(item.baseUnitsPerSale))) return false;
-    const mixedPayments=payments===undefined?undefined:validateStoredMixedPayment(payments,settings.paymentMethods??defaultPosPaymentMethods,invoiceDetails?invoiceDetails.lines.reduce((sum,line)=>sum+line.lineTotal,0):sold.reduce((sum,item)=>sum+item.price*item.qty,0));
+    const isPricedPos=!invoiceDetails&&sold.every(item=>item.originalUnitPrice!==undefined);
+    if(isPricedPos){
+      const taxes=catalogPosTaxes(sold,products);
+      if(taxes.some((tax,index)=>tax.error||sold[index].taxRate!==tax.rate||sold[index].taxEnabled!==(tax.rate>0)||sold[index].priceIncludesTax===true))return false;
+    }
+    const chargedTotal=invoiceDetails?invoiceDetails.lines.reduce((sum,line)=>sum+line.lineTotal,0):isPricedPos?summarizePosPricing(sold).total:sold.reduce((sum,item)=>sum+item.price*item.qty,0);
+    const mixedPayments=payments===undefined?undefined:validateStoredMixedPayment(payments,settings.paymentMethods??defaultPosPaymentMethods,chargedTotal);
     if(payments!==undefined&&!mixedPayments)return false;
     const salePayment=mixedPayments?(mixedPayments.length===1?mixedPayments[0].method:'Mixto'):payment;
     const saleIsCredit=!mixedPayments&&((settings.paymentMethods??[]).find(method=>method.name===salePayment)?.kind==='credit'||salePayment==='Crédito');

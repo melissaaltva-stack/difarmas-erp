@@ -459,15 +459,51 @@ test.describe('operational POS synthetic acceptance',()=>{
    expect(['farmi_save_catalog_delta','farmi_shared_inventory_commit']).toContain(backend.writeMetrics[0].rpc);
   }finally{backend.release();}
  });
- test('O10 blocks taxed catalog items in POS before any commercial write',async({page})=>{
-  const fixture=structuredClone({...empty,settings:printSettings,products:[{...product,taxEnabled:true,taxRate:15,priceIncludesTax:false}]});
+ test('O10 POS calculates 15% and 18% after discounts, saves net profit and prints ISV',async({page})=>{
+  const fixture=structuredClone({...empty,settings:printSettings,products:[{...product,taxEnabled:true,taxRate:15,priceIncludesTax:false},{...product,id:2,code:'AUDIT-018',name:'Producto 18',taxEnabled:true,taxRate:18,priceIncludesTax:false},{...product,id:3,code:'AUDIT-000',name:'Producto sin ISV',taxEnabled:false}]});
+  const backend=await setup(page,{fixture,persistFixture:true});
+  try{
+   await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+   const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
+   for(const code of ['AUDIT-001','AUDIT-001','AUDIT-018','AUDIT-000']){await search.fill(code);await search.press('Enter');}
+   await page.getByRole('spinbutton',{name:'Porcentaje de descuento para Producto de auditoría',exact:true}).fill('10');
+   const money=value=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'}).format(value);
+   await expect(page.locator('.pos-summary-tax strong')).toContainText(money(9));
+   await expect(page.locator('.checkout-grand-total strong')).toContainText(money(85));
+   await expect(page.locator('.pos-sale-summary .summary-line').filter({hasText:'Utilidad estimada'})).toContainText(money(36));
+   await page.getByRole('button',{name:'Cobrar',exact:true}).click();
+   const dialog=page.getByRole('dialog',{name:'Cobro y emisión de factura'});
+   await expect(dialog.locator('.pos-payment-tax')).toContainText(money(9));
+   await expect(dialog.locator('.payment-modal-total')).toContainText(money(85));
+   await dialog.getByRole('spinbutton',{name:'Monto entregado por el cliente',exact:true}).fill('100');
+   await expect(dialog.locator('.payment-modal-change')).toContainText(money(15));
+   await dialog.getByRole('button',{name:'Confirmar cobro',exact:true}).click();
+   await expect.poll(backend.commits).toBe(1);
+   expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
+   backend.release();await expect.poll(()=>page.evaluate(()=>window.__auditPrints)).toBe(1);
+   expect(fixture.sales).toHaveLength(1);
+   const sale=fixture.sales[0];
+   expect(sale).toMatchObject({type:'minorista',posPricingVersion:1,payment:'Efectivo',discountTotal:4,taxTotal:9,total:85,cost:40,profit:36});
+   expect(sale.items[0]).toMatchObject({qty:2,unitPrice:18,baseUnitPrice:20,discountAmount:4,taxPercent:15,taxAmount:5.4,lineTotal:41.4,revenue:36});
+   expect(sale.items[1]).toMatchObject({taxPercent:18,taxAmount:3.6,lineTotal:23.6});
+   expect(sale.items[2]).toMatchObject({taxPercent:0,taxAmount:0,lineTotal:20});
+   expect(fixture.products.map(p=>p.stock)).toEqual([3,4,4]);
+   expect(fixture.inventoryMovements).toHaveLength(3);
+   const printed=page.locator('iframe[data-print-called="yes"]').last().contentFrame();
+   await expect(printed.locator('.receipt')).toContainText('ISV');
+   await expect(printed.locator('.receipt')).toContainText(money(9));
+   await expect(printed.locator('.receipt')).toContainText(money(85));
+   expect(backend.commits()).toBe(1);
+  }finally{backend.release();}
+ });
+ test('O10 POS refuses ambiguous tax-inclusive catalog pricing without writing',async({page})=>{
+  const fixture=structuredClone({...empty,settings:printSettings,products:[{...product,taxEnabled:true,taxRate:15,priceIncludesTax:true}]});
   const backend=await setup(page,{fixture,persistFixture:true});backend.release();
   await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
   await checkout(page);
-  await expect(page.getByRole('dialog',{name:'Cobro y emisión de factura'}).getByRole('alert')).toContainText('El POS no calcula ISV');
+  await expect(page.getByRole('dialog',{name:'Cobro y emisión de factura'}).getByRole('alert')).toContainText('precio contiene ISV');
   expect(backend.commits()).toBe(0);
-  expect(fixture.sales).toEqual([]);
-  expect(fixture.products[0].stock).toBe(5);
+  expect(fixture.sales).toEqual([]);expect(fixture.products[0].stock).toBe(5);
   expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
  });
  test('O10 standard invoice calculates discounted taxable base and ISV before confirmed print',async({page})=>{
@@ -2992,7 +3028,8 @@ test('POS compact sale summary keeps line and invoice discounts combined correct
  const summary=page.locator('.pos-sale-summary');
  await expect(summary).toBeVisible();
  await expect(summary.getByText('Descuento por productos',{exact:true})).toHaveCount(0);
- await expect(summary.locator('.summary-line')).toHaveCount(3);
+ await expect(summary.locator('.summary-line')).toHaveCount(4);
+ await expect(summary.locator('.pos-summary-tax strong')).toContainText('0.00');
  const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
  await search.fill('AUDIT-001');await search.press('Enter');
  await page.getByRole('spinbutton',{name:'Porcentaje de descuento para Producto de auditoría',exact:true}).fill('10');
@@ -4968,8 +5005,9 @@ test('Farmi operational UX: POS search and quantity actions preserve the draft',
  const command=dialog.getByRole('combobox',{name:'Buscar por nombre de módulo'});await expect(command).toBeFocused();
  await page.keyboard.press('F2');await expect(command).toBeFocused();await page.keyboard.press('Escape');
  await search.fill('AUDIT-TAX');await search.press('Enter');
- await expect(page.locator('#pos-tax-review')).toContainText('Facturación estándar');
- await expect(page.getByRole('button',{name:'Cobrar',exact:true})).toHaveAttribute('aria-describedby','pos-tax-review');
+ await expect(page.locator('#pos-tax-review')).toHaveCount(0);
+ await expect(page.locator('.pos-summary-tax strong')).toContainText('3.00');
+ await expect(page.locator('.checkout-grand-total strong')).toContainText('63.00');
  await page.getByRole('button',{name:'Quitar Producto gravado de prueba',exact:true}).click();
  await expect(page.locator('#pos-tax-review')).toHaveCount(0);
  await expect(row.locator('.qty b')).toHaveText('2');

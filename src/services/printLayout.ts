@@ -1,3 +1,4 @@
+import {resolvePosTax,summarizePosPricing} from './posPricing';
 import { logoImageSource } from './companyLogo';
 import type {CartItem,Customer,DocumentLayout,LayoutField,PrintDesignKey,ErpSettings,OrderRecord,Product,SaleRecord} from '../domain/types';
 import {designMargins,designStyle,standardDefaults,invoiceDefaults,quoteDefaults,printSheetHtml} from './documentDesign';
@@ -5,7 +6,7 @@ import {salePaymentLabel} from './mixedPaymentService';
 import {printThermalReceipt,printLetterInvoice,prepareThermalPrinter,type QzPrintTiming} from './thermalPrinter';
 import {thermalBrowserPageHtml} from './thermalPage';
 import {createInternalFiscalSnapshot,type InternalFiscalSnapshot} from './fiscalAuthorizationRegistry';
-export type LayoutData={values:Record<string,string>;rows:Record<string,string>[];logo?:string;fiscal:boolean;title:string;internalAccountNote?:boolean;historicalFiscal?:Readonly<{cai:string;issuerRtn:string;series:string;rangeStart:string;rangeEnd:string;expiry:string;businessDay:string}>};
+export type LayoutData={posTaxBreakdown?:boolean;values:Record<string,string>;rows:Record<string,string>[];logo?:string;fiscal:boolean;title:string;internalAccountNote?:boolean;historicalFiscal?:Readonly<{cai:string;issuerRtn:string;series:string;rangeStart:string;rangeEnd:string;expiry:string;businessDay:string}>};
 const clamp=(v:unknown,min:number,max:number,fallback:number)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):fallback;
 const string=(v:unknown,max=500)=>typeof v==='string'?v.slice(0,max):'';
 const esc=(v:unknown)=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]??ch));
@@ -119,6 +120,7 @@ export function standardData(invoice:SaleRecord,settings:ErpSettings,products:re
 }
 export function posReceiptData(invoice:SaleRecord,settings:ErpSettings,products:readonly Product[]=[]):LayoutData{
  const data=standardData(invoice,settings,products),receipt=invoice.posReceipt;
+ if(invoice.posPricingVersion===1&&invoice.items?.some(line=>(line.taxPercent??0)>0))data.posTaxBreakdown=true;
  data.values={...data.values,date:new Date(invoice.date).toLocaleString('es-HN'),customerPhone:receipt?.customerPhone??invoice.customerPhone??'',customerAddress:receipt?.customerAddress??invoice.customerAddress??'',due:invoice.dueDate??'',terms:invoice.dueDate?'Crédito':'Contado',received:receipt?.received!==undefined?money(receipt.received):data.values.received??'',change:receipt?.change!==undefined?money(receipt.change):data.values.change??''};
  data.rows.forEach((row,index)=>{const ingredients=receipt?.ingredients?.[index];if(ingredients)row.name+='\n'+ingredients;});
  return data;
@@ -146,6 +148,10 @@ export type OrderPrintInput = Pick<OrderRecord,'number'|'date'|'customer'|'custo
 };
 
 export function orderAmounts(items:CartItem[]){
+ // New POS orders persist a tax-exclusive net price and original discount.
+ if(items.length&&items.every(item=>item.posPricingVersion===1&&item.priceIncludesTax===false&&item.originalUnitPrice!==undefined&&!resolvePosTax(item).error)){
+  const priced=summarizePosPricing(items);return {subtotal:priced.netTotal,taxTotal:priced.taxTotal,total:priced.total};
+ }
  const gross=items.reduce((sum,item)=>sum+(Number(item.price)||0)*(Number(item.qty)||0),0);
  const includedTax=items.reduce((sum,item)=>{if(!item.taxEnabled||!item.priceIncludesTax)return sum;const rate=Math.max(0,Number(item.taxRate??15));return sum+Math.max(0,Number(item.price)||0)*Math.max(0,Number(item.qty)||0)*rate/(100+rate);},0);
  const subtotal=gross-includedTax;
@@ -282,6 +288,18 @@ export function paperDimensions(layout: DocumentLayout) {
 }
 
 export function renderLayoutHtml(layout:DocumentLayout,data:LayoutData,selectedId?:string):string{
+ // A taxed POS receipt must disclose the actual saved amounts even when an
+ // older/custom template omitted those fields. Never mutate the saved design.
+ if(data.posTaxBreakdown){
+  const fields=layout.fields.map(f=>({...f}));
+  const requiredTotals=[['subtotal','Subtotal: '],['discount','Descuento: '],['tax','ISV: ']] as const;
+  for(const [binding,label] of requiredTotals){
+   const existing=fields.find(f=>f.binding===binding);
+   if(existing){existing.visible=true;if(!existing.label.trim())existing.label=label;}
+   else {const index=fields.findIndex(f=>f.binding==='total');fields.splice(index<0?fields.length:index,0,field(binding,label,{id:'pos-fiscal-'+binding,align:'right'}));}
+  }
+  layout={...layout,fields};
+ }
  const ticket=layout.paper==='ticket';
  const {width,height}=paperDimensions(layout);
  const contentWidth=Number((width-2*layout.margin).toFixed(3));

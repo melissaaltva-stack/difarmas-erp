@@ -209,3 +209,19 @@ describe('Internal account notes are not SAR fiscal notes',()=>{
   expect(html).toContain('Ajuste de cuenta por cobrar');
  });
 });
+
+it('prints persisted POS ISV on ticket and carta, even with a custom previously hidden tax field',()=>{
+ const sale:SaleRecord={id:1,date:'2026-12-20T12:00:00Z',invoiceNumber:'F-1',total:23,cost:10,profit:10,payment:'Efectivo',type:'minorista',taxTotal:3,discountTotal:0,posPricingVersion:1,items:[{productId:1,productName:'Prueba',category:'',laboratory:'',qty:1,unitCost:10,unitPrice:20,revenue:20,cost:10,profit:10,taxPercent:15,taxAmount:3,lineTotal:23}]};
+ for(const key of ['pos-ticket','pos-letter'] as const){
+  const original=layoutFor(settings,key);
+  const custom={...original,fields:original.fields.filter(f=>f.binding!=='tax')};
+  const data=posReceiptData(sale,settings);
+  expect(data.values.tax).toContain('3.00');
+  const html=renderLayoutHtml(custom,data);
+  expect(html).toContain('ISV: ');
+  expect(html).toContain('3.00');
+  expect(html).toContain('23.00');
+  expect(custom.fields.some(f=>f.binding==='tax')).toBe(false);
+  expect(renderLayoutHtml(original,posReceiptData({...sale,posPricingVersion:undefined},settings))).not.toContain('ISV: ');
+ }
+});

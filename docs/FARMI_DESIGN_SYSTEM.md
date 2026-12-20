@@ -40,3 +40,6 @@ Auditoría visual con evidencia de los módulos de ventas, facturación, inventa
 - Inventario: restablece búsqueda, contenedor, sin ubicación, vencimientos y columnas; vuelve a página 1 sin cambiar stock ni selección.
 - Estilos únicamente de pantalla, con tokens existentes. Pruebas sintéticas de teclado, borrador, ISV, FEFO y ancho móvil.
 - Próxima fase: clientes, proveedores y compras.
+
+### Corrección posterior: ISV en POS
+El resumen, cobro e impresión de ventas POS muestran el impuesto calculado sobre la base neta con la tasa vigente del producto. Se conserva un aviso únicamente para precios marcados con impuesto incluido o tasas inválidas. Los recibos nuevos de ventas gravadas muestran subtotal, descuento e ISV sin alterar el diseño almacenado.
