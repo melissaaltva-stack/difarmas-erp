@@ -4871,3 +4871,33 @@ test('Farmi calendar preserves native date values, bounds and form handlers',asy
  await expect(date).toHaveValue('2026-12-12');
  expect(backend.commits()).toBe(0);
 });
+
+
+test('product multiple lots persist independently and active edits reconcile inventory',async({page})=>{
+ const fixture={...structuredClone(empty),inventoryLots:[],lotKardex:[],fefoProductIds:[]};
+ const backend=await setup(page,{fixture,persistFixture:true});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ await page.getByRole('button',{name:'Nuevo producto',exact:true}).click();
+ const modal=page.locator('.product-edit-modal');
+ await modal.getByRole('textbox',{name:'Nombre del producto',exact:true}).fill('Producto varios lotes');
+ const fillLot=async(i,code,date,qty)=>{await modal.getByLabel('Número de lote '+i,{exact:true}).fill(code);await modal.getByLabel('Vencimiento del lote '+i,{exact:true}).fill(date);await modal.getByLabel('Cantidad del lote '+i,{exact:true}).fill(String(qty));};
+ await modal.getByRole('button',{name:'Agregar lote',exact:true}).click();await fillLot(1,'L-01','2099-08-01',12);
+ await modal.getByRole('button',{name:'Agregar lote',exact:true}).click();await fillLot(2,'L-02','2099-06-01',8);
+ await modal.getByRole('button',{name:'Agregar lote',exact:true}).click();await modal.getByRole('button',{name:'Eliminar lote 3',exact:true}).click();
+ await expect(modal.getByText('Existencia total: 20',{exact:true})).toBeVisible();
+ await modal.getByRole('button',{name:'Guardar producto',exact:true}).click();await expect(modal).toHaveCount(0);
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const p=fixture.products.find(p=>p.name==='Producto varios lotes');expect(p).toMatchObject({stock:20,lot:'L-02',expiry:'2099-06-01'});
+ const original=structuredClone(fixture.inventoryLots.filter(l=>l.productId===p.id));expect(original.map(l=>[l.lotCode,l.expiry,l.quantityRemaining])).toEqual([['L-01','2099-08-01',12],['L-02','2099-06-01',8]]);
+ expect(fixture.fefoProductIds).toContain(p.id);expect(fixture.lotKardex.filter(m=>m.productId===p.id)).toHaveLength(2);
+ await page.getByRole('button',{name:'Editar Producto varios lotes',exact:true}).click();
+ await modal.getByRole('button',{name:'Agregar lote',exact:true}).click();await fillLot(1,'L-03','2099-09-01',5);
+ await modal.getByLabel('Motivo de entrada de los lotes',{exact:true}).fill('Conteo de prueba');
+ await expect(modal.getByText('Existencia total: 25',{exact:true})).toBeVisible();
+ await modal.getByRole('button',{name:'Guardar producto',exact:true}).click();await expect(modal).toHaveCount(0);
+ await expect.poll(()=>fixture.products.find(x=>x.id===p.id)?.stock).toBe(25);
+ expect(fixture.inventoryLots.filter(l=>l.productId===p.id).slice(0,2)).toEqual(original);
+ expect(fixture.inventoryLots.find(l=>l.lotCode==='L-03')).toMatchObject({quantityRemaining:5,opening:false});
+ expect(fixture.inventoryMovements.at(-1)).toMatchObject({productId:p.id,stockBefore:20,stockAfter:25,quantity:5,type:'Ajuste'});
+});

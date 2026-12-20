@@ -1,3 +1,4 @@
+import {planProductLots,type ProductLotEntry} from '../services/productLotEntry';
 import { invoiceSequence as getInvoiceSequence } from '../services/invoiceSequence';
 import { validateFiscalAuthorization } from '../services/fiscalService';
 import {prepareOrderBatch,orderCustomerIdentity} from '../services/orderBatch';
@@ -1113,7 +1114,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     return imported.length;
   };
 
-  const saveProduct=async(product:Product):Promise<Product|null>=>{
+  const saveProduct=async(product:Product,lotEntry?:ProductLotEntry):Promise<Product|null>=>{
     if(!canWriteSnapshotNow())throw new Error('El sistema no está sincronizado. Revisa la conexión antes de guardar.');
     if(!product.name.trim()||[product.cost,product.retail,product.wholesale,product.stock,product.minStock].some(v=>!Number.isFinite(v)||v<0))return null;
     if(!validUnitInventoryProduct(product))return null;
@@ -1121,14 +1122,20 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     let saved:Product;
     let nextProducts:Product[];
     let nextMovements=inventoryMovements;
+    let nextLots=inventoryLots,nextKardex=lotKardex,nextFefoIds=fefoProductIds;
+    const previousProduct=editing?products.find(p=>p.id===editing.id):undefined;
+    const active=!!previousProduct&&fefoProductIds.includes(previousProduct.id);
+    const plan=lotEntry?planProductLots(product,previousProduct,inventoryLots,active,lotEntry):undefined;
+    if(plan&&plan.stock!==product.stock)throw new Error('La existencia cambió. Revisa las cantidades.');
+    if(plan&&!active&&previousProduct&&(orders.some(order=>order.status==='Pendiente'&&order.items.some(item=>item.id===previousProduct.id))||inventoryTransfers.some(t=>t.productId===previousProduct.id&&t.status==='En tránsito')))throw new Error('Concilia pedidos y traslados pendientes antes de activar FEFO.');
     if(editing){
       const previous=products.find(p=>p.id===editing.id);
       if(!previous)return null;
       if(Boolean(previous.unitInventoryEnabled)!==Boolean(product.unitInventoryEnabled)&&(fefoProductIds.includes(previous.id)||inventoryLots.some(lot=>lot.productId===previous.id)||orders.some(order=>order.status==='Pendiente'&&order.items.some(item=>item.id===previous.id))))return null;
       saved={...product,id:editing.id,archivedAt:previous.archivedAt,archiveReason:previous.archiveReason};
-      if(previous.stock!==saved.stock&&(fefoProductIds.includes(previous.id)||previous.unitInventoryEnabled))return null;
+      if(previous.stock!==saved.stock&&(fefoProductIds.includes(previous.id)||previous.unitInventoryEnabled)&&!plan)return null;
       nextProducts=products.map(p=>p.id===editing.id?saved:p);
-      if(previous.stock!==saved.stock){
+      if(previous.stock!==saved.stock&&!plan){
         const difference=saved.stock-previous.stock;
         nextMovements=[...inventoryMovements,{id:nextInventoryMovementId(),productId:saved.id,productName:saved.name,type:'Ajuste',quantity:Math.abs(difference),stockBefore:previous.stock,stockAfter:saved.stock,unitCost:saved.cost,date:new Date().toISOString(),note:difference>0?'Ajuste de entrada manual':'Ajuste de salida manual'}];
       }
@@ -1136,11 +1143,24 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       saved={...product,id:nextProductId()};
       nextProducts=[...products,saved];
     }
+    if(plan){
+      const date=new Date().toISOString();
+      const reference=active?'AJUSTE MANUAL':'APERTURA';
+      for(const row of plan.rows){
+        const id=crypto.randomUUID();
+        const lot:InventoryLot={id,productId:saved.id,lotCode:row.lotCode,expiry:row.expiry,receivedAt:date,supplier:saved.supplier.trim(),unitCost:saved.cost,quantityReceived:row.quantity,quantityRemaining:row.quantity,sourceReference:active?'ALTA MANUAL DE LOTE':reference,opening:!active};
+        const note=active?plan.reason:'Carga inicial conciliada desde producto';
+        const movement:LotKardexMovement={id:crypto.randomUUID(),lotId:id,productId:saved.id,productName:saved.name,lotCode:lot.lotCode,expiry:lot.expiry,type:active?'Ajuste':'Apertura',quantity:row.quantity,stockBefore:0,stockAfter:row.quantity,unitCost:lot.unitCost,reference,date,note};
+        nextLots=[...nextLots,lot];nextKardex=[...nextKardex,movement];
+      }
+      if(!active)nextFefoIds=[...nextFefoIds,saved.id];
+      if(active&&plan.added>0)nextMovements=[...nextMovements,{id:nextInventoryMovementId(),productId:saved.id,productName:saved.name,type:'Ajuste',quantity:plan.added,stockBefore:previousProduct!.stock,stockAfter:saved.stock,unitCost:saved.cost,date,note:plan.reason+' · Alta de lotes'}];
+    }
     // Demo has no cloud authority: do not claim a save when its local cache is full.
     if(demoMode&&!saveJson('difarmas_products',nextProducts))throw new Error('El almacenamiento de la empresa de prueba está lleno. Reduce el tamaño de las imágenes o utiliza una cuenta sincronizada.');
-    const nextSnapshot={...snapshot,products:nextProducts,inventoryMovements:nextMovements};
+    const nextSnapshot={...snapshot,products:nextProducts,inventoryMovements:nextMovements,inventoryLots:nextLots,lotKardex:nextKardex,fefoProductIds:nextFefoIds};
     const movement=nextMovements===inventoryMovements?undefined:nextMovements[nextMovements.length-1];
-    const ok=await confirmSaleSnapshot(nextSnapshot,()=>{setProducts(nextProducts);setInventoryMovements(nextMovements);},()=>saveProductDelta(userId,saved,!editing,movement,nextSnapshot),{title:'Producto guardado',description:saved.name+' se guardó correctamente.'});
+    const ok=await confirmSaleSnapshot(nextSnapshot,()=>{setProducts(nextProducts);setInventoryMovements(nextMovements);if(plan){setInventoryLots(nextLots);setLotKardex(nextKardex);setFefoProductIds(nextFefoIds);}},()=>plan?saveErpSnapshot(userId,nextSnapshot):saveProductDelta(userId,saved,!editing,movement,nextSnapshot),{title:'Producto guardado',description:saved.name+' se guardó correctamente.'});
     if(!ok)throw new Error('No se confirmó el guardado del producto en Supabase. Revisa la sincronización antes de repetir.');
     setEditing(null);setShowForm(false);
     return saved;
