@@ -11,7 +11,7 @@ const printFormatFixture=(title,paper='A5')=>({
  paper,margin:paper==='ticket'?4:13,font:'Georgia',orientation:'landscape',logoWidth:30,columns:{},
 });
 const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
-async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,workspaceLoseAckOnce=false,companyAccountingFixture=false,persistFixture=false,writeLatencyMs=0,writeBandwidthBytesPerMs=0,posHistoryDelay=0,saleLoseAck=false,exhaustInvoiceRange=false,routeScope=page,abandonSaleResponse=false}={}){
+async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,hrRecords={},socialLeads=[],fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,workspaceLoseAckOnce=false,companyAccountingFixture=false,persistFixture=false,writeLatencyMs=0,writeBandwidthBytesPerMs=0,posHistoryDelay=0,saleLoseAck=false,exhaustInvoiceRange=false,routeScope=page,abandonSaleResponse=false}={}){
  let commits=0;let lostWorkspaceAck=false;let lostSaleCommitted=false;const recoveryReads=[];const patches=[];const writeMetrics=[];const invoiceNumberRequests=[];const imageReads=[];const historyReads=[];const workspaceReads=[],workspaceWrites=[],workspaceSaved=[];const workspaceRows=new Map();let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
  const user={id:'11111111-1111-4111-8111-111111111111',aud:'authenticated',role:'authenticated',email:'audit@farmi.invalid',app_metadata:{farmi_active:true,farmi_role:hr?'RRHH':readOnly?'Solo lectura':'Administrador',farmi_permissions:hr?['rrhh']:['dashboard','ventas','inventario','facturacion_estandar']},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
  const token=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:user.id,aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600,app_metadata:user.app_metadata})+'.test';
@@ -42,7 +42,7 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
   const json=(value,status=200)=>route.fulfill({status,headers:cors,json:value});
   if(url.pathname==='/auth/v1/user')return json(user);
   if(hr&&['/rest/v1/hr_employees','/rest/v1/hr_attendance','/rest/v1/hr_leave_requests'].includes(url.pathname)){
-   if(route.request().method()==='GET')return json([]);
+   if(route.request().method()==='GET')return json(hrRecords[url.pathname.split('/').at(-1)]??[]);
    commits++;patches.push(route.request().postDataJSON());await gate;
    if(deny)return json({code:'42501',message:'Denied',details:null,hint:null},403);
    return json({id:route.request().postDataJSON().id});
@@ -54,7 +54,7 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,fixture
     await new Promise(resolve=>setTimeout(resolve,workspaceDelay));
     if(workspaceRows.has(scope))return json(workspaceRows.get(scope));
     if(workspaceMissing)return json(null);
-    const row={user_id:user.id,scope,revision:'audit-workspace-1',payload:scope==='order_drafts'?{drafts:[{id:'audit-draft',orderNumber:'PED-AUDIT-1',customer:'',customerRtn:'',items:[],priceList:'Precio de venta 1'}],titles:{}}:{leads:[],links:{whatsapp:'',instagram:'',facebook:'',tiktok:''}}};
+    const row={user_id:user.id,scope,revision:'audit-workspace-1',payload:scope==='order_drafts'?{drafts:[{id:'audit-draft',orderNumber:'PED-AUDIT-1',customer:'',customerRtn:'',items:[],priceList:'Precio de venta 1'}],titles:{}}:{leads:socialLeads,links:{whatsapp:'',instagram:'',facebook:'',tiktok:''}}};
     workspaceRows.set(scope,row);return json(row);
    }
    const body=route.request().postDataJSON(),writeScope=scope||body.scope;
@@ -5288,4 +5288,95 @@ test('Farmi settings UX preserves unsaved formats and filters registered account
  await expect(list.locator('.admin-managed-user')).toHaveCount(1);
  await page.setViewportSize({width:390,height:844});await expect(search).toBeVisible();
  expect(writes).toBe(0);expect(backend.commits()).toBe(0);
+});
+
+test('Farmi phase 6 HR UX filters all three directories without writes',async({page})=>{
+ const date=new Date(),day=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+ const base={employee_code:'EMP-001',full_name:'María Núñez',position:'Auxiliar de farmacia',department:'Ventas',phone:'',email:'',hire_date:day,contract_type:'Permanente',status:'Activo',emergency_contact:'',notes:'',created_at:date.toISOString(),updated_at:date.toISOString()};
+ const hrRecords={hr_employees:[{...base,id:'emp-a'},{...base,id:'emp-b',employee_code:'EMP-002',full_name:'Luis Pérez',status:'Inactivo'}],hr_attendance:[{id:'att-a',employee_id:'emp-a',attendance_date:day,status:'Presente',check_in:'08:00',check_out:'17:00',notes:'',created_at:date.toISOString(),updated_at:date.toISOString()},{id:'att-b',employee_id:'emp-b',attendance_date:day,status:'Ausente',check_in:null,check_out:null,notes:'',created_at:date.toISOString(),updated_at:date.toISOString()}],hr_leave_requests:[{id:'leave-a',employee_id:'emp-a',request_type:'Vacaciones',start_date:day,end_date:day,days:1,reason:'',status:'Pendiente',requested_at:date.toISOString()},{id:'leave-b',employee_id:'emp-b',request_type:'Permiso personal',start_date:day,end_date:day,days:1,reason:'',status:'Aprobado',requested_at:date.toISOString()}]};
+ const backend=await setup(page,{hr:true,hrRecords});backend.release();
+ await page.goto('/');const root=page.locator('.hr-page:visible');await expect(root.locator('tbody tr')).toHaveCount(2);
+ const search=root.getByRole('textbox',{name:'Buscar colaboradores'});
+ await page.keyboard.press('F2');await expect(search).toBeFocused();
+ await search.fill('nunez maria');await expect(root.locator('tbody tr')).toHaveCount(1);
+ await expect(root.locator('tbody tr')).toContainText('María Núñez');
+ await search.press('Escape');await expect(root.locator('tbody tr')).toHaveCount(2);
+ await root.getByLabel('Estado del colaborador').selectOption('Inactivo');await expect(root.locator('tbody tr')).toContainText('Luis Pérez');
+ await root.getByRole('tab',{name:'Asistencia'}).click();
+ await root.getByRole('textbox',{name:'Buscar asistencia'}).fill('maria presente');await expect(root.locator('tbody tr')).toHaveCount(1);
+ await root.getByRole('tab',{name:/Permisos y vacaciones/}).click();
+ const leaveSearch=root.getByRole('textbox',{name:'Buscar permisos y vacaciones'});
+ await page.keyboard.press('F2');await expect(leaveSearch).toBeFocused();await leaveSearch.fill('nunez vacaciones');
+ await expect(root.locator('.hr-leave-row')).toHaveCount(1);
+ await root.getByLabel('Estado de solicitud').selectOption('Aprobado');await expect(root.locator('.hr-leave-row')).toHaveCount(0);
+ await root.getByRole('button',{name:'Limpiar filtros'}).click();await expect(root.locator('.hr-leave-row')).toHaveCount(2);
+ await page.setViewportSize({width:390,height:844});await expect(leaveSearch).toBeVisible();expect(backend.commits()).toBe(0);
+});
+
+test('Farmi phase 6 social UX filters conversations and searches complete available catalog without workspace writes',async({page})=>{
+ const now=new Date().toISOString();
+ const socialLeads=[{id:1,customerName:'María Núñez',phone:'50400000000',channel:'WhatsApp',topic:'Consulta producto',status:'Nuevo',notes:'',productIds:[],createdAt:now,updatedAt:now},{id:2,customerName:'Luis Pérez',phone:'50400000001',channel:'Instagram',topic:'Precio',status:'En atención',notes:'',productIds:[],createdAt:now,updatedAt:now}];
+ const products=Array.from({length:36},(_,i)=>({...product,id:100+i,code:'SOC-'+i,name:'Producto social '+i}));
+ const backend=await setup(page,{fixture:{...empty,products},socialLeads});backend.release();
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,'Facturación','Redes sociales','Redes sociales / Ventas',false);
+ const root=page.locator('.social-sales:visible'),search=root.getByRole('textbox',{name:'Buscar conversaciones'});
+ await expect(root.locator('.social-lead')).toHaveCount(2);
+ await page.keyboard.press('F2');await expect(search).toBeFocused();
+ await search.fill('nunez maria');await expect(root.locator('.social-lead')).toHaveCount(1);
+ await root.locator('.social-lead').first().click();await expect(root.locator('.social-lead')).toHaveAttribute('aria-pressed','true');
+ await search.press('Escape');await root.getByLabel('Filtrar por canal').selectOption('Instagram');
+ await expect(root.locator('.social-lead')).toContainText('Luis Pérez');
+ await expect(root.getByText('La conversación seleccionada no coincide con los filtros de la bandeja.')).toBeVisible();
+ await root.getByLabel('Buscar productos disponibles').fill('SOC-35');
+ await expect(root.locator('.social-product')).toHaveCount(1);await expect(root.locator('.social-product')).toContainText('Producto social 35');
+ await root.getByRole('button',{name:'Limpiar filtros'}).click();await expect(root.locator('.social-lead')).toHaveCount(2);
+ await root.getByRole('button',{name:'Nueva conversación',exact:true}).click();await expect(root.getByRole('dialog',{name:'Nueva conversación'})).toBeVisible();
+ await root.getByRole('button',{name:'Cancelar',exact:true}).click();
+ await page.setViewportSize({width:390,height:844});await expect(search).toBeVisible();
+ expect(backend.commits()).toBe(0);expect(backend.workspaceWrites).toHaveLength(0);
+});
+
+test('Farmi phase 6 notifications UX filters alerts and marks only the chosen notification',async({page})=>{
+ const products=[{...product,id:100,code:'NOT-M',name:'Medicamento María',stock:0},{...product,id:101,code:'NOT-L',name:'Medicamento Luis',stock:0}];
+ const backend=await setup(page,{fixture:{...empty,products}});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Notificaciones',null,'Notificaciones',false);
+ const root=page.locator('.farmi-notification-center:visible'),search=root.getByRole('textbox',{name:'Buscar notificaciones'});
+ await page.keyboard.press('F2');await expect(search).toBeFocused();
+ await search.fill('maria medicamento');
+ const row=root.locator('tbody tr').filter({hasText:'Medicamento María'});
+ await expect(row).toHaveCount(1);await expect(root.locator('tbody tr').filter({hasText:'Medicamento Luis'})).toHaveCount(0);
+ await expect(root.getByText(/Marcar todas como leídas incluye las alertas fuera de los filtros/)).toBeVisible();
+ await row.getByRole('button',{name:/Marcar como leída:/}).click();await expect(row).toHaveCount(0);
+ await root.getByLabel('Estado',{exact:true}).selectOption('read');await expect(row).toBeVisible();
+ await root.getByRole('button',{name:'Limpiar',exact:true}).click();
+ await expect(root.locator('tbody tr').filter({hasText:'Medicamento Luis'})).toContainText('Sin leer');
+ await page.setViewportSize({width:390,height:844});await expect(search).toBeVisible();expect(backend.commits()).toBe(0);
+});
+
+test('Farmi phase 6 report UX paginates viewed rows while PDF and CSV contain all matching records',async({page})=>{
+ const customers=Array.from({length:33},(_,i)=>({id:100+i,name:'Cliente Núñez '+String(i).padStart(2,'0'),phone:'00000000',creditLimit:200,active:true,notes:''}));
+ const backend=await setup(page,{fixture:{...empty,customers}});backend.release();
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,'Reportes e impresión',null,'Reportes e impresión',false);
+ const toolbar=page.locator('.report-compact-toolbar:visible');
+ await toolbar.getByLabel('Tipo de reporte').selectOption('clientes');
+ await expect(toolbar.getByLabel('Desde',{exact:true})).toHaveCount(0);
+ const search=toolbar.getByRole('textbox',{name:'Buscar cliente',exact:true});
+ await page.keyboard.press('F2');await expect(search).toBeFocused();await search.fill('nunez cliente');
+ const report=page.locator('.report-print:visible'),rows=report.locator('tbody tr');
+ await expect(rows).toHaveCount(25);
+ const top=report.getByRole('navigation',{name:'Paginación superior'}),bottom=report.getByRole('navigation',{name:'Paginación inferior'});
+ await top.getByRole('button',{name:'Siguiente'}).click();await expect(bottom).toContainText('Página 2 de 2');
+ await expect(rows).toHaveCount(8);
+ await page.evaluate(()=>window.dispatchEvent(new Event('beforeprint')));await expect(rows).toHaveCount(33);
+ await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));await expect(rows).toHaveCount(8);
+ await toolbar.getByRole('button',{name:'Descargar reporte'}).click();
+ const dialog=page.getByRole('dialog',{name:'Descargar reporte'});await expect(dialog).toContainText('33 registros');
+ await dialog.getByRole('radio',{name:/CSV/}).check();const event=page.waitForEvent('download');await dialog.getByRole('button',{name:'Descargar archivo'}).click();
+ const download=await event,stream=await download.createReadStream();let csv='';for await(const chunk of stream)csv+=chunk.toString();
+ expect(csv).toContain('Cliente Núñez 00');expect(csv).toContain('Cliente Núñez 32');
+ await search.fill('nunez 32');await expect(rows).toHaveCount(1);await expect(rows).toContainText('Cliente Núñez 32');
+ expect(backend.commits()).toBe(0);
 });

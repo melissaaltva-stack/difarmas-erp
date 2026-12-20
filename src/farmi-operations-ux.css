@@ -67,3 +67,31 @@
   #root .app .farmi-accounting-draft-table td[data-label]::before{content:attr(data-label);display:block;color:var(--farmi-ui-muted)}
  }
 }
+
+/* Phase 6 — reports, personnel, conversation inbox and notifications. */
+@media screen{
+ #root .app :is(.hr-page,.social-sales,.farmi-notification-center) .farmi-finance-history-search{min-width:0}
+ #root .app .social-inbox .card-title{flex-wrap:wrap;gap:8px}
+ #root .app .social-inbox .card-title>div{flex:1 1 160px;min-width:0}
+ #root .app .social-inbox .card-title>button{white-space:normal}
+ #root .app .social-inbox .farmi-default-filters{box-shadow:none}
+ #root .app .farmi-social-local-search{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;margin:8px 0;min-width:0}
+ #root .app .farmi-social-local-search>label{display:grid;gap:4px;flex:1 1 180px;min-width:0}
+ #root .app .farmi-social-local-search>label>input{width:100%;min-width:0}
+ #root .app .farmi-social-local-search>.count{color:var(--farmi-ui-muted);padding-bottom:6px}
+ #root .app .social-lead{min-width:0;text-align:start}
+ #root .app .social-lead-main{min-width:0;overflow-wrap:anywhere}
+ #root .app .social-product>span{min-width:0;overflow-wrap:anywhere}
+ #root .app .social-product>b{white-space:nowrap;font-variant-numeric:tabular-nums}
+ #root .app .hr-status:is(.activo,.presente,.aprobado),#root .app .social-stage:is(.stage-cerrado,.stage-pedido-confirmado){background:var(--farmi-ux-success-bg);color:var(--farmi-ux-success-ink)}
+ #root .app .hr-status:is(.pendiente,.tardanza),#root .app .social-stage:is(.stage-nuevo,.stage-esperando-cliente){background:var(--farmi-ux-pending-bg);color:var(--farmi-ux-pending-ink)}
+ #root .app .hr-status:is(.ausente,.rechazado){background:var(--farmi-ux-error-bg);color:var(--farmi-ux-error-ink)}
+ #root .app .farmi-report-table{min-width:0;margin:8px 0}
+ @media(max-width:640px){
+  #root .app .social-inbox .card-title>button{width:100%}
+  #root .app .social-lead{grid-template-columns:auto minmax(0,1fr)}
+  #root .app .social-lead>.social-stage{grid-column:2;justify-self:start;white-space:normal}
+  #root .app .farmi-social-local-search>label{flex-basis:100%}
+  #root .app .hr-panel .farmi-default-filters>button{width:100%}
+ }
+}

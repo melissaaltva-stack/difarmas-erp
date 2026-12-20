@@ -64,3 +64,10 @@ El resumen, cobro e impresión de ventas POS muestran el impuesto calculado sobr
 - Borrador: indicador del cuadre de importes en centavos, etiquetas de línea y disposición móvil. La validación y persistencia del asiento no cambian.
 - Configuración: búsqueda, filtros de rol/estado en cuentas registradas conservando ediciones abiertas; no cambian permisos o identidad. El diseñador advierte antes de abandonar un formato sin guardar hacia otra subsección y bloquea el cambio mientras guarda o carga imagen. Preferencias muestran estado de edición. Sin cambios de autorización fiscal, datos, plantillas de impresión, SQL ni producción.
 - Siguiente fase propuesta: Reportes especializados, RRHH, Redes sociales, Notificaciones y revisión visual transversal, priorizando controles existentes.
+
+## Fase 6 — Reportes especializados, RRHH, Redes sociales y Notificaciones (Testing)
+- Reportes de tablas: paginación superior e inferior, búsqueda tolerante en las vistas existentes; impresión y CSV/Excel conservan todos los registros filtrados. Inventario y directorios actuales ya no presentan fechas que no afectan datos; exportación identifica consulta actual. Control fiscal conserva su motor. El catálogo y demanda mantienen sus paginadores específicos.
+- RRHH: búsqueda F2/Esc independiente en personal, asistencia y permisos; filtros de estado, contadores y reinicio de página. No altera registros, roles ni autorización de escritura.
+- Redes sociales: búsqueda de bandeja, etapa y canal, alta siempre disponible, selección conservada al filtrar; búsqueda del catálogo disponible completo y de clientes registrados. No agrega nuevos mecanismos de integración ni cambia estados, mensajes o inventario por filtrar.
+- Notificaciones: buscador y filtros comunes, contador y alcance explícito de marcar todas. Estado de lectura y reglas de generación permanecen iguales.
+- Estilos de pantalla compartidos; pruebas sintéticas del flujo y de descarga completa. Siguiente fase: auditoría transversal, accesibilidad, impresión física y pruebas operativas pendientes.

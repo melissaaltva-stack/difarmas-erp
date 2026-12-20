@@ -1,9 +1,13 @@
+import {OperationalSearch} from './OperationalSearch';
+import {FinanceHistorySearch} from './FinanceHistorySearch';
+import {FarmiFilterBar,FarmiFilterField} from './FarmiFilters';
+import {directoryMatches} from '../services/directorySearch';
 import {publishFloatingFeedback} from '../services/floatingAlerts';
 import {FarmiTable} from './FarmiTable';
 import {spanishTextProps} from '../services/spanishAccents';
 import {ListPagination,useListPagination} from './ListPagination';
 import { useMemo, useState, type FormEvent } from 'react';
-import { Users, UserPlus, Search, CalendarDays, Clock3, ClipboardList, Pencil, Trash2, Check, X, Phone, Mail, FileText } from 'lucide-react';
+import { Users, UserPlus, CalendarDays, Clock3, Pencil, Trash2, Check, X, Phone, Mail, FileText } from 'lucide-react';
 import type { HrEmployee, HrAttendanceRecord, HrLeaveRequest } from '../domain/types';
 import { supabase } from '../services/supabaseClient';
 import { useCallback, useEffect, useRef } from 'react';
@@ -24,7 +28,6 @@ type Tab = 'personal'|'attendance'|'leave';
 const pad=(value:number)=>String(value).padStart(2,'0');
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());};
 const makeId=(prefix:string)=>prefix+'-'+(typeof crypto!=='undefined'&&'randomUUID'in crypto?crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10));
-const normalize=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es-HN').trim();
 const inclusiveDays=(start:string,end:string)=>{const a=start.split('-').map(Number),b=end.split('-').map(Number);if(a.length!==3||b.length!==3)return 0;return Math.max(0,Math.round((Date.UTC(b[0],b[1]-1,b[2])-Date.UTC(a[0],a[1]-1,a[2]))/86400000)+1);};
 const formatDate=(value:string)=>{if(!value)return '—';const [y,m,d]=value.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('es-HN',{day:'2-digit',month:'short',year:'numeric'});};
 const blankEmployee=(employees:HrEmployee[]):EmployeeDraft=>{
@@ -118,6 +121,8 @@ export function HrModule({canWrite:authorized,demoMode=false}:Pick<Props,'canWri
 
   const [tab,setTab]=useState<Tab>('personal');
   const [query,setQuery]=useState('');
+  const [attendanceQuery,setAttendanceQuery]=useState('');
+  const [leaveQuery,setLeaveQuery]=useState('');
   const [employeeFilter,setEmployeeFilter]=useState<'Todos'|'Activo'|'Inactivo'>('Todos');
   const [editingEmployee,setEditingEmployee]=useState<HrEmployee|null>(null);
   const [employeeDraft,setEmployeeDraft]=useState<EmployeeDraft>(()=>blankEmployee(employees));
@@ -142,14 +147,12 @@ export function HrModule({canWrite:authorized,demoMode=false}:Pick<Props,'canWri
   const activeEmployees=useMemo(()=>employees.filter(employee=>employee.status==='Activo'),[employees]);
   const selectedDateAttendance=useMemo(()=>attendance.filter(item=>item.date===attendanceDate),[attendance,attendanceDate]);
   const employeeById=useMemo(()=>new Map(employees.map(employee=>[employee.id,employee])),[employees]);
-  const filteredEmployees=useMemo(()=>{
-    const q=normalize(query);
-    return employees.filter(employee=>(employeeFilter==='Todos'||employee.status===employeeFilter)&&(!q||normalize([employee.employeeCode,employee.fullName,employee.position,employee.department,employee.phone,employee.email].join(' ')).includes(q))).sort((a,b)=>a.fullName.localeCompare(b.fullName,'es'));
-  },[employees,employeeFilter,query]);
-  const filteredLeaves=useMemo(()=>leaveRequests.filter(item=>leaveFilter==='Todos'||item.status===leaveFilter).sort((a,b)=>b.requestedAt.localeCompare(a.requestedAt)),[leaveRequests,leaveFilter]);
- const employeePage=useListPagination(filteredEmployees);
- const attendancePage=useListPagination(selectedDateAttendance,attendanceDate);
- const leavePage=useListPagination(filteredLeaves,leaveFilter);
+  const filteredEmployees=useMemo(()=>employees.filter(employee=>(employeeFilter==='Todos'||employee.status===employeeFilter)&&directoryMatches([employee.employeeCode,employee.fullName,employee.position,employee.department,employee.phone,employee.email],query)).sort((a,b)=>a.fullName.localeCompare(b.fullName,'es')),[employees,employeeFilter,query]);
+  const filteredAttendance=useMemo(()=>selectedDateAttendance.filter(item=>{const employee=employeeById.get(item.employeeId);return directoryMatches([employee?.employeeCode,employee?.fullName,item.status,item.notes],attendanceQuery)}),[selectedDateAttendance,employeeById,attendanceQuery]);
+  const filteredLeaves=useMemo(()=>leaveRequests.filter(item=>{const employee=employeeById.get(item.employeeId);return (leaveFilter==='Todos'||item.status===leaveFilter)&&directoryMatches([employee?.employeeCode,employee?.fullName,item.type,item.startDate,item.endDate,item.reason],leaveQuery)}).sort((a,b)=>b.requestedAt.localeCompare(a.requestedAt)),[leaveRequests,leaveFilter,employeeById,leaveQuery]);
+ const employeePage=useListPagination(filteredEmployees,JSON.stringify([query,employeeFilter]));
+ const attendancePage=useListPagination(filteredAttendance,JSON.stringify([attendanceDate,attendanceQuery]));
+ const leavePage=useListPagination(filteredLeaves,JSON.stringify([leaveFilter,leaveQuery]));
   const openNewEmployee=()=>{setEditingEmployee(null);setEmployeeDraft(blankEmployee(employees));setEmployeeError('');setEmployeeModalOpen(true);};
   const openEditEmployee=(employee:HrEmployee)=>{setEditingEmployee(employee);const {id,createdAt,updatedAt,...draft}=employee;void id;void createdAt;void updatedAt;setEmployeeDraft({...draft});setEmployeeError('');setEmployeeModalOpen(true);};
   const saveEmployee=async(event:FormEvent<HTMLFormElement>)=>{
@@ -198,23 +201,22 @@ export function HrModule({canWrite:authorized,demoMode=false}:Pick<Props,'canWri
   const attendanceSummary=activeEmployees.length?Math.round(presentCount/activeEmployees.length*100):0;
 
   return <div className="content hr-page">
-    <div className="page-head hr-page-head"><div><span className="pill">GESTIÓN DEL PERSONAL</span></div></div>
     <div className="hr-metrics">
       <article className="card hr-metric"><span className="hr-metric-icon"><Users size={18}/></span><div><small>Colaboradores activos</small><strong>{activeEmployees.length}</strong><span>{employees.length} expedientes registrados</span></div></article>
       <article className="card hr-metric"><span className="hr-metric-icon"><Clock3 size={18}/></span><div><small>Asistencia del día seleccionado</small><strong>{presentCount}/{activeEmployees.length}</strong><span>{attendanceSummary}% con asistencia marcada</span></div></article>
       <article className="card hr-metric"><span className="hr-metric-icon"><CalendarDays size={18}/></span><div><small>Solicitudes pendientes</small><strong>{pendingCount}</strong><span>Vacaciones y permisos por revisar</span></div></article>
     </div>
-    <div className="hr-tabs" role="tablist" aria-label="Secciones de Recursos Humanos">
+    <div className="hr-tabs farmi-section-navigation" role="tablist" aria-label="Secciones de Recursos Humanos">
       <button type="button" role="tab" aria-selected={tab==='personal'} className={tab==='personal'?'active':''} onClick={()=>setTab('personal')}><Users size={16}/> Personal</button>
       <button type="button" role="tab" aria-selected={tab==='attendance'} className={tab==='attendance'?'active':''} onClick={()=>setTab('attendance')}><Clock3 size={16}/> Asistencia</button>
       <button type="button" role="tab" aria-selected={tab==='leave'} className={tab==='leave'?'active':''} onClick={()=>setTab('leave')}><CalendarDays size={16}/> Permisos y vacaciones{pendingCount>0&&<span className="hr-tab-count">{pendingCount}</span>}</button>
     </div>
     {syncError&&<p className="form-error" role="alert">{syncError}</p>}
     {saving&&<p role="status">Confirmando guardado de RRHH…</p>}
-    {!canWrite&&!saving&&<div className="settings-hint hr-sync-hint"><FileText size={16}/> El módulo está en modo de consulta mientras FARMI termina de sincronizar los datos.</div>}
+    {!canWrite&&!saving&&<div className="settings-hint hr-sync-hint"><FileText size={16}/> {!authorized?'Tu usuario tiene acceso de solo lectura.':!ready?'Los registros aún no están disponibles para edición.':'Edición temporalmente no disponible.'}</div>}
     {tab==='personal'&&<section className="card hr-panel">
       <div className="hr-panel-heading"><div><h3>Directorio de colaboradores</h3><p>Expedientes laborales básicos y datos de contacto.</p></div><button type="button" className="primary" onClick={openNewEmployee} disabled={!canWrite}><UserPlus size={16}/> Nuevo colaborador</button></div>
-      <div className="hr-toolbar"><label className="search"><Search size={17}/><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Buscar por nombre, código, puesto o área..."/></label><select value={employeeFilter} onChange={event=>setEmployeeFilter(event.target.value as typeof employeeFilter)}><option>Todos</option><option>Activo</option><option>Inactivo</option></select></div>
+      <div className="farmi-finance-history-search"><OperationalSearch className="search" label="Buscar colaboradores" clearLabel="Limpiar búsqueda de colaboradores" placeholder="Buscar por nombre, código, puesto o área..." value={query} onChange={setQuery}/><span className="count" role="status">{filteredEmployees.length} de {employees.length} colaboradores</span></div><FarmiFilterBar label="Filtros de colaboradores"><FarmiFilterField label="Estado del colaborador" icon="status"><select value={employeeFilter} onChange={event=>setEmployeeFilter(event.target.value as typeof employeeFilter)}><option>Todos</option><option>Activo</option><option>Inactivo</option></select></FarmiFilterField><button type="button" className="secondary" onClick={()=>{setQuery('');setEmployeeFilter('Todos');}}>Limpiar filtros</button></FarmiFilterBar>
       <ListPagination {...employeePage} position="top"/>{filteredEmployees.length===0?<div className="hr-empty"><Users size={30}/><strong>{employees.length?'No hay coincidencias':'Aún no hay colaboradores registrados'}</strong><span>{employees.length?'Prueba con otro nombre, código o área.':'Registra el primer expediente para comenzar a utilizar RRHH.'}</span></div>:<div className="hr-table-wrap"><FarmiTable className="hr-table"><thead><tr><th>Colaborador</th><th>Puesto / área</th><th>Ingreso</th><th>Contrato</th><th>Estado</th><th>Contacto</th><th/></tr></thead><tbody>{employeePage.rows.map(employee=><tr key={employee.id}><td><div className="hr-person-cell"><span className="hr-avatar">{employee.fullName.split(/\s+/).slice(0,2).map(part=>part[0]).join('').toUpperCase()}</span><span><strong>{employee.fullName}</strong><small>{employee.employeeCode}</small></span></div></td><td><strong>{employee.position}</strong><small>{employee.department||'Sin área asignada'}</small></td><td>{formatDate(employee.hireDate)}</td><td>{employee.contractType}</td><td><span className={'hr-status '+statusClass(employee.status)}>{employee.status}</span></td><td><span className="hr-contact">{employee.phone&&<span><Phone size={13}/>{employee.phone}</span>}{employee.email&&<span><Mail size={13}/>{employee.email}</span>}{!employee.phone&&!employee.email&&'—'}</span></td><td><div className="hr-row-actions"><button type="button" className="icon-btn" title="Editar expediente" aria-label={'Editar '+employee.fullName} onClick={()=>openEditEmployee(employee)} disabled={!canWrite}><Pencil size={15}/></button><button type="button" className="icon-btn hr-delete-btn" title="Desactivar expediente" aria-label={'Desactivar '+employee.fullName} onClick={()=>deleteEmployee(employee)} disabled={!canWrite||employee.status==='Inactivo'}><Trash2 size={15}/></button></div></td></tr>)}</tbody></FarmiTable></div>}<ListPagination {...employeePage} position="bottom"/>
       <p className="hr-footnote">Los expedientes de RRHH no crean cuentas de usuario ni modifican los permisos de acceso a FARMI.</p>
     </section>}
@@ -229,14 +231,14 @@ export function HrModule({canWrite:authorized,demoMode=false}:Pick<Props,'canWri
         <button type="submit" className="primary" disabled={!canWrite||activeEmployees.length===0}><Check size={15}/> Guardar asistencia</button>
       </form>
       {attendanceNotice&&<p className="hr-inline-notice" role="status">{attendanceNotice}</p>}
-      <div className="hr-list-heading"><strong>Registros del {formatDate(attendanceDate)}</strong><span>{selectedDateAttendance.length} registro(s)</span></div>
-      <ListPagination {...attendancePage} position="top"/>{selectedDateAttendance.length===0?<div className="hr-empty compact"><Clock3 size={25}/><span>No hay asistencia registrada para esta fecha.</span></div>:<div className="hr-table-wrap"><FarmiTable className="hr-table"><thead><tr><th>Colaborador</th><th>Estado</th><th>Entrada</th><th>Salida</th><th>Observación</th></tr></thead><tbody>{attendancePage.rows.map(item=>{const employee=employeeById.get(item.employeeId);return <tr key={item.id}><td><strong>{employee?.fullName??'Colaborador eliminado'}</strong><small>{employee?.employeeCode??''}</small></td><td><span className={'hr-status '+statusClass(item.status)}>{item.status}</span></td><td>{item.checkIn||'—'}</td><td>{item.checkOut||'—'}</td><td>{item.notes||'—'}</td></tr>;})}</tbody></FarmiTable></div>}<ListPagination {...attendancePage} position="bottom"/>
+      <div className="hr-list-heading"><strong>Registros del {formatDate(attendanceDate)}</strong></div><FinanceHistorySearch label="Buscar asistencia" placeholder="Colaborador, código, estado u observación..." query={attendanceQuery} onChange={setAttendanceQuery} count={filteredAttendance.length} total={selectedDateAttendance.length}/>
+      <ListPagination {...attendancePage} position="top"/>{filteredAttendance.length===0?<div className="hr-empty compact"><Clock3 size={25}/><span>{selectedDateAttendance.length?'No hay registros que coincidan con la búsqueda.':'No hay asistencia registrada para esta fecha.'}</span></div>:<div className="hr-table-wrap"><FarmiTable className="hr-table"><thead><tr><th>Colaborador</th><th>Estado</th><th>Entrada</th><th>Salida</th><th>Observación</th></tr></thead><tbody>{attendancePage.rows.map(item=>{const employee=employeeById.get(item.employeeId);return <tr key={item.id}><td><strong>{employee?.fullName??'Colaborador eliminado'}</strong><small>{employee?.employeeCode??''}</small></td><td><span className={'hr-status '+statusClass(item.status)}>{item.status}</span></td><td>{item.checkIn||'—'}</td><td>{item.checkOut||'—'}</td><td>{item.notes||'—'}</td></tr>;})}</tbody></FarmiTable></div>}<ListPagination {...attendancePage} position="bottom"/>
       <p className="hr-footnote">La asistencia se captura manualmente. Este registro no realiza descuentos ni cálculos de jornada o planilla.</p>
     </section>}
     {tab==='leave'&&<section className="card hr-panel">
       <div className="hr-panel-heading"><div><h3>Solicitudes de permisos y vacaciones</h3><p>Registra solicitudes y controla su aprobación.</p></div><button type="button" className="primary" onClick={()=>{setLeaveEmployeeId(activeEmployees[0]?.id??'');setLeaveStart(today());setLeaveEnd(today());setLeaveError('');setLeaveModalOpen(true);}} disabled={!canWrite||activeEmployees.length===0}><CalendarDays size={16}/> Nueva solicitud</button></div>
-      <div className="hr-toolbar"><span className="hr-list-label"><ClipboardList size={16}/> Historial de solicitudes</span><select value={leaveFilter} onChange={event=>setLeaveFilter(event.target.value as typeof leaveFilter)}><option>Todos</option><option>Pendiente</option><option>Aprobado</option><option>Rechazado</option></select></div>
-      <ListPagination {...leavePage} position="top"/>{filteredLeaves.length===0?<div className="hr-empty"><CalendarDays size={30}/><strong>No hay solicitudes para mostrar</strong><span>Las vacaciones y permisos registrados aparecerán aquí.</span></div>:<div className="hr-leave-list">{leavePage.rows.map(item=><article className="hr-leave-row" key={item.id}><div className="hr-leave-icon"><CalendarDays size={19}/></div><div className="hr-leave-main"><strong>{employeeById.get(item.employeeId)?.fullName??'Colaborador eliminado'} · {item.type}</strong><span>{formatDate(item.startDate)} – {formatDate(item.endDate)} · {item.days} día(s) calendario</span>{item.reason&&<small>{item.reason}</small>}</div><span className={'hr-status '+statusClass(item.status)}>{item.status}</span>{item.status==='Pendiente'&&<div className="hr-row-actions"><button type="button" className="secondary hr-approve-btn" onClick={()=>reviewLeave(item,'Aprobado')} disabled={!canWrite}><Check size={14}/> Aprobar</button><button type="button" className="secondary hr-reject-btn" onClick={()=>reviewLeave(item,'Rechazado')} disabled={!canWrite}><X size={14}/> Rechazar</button></div>}</article>)}</div>}<ListPagination {...leavePage} position="bottom"/>
+      <FinanceHistorySearch label="Buscar permisos y vacaciones" placeholder="Colaborador, tipo, fecha o motivo..." query={leaveQuery} onChange={setLeaveQuery} count={filteredLeaves.length} total={leaveRequests.length}/><FarmiFilterBar label="Filtros de solicitudes"><FarmiFilterField label="Estado de solicitud" icon="status"><select value={leaveFilter} onChange={event=>setLeaveFilter(event.target.value as typeof leaveFilter)}><option>Todos</option><option>Pendiente</option><option>Aprobado</option><option>Rechazado</option></select></FarmiFilterField><button type="button" className="secondary" onClick={()=>{setLeaveQuery('');setLeaveFilter('Todos');}}>Limpiar filtros</button></FarmiFilterBar>
+      <ListPagination {...leavePage} position="top"/>{filteredLeaves.length===0?<div className="hr-empty"><CalendarDays size={30}/><strong>{leaveRequests.length?'No hay solicitudes que coincidan con los filtros.':'No hay solicitudes para mostrar'}</strong></div>:<div className="hr-leave-list">{leavePage.rows.map(item=><article className="hr-leave-row" key={item.id}><div className="hr-leave-icon"><CalendarDays size={19}/></div><div className="hr-leave-main"><strong>{employeeById.get(item.employeeId)?.fullName??'Colaborador eliminado'} · {item.type}</strong><span>{formatDate(item.startDate)} – {formatDate(item.endDate)} · {item.days} día(s) calendario</span>{item.reason&&<small>{item.reason}</small>}</div><span className={'hr-status '+statusClass(item.status)}>{item.status}</span>{item.status==='Pendiente'&&<div className="hr-row-actions"><button type="button" className="secondary hr-approve-btn" onClick={()=>reviewLeave(item,'Aprobado')} disabled={!canWrite}><Check size={14}/> Aprobar</button><button type="button" className="secondary hr-reject-btn" onClick={()=>reviewLeave(item,'Rechazado')} disabled={!canWrite}><X size={14}/> Rechazar</button></div>}</article>)}</div>}<ListPagination {...leavePage} position="bottom"/>
     </section>}
     {employeeModalOpen&&<div className="modal-backdrop hr-modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setEmployeeModalOpen(false);}}><section className="modal hr-employee-modal" role="dialog" aria-modal="true" aria-labelledby="hr-employee-title"><div className="modal-head"><div><h2 id="hr-employee-title">{editingEmployee?'Editar colaborador':'Nuevo colaborador'}</h2><p>Completa los datos básicos del expediente laboral.</p></div><button type="button" className="icon-btn" aria-label="Cerrar" onClick={()=>setEmployeeModalOpen(false)}><X size={18}/></button></div>
       <form onSubmit={saveEmployee}><div className="hr-form-grid">
