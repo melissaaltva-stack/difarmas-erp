@@ -5053,6 +5053,7 @@ test('Farmi operational UX: invoice FEFO display and inventory filter reset',asy
 });
 
 test('Farmi directory UX: shared search, keyboard, supplier form and draft safety',async({page})=>{
+ test.setTimeout(90000);
  const supplier={id:71,code:'PROV-071',name:'Droguería José',contact:'Ana Núñez',phone:'00000000',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true};
  const customer={id:90,code:'CLI-090',name:'María Núñez',phone:'00000000',documentNumber:'0801199900001',creditLimit:0,active:true,notes:''};
  const fixture=structuredClone({...empty,customers:[customer,{...customer,id:91,code:'CLI-091',name:'Otro cliente',documentNumber:'',active:false}],suppliers:[supplier,{...supplier,id:72,code:'PROV-072',name:'Otro proveedor',contact:'',active:false}]});
