@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { X, Truck, Save } from 'lucide-react';
 import type { Supplier } from '../domain/types';
 
 type SupplierDraft = Omit<Supplier, 'id'>;
@@ -56,7 +56,8 @@ export function QuickSupplierModal({title='Nuevo proveedor',description,onSave,o
       const {left,right,top,bottom}=event.currentTarget.getBoundingClientRect();
       if(event.clientX<left||event.clientX>right||event.clientY<top||event.clientY>bottom)close();
     }}>
-    <div className="modal-head">
+    <div className="customer-form-header">
+      <div className="customer-form-title-icon"><Truck size={22}/></div>
       <div><h2 id={titleId}>{title}</h2>{description&&<p>{description}</p>}</div>
       <button type="button" className="icon-btn" onClick={close} disabled={saving} aria-label="Cerrar"><X size={18}/></button>
     </div>
@@ -75,7 +76,7 @@ export function QuickSupplierModal({title='Nuevo proveedor',description,onSave,o
     {error&&<p className="form-error" role="alert">{error}</p>}
     <div className="modal-actions">
       <button type="button" className="secondary" onClick={close} disabled={saving}>Cancelar</button>
-      <button type="button" className="primary" onClick={()=>void save()} disabled={saving}>{saving?'Guardando…':'Guardar proveedor'}</button>
+      <button type="button" className="primary" onClick={()=>void save()} disabled={saving}><Save size={16} aria-hidden="true"/>{saving?'Guardando…':'Guardar proveedor'}</button>
     </div>
   </dialog>;
 }

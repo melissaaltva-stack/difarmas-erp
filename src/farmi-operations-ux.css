@@ -15,3 +15,10 @@
  #root .app .farmi-inventory-search-row>.farmi-reset-filters{white-space:nowrap}
  @media(max-width:640px){#root .app .farmi-inventory-search-row>.farmi-reset-filters{width:100%}}
 }
+
+/* Phase 3: preserve shared directory geometry and payment fields. */
+@media screen{
+ #root .app .supplier-form-modal .customer-payment-section .customer-form-grid{grid-template-columns:minmax(0,1fr)}
+ #root .app .customer-clickable-row:focus-visible{outline:2px solid var(--farmi-ui-ink);outline-offset:-2px}
+ #root .app .purchase-new-supplier-modal .customer-form-header{margin-bottom:12px}
+}

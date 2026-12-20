@@ -43,3 +43,9 @@ Auditoría visual con evidencia de los módulos de ventas, facturación, inventa
 
 ### Corrección posterior: ISV en POS
 El resumen, cobro e impresión de ventas POS muestran el impuesto calculado sobre la base neta con la tasa vigente del producto. Se conserva un aviso únicamente para precios marcados con impuesto incluido o tasas inválidas. Los recibos nuevos de ventas gravadas muestran subtotal, descuento e ISV sin alterar el diseño almacenado.
+
+## Fase 3 — Clientes, proveedores y compras (Testing)
+- Directorios con la misma barra de búsqueda, contador accesible y acción de alta; F2/Esc/limpiar. Búsqueda de clientes y proveedores por palabras sin tildes, código, documento y contacto. Identidad y validación de duplicados no cambian.
+- Formularios de proveedores usan la estructura visual de clientes (identificación, contacto, notas, estado, pago, acciones). El alta rápida conserva su diálogo nativo y confirmación de guardado. Filas accesibles con teclado.
+- Compras: búsqueda de catálogo e historial con controles compartidos, coincidencias del proveedor sin tildes, reinicio de paginación y resumen alineado; las búsquedas no modifican el carrito. No cambia la búsqueda RPC de historial, reglas de compras, lotes ni cálculo de ISV.
+- Próxima fase propuesta: Finanzas (CxC, CxP, caja y reportes financieros) con especial atención a estados y acciones irreversibles.
