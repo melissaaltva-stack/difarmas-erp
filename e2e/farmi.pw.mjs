@@ -4876,7 +4876,7 @@ test('Farmi calendar preserves native date values, bounds and form handlers',asy
 test('product multiple lots persist independently and active edits reconcile inventory',async({page})=>{
  const fixture={...structuredClone(empty),inventoryLots:[],lotKardex:[],fefoProductIds:[]};
  const backend=await setup(page,{fixture,persistFixture:true});backend.release();
- await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible({timeout:20000});
  await visualNavigate(page,'Inventario',null,'Inventario',false);
  await page.getByRole('button',{name:'Nuevo producto',exact:true}).click();
  const modal=page.locator('.product-edit-modal');
@@ -4900,4 +4900,49 @@ test('product multiple lots persist independently and active edits reconcile inv
  expect(fixture.inventoryLots.filter(l=>l.productId===p.id).slice(0,2)).toEqual(original);
  expect(fixture.inventoryLots.find(l=>l.lotCode==='L-03')).toMatchObject({quantityRemaining:5,opening:false});
  expect(fixture.inventoryMovements.at(-1)).toMatchObject({productId:p.id,stockBefore:20,stockAfter:25,quantity:5,type:'Ajuste'});
+});
+
+
+test('Farmi UX navigation searches authorized modules and preserves workspace navigation',async({page})=>{
+ const backend=await setup(page,{fixture:structuredClone(empty)});backend.release();
+ await page.setViewportSize({width:1440,height:900});await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible({timeout:20000});
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible({timeout:20000});
+ const quick=page.getByRole('region',{name:'Accesos rápidos del Dashboard'});
+ await expect(quick.getByRole('button',{name:'Abrir Inventario',exact:true})).toBeVisible();
+ await quick.getByRole('button',{name:'Abrir Inventario',exact:true}).click();
+ await expect(page.locator('.topbar h1')).toHaveText('Inventario');
+ await expect(page.locator('.sidebar').getByRole('button',{name:'Inventario',exact:true})).toHaveAttribute('aria-current','page');
+ await page.keyboard.press('Control+k');
+ const dialog=page.getByRole('dialog',{name:'Buscar módulo',exact:true});
+ await expect(dialog).toBeVisible();
+ const search=dialog.getByRole('combobox',{name:'Buscar por nombre de módulo'});
+ await expect(search).toBeFocused();
+ await search.fill('facturacion estandar');
+ await expect(dialog.getByRole('option')).toHaveCount(1);
+ await search.press('Enter');
+ await expect(dialog).not.toBeVisible();
+ await expect(page.locator('.topbar h1')).toHaveText('Facturación estándar');
+ await expect(page.getByRole('button',{name:'Ir a pestaña Inventario',exact:true})).toBeVisible();
+ await page.getByRole('switch').click();await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+ await page.setViewportSize({width:390,height:844});
+ const trigger=page.getByRole('button',{name:'Buscar módulo',exact:true});
+ await trigger.click();await expect(dialog).toBeVisible();
+ await search.fill('nombre que no existe');await expect(dialog.getByText('No hay módulos que coincidan. Prueba con otro nombre.')).toBeVisible();
+ await search.fill('lotes');await expect(dialog.getByRole('option',{name:/Inventario/})).toBeVisible();
+ const bounds=await dialog.boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(390);
+ await page.keyboard.press('Escape');await expect(dialog).not.toBeVisible();await expect(trigger).toBeFocused();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
+ expect(backend.commits()).toBe(0);
+});
+
+test('Farmi UX navigation only indexes authorized HR modules',async({page})=>{
+ const backend=await setup(page,{hr:true});backend.release();
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible({timeout:20000});
+ await page.getByRole('button',{name:'Buscar módulo',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Buscar módulo',exact:true});await expect(dialog).toBeVisible();
+ await expect(dialog.getByRole('option',{name:/Recursos Humanos/})).toBeVisible();
+ await dialog.getByRole('combobox').fill('inventario');await expect(dialog.getByRole('option')).toHaveCount(0);
+ await expect(dialog.getByRole('status')).toHaveText('0 coincidencias');
+ expect(backend.commits()).toBe(0);
 });

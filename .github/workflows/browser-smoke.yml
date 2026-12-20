@@ -42,8 +42,8 @@ jobs:
         run: npm run test:browser -- --grep 'inventory loss registration'
         env:
           VERCEL: '1'
-      - name: Multiple product lots with synthetic data
-        run: npm run test:browser -- --grep 'product multiple lots'
+      - name: Farmi UX navigation and multiple product lots with synthetic data
+        run: npm run test:browser -- --grep 'Farmi UX navigation|product multiple lots'
       - run: npm run test:browser
         env:
           VERCEL: '1'

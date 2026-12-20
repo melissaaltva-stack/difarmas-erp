@@ -1,3 +1,4 @@
+import {DashboardQuickActions,type NavigationCommand} from './NavigationSearch';
 import {useState} from 'react';
 import {usePersonalPreferences} from './PersonalPreferences';
 import './Dashboard.css';
@@ -16,7 +17,7 @@ const calendarDays = (count: number, end = new Date()) => Array.from({ length: c
   return { key: localDateKey(day), label: day.toLocaleDateString('es-HN', { weekday: 'short' }).replace('.', '').slice(0, 3) };
 });
 
-export function Dashboard({ historicalAccess=false, products, sales, saleAdjustments, expenses, monthlyGoal, fixedExpenses, estimatedMargin, configuredWorkDays, lots, fefoProductIds }: { historicalAccess?:boolean; products: Product[]; sales: SaleRecord[]; saleAdjustments: SaleAdjustmentRecord[]; expenses: Expense[]; monthlyGoal: number; fixedExpenses: number; estimatedMargin?:number; configuredWorkDays?:number; lots: InventoryLot[]; fefoProductIds: number[] }) {
+export function Dashboard({ quickActions=[], historicalAccess=false, products, sales, saleAdjustments, expenses, monthlyGoal, fixedExpenses, estimatedMargin, configuredWorkDays, lots, fefoProductIds }: { quickActions?:NavigationCommand[]; historicalAccess?:boolean; products: Product[]; sales: SaleRecord[]; saleAdjustments: SaleAdjustmentRecord[]; expenses: Expense[]; monthlyGoal: number; fixedExpenses: number; estimatedMargin?:number; configuredWorkDays?:number; lots: InventoryLot[]; fefoProductIds: number[] }) {
   const {dashboard:blocks,chartDays}=usePersonalPreferences();
   const now = new Date();
   const monthKey = businessDateKey(now).slice(0,7);
@@ -102,6 +103,7 @@ export function Dashboard({ historicalAccess=false, products, sales, saleAdjustm
       </div>
     </section>
 
+    <DashboardQuickActions commands={quickActions}/>
     {taxWarnings>0&&<p role="status" className="settings-notice">{taxWarnings} devolución(es) vinculadas a facturas con ISV requieren conciliación fiscal; el ajuste registrado no desglosa el impuesto.</p>}
     <section hidden={!blocks.indicators} className="grid metrics dashboard-kpis" aria-label="Indicadores principales">
       <article className="card metric">

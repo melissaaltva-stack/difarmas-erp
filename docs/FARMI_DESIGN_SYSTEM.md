@@ -1,0 +1,34 @@
+# Farmi — sistema de diseño y experiencia de usuario
+
+## Principios
+- Una sola identidad Farmi para toda la operación: conservar marca, acento configurado, modo oscuro, tamaños de tabla y preferencias personales.
+- Priorizar claridad de tareas, confirmación real de guardado y conservación de borradores por pestañas.
+- Interfaz de trabajo compacta en escritorio y objetivos táctiles accesibles en pantallas pequeñas.
+- No modificar numeración fiscal, descuentos, inventario, permisos ni formatos de impresión por cambios visuales.
+
+## Capas existentes y contrato
+- `ui-system.css`: tokens de tipografía (base 14 px), espacio (4, 8, 12, 16, 20), controles, bordes, sombras y superficies.
+- `business-design.css`: marca, navegación, superficies y patrón de páginas.
+- `farmi-list.css` + `FarmiTable` + `FarmiFilterBar`: tablas, filtros y estados de ordenamiento. Mantener densidad y opciones de usuario.
+- `mobile-dialog.css`: geometría adaptativa y acciones visibles.
+- `farmi-ux.css`: estados semánticos, foco de teclado, buscador de módulos, accesos del Dashboard y refinamiento de formularios. Solo pantalla. No duplicar tokens de las capas anteriores; usar sus variables.
+
+## Patrones y revisión inicial
+| Área | Observación | Fase 1 |
+|---|---|---|
+| Navegación | Muchos módulos y submenús, selección del grupo inconsistente | Búsqueda por nombre/sinónimos y Ctrl+K, solo destinos autorizados; conservar pestañas y límite de borradores. Estado actual semántico. |
+| Dashboard | Acceso a operaciones frecuentes requiere salir al menú | Accesos visibles a los módulos permitidos según rol. |
+| Estado | Dependencia de un punto de color en la barra | Estados semánticos con texto existente y contraste en modo claro/oscuro. |
+| Listados | Filtros activos y ordenamiento difíciles de distinguir | Indicador persistente de filtro y aria-sort para lector de pantalla. |
+| Formularios | Nuevos componentes de lote deben compartir estilos | Lotes usan superficies y estados del sistema, sin alterar validación. |
+| Accesibilidad | Navegación por teclado requiere señales claras | Foco visible, salto a contenido, diálogo nativo con Escape, búsqueda sin tildes y navegación por flechas. |
+| Móvil | Espacio de pantalla variable | Accesos compactos, diálogo contenido al viewport, controles táctiles y respeto a movimiento reducido. |
+
+## Validación
+- Verificar permisos de cada rol y que buscar/abrir módulos no produzca escrituras.
+- Verificar claro/oscuro y ancho móvil, teclado y filtro sin coincidencias.
+- Mantener pruebas de navegación, tablas, facturación, inventario y dialogs existentes.
+- No promover Testing a producción hasta revisión del usuario.
+
+## Próxima etapa
+Auditoría visual con evidencia de los módulos de ventas, facturación, inventario, compras, finanzas, clientes/proveedores, reportes y configuración. Ajustar componentes especializados que permanezcan fuera del contrato sin cambiar reglas operativas. Medir tiempos y clics con usuarios de DIFARMÁS antes de ampliar cambios de flujo.
