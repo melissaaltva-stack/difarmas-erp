@@ -1659,9 +1659,8 @@ test('sales priorities appear in four selling modules and exclude unsafe invento
   await expect(page.locator('.farmi-module-panel:not([data-workspace-inactive="true"]) .sales-document-line')).toHaveCount(0);
   expect(backend.commits()).toBe(0);
  }
- await visualNavigate(page,'Inventario',null,'Inventario',false);
  await openInventorySection(page,'Impulso de ventas');
- await expect(page.getByRole('heading',{name:'Impulso de ventas'})).toBeVisible();
+ await expect(page.locator('.inventory-page').getByRole('heading',{name:'Impulso de ventas'})).toBeVisible();
  await page.getByRole('button',{name:'Configurar prioridad de '+priority.name}).click();
  await page.getByRole('tab',{name:'Promociones',exact:true}).click();
  await expect(page.getByRole('checkbox',{name:'Marcar producto como prioritario'})).toBeVisible();
