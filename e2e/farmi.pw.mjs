@@ -6121,3 +6121,52 @@ test('Farmi design responsive shared controls - semantic contrast, feedback and 
  }
  expect(backend.commits()).toBe(0);
 });
+
+test('Farmi design responsive shared controls - navigation, POS and customer geometry',async({page})=>{
+ test.setTimeout(90000);
+ const backend=await setup(page,{fixture:structuredClone(visualFixture)});
+ backend.release();
+ await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);
+ for(const width of [320,360,600,768,900]){
+  await page.setViewportSize({width,height:800});
+  const toggle=page.locator('.mobile-menu-toggle');
+  await expect(toggle).toBeVisible();
+  await toggle.click();
+  const drawer=page.locator('#farmi-navigation');
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole('button',{name:'Inventario',exact:true})).toBeVisible();
+  await drawer.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{}))));
+  expect(await drawer.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.clientWidth>=260)).toBeTruthy();
+  const starts=await drawer.locator('button.nav>svg').evaluateAll(icons=>icons.map(icon=>icon.getBoundingClientRect().left));
+  expect(Math.max(...starts)-Math.min(...starts)).toBeLessThanOrEqual(2);
+  if(width===768)await page.screenshot({path:test.info().outputPath('menu.png')});
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+  await expect(toggle).toBeFocused();
+  if(width<561){
+   const row=page.locator('.topbar-actions');
+   expect(await row.evaluate(el=>el.offsetHeight)).toBeLessThanOrEqual(56);
+   const heights=await page.locator('.pos-toolbar>button').evaluateAll(btns=>btns.map(b=>b.offsetHeight));
+   expect(heights[0]).toEqual(heights[1]);
+  }
+ }
+ await page.setViewportSize({width:360,height:800});
+ await page.getByRole('button',{name:'Registrar producto solicitado',exact:true}).click();
+ const modal=page.getByRole('dialog',{name:'Registrar producto solicitado',exact:true});
+ await expect(modal).toBeVisible();
+ await page.screenshot({path:test.info().outputPath('solicitud.png')});
+ await page.keyboard.press('Escape');
+ await expect(modal).toBeHidden();
+ await visualNavigate(page,'Clientes','Registros de clientes','Clientes',true);
+ for(const width of [360,768,1366]){
+  await page.setViewportSize({width,height:800});
+  const badge=page.locator('.customer-table-wrap .farmi-badge').first();
+  await expect(badge).toBeVisible();
+  await badge.scrollIntoViewIfNeeded();
+  expect(await badge.evaluate(el=>el.offsetHeight<40&&el.offsetWidth<=el.closest('td').clientWidth)).toBeTruthy();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ }
+ expect(backend.commits()).toBe(0);
+});

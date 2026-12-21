@@ -1155,17 +1155,17 @@
  #root .app .customers-page.directory-page>.directory-table table.farmi-table th:nth-child(6){width:11%!important;}
  #root .app .customers-page.directory-page>.directory-table table.farmi-table th:nth-child(7){width:9%!important;}
  #root .app .customers-page.directory-page>.directory-table table.farmi-table th:last-child{width:10%!important;}
- #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(1){width:8%!important;}
- #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(2){width:15%!important;}
- #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(3){width:10%!important;}
- #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(4){width:11%!important;}
- #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(5){width:9%!important;}
+ #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(1){width:9%!important;}
+ #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(2){width:12%!important;}
+ #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(3){width:9%!important;}
+ #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(4){width:9%!important;}
+ #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(5){width:7%!important;}
  #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(6){width:8%!important;}
- #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(7){width:6%!important;}
- #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(8){width:9%!important;}
- #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(9){width:9%!important;}
- #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(10){width:7%!important;}
- #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:last-child{width:8%!important;}
+ #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(7){width:9%!important;}
+ #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(8){width:8%!important;}
+ #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(9){width:8%!important;}
+ #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:nth-child(10){width:10%!important;}
+ #root .app .customers-page.directory-page>.directory-table.customer-crm-integrated table.farmi-table th:last-child{width:11%!important;}
  #root .app .customers-page.directory-page>.directory-table .farmi-column-heading{gap:2px;white-space:normal!important;}
  #root .app .customers-page.directory-page>.directory-table .farmi-column-heading>span{white-space:normal!important;overflow-wrap:anywhere!important;}
  #root .app .customers-page.directory-page>.directory-table .farmi-column-trigger{flex:0 0 15px!important;width:15px!important;min-width:15px!important;}
@@ -1181,7 +1181,7 @@
  }
  /* At phone/tablet widths preserve all fields and column filter buttons:
     stack each row in a compact two-column layout rather than clipping. */
- @container (max-width:740px){
+ @container (max-width:1040px){
   #root .app .customers-page.directory-page>.directory-table table.farmi-table{display:block;}
   #root .app .customers-page.directory-page>.directory-table table.farmi-table :is(thead,tbody){display:block;width:100%;}
   #root .app .customers-page.directory-page>.directory-table table.farmi-table :is(thead,tbody)>tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;border-bottom:1px solid var(--farmi-ui-line);}
