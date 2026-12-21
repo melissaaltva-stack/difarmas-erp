@@ -7,6 +7,14 @@
    --farmi-field-padding:10px;
    --farmi-field-gap:var(--farmi-space-2,8px);
   }
+  @media (max-width:760px),(max-width:1000px) and (max-height:500px) {
+   #root .app :is(dialog,.modal,.modal-card,[aria-modal=true]) {
+    --farmi-entry-font:max(16px,var(--farmi-ui-font,14px));
+   }
+   #root .app :is(dialog,.modal,.modal-card,[aria-modal=true]) .farmi-operational-search>input {
+    font-size:var(--farmi-entry-font)!important;
+   }
+  }
   #root .app .supplier-return-history .farmi-default-filter-field {
    display:flex;align-items:center;flex-wrap:wrap;min-width:0;gap:var(--farmi-field-gap);
   }
@@ -34,7 +42,7 @@
   #root .app .farmi-operational-search:not(.search-pos) {
    box-sizing:border-box!important;
    font-family:inherit!important;
-   font-size:var(--farmi-ui-font,14px)!important;
+   font-size:var(--farmi-entry-font,var(--farmi-ui-font,14px))!important;
    font-weight:400!important;
    letter-spacing:normal!important;
    color:var(--farmi-ui-ink)!important;
