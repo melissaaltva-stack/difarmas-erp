@@ -14,7 +14,7 @@
   "dependencies": {
     "@vitejs/plugin-react": "latest",
     "vite": "latest",
-    "typescript": "latest",
+    "typescript": "6.0.3",
     "react": "latest",
     "react-dom": "latest",
     "lucide-react": "latest",

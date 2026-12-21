@@ -447,3 +447,44 @@
   #root .app .farmi-design-demo-choices>label{display:inline-flex;align-items:center;gap:6px;min-height:var(--farmi-page-control-height)}
  }
 }
+
+@media screen {
+  body:has(#root .mobile-menu-open) {overflow:hidden}
+  #root .app.mobile-menu-open>.sidebar {
+    overscroll-behavior:contain;
+    padding-top:max(12px,env(safe-area-inset-top));
+    scroll-padding-block:60px 20px;
+  }
+  #root .app.mobile-menu-open .mobile-menu-close {
+    position:sticky;top:0;z-index:2;flex-shrink:0;
+  }
+  #root .app :is(.mobile-menu-toggle,.mobile-menu-close) {
+    min-width:44px!important;min-height:44px!important;
+  }
+  #root .app.mobile-menu-open .sidebar :is(.nav,.nav-submenu button) {
+    min-height:44px!important;flex-shrink:0;
+  }
+  #root .app .sidebar button:focus-visible {outline:2px solid currentColor!important;outline-offset:-4px}
+}
+@media screen and (max-width:560px) {
+  #root .app:not(.mobile-menu-open)>.sidebar {visibility:hidden}
+}
+@media screen and (min-width:561px) and (max-width:760px) {
+  #root .app:is([data-menu-layout="horizontal"],[data-menu-layout="compact"]):not(.mobile-menu-open)>.sidebar {visibility:hidden}
+}
+@media screen and (prefers-reduced-motion:reduce) {
+  #root .app>.sidebar {transition:none!important}
+}
+@media screen {
+  #root .app .farmi-personal-preferences label.farmi-personal-check {
+    display:flex!important;flex-direction:row!important;align-items:center!important;
+    justify-content:flex-start!important;text-align:start;min-height:44px;cursor:pointer;
+  }
+  #root .app .farmi-design-preview :is(summary,.farmi-design-demo-grid label) {
+    text-align:start;min-width:0;
+  }
+  #root .app .farmi-design-demo-grid :is(input,select,textarea) {
+    width:100%;box-sizing:border-box;
+  }
+  #root .app .farmi-design-demo-choices label {min-height:44px;cursor:pointer}
+}

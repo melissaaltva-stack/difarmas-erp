@@ -6043,3 +6043,28 @@ test('Farmi design responsive shared controls on desktop tablet and phone',async
  }
  expect(backend.commits()).toBe(0);
 });
+
+test('Farmi mobile drawer keyboard and resize',async({page})=>{
+ const backend=await setup(page,{fixture:structuredClone(visualFixture)});
+ backend.release();
+ await page.setViewportSize({width:320,height:720});
+ await page.goto('/');
+ const toggle=page.locator('.mobile-menu-toggle');
+ const drawer=page.locator('#farmi-navigation');
+ await expect(toggle).toBeVisible();
+ await expect(drawer).toBeHidden();
+ await toggle.click();
+ const close=drawer.locator('.mobile-menu-close');
+ await expect(close).toBeFocused();
+ await page.keyboard.press('Shift+Tab');
+ await expect(drawer.locator(':focus')).toHaveCount(1);
+ await page.keyboard.press('Tab');
+ await expect(close).toBeFocused();
+ await page.keyboard.press('Escape');
+ await expect(toggle).toBeFocused();
+ await toggle.click();
+ await page.setViewportSize({width:1440,height:900});
+ await expect(page.locator('main[inert]')).toHaveCount(0);
+ await expect(drawer).toBeVisible();
+ expect(backend.commits()).toBe(0);
+});
