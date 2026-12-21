@@ -1,3 +1,8 @@
+## Testing · Diseño uniforme de Farmi (21 de diciembre de 2026)
+
+- Base f77cbdad. Se comparten estilos de pantalla para formularios, filtros, búsquedas, paginación y tablas. Se migraron acciones de registros, búsquedas de inventario y compras, tablas de recepción, precios y devoluciones. Se mantienen los controles especializados de caja y la impresión.
+- Verificar el grupo de interfaz en Browser smoke, incluida la comparación de estilos efectivos en siete pantallas con tema claro de escritorio y oscuro móvil. Sin cambios de datos ni de producción.
+
 # Continuidad — Compras por cotización (Testing, 20/12/2026)
 
 - Rama: `feat/qa-farmi-81-revalidation`. Producción / main sin modificaciones.

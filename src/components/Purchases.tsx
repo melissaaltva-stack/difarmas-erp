@@ -417,7 +417,7 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
       </div>
     </div>
       <div className="purchase-pricing-scroll" role="region" aria-label="Precios sugeridos" tabIndex={0}>
-        <table>
+        <FarmiTable>
           <thead><tr><th scope="col">Producto</th><th scope="col">Costo por unidad</th><th scope="col">Minorista · {purchasePriceMargins.retail}%</th><th scope="col">Mayorista · {purchasePriceMargins.wholesale}%</th><th scope="col">Actualizar</th></tr></thead>
           <tbody>{priceProposals.map(proposal=>{
             const {product,prices,presentations,averageCost,incomingCost,receivedUnits,newStock}=proposal;
@@ -434,7 +434,7 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
               </>:<td colSpan={3}>{product.priceIncludesTax?'Revisa el precio con ISV incluido en Inventario.':'Revisa el precio de venta en Inventario.'}</td>}
             </tr>;
           })}</tbody>
-        </table>
+        </FarmiTable>
       </div>
     {error&&priceReviewOpen&&<p className="form-error" role="alert">{error}</p>}
     <div className="modal-actions">

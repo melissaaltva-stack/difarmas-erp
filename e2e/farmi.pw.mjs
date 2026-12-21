@@ -5815,6 +5815,45 @@ async function checkUniversalButtonContract(page,context,scope=".app"){
  }
  console.log('FARMI_BUTTON_CONTRACT '+context+' '+result.length+' '+JSON.stringify([...new Set(result.map(b=>b.variant+'/'+b.size))]));
 }
+test('Farmi phase 13 consistent fields searches and lists in light desktop and dark mobile',async({page})=>{
+ test.setTimeout(120000);
+ const backend=await setup(page,{fixture:structuredClone(visualFixture)});backend.release();
+ await page.setViewportSize({width:1440,height:900});await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ for(const [width,height,theme] of [[1440,900,'light'],[390,844,'dark']]){
+  await page.setViewportSize({width,height});
+  if(await page.locator('html').getAttribute('data-theme')!==theme){
+   await page.locator('.topbar').getByRole('switch').click();
+   await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+  }
+  const seen=new Set();
+  for(const route of [['Inventario',null,'Inventario'],['Clientes','Registros de clientes','Clientes'],['Compras','Registros de proveedores','Proveedores'],['Compras','Lista de compras','Lista de compras'],['Compras','Nueva compra','Nueva compra'],['Finanzas','Cuentas por cobrar','Cuentas por cobrar'],['Configuración',null,'Configuración']]){
+   await visualNavigate(page,...route,width<761);await page.mouse.move(0,0);
+   const metrics=await page.evaluate(()=>{
+    const result=[];
+    for(const [kind,selector] of [['search','.farmi-operational-search:not(.search-pos)'],['filter','.farmi-default-filter-field > :is(input:not([type=checkbox],[type=radio]),select)'],['heading','table[data-farmi-list=true] > thead > tr > th']]){
+     for(const el of document.querySelectorAll('.app '+selector)){
+      const r=el.getBoundingClientRect(),s=getComputedStyle(el);
+      if(!r.width||!r.height||s.visibility==='hidden'||el.closest('[hidden],[inert],[data-workspace-inactive=true]'))continue;
+      const token=name=>s.getPropertyValue('--farmi-'+name).trim();
+      result.push({kind,radius:s.borderTopLeftRadius,expectedRadius:token('control-radius'),height:r.height,expectedHeight:parseFloat(token('field-height')),font:s.fontSize,expectedFont:token(kind==='heading'?'list-heading-font':'ui-font'),weight:s.fontWeight});
+     }
+    }
+    return result;
+   });
+   for(const field of metrics){
+    seen.add(field.kind);const context=[route[2],width,field.kind].join(' ');
+    expect(field.font,context).toBe(field.expectedFont);
+    if(field.kind==='heading'){expect(field.weight,context).toBe('700');continue;}
+    expect(field.radius,context).toBe(field.expectedRadius);
+    expect(field.height,context).toBeCloseTo(field.expectedHeight,0);
+   }
+  }
+  expect([...seen].sort()).toEqual(['filter','heading','search']);
+ }
+ expect(backend.commits()).toBe(0);
+});
+
 test('Farmi phase 12 universal buttons match across modules and themes',async({page})=>{
  test.setTimeout(180000);
  const supplier={id:71,name:'Proveedor de prueba visual',contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true};

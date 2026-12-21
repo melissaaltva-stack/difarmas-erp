@@ -45,7 +45,7 @@ export function Suppliers({suppliers,setSuppliers,products,purchases,costHistory
           <div className="customer-detail-avatar"><Truck size={18}/></div>
           <div><h2 id="supplier-detail-title">{viewing.name}</h2><p>{viewing.code||'Sin código'} · Información del proveedor</p></div>
           <div className="directory-detail-header-actions">
-            <button type="button" className="icon-btn" title="Editar proveedor" aria-label="Editar proveedor" onClick={()=>{const supplier=viewing;setViewing(null);start(supplier);}}><Pencil size={16}/></button>
+            <FarmiButton variant="secondary" size="icon" type="button" className="icon-btn" title="Editar proveedor" aria-label="Editar proveedor" onClick={()=>{const supplier=viewing;setViewing(null);start(supplier);}}><Pencil size={16}/></FarmiButton>
             <button type="button" className="icon-btn" onClick={()=>setViewing(null)} aria-label="Cerrar"><X size={18}/></button>
           </div>
         </header>

@@ -14,6 +14,7 @@ import './farmi-calendar.css';
 import './farmi-ux.css';
 import './farmi-operations-ux.css';
 import './farmi-button.css';
+import './farmi-controls.css';
 import {installFarmiCalendar} from './services/farmiCalendar';
 import {installFarmiDropdown} from './services/farmiDropdown';
 import {installMobileDialogViewport} from './services/mobileDialogViewport';

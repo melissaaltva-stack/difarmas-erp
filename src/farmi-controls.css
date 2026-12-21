@@ -1,0 +1,99 @@
+/* Shared screen controls. Keep business state colors, print layouts,
+   scanner, payment keypad and line editors under their own rules. */
+@layer farmi-controls {
+ @media screen {
+  #root .app {
+   --farmi-field-height:var(--farmi-page-control-height,var(--farmi-control-height,36px));
+   --farmi-field-padding:10px;
+   --farmi-field-gap:var(--farmi-space-2,8px);
+  }
+  #root .app .supplier-return-history .farmi-default-filter-field {
+   display:flex;align-items:center;flex-wrap:wrap;min-width:0;gap:var(--farmi-field-gap);
+  }
+  #root .app .supplier-return-history .farmi-default-filter-label {
+   display:inline-flex;gap:6px;align-items:center;
+  }
+  #root .app .supplier-return-history .farmi-default-filter-field>select {min-width:0;max-width:100%!important}
+  #root .app :is(.farmi-default-filters,.farmi-filter-search-row) {
+   border:1px solid var(--farmi-ui-line)!important;
+   border-radius:var(--farmi-card-radius)!important;
+   background-color:var(--farmi-ui-paper)!important;
+   box-shadow:none!important;
+   gap:var(--farmi-field-gap)!important;
+   min-width:0;
+  }
+  #root .app .farmi-default-filter-label,
+  #root .app :is(.form-grid,.customer-form-grid,.settings-form-grid,.accounting-form-grid,.hr-form-grid,.receivables-payment-fields,.purchase-document-fields) label:has(>:is(select,textarea,input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range],[type=hidden]))) {
+   font-family:inherit!important;
+   font-size:var(--farmi-ui-meta,12px)!important;
+   font-weight:600!important;
+   line-height:1.4!important;
+   color:var(--farmi-ui-caption)!important;
+  }
+  #root .app :is(.farmi-default-filter-field,:is(.form-grid,.customer-form-grid,.settings-form-grid,.accounting-form-grid,.hr-form-grid,.receivables-payment-fields,.purchase-document-fields) label)>:is(select,textarea,input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range],[type=hidden],[type=button],[type=submit],[type=reset])):not(:where(td *,[aria-invalid=true],.invalid,.error,:user-invalid,[role=switch],.search-pos *)),
+  #root .app .farmi-operational-search:not(.search-pos) {
+   box-sizing:border-box!important;
+   font-family:inherit!important;
+   font-size:var(--farmi-ui-font,14px)!important;
+   font-weight:400!important;
+   letter-spacing:normal!important;
+   color:var(--farmi-ui-ink)!important;
+   background-color:var(--farmi-ui-field)!important;
+   border:1px solid var(--farmi-ui-line)!important;
+   border-radius:var(--farmi-control-radius)!important;
+   min-height:var(--farmi-field-height)!important;
+   max-width:100%;
+   padding-inline:var(--farmi-field-padding)!important;
+   box-shadow:none!important;
+  }
+  #root .app .farmi-default-filter-field>:is(select,input),
+  #root .app .farmi-operational-search:not(.search-pos) {
+   height:var(--farmi-field-height)!important;
+  }
+  #root .app .farmi-operational-search:not(.search-pos) {
+   align-items:center;gap:var(--farmi-field-gap)!important;
+   min-width:0;
+  }
+  #root .app .farmi-operational-search:not(.search-pos)>svg,
+  #root .app .farmi-default-filter-label>svg {
+   width:16px!important;height:16px!important;flex:0 0 16px!important;
+   color:var(--farmi-ui-secondary-ink)!important;
+  }
+  #root .app :is(.farmi-default-filter-field,.form-grid,.customer-form-grid,.settings-form-grid,.accounting-form-grid,.hr-form-grid,.receivables-payment-fields,.purchase-document-fields) :is(input,select,textarea):focus:not([aria-invalid=true],.invalid,.error,:user-invalid,[type=checkbox],[type=radio],.farmi-operational-search *,td *),
+  #root .app .farmi-operational-search:not(.search-pos):focus-within {
+   border-color:var(--farmi-ux-focus)!important;
+   box-shadow:0 0 0 2px var(--farmi-pro-focus)!important;
+  }
+  #root .app .farmi-operational-search:not(.search-pos)>input:focus-visible{outline:none!important}
+  #root .app :is(.farmi-default-filter-field,.form-grid,.farmi-operational-search) :is(input,textarea)::placeholder {
+   color:var(--farmi-ui-caption)!important;opacity:1;
+  }
+  #root .app .farmi-list-pagination[data-pagination-position] {
+   color:var(--farmi-ui-caption)!important;
+   font-size:var(--farmi-ui-meta)!important;
+   gap:var(--farmi-field-gap)!important;
+  }
+  #root .app .farmi-list-pagination [aria-current=page] {
+   font-weight:650!important;color:var(--farmi-ui-ink)!important;
+   font-variant-numeric:tabular-nums;
+  }
+  #root .app table[data-farmi-list=true]>thead>tr>th {
+   background-color:var(--farmi-pro-head)!important;
+   color:var(--farmi-ui-caption)!important;
+   font-size:var(--farmi-list-heading-font)!important;
+   font-weight:700!important;
+   letter-spacing:.015em!important;
+   text-transform:uppercase!important;
+   border-bottom:1px solid var(--farmi-ui-line)!important;
+  }
+  #root .app table[data-farmi-list=true]>tbody>tr>td {
+   font-size:var(--farmi-list-cell-font)!important;
+   vertical-align:middle!important;
+   border-bottom:1px solid var(--farmi-ui-line)!important;
+  }
+  #root .app .procurement-comparison-table td.procurement-best-offer{
+   background-color:var(--farmi-ux-success-bg)!important;
+   color:var(--farmi-ux-success-ink)!important;
+  }
+ }
+}
