@@ -5,6 +5,7 @@ export type FarmiButtonSize='control'|'icon';
 type FarmiButtonProps=ComponentPropsWithoutRef<'button'>&{
   variant?:FarmiButtonVariant;
   size?:FarmiButtonSize;
+  loading?:boolean;
 };
 
 /** Native button semantics (including submit/reset, aria, ref and disabled)
@@ -13,9 +14,10 @@ type FarmiButtonProps=ComponentPropsWithoutRef<'button'>&{
  *  must have an accessible name supplied by the caller.
  */
 export const FarmiButton=forwardRef<HTMLButtonElement,FarmiButtonProps>(
-  function FarmiButton({variant='secondary',size='control',className,...props},ref){
+  function FarmiButton({variant='secondary',size='control',className,loading=false,...props},ref){
     const legacyClass=className??(size==='icon'?'icon-btn':variant);
-    return <button {...props} ref={ref} className={['farmi-button',legacyClass].filter(Boolean).join(' ')}
+    return <button {...props} ref={ref} disabled={loading || props.disabled}
+      aria-busy={loading || props['aria-busy']} className={['farmi-button',legacyClass].filter(Boolean).join(' ')}
       data-farmi-button={variant} data-farmi-button-size={size}/>;
   }
 );

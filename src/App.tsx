@@ -1,3 +1,4 @@
+import {FarmiLoading} from './components/FarmiFeedback';
 import {FarmiButton} from './components/FarmiButton';
 import {NavigationSearch,type NavigationCommand} from './components/NavigationSearch';
 import {FloatingAlerts,useFloatingAlerts} from './components/FloatingAlerts';
@@ -36,7 +37,7 @@ const ManagementSuite = lazy(() => import('./components/ManagementSuite').then(m
 const Dashboard = lazy(() => import('./components/Dashboard').then(m => ({ default: m.Dashboard })));
 const Intelligence360=lazy(()=>import('./components/Intelligence360').then(m=>({default:m.Intelligence360})));
 const OperationsAudit=lazy(()=>import('./components/OperationsAudit').then(m=>({default:m.OperationsAudit})));
-import { Smartphone, ShieldCheck, BarChart3, Activity, LoaderCircle, Boxes, LayoutDashboard, ShoppingCart, ClipboardList, Wallet, Calculator, Truck, Settings as SettingsIcon, HandCoins, CreditCard, Printer, BrainCircuit, UsersRound, MessagesSquare, Menu, X, PanelLeftClose, PanelLeftOpen, MessageCircle, Stethoscope, Moon, Sun, Bell } from 'lucide-react';
+import { Smartphone, ShieldCheck, BarChart3, Activity, Boxes, LayoutDashboard, ShoppingCart, ClipboardList, Wallet, Calculator, Truck, Settings as SettingsIcon, HandCoins, CreditCard, Printer, BrainCircuit, UsersRound, MessagesSquare, Menu, X, PanelLeftClose, PanelLeftOpen, MessageCircle, Stethoscope, Moon, Sun, Bell } from 'lucide-react';
 const Settings = lazy(() => import('./components/Settings').then(m => ({ default: m.Settings })));
 const Customers = lazy(() => import('./components/Customers').then(m => ({ default: m.Customers })));
 const Quotes = lazy(() => import('./components/Quotes').then(m => ({ default: m.Quotes })));
@@ -87,7 +88,7 @@ function ModuleLoading({ label = 'Cargando módulo…' }: { label?: string }) {
     const timer = window.setTimeout(() => setVisible(true), 200);
     return () => window.clearTimeout(timer);
   }, []);
-  return visible ? <div role="status" aria-label={label} aria-busy="true" style={{display:'flex',alignItems:'center',padding:'8px 16px',color:'var(--farmi-ui-caption)'}}><LoaderCircle className="farmi-loading-indicator" size={18} aria-hidden="true"/></div> : null;
+  return visible ? <FarmiLoading label={label} showLabel={false}/> : null;
 }
 
 function ActiveApp({ userId, userEmail, userMetadata={}, userAppMetadata, signOut }: { userId: string; userEmail:string; userMetadata?:Record<string,unknown>; userAppMetadata:Record<string, unknown>; signOut: () => Promise<void> }) {

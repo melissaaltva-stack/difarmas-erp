@@ -6068,3 +6068,56 @@ test('Farmi mobile drawer keyboard and resize',async({page})=>{
  await expect(drawer).toBeVisible();
  expect(backend.commits()).toBe(0);
 });
+
+test('Farmi design responsive shared controls - semantic contrast, feedback and keyboard in both themes',async({page})=>{
+ test.setTimeout(90000);
+ const backend=await setup(page,{fixture:structuredClone(visualFixture)});
+ backend.release();
+ await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,'Configuración',null,'Configuración',false);
+ await page.getByRole('navigation',{name:'Secciones de configuración'}).getByRole('button',{name:'Apariencia'}).click();
+ const open=page.getByRole('button',{name:'Simular consulta de inventario'});
+ const dialog=page.getByRole('dialog',{name:'Consulta de ejemplo'});
+ for(const [width,theme] of [[1440,'light'],[320,'dark']]){
+  await page.setViewportSize({width,height:840});
+  if(await page.locator('html').getAttribute('data-theme')!==theme)await page.locator('.topbar').getByRole('switch').click();
+  await open.click();
+  await expect(dialog).toBeVisible();
+  await page.mouse.move(0,0);
+  if(width<=480){
+   const close=await dialog.getByRole('button',{name:'Cerrar'}).boundingBox();
+   const reset=await dialog.getByRole('button',{name:'Restablecer ejemplo'}).boundingBox();
+   expect(reset.y).toBeGreaterThanOrEqual(close.y+close.height);
+  }
+  const ratios=await page.evaluate(()=>{
+   const ctx=document.createElement('canvas').getContext('2d');
+   function luminance(color){
+    ctx.fillStyle=color;ctx.fillRect(0,0,1,1);
+    const [r,g,b]=Array.from(ctx.getImageData(0,0,1,1).data).map(c=>c/255)
+     .map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
+    return .2126*r+.7152*g+.0722*b;
+   }
+   const contrast=(a,b)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+   const styles=[...document.querySelectorAll('.farmi-states .farmi-badge,.farmi-state-dialog input,.farmi-state-dialog button:enabled')].map(el=>getComputedStyle(el));
+   const field=getComputedStyle(document.querySelector('.farmi-state-dialog input'));
+   return {text:styles.map(s=>contrast(luminance(s.color),luminance(s.backgroundColor))),
+    edge:contrast(luminance(field.borderTopColor),luminance(field.backgroundColor))};
+  });
+  console.log(theme,ratios);
+  expect(Math.min(...ratios.text)).toBeGreaterThanOrEqual(4.5);
+  expect(ratios.edge).toBeGreaterThanOrEqual(3);
+  for(const name of ['Cargando','Sin datos','Error','Con datos']){
+   await dialog.getByRole('button',{name,exact:true}).click();
+   await expect(dialog.locator('table')).toContainText({'Cargando':'Consultando existencias','Sin datos':'Sin coincidencias','Error':'No se pudo consultar','Con datos':'128'}[name]);
+   expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
+   if(name==='Cargando')await expect(dialog.locator('.farmi-skeleton')).toBeVisible();
+   if(name==='Error')await expect(dialog.getByLabel('Código de ejemplo')).toHaveAccessibleDescription(/Código incompleto/);
+  }
+  await dialog.evaluate(async el=>Promise.all(el.getAnimations({subtree:true}).filter(a=>a instanceof CSSTransition).map(a=>a.finished.catch(()=>{}))));
+  await page.screenshot({path:test.info().outputPath('estados-'+width+'.png')});
+  await page.keyboard.press('Escape');
+  await expect(open).toBeFocused();
+ }
+ expect(backend.commits()).toBe(0);
+});

@@ -1,3 +1,4 @@
+import {FarmiFeedback,type Feedback} from './FarmiFeedback';
 import {FarmiInput} from './FarmiFields';
 import {FarmiButton} from './FarmiButton';
 import {Children,cloneElement,forwardRef,isValidElement,useLayoutEffect,useId,useMemo,useRef,useState,type ComponentPropsWithoutRef,type ReactNode} from 'react';
@@ -76,6 +77,10 @@ function enhanceHeaders(children:ReactNode,filters:TableColumnFilters,labels:Rec
   return child;
  });
 }
-export const FarmiTable=forwardRef<HTMLTableElement,ComponentPropsWithoutRef<'table'>&{columnFilters?:TableColumnFilters;columnLabels?:Record<string,string>}>(function FarmiTable({className='',columnFilters,columnLabels={},children,...props},ref){
- return <table {...props} ref={ref} className={['farmi-table','farmi-table--list',className].filter(Boolean).join(' ')} data-farmi-list="true">{columnFilters?enhanceHeaders(children,columnFilters,columnLabels):children}</table>;
+export const FarmiTable=forwardRef<HTMLTableElement,ComponentPropsWithoutRef<'table'>&{feedback?:Feedback;columns?:number;columnFilters?:TableColumnFilters;columnLabels?:Record<string,string>}>(function FarmiTable({className='',feedback,columns=1,columnFilters,columnLabels={},children,...props},ref){
+ const content = feedback ? <>
+   {Children.toArray(children).filter(child=>isValidElement(child) && ['caption','colgroup','thead'].includes(String(child.type)))}
+   <tbody><tr><td colSpan={columns}><FarmiFeedback {...feedback}/></td></tr></tbody>
+ </> : children;
+ return <table {...props} aria-busy={feedback?.state==='loading'||props['aria-busy']} ref={ref} className={['farmi-table','farmi-table--list',className].filter(Boolean).join(' ')} data-farmi-list="true">{columnFilters?enhanceHeaders(content,columnFilters,columnLabels):content}</table>;
 });
