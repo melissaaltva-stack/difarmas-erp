@@ -235,3 +235,11 @@
   max-width:100%;min-height:var(--farmi-page-control-height)!important;
  }
 }
+
+/* POS customer registration is modal: keep global alerts behind its backdrop.
+   Hidden workspace tabs must not affect alerts in the active module. */
+@media screen {
+  #root .app:has(.farmi-module-panel[data-workspace-inactive="false"] .pos-new-customer-backdrop) > .farmi-floating-toasts {
+    z-index: 1400;
+  }
+}

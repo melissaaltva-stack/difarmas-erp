@@ -4863,6 +4863,53 @@ test('mobile product editor uses intrinsic rows without blank vertical gaps',asy
 });
 
 
+
+test('POS customer registration keeps notifications behind the modal',async({page})=>{
+ const backend=await setup(page,{fixture:{...empty,settings:{...printSettings,floatingAlertPreferences:{warning:false,info:false}},products:[{...product,stock:0}]}});
+ backend.release();
+ await page.setViewportSize({width:1440,height:900});
+ await openPos(page);
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const bell=page.locator('.farmi-notifications-trigger');
+ const badge=bell.locator('.farmi-notification-badge');
+ const preview=page.getByRole('dialog',{name:'Notificaciones',exact:true});
+ const customer=page.getByRole('combobox',{name:'Cliente',exact:true});
+ const modal=page.getByRole('dialog',{name:'Registrar cliente desde el punto de venta',exact:true});
+ const overlay=page.locator('.pos-new-customer-backdrop:visible');
+ const toastHost=page.locator('.farmi-floating-toasts');
+ await expect(badge).toBeVisible();
+ await bell.click();await expect(preview).toBeVisible();
+ await bell.click();await expect(preview).toHaveCount(0);
+ await customer.fill('Cliente eventual de auditoría');
+ await page.locator('.customer-create-option:visible').click();
+ await expect(preview).toHaveCount(0);
+ await expect(modal).toBeVisible();
+ await expect(modal.getByRole('heading',{name:'Nuevo cliente',exact:true})).toBeVisible();
+ await expect(modal.locator('.modal-head p')).toHaveCount(0);
+ expect(await modal.evaluate(el=>Boolean(el.closest('.checkout')))).toBe(false);
+ for(const control of [bell,badge]){
+  expect(await control.evaluate(el=>{
+   const r=el.getBoundingClientRect();
+   return Boolean(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.pos-new-customer-backdrop'));
+  })).toBe(true);
+ }
+ await page.evaluate(()=>window.dispatchEvent(new CustomEvent('farmi:operation-feedback',{detail:{id:'pos-modal-layer-audit',kind:'error',title:'Aviso sintético',description:'Prueba de capas de la ventana'}})));
+ await expect(toastHost.getByText('Aviso sintético',{exact:true})).toBeVisible();
+ expect(Number(await toastHost.evaluate(el=>getComputedStyle(el).zIndex))).toBeLessThan(Number(await overlay.evaluate(el=>getComputedStyle(el).zIndex)));
+ await expect(modal.getByPlaceholder('Nombre del cliente o empresa')).toHaveValue('Cliente eventual de auditoría');
+ await page.setViewportSize({width:390,height:844});
+ await expect(modal).toBeVisible();
+ await expect(modal.getByRole('button',{name:'Cancelar',exact:true})).toBeVisible();
+ await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
+ await expect(modal).toHaveCount(0);
+ await expect(toastHost).toHaveCSS('z-index','2100');
+ await toastHost.getByRole('button',{name:'Cerrar aviso: Aviso sintético',exact:true}).click();
+ await page.setViewportSize({width:1440,height:900});
+ await bell.click();await expect(preview).toBeVisible();
+ await bell.click();await expect(preview).toHaveCount(0);
+ expect(backend.commits()).toBe(0);
+});
+
 test('POS returns and notification preview remain independently clickable on desktop and phones',async({page})=>{
  const sales=[{id:92,date:'2026-12-01T12:00:00Z',type:'minorista',invoiceNumber:'RETURN-MOBILE-92',customer:'Cliente de auditoría',payment:'Efectivo',total:20,cost:10,profit:10,items:[{productId:product.id,productName:product.name,qty:1,unitPrice:20,unitCost:10,revenue:20,cost:10}]}];
  const backend=await setup(page,{fixture:{...empty,products:[{...product,stock:0}],sales}});backend.release();

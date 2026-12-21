@@ -1,3 +1,8 @@
+## Testing · Registro rápido de cliente desde POS (21/12/2026)
+
+- Base 51722774. Se elimina el texto explicativo de Nuevo cliente y se mueve su modal fuera del panel de cobro para que la campana y el contador de alertas queden detrás del fondo modal. Los avisos flotantes conservan su estado y capa original al cerrar el registro.
+- Prueba sintética de capas, vista móvil, cancelación sin escritura y reapertura de notificaciones; se ejecuta al principio de Browser smoke. Sin cambios de negocio, datos, inventario o producción.
+
 ## Testing · Diseño uniforme de Farmi (21 de diciembre de 2026)
 
 - Base f77cbdad. Se comparten estilos de pantalla para formularios, filtros, búsquedas, paginación y tablas. Se migraron acciones de registros, búsquedas de inventario y compras, tablas de recepción, precios y devoluciones. Se mantienen los controles especializados de caja y la impresión.
