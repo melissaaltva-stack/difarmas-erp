@@ -1,19 +1,7 @@
 /* Default operational listing contract. Screen only; widths, sorting, row
    actions, data and printing remain owned by each module. Use FarmiTable. */
 @media screen {
- :root{
-  --farmi-list-heading-font:var(--farmi-ui-meta);
-  --farmi-list-cell-font:13px;
-  --farmi-list-meta-font:var(--farmi-ui-meta);
-  --farmi-list-cell-padding:7px 6px;
-  --farmi-list-row-even:var(--farmi-pro-soft);
-  --farmi-list-row-odd:var(--farmi-ui-paper);
-  --farmi-list-row-hover:var(--farmi-pro-head);
-  --farmi-list-action-size:var(--farmi-icon-height);
-  --farmi-list-action-gap:6px;
-  --farmi-action-icon-size:16px;
-  --farmi-action-group-gap:var(--farmi-space-2);
- }
+ 
  #root .app table.farmi-table.farmi-table--list[data-farmi-list="true"]{
   width:100%;border-spacing:0;font-variant-numeric:tabular-nums;
  }

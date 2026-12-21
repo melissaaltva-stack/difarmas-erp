@@ -2,50 +2,8 @@
    Preserve module-specific geometry, configured accent/background and all print layouts.
    Legacy styles remain for specialized controls; this file is the common contract. */
 @media screen {
-  :root {
-    --farmi-ui-font: 14px;
-    --farmi-ui-heading: 18px;
-    --farmi-ui-section: 16px;
-    --farmi-ui-meta: 12px;
-    --farmi-space-1: 4px;
-    --farmi-space-2: 8px;
-    --farmi-space-3: 12px;
-    --farmi-space-4: 16px;
-    --farmi-space-5: 20px;
-    --farmi-card-radius: 12px;
-    --farmi-control-radius: 8px;
-    --farmi-modal-radius: 14px;
-    --farmi-control-height: 36px;
-    --farmi-icon-height: 34px;
-    --farmi-ui-paper: #fff;
-    --farmi-ui-ink: #263b33;
-    --farmi-ui-caption: #576d64;
-    --farmi-ui-line: var(--farmi-ui-border,#dce7e1);
-    --farmi-ui-field: #fff;
-    --farmi-ui-secondary-bg: var(--farmi-ui-primary-soft,#edf5f1);
-    --farmi-ui-secondary-ink: var(--farmi-ui-primary-dark,#17664f);
-    --farmi-ui-hover: color-mix(in srgb,var(--farmi-ui-primary,#16856b) 12%,white);
-    --farmi-ui-action: color-mix(in srgb,var(--farmi-ui-primary,#16856b) 75%,#12362c);
-    --farmi-ui-action-hover: color-mix(in srgb,var(--farmi-ui-primary,#16856b) 62%,#12362c);
-    --farmi-ui-danger-bg: #fcecec;
-    --farmi-ui-danger-ink: #a82626;
-    --farmi-ui-shadow: 0 2px 8px rgba(20,50,40,.055);
-    --farmi-ui-dialog-shadow: 0 18px 56px rgba(10,30,25,.22);
-  }
-  :root[data-theme="dark"] {
-    --farmi-ui-paper: #15211f;
-    --farmi-ui-ink: #e2ece7;
-    --farmi-ui-caption: #b3c4bd;
-    --farmi-ui-line: #344840;
-    --farmi-ui-field: #101b19;
-    --farmi-ui-secondary-bg: #233832;
-    --farmi-ui-secondary-ink: #d3e6dc;
-    --farmi-ui-hover: #30483e;
-    --farmi-ui-danger-bg: #452b2b;
-    --farmi-ui-danger-ink: #ffb8b8;
-    --farmi-ui-shadow: none;
-    --farmi-ui-dialog-shadow: 0 18px 56px rgba(0,0,0,.45);
-  }
+  
+  
 
   /* Keep the same base text across every module. Reserve hierarchy for headings,
      figures and secondary metadata; do not shrink dense tables to 9–10px. */

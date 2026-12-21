@@ -1,3 +1,4 @@
+import {FarmiSelect,FarmiInput} from './FarmiFields';
 import {FarmiButton} from './FarmiButton';
 import {ProductPhoto} from './ProductPhoto';
 import {useEffect,useMemo,useRef,useState} from 'react';
@@ -23,7 +24,7 @@ export function CatalogConfiguration({products,presentations,options,query,onApp
   <header className="catalog-config-header">
    <span className="catalog-config-mark"><Boxes size={25} aria-hidden="true"/></span>
    <div className="catalog-config-title"><h2 id="catalog-config-title">Configurar catálogo de productos</h2><p data-farmi-description="">Personaliza qué información y productos se muestran en el catálogo.</p></div>
-   <button className="icon-btn catalog-config-close" type="button" onClick={close} aria-label="Cerrar"><X size={18}/></button>
+   <FarmiButton variant="secondary" size="icon" className="icon-btn catalog-config-close" type="button" onClick={close} aria-label="Cerrar"><X size={18}/></FarmiButton>
   </header>
   <div className="catalog-config-summary" role="status"><Tag size={18} aria-hidden="true"/><strong>{count} {count===1?'producto seleccionado':'productos seleccionados'}</strong></div>
   <div className="catalog-config-body">
@@ -31,31 +32,31 @@ export function CatalogConfiguration({products,presentations,options,query,onApp
     <section className="catalog-config-panel" aria-labelledby="catalog-prices-title">
      <h3 id="catalog-prices-title"><span className="catalog-section-icon"><Tag size={17} aria-hidden="true"/></span>Precios de venta</h3>
      <div className="catalog-config-fields">
-      <label>Mostrar precios<select value={draft.price} onChange={e=>patch({price:e.target.value as CatalogOptions['price']})}><option value="none">Sin precios</option><option value="wholesale">Solo mayorista</option><option value="retail">Solo minorista (detalle)</option><option value="both">Mayorista y minorista</option></select></label>
-      <label>Ordenar por<select value={draft.sort} onChange={e=>patch({sort:e.target.value as CatalogOptions['sort']})}><option value="name">Nombre del producto</option><option value="laboratory">Laboratorio</option><option value="category">Categoría</option></select></label>
+      <label>Mostrar precios<FarmiSelect value={draft.price} onChange={e=>patch({price:e.target.value as CatalogOptions['price']})}><option value="none">Sin precios</option><option value="wholesale">Solo mayorista</option><option value="retail">Solo minorista (detalle)</option><option value="both">Mayorista y minorista</option></FarmiSelect></label>
+      <label>Ordenar por<FarmiSelect value={draft.sort} onChange={e=>patch({sort:e.target.value as CatalogOptions['sort']})}><option value="name">Nombre del producto</option><option value="laboratory">Laboratorio</option><option value="category">Categoría</option></FarmiSelect></label>
      </div>
     </section>
     <section className="catalog-config-panel" aria-labelledby="catalog-filters-title">
      <h3 id="catalog-filters-title"><span className="catalog-section-icon"><Filter size={17} aria-hidden="true"/></span>Filtros</h3>
      <div className="catalog-config-fields">
-      <label>Categoría<select value={draft.category} onChange={e=>patch({category:e.target.value})}><option value="">Todas</option>{categories.map(v=><option key={v}>{v}</option>)}</select></label>
-      <label>Presentación<select value={draft.presentation} onChange={e=>patch({presentation:e.target.value})}><option value="">Todas</option>{draft.presentation&&!presentations.includes(draft.presentation)&&<option value={draft.presentation} disabled>{draft.presentation} (ya no registrada)</option>}{presentations.map(v=><option key={v} value={v}>{v}</option>)}</select></label>
+      <label>Categoría<FarmiSelect value={draft.category} onChange={e=>patch({category:e.target.value})}><option value="">Todas</option>{categories.map(v=><option key={v}>{v}</option>)}</FarmiSelect></label>
+      <label>Presentación<FarmiSelect value={draft.presentation} onChange={e=>patch({presentation:e.target.value})}><option value="">Todas</option>{draft.presentation&&!presentations.includes(draft.presentation)&&<option value={draft.presentation} disabled>{draft.presentation} (ya no registrada)</option>}{presentations.map(v=><option key={v} value={v}>{v}</option>)}</FarmiSelect></label>
      </div>
      <div className="catalog-check-list">
-      <label className="catalog-check"><input type="checkbox" checked={draft.stockOnly} onChange={e=>patch({stockOnly:e.target.checked})}/>Solo productos con existencia</label>
-      <label className="catalog-check"><input type="checkbox" checked={draft.photoOnly} onChange={e=>patch({photoOnly:e.target.checked})}/>Solo productos con fotografía</label>
+      <label className="catalog-check"><FarmiInput type="checkbox" checked={draft.stockOnly} onChange={e=>patch({stockOnly:e.target.checked})}/>Solo productos con existencia</label>
+      <label className="catalog-check"><FarmiInput type="checkbox" checked={draft.photoOnly} onChange={e=>patch({photoOnly:e.target.checked})}/>Solo productos con fotografía</label>
      </div>
     </section>
     <section className="catalog-config-panel" aria-labelledby="catalog-labs-title">
      <h3 id="catalog-labs-title"><span className="catalog-section-icon"><FlaskConical size={17} aria-hidden="true"/></span>Laboratorios <small>({draft.laboratories.length||'todos'})</small></h3>
-     <div className="catalog-lab-tools"><div className="search catalog-lab-search"><Search size={16} aria-hidden="true"/><input value={labQuery} onChange={e=>setLabQuery(e.target.value)} placeholder="Buscar laboratorio..." aria-label="Buscar laboratorio"/></div><FarmiButton variant="secondary" className="secondary" type="button" onClick={()=>patch({laboratories:[]})}>Todos</FarmiButton></div>
-     <div className="catalog-lab-list">{visibleLabs.map(l=><label key={l} className="catalog-check"><input type="checkbox" checked={draft.laboratories.includes(l)} onChange={e=>patch({laboratories:e.target.checked?[...draft.laboratories,l]:draft.laboratories.filter(v=>v!==l)})}/><span>{l}</span></label>)}{!visibleLabs.length&&<p>No se encontraron laboratorios.</p>}</div>
+     <div className="catalog-lab-tools"><div className="search catalog-lab-search"><Search size={16} aria-hidden="true"/><FarmiInput value={labQuery} onChange={e=>setLabQuery(e.target.value)} placeholder="Buscar laboratorio..." aria-label="Buscar laboratorio"/></div><FarmiButton variant="secondary" className="secondary" type="button" onClick={()=>patch({laboratories:[]})}>Todos</FarmiButton></div>
+     <div className="catalog-lab-list">{visibleLabs.map(l=><label key={l} className="catalog-check"><FarmiInput type="checkbox" checked={draft.laboratories.includes(l)} onChange={e=>patch({laboratories:e.target.checked?[...draft.laboratories,l]:draft.laboratories.filter(v=>v!==l)})}/><span>{l}</span></label>)}{!visibleLabs.length&&<p>No se encontraron laboratorios.</p>}</div>
     </section>
     <section className="catalog-config-panel" aria-labelledby="catalog-fields-title">
      <h3 id="catalog-fields-title"><span className="catalog-section-icon"><Layers size={17} aria-hidden="true"/></span>Información visible</h3>
      <div className="catalog-check-list">
-      <label className="catalog-check"><input type="checkbox" checked={draft.photos} onChange={e=>patch({photos:e.target.checked})}/>Fotografías</label>
-      {catalogFields.map(f=><label className="catalog-check" key={f.key}><input type="checkbox" checked={draft.fields.includes(f.key)} onChange={e=>patch({fields:e.target.checked?[...draft.fields,f.key]:draft.fields.filter(v=>v!==f.key)})}/>{f.label}</label>)}
+      <label className="catalog-check"><FarmiInput type="checkbox" checked={draft.photos} onChange={e=>patch({photos:e.target.checked})}/>Fotografías</label>
+      {catalogFields.map(f=><label className="catalog-check" key={f.key}><FarmiInput type="checkbox" checked={draft.fields.includes(f.key)} onChange={e=>patch({fields:e.target.checked?[...draft.fields,f.key]:draft.fields.filter(v=>v!==f.key)})}/>{f.label}</label>)}
      </div>
     </section>
    </div>

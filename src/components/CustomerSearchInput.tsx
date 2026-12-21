@@ -1,3 +1,4 @@
+import {FarmiInput} from './FarmiFields';
 import { useMemo, type ReactNode } from 'react';
 import { Search, UserPlus } from 'lucide-react';
 import type { Customer } from '../domain/types';
@@ -35,7 +36,7 @@ export function CustomerSearchInput({customers,query,onQueryChange,open,onOpenCh
    {label&&<label className="field-label" htmlFor={id}>{label}</label>}
    <div className="invoice-search customer-search-control">
     <Search size={17}/>
-    <input id={id} type="text" autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={id+'-results'} value={query} placeholder={placeholder} disabled={disabled}
+    <FarmiInput id={id} type="text" autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={id+'-results'} value={query} placeholder={placeholder} disabled={disabled}
      onFocus={()=>onOpenChange(true)} onBlur={()=>onOpenChange(false)} onChange={event=>{onQueryChange(event.target.value);onOpenChange(true);}}
      onKeyDown={event=>{if(event.key==='Escape')onOpenChange(false);if(event.key==='Enter'&&open){if(occasionalName&&onUseUnregistered){event.preventDefault();onUseUnregistered(occasionalName);onOpenChange(false);}else if(!onRegisterNew&&matches.length===1){event.preventDefault();onSelect(matches[0]);onOpenChange(false);}}}}/>
    </div>

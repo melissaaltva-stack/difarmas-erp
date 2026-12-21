@@ -1,3 +1,11 @@
+## Testing · Reestructuración visual integral Farmi (21/12/2026)
+
+- Diseño centralizado en farmi-design-system.css, preservando tema, acento, preferencias y densidad. Componentes FarmiFields mantienen controles HTML nativos, referencias y eventos. Acciones ordinarias migradas a FarmiButton.
+- Controles táctiles de 44 px, casillas uniformes, inputs de 16 px en móvil, navegación, campos, filtros y atajos coherentes. Geometría de controles especializados, tablas densas e impresión preservada.
+- Configuración > Apariencia > Vista previa del diseño ofrece ejemplos sin modificar datos comerciales.
+- Validación automática: check:design, prueba sintética de 1440, 1024, 768, 390 y 320 px, temas claro/oscuro, interacción y cero escrituras. Estado de pruebas se confirma tras ejecución CI.
+- No hay migraciones de datos ni cambios de lógica de negocio; despliegue solo de Testing.
+
 ## Testing · Descripciones opcionales (21/12/2026)
 
 - Configuración > Apariencia > Mostrar descripciones de páginas y ventanas. Preferencia personal por cuenta y navegador, inicialmente desactivada; exportable e importable con las preferencias de apariencia.

@@ -1,3 +1,4 @@
+import {FarmiInput} from './FarmiFields';
 import {FarmiButton} from './FarmiButton';
 import {useState,useMemo,useRef,useEffect} from 'react';
 import {FileText,X} from 'lucide-react';
@@ -15,7 +16,7 @@ export function useOrderBatchSelection(orders:readonly OrderRecord[],products:re
 export function OrderBatchCheckbox({checked,partial=false,onChange,label,disabled=false}:{checked:boolean;partial?:boolean;onChange:()=>void;label:string;disabled?:boolean}){
  const ref=useRef<HTMLInputElement>(null);
  useEffect(()=>{if(ref.current)ref.current.indeterminate=partial;},[partial]);
- return <input ref={ref} className="farmi-order-select" type="checkbox" checked={checked} disabled={disabled} onChange={onChange} aria-label={label}/>;
+ return <FarmiInput ref={ref} className="farmi-order-select" type="checkbox" checked={checked} disabled={disabled} onChange={onChange} aria-label={label}/>;
 }
 export function OrderBatchToolbar({selection,onInvoice,disabled=false}:{selection:ReturnType<typeof useOrderBatchSelection>;onInvoice:(ids:number[])=>boolean;disabled?:boolean}){
  const {selected,plan,clear}=selection;

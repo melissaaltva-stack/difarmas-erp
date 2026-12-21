@@ -1,3 +1,4 @@
+import {FarmiSelect} from './FarmiFields';
 import {FarmiButton} from './FarmiButton';
 import {useId,useMemo} from 'react';
 import {Plus} from 'lucide-react';
@@ -18,10 +19,10 @@ export function ProductSupplierPicker({suppliers,value,onChange,disabled=false,o
  return <div className="product-supplier-field">
   <label htmlFor={id}>Proveedor</label>
   <div className="product-supplier-control">
-   <select id={id} style={{flex:'1 1 0',width:0,minWidth:0,maxWidth:'100%',height:34,minHeight:34,boxSizing:'border-box'}} value={value} disabled={disabled} onChange={e=>onChange(e.target.value)}>
+   <FarmiSelect id={id} style={{flex:'1 1 0',width:0,minWidth:0,maxWidth:'100%',height:34,minHeight:34,boxSizing:'border-box'}} value={value} disabled={disabled} onChange={e=>onChange(e.target.value)}>
     <option value="">Seleccionar proveedor</option>
     {options.map(name=><option key={name} value={name}>{name}</option>)}
-   </select>
+   </FarmiSelect>
    <FarmiButton variant="primary" size="icon" type="button" className="primary" aria-label="Nuevo proveedor" title={onRegister?'Nuevo proveedor':'Tu usuario no puede registrar proveedores'} disabled={disabled||!onRegister} onClick={onRegister}><Plus size={16} aria-hidden="true"/></FarmiButton>
   </div>
  </div>;

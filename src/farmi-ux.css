@@ -2,22 +2,8 @@
    Existing ui-system/business-design/farmi-list tokens remain authoritative.
    Do not change document/receipt print layouts or transaction geometry. */
 @media screen {
- :root{
-  --farmi-ux-focus:var(--farmi-ui-primary-dark,#086b59);
-  --farmi-ux-selected:color-mix(in srgb,var(--farmi-ui-primary,#16856b) 11%,var(--farmi-ui-paper,#fff));
-  --farmi-ux-success-bg:#e8f5ee;--farmi-ux-success-ink:#17634a;
-  --farmi-ux-pending-bg:#fff4dc;--farmi-ux-pending-ink:#80500c;
-  --farmi-ux-error-bg:#fceaea;--farmi-ux-error-ink:#a22424;
-  --farmi-ux-elevation:0 16px 48px #102e2638;
- }
- :root[data-theme="dark"]{
-  --farmi-ux-focus:#8cdeb7;
-  --farmi-ux-selected:#25463a;
-  --farmi-ux-success-bg:#1e392e;--farmi-ux-success-ink:#a0e0b8;
-  --farmi-ux-pending-bg:#49391e;--farmi-ux-pending-ink:#f7d68b;
-  --farmi-ux-error-bg:#4b2929;--farmi-ux-error-ink:#ffc9c9;
-  --farmi-ux-elevation:0 16px 48px #0008;
- }
+ 
+ 
  /* A visible keyboard focus state without changing control dimensions. */
  #root .app :is(button,a,input,select,textarea,[tabindex]):focus-visible{
   outline:2px solid var(--farmi-ux-focus);outline-offset:2px;

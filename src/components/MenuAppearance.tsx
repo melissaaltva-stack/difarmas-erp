@@ -1,3 +1,4 @@
+import {FarmiButton} from './FarmiButton';
 import {useRef} from 'react';
 import {PersonalPreferencesEditor} from './PersonalPreferences';
 import {Check,PanelsTopLeft,PanelLeft,PanelTop,PanelLeftClose,X} from 'lucide-react';
@@ -28,5 +29,5 @@ export function MenuAppearance({value,onChange}:{value:MenuLayout;onChange:(valu
 export function MenuLayoutQuickControl({value,onChange}:{value:MenuLayout;onChange:(value:MenuLayout)=>void}){
  const dialog=useRef<HTMLDialogElement>(null);
  return <><button type="button" className="nav farmi-menu-quick" title="Apariencia del menú" aria-label="Apariencia del menú" onClick={()=>dialog.current?.showModal()}><PanelsTopLeft size={19}/><span>Apariencia</span></button>
- <dialog ref={dialog} className="modal farmi-menu-quick-dialog" aria-label="Apariencia del menú"><header className="modal-head"><h2>Apariencia</h2><button type="button" className="icon-btn" aria-label="Cerrar apariencia" onClick={()=>dialog.current?.close()}><X size={18}/></button></header><MenuAppearance value={value} onChange={next=>{dialog.current?.close();onChange(next);}}/><PersonalPreferencesEditor/></dialog></>;
+ <dialog ref={dialog} className="modal farmi-menu-quick-dialog" aria-label="Apariencia del menú"><header className="modal-head"><h2>Apariencia</h2><FarmiButton variant="secondary" size="icon" type="button" className="icon-btn" aria-label="Cerrar apariencia" onClick={()=>dialog.current?.close()}><X size={18}/></FarmiButton></header><MenuAppearance value={value} onChange={next=>{dialog.current?.close();onChange(next);}}/><PersonalPreferencesEditor/></dialog></>;
 }

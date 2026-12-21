@@ -1,3 +1,4 @@
+import {FarmiTextarea,FarmiInput} from './FarmiFields';
 import {FarmiButton} from './FarmiButton';
 import {OperationalSearch} from './OperationalSearch';
 import {productLocationLabel} from '../services/productLocations';
@@ -55,9 +56,9 @@ export function DocumentNotes({documentLabel,notes,onChange,includeNotes,onInclu
  return <section className="card invoice-header-card invoice-notes-card sales-document-notes">
   <div className="invoice-field">
    <label className="field-label" htmlFor={id}>{title}</label>
-   <textarea id={id} rows={2} value={notes} {...spanishTextProps(value=>onChange(value))} maxLength={500} placeholder="Ingresar notas u observaciones (opcional)" aria-describedby={id+'-count'}/>
+   <FarmiTextarea id={id} rows={2} value={notes} {...spanishTextProps(value=>onChange(value))} maxLength={500} placeholder="Ingresar notas u observaciones (opcional)" aria-describedby={id+'-count'}/>
   </div>
-  <label className="document-notes-switch"><input type="checkbox" role="switch" checked={includeNotes} onChange={e=>onIncludeChange(e.target.checked)}/><span>Incluir notas en {documentLabel}</span></label>
+  <label className="document-notes-switch"><FarmiInput type="checkbox" role="switch" checked={includeNotes} onChange={e=>onIncludeChange(e.target.checked)}/><span>Incluir notas en {documentLabel}</span></label>
   <div id={id+'-count'} className="invoice-code document-notes-count">{notes.length}/500</div>
  </section>;
 }

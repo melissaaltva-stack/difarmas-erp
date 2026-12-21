@@ -9,7 +9,7 @@ permissions:
 jobs:
   chromium:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 22
     env:
       VERCEL: '1'
       VITE_FARMI_INVENTORY_LOSSES: ${{ (github.ref == 'refs/heads/feat/inventory-losses-qa' || github.ref == 'refs/heads/feat/qa-farmi-81-revalidation') && 'true' || 'false' }}
@@ -19,6 +19,7 @@ jobs:
         with:
           node-version: 20
       - run: npm install
+      - run: npm run check:design
       - run: npx playwright install --with-deps chromium
       - name: Build with synthetic credentials and no real database
         run: npm run build
@@ -28,6 +29,8 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_fixture
           VITE_FARMI_SHARED_INVENTORY: 'true'
           VITE_FARMI_CLOUD_WORKSPACES: 'true'
+      - name: Farmi design responsive verification
+        run: npm run test:browser -- --grep 'Farmi design responsive shared controls'
       - name: POS customer registration, notification layering and optional descriptions
         run: npm run test:browser -- --grep 'POS customer registration keeps notifications|Farmi appearance optional descriptions'
       - name: Revalidate integrated procurement cases (#81)

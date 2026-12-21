@@ -1,3 +1,4 @@
+import {FarmiInput} from './FarmiFields';
 import {FarmiButton} from './FarmiButton';
 import { useMemo, useRef, useState } from 'react';
 import { Download, FileSpreadsheet, Upload, X, CheckCircle2, AlertCircle } from 'lucide-react';
@@ -114,12 +115,12 @@ export function ProductExcelImport({ products, catalogs, onImport, onClose }: Pr
       <header style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <span style={{ width: 40, height: 40, display: 'grid', placeItems: 'center', borderRadius: 11, background: 'var(--primary-soft,rgba(37,99,235,.10))', color: 'var(--primary,#2563eb)' }}><FileSpreadsheet size={20}/></span>
         <div style={{ flex: 1, minWidth: 0 }}><h2 id="product-import-title" style={{ margin: 0, fontSize: 18 }}>Cargar productos desde Excel</h2><p data-farmi-description="" className="helper" style={{ margin: '4px 0 0' }}>Importa varios productos de una sola vez con una plantilla.</p></div>
-        <button type="button" className="icon-btn" aria-label="Cerrar" onClick={onClose}><X size={18}/></button>
+        <FarmiButton variant="secondary" size="icon" type="button" className="icon-btn" aria-label="Cerrar" onClick={onClose}><X size={18}/></FarmiButton>
       </header>
       <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', alignItems: 'center' }}>
         <FarmiButton variant="secondary" type="button" className="secondary" onClick={downloadTemplate}><Download size={15}/> Descargar plantilla Excel</FarmiButton>
         <FarmiButton variant="primary" type="button" className="primary" disabled={busy} onClick={() => inputRef.current?.click()}><Upload size={15}/> Seleccionar archivo</FarmiButton>
-        <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" hidden onChange={event => processFile(event.target.files?.[0])}/>
+        <FarmiInput ref={inputRef} type="file" accept=".xlsx,.xls,.csv" hidden onChange={event => processFile(event.target.files?.[0])}/>
         <span className="helper">{fileName || 'Formatos: .xlsx, .xls y .csv'}</span>
       </div>
       <div className="helper" style={{ lineHeight: 1.5 }}>Completa una fila por producto. Los campos de nombre, costo, precios y stock deben estar correctamente escritos. Los códigos repetidos se omiten para evitar duplicados. La carga no modifica productos existentes.</div>

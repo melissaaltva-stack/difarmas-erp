@@ -1,3 +1,4 @@
+import {FarmiInput} from './FarmiFields';
 import {FarmiButton} from './FarmiButton';
 import {SummaryIndicatorIcon} from './SummaryIndicatorIcon';
 import {useEffect,useRef,useState} from 'react';
@@ -14,9 +15,9 @@ export function HistoricalProducts(){
  useEffect(()=>{const n=++seq.current,c=new AbortController();setBusy(true);setError('');setData(null);void(async()=>{try{const {data:v,error:e}=await requireSupabase().rpc('farmi_historical_product_report',{p_from:applied.from,p_to:applied.to,p_search:applied.search.trim(),p_offset:page*25}).abortSignal(c.signal);if(e)throw e;if(!v||![v.count,v.linked,v.lines,v.invoices,v.quantity,v.cost,v.subtotal,v.tax,v.total,v.profit,v.zero_cost_lines,v.negative_profit_lines].every(Number.isFinite)||!Array.isArray(v.rows))throw Error('Respuesta histórica inválida');if(n===seq.current)setData(v);}catch(e){if(n===seq.current)setError((e as Error).message||'No se pudo consultar el detalle histórico.');}finally{if(n===seq.current)setBusy(false);}})();return()=>{seq.current++;c.abort();};},[applied,page]);
  return <section className="card" ><div className="card-title"><div><h3>Rentabilidad histórica por producto · Pruebas</h3><p>Costos e impuestos del reporte original · Solo lectura.</p></div><Package size={20}/></div>
  <form className="farmi-filter-grid" onSubmit={e=>{e.preventDefault();setPage(0);setApplied({...filters});}}>
- <label>Desde<input type="date" required value={filters.from} onChange={e=>setFilters(f=>({...f,from:e.target.value}))}/></label>
- <label>Hasta<input type="date" required min={filters.from} value={filters.to} onChange={e=>setFilters(f=>({...f,to:e.target.value}))}/></label>
- <label>Producto o código<input maxLength={100} value={filters.search} onChange={e=>setFilters(f=>({...f,search:e.target.value}))}/></label>
+ <label>Desde<FarmiInput type="date" required value={filters.from} onChange={e=>setFilters(f=>({...f,from:e.target.value}))}/></label>
+ <label>Hasta<FarmiInput type="date" required min={filters.from} value={filters.to} onChange={e=>setFilters(f=>({...f,to:e.target.value}))}/></label>
+ <label>Producto o código<FarmiInput maxLength={100} value={filters.search} onChange={e=>setFilters(f=>({...f,search:e.target.value}))}/></label>
  <FarmiButton variant="primary" className="primary" type="submit" disabled={busy||!filters.from||!filters.to||filters.from>filters.to}><Search size={16}/> Consultar</FarmiButton><FarmiButton variant="secondary" className="secondary" type="button" disabled={busy} onClick={()=>{setFilters(initial);setApplied({...initial});setPage(0);}}>Limpiar</FarmiButton></form>
  {error&&<p role="alert" className="form-error">{error}</p>}{busy&&<p role="status">Consultando productos históricos…</p>}{data&&<><div className="grid metrics farmi-shared-metrics">{[['Productos',fmt(data.count)],['Vinculados',fmt(data.linked)],['Ventas sin ISV',money(data.subtotal)],['Costo histórico',money(data.cost)],['Utilidad bruta',money(data.profit)],['Margen bruto',data.subtotal>0?fmt(data.profit/data.subtotal*100)+' %':'—']].map(([label,value])=><article className="card metric" key={label}><SummaryIndicatorIcon label={label}/><span>{label}</span><strong>{value}</strong></article>)}</div>
  <p className="muted">{fmt(data.lines)} líneas · {fmt(data.invoices)} facturas · {fmt(data.zero_cost_lines)} líneas con costo cero · {fmt(data.negative_profit_lines)} con utilidad negativa. La utilidad reportada puede estar sobreestimada si faltan costos.</p>

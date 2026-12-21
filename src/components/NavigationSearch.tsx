@@ -1,3 +1,4 @@
+import {FarmiInput} from './FarmiFields';
 import {useEffect,useId,useRef,useState,type KeyboardEvent} from 'react';
 import {Search,ArrowRight,X,type LucideIcon} from 'lucide-react';
 import {searchNavigation,type NavigationSearchItem} from '../services/navigationSearch';
@@ -33,7 +34,7 @@ export function NavigationSearch({commands}:{commands:NavigationCommand[]}){
   <dialog ref={dialog} className="farmi-nav-search" aria-labelledby={titleId} onClose={()=>{setOpen(false);trigger.current?.focus();}} onClick={e=>{if(e.target===e.currentTarget)close();}}>
    <div className="farmi-nav-search-panel">
     <header><h2 id={titleId}>Buscar módulo</h2><button type="button" className="farmi-nav-search-close" aria-label="Cerrar búsqueda de módulos" onClick={close}><X size={20}/></button></header>
-    <label className="farmi-nav-search-field"><Search size={20} aria-hidden="true"/><input ref={input} role="combobox" aria-label="Buscar por nombre de módulo" aria-autocomplete="list" aria-expanded={open} aria-controls={listId} aria-activedescendant={results.length?listId+'-'+active:undefined} aria-describedby={hintId} placeholder="Ej. inventario, facturas, cobros" value={query} onChange={e=>{setQuery(e.target.value);setIndex(0);}} onKeyDown={handleKey}/></label>
+    <label className="farmi-nav-search-field"><Search size={20} aria-hidden="true"/><FarmiInput ref={input} role="combobox" aria-label="Buscar por nombre de módulo" aria-autocomplete="list" aria-expanded={open} aria-controls={listId} aria-activedescendant={results.length?listId+'-'+active:undefined} aria-describedby={hintId} placeholder="Ej. inventario, facturas, cobros" value={query} onChange={e=>{setQuery(e.target.value);setIndex(0);}} onKeyDown={handleKey}/></label>
     <div className="farmi-nav-search-meta" role="status">{query.trim()?results.length+' '+(results.length===1?'coincidencia':'coincidencias'):'Módulos disponibles'}</div>
     <div id={listId} role="listbox" aria-label="Módulos disponibles" className="farmi-nav-search-results">
      {results.map((cmd,i)=>{const Icon=cmd.icon;return <button type="button" key={cmd.id} id={listId+'-'+i} role="option" aria-selected={i===active} tabIndex={-1} className={i===active?'is-highlighted':''} onMouseEnter={()=>setIndex(i)} onClick={()=>choose(cmd)}><span className="farmi-command-icon"><Icon size={19} aria-hidden="true"/></span><span className="farmi-command-copy"><strong>{cmd.title}</strong><small>{cmd.group}{cmd.current?' · Actual':''}</small></span><ArrowRight size={16} aria-hidden="true"/></button>;})}

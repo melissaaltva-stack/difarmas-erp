@@ -5945,7 +5945,7 @@ test('Farmi phase 13 consistent fields searches and lists in light desktop and d
       const r=el.getBoundingClientRect(),s=getComputedStyle(el);
       if(!r.width||!r.height||s.visibility==='hidden'||el.closest('[hidden],[inert],[data-workspace-inactive=true]'))continue;
       const token=name=>s.getPropertyValue('--farmi-'+name).trim();
-      result.push({kind,radius:s.borderTopLeftRadius,expectedRadius:token('control-radius'),height:r.height,expectedHeight:parseFloat(token('field-height')),font:s.fontSize,expectedFont:token(kind==='heading'?'list-heading-font':'ui-font'),weight:s.fontWeight});
+      result.push({kind,radius:s.borderTopLeftRadius,expectedRadius:token('control-radius'),height:r.height,expectedHeight:parseFloat(token('field-height')),font:s.fontSize,expectedFont:token(kind==='heading'?'list-heading-font':'entry-font'),weight:s.fontWeight});
      }
     }
     return result;
@@ -5999,6 +5999,47 @@ test('Farmi phase 12 universal buttons match across modules and themes',async({p
   await expect(page.locator('.product-edit-modal')).toBeVisible();await page.mouse.move(0,0);
   await checkUniversalButtonContract(page,'Editor de producto-'+theme+'-'+width,'.product-edit-modal');
   await page.locator('.product-edit-modal').getByRole('button',{name:'Cancelar',exact:true}).click();
+ }
+ expect(backend.commits()).toBe(0);
+});
+
+test('Farmi design responsive shared controls on desktop tablet and phone',async({page})=>{
+ test.setTimeout(120000);
+ const backend=await setup(page,{fixture:structuredClone(visualFixture)});backend.release();
+ await page.setViewportSize({width:1440,height:900});await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,'Configuración',null,'Configuración',false);
+ await page.getByRole('navigation',{name:'Secciones de configuración',exact:true}).getByRole('button',{name:'Apariencia',exact:true}).click();
+ const preview=page.locator('.farmi-design-preview');
+ await preview.locator('summary').click();
+ for(const [width,height,theme] of [[1440,900,'light'],[1024,768,'light'],[768,1024,'light'],[390,844,'dark'],[320,720,'dark']]){
+  await page.setViewportSize({width,height});
+  if(await page.locator('html').getAttribute('data-theme')!==theme){
+   await page.locator('.topbar').getByRole('switch').click();
+   await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+  }
+  await expect(preview.getByLabel('Nombre de ejemplo')).toBeVisible();
+  await preview.scrollIntoViewIfNeeded();
+  const metrics=await preview.evaluate(el=>{
+   const box=el.getBoundingClientRect();
+   const list=[...el.querySelectorAll('input[data-farmi-control=field],select[data-farmi-control=field]')].map(field=>{
+    const s=getComputedStyle(field),r=field.getBoundingClientRect();
+    return {height:r.height,radius:s.borderTopLeftRadius,expectedRadius:s.getPropertyValue('--farmi-control-radius').trim(),expectedHeight:parseFloat(s.getPropertyValue('--farmi-field-height')),font:s.fontSize,expectedFont:s.getPropertyValue('--farmi-entry-font').trim(),fits:r.left>=box.left-1&&r.right<=box.right+1};
+   });
+   const choices=[...el.querySelectorAll('input[data-farmi-control=choice]')].map(field=>({width:field.getBoundingClientRect().width,expected:parseFloat(getComputedStyle(field).getPropertyValue('--farmi-choice-size'))}));
+   return {list,choices};
+  });
+  expect(metrics.list.length).toBe(4);
+  for(const m of metrics.list){expect(m.radius).toBe(m.expectedRadius);expect(m.height).toBeCloseTo(m.expectedHeight,0);expect(m.font).toBe(m.expectedFont);expect(m.fits).toBeTruthy();}
+  for(const m of metrics.choices)expect(m.width).toBeCloseTo(m.expected,0);
+  await preview.getByLabel('Nombre de ejemplo').fill('Prueba visual');
+  await preview.getByRole('button',{name:'Aplicar ejemplo'}).click();
+  await expect(preview.getByRole('status')).toBeVisible();
+  await preview.getByRole('button',{name:'Restablecer ejemplo'}).click();
+  await expect(preview.getByLabel('Nombre de ejemplo')).toHaveValue('');
+  await page.mouse.move(0,0);
+  await checkUniversalButtonContract(page,'Muestra de diseño '+width+' '+theme,'.farmi-design-preview');
+  await page.screenshot({path:test.info().outputPath('design-'+width+'-'+theme+'.jpg'),type:'jpeg',quality:85});
  }
  expect(backend.commits()).toBe(0);
 });

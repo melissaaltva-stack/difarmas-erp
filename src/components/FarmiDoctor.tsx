@@ -1,3 +1,4 @@
+import {FarmiTextarea} from './FarmiFields';
 import {FarmiButton} from './FarmiButton';
 import { useState } from 'react';
 import { AlertTriangle, HeartPulse, LoaderCircle, Send, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
@@ -63,7 +64,7 @@ export function FarmiDoctor() {
       </div>
       {error&&<p className="form-error" role="alert">{error}</p>}
       <form className="farmi-doctor-form" onSubmit={send}>
-        <textarea disabled={busy} value={draft} onChange={e=>setDraft(e.target.value)} maxLength={1800} rows={3} placeholder="Escribe tu consulta de salud…" aria-label="Consulta para Farmi" />
+        <FarmiTextarea disabled={busy} value={draft} onChange={e=>setDraft(e.target.value)} maxLength={1800} rows={3} placeholder="Escribe tu consulta de salud…" aria-label="Consulta para Farmi" />
         <FarmiButton variant="primary" className="primary" type="submit" disabled={busy||!draft.trim()}><Send size={16}/>{busy?'Consultando…':'Enviar consulta'}</FarmiButton>
       </form>
       <div className="farmi-doctor-footnote">No compartas identidad, teléfono, dirección, expedientes ni fotografías identificables. La conversación no se guarda en el historial del ERP.</div>
