@@ -1,3 +1,4 @@
+import {FarmiButton} from './FarmiButton';
 import {useId,useMemo} from 'react';
 import {Plus} from 'lucide-react';
 import type {Supplier} from '../domain/types';
@@ -21,7 +22,7 @@ export function ProductSupplierPicker({suppliers,value,onChange,disabled=false,o
     <option value="">Seleccionar proveedor</option>
     {options.map(name=><option key={name} value={name}>{name}</option>)}
    </select>
-   <button type="button" className="primary" aria-label="Nuevo proveedor" title={onRegister?'Nuevo proveedor':'Tu usuario no puede registrar proveedores'} disabled={disabled||!onRegister} onClick={onRegister}><Plus size={16} aria-hidden="true"/></button>
+   <FarmiButton variant="primary" size="icon" type="button" className="primary" aria-label="Nuevo proveedor" title={onRegister?'Nuevo proveedor':'Tu usuario no puede registrar proveedores'} disabled={disabled||!onRegister} onClick={onRegister}><Plus size={16} aria-hidden="true"/></FarmiButton>
   </div>
  </div>;
 }
