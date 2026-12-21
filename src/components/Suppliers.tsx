@@ -63,7 +63,7 @@ export function Suppliers({suppliers,setSuppliers,products,purchases,costHistory
     </div>}
     {modalOpen&&<div className="modal-backdrop customer-form-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setModalOpen(false);}}>
       <section className="modal customer-modal customer-form-modal supplier-form-modal" role="dialog" aria-modal="true" aria-labelledby="supplier-modal-title">
-        <div className="customer-form-header"><div className="customer-form-title-icon"><Truck size={22}/></div><div><h2 id="supplier-modal-title">{editing?'Editar proveedor':'Nuevo proveedor'}</h2><p>Administra datos de contacto, información fiscal y condiciones de pago.</p></div><button type="button" className="icon-btn" onClick={()=>setModalOpen(false)} aria-label="Cerrar"><X size={18}/></button></div>
+        <div className="customer-form-header"><div className="customer-form-title-icon"><Truck size={22}/></div><div><h2 id="supplier-modal-title">{editing?'Editar proveedor':'Nuevo proveedor'}</h2><p data-farmi-description="">Administra datos de contacto, información fiscal y condiciones de pago.</p></div><button type="button" className="icon-btn" onClick={()=>setModalOpen(false)} aria-label="Cerrar"><X size={18}/></button></div>
         <div className="customer-form-top"><label className="customer-form-field"><span>Código de proveedor</span><input readOnly aria-label="Código de proveedor asignado automáticamente" value={editing?.code??nextSupplierCode(suppliers)}/></label>{field('name','Nombre comercial *','Nombre de la droguería o distribuidora')}</div>
         <div className="customer-form-layout">
           <div className="customer-form-main">

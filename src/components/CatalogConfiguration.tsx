@@ -22,7 +22,7 @@ export function CatalogConfiguration({products,presentations,options,query,onApp
  return <dialog ref={ref} className="modal catalog-config-dialog no-print" aria-labelledby="catalog-config-title" onCancel={e=>{e.preventDefault();close();}}>
   <header className="catalog-config-header">
    <span className="catalog-config-mark"><Boxes size={25} aria-hidden="true"/></span>
-   <div className="catalog-config-title"><h2 id="catalog-config-title">Configurar catálogo de productos</h2><p>Personaliza qué información y productos se muestran en el catálogo.</p></div>
+   <div className="catalog-config-title"><h2 id="catalog-config-title">Configurar catálogo de productos</h2><p data-farmi-description="">Personaliza qué información y productos se muestran en el catálogo.</p></div>
    <button className="icon-btn catalog-config-close" type="button" onClick={close} aria-label="Cerrar"><X size={18}/></button>
   </header>
   <div className="catalog-config-summary" role="status"><Tag size={18} aria-hidden="true"/><strong>{count} {count===1?'producto seleccionado':'productos seleccionados'}</strong></div>

@@ -23,7 +23,7 @@ export function InventoryLotsKardex({view,products,lots,kardex,fefoProductIds,on
   const isActive=fefoProductIds.includes(Number(productId));
   const save=()=>{setError('');if(!selected){setError('Selecciona un producto.');return;}const ok=onAddOpeningLot(selected.id,lotCode,expiry,Number(quantity),Number(unitCost),supplier);if(!ok){setError('No se pudo registrar. Verifica lote, vencimiento, cantidad y que la suma no supere el stock actual.');return;}setLotCode('');setExpiry('');setQuantity('');setUnitCost('');setSupplier('');};
   return <section className="card inventory-lots-kardex">
-    <div className="card-title"><div><h3><Layers3 size={18}/> {view==='lots'?'Lotes':'Kardex FEFO'}</h3><p>{view==='lots'?'Registro, conciliación y ajustes de existencias por lote.':'Historial de entradas, salidas y saldos por lote.'}</p></div><History size={20}/></div>
+    <div className="card-title"><div><h3><Layers3 size={18}/> {view==='lots'?'Lotes':'Kardex FEFO'}</h3><p data-farmi-description="">{view==='lots'?'Registro, conciliación y ajustes de existencias por lote.':'Historial de entradas, salidas y saldos por lote.'}</p></div><History size={20}/></div>
     <div className="inventory-lot-toolbar"><label>Producto<select value={productId} onChange={e=>{setProductId(e.target.value);setError('');}}>{products.map(p=><option key={p.id} value={p.id}>{p.name} · Stock {p.stock}</option>)}</select></label>
       {selected&&<div className="inventory-lot-status">{isActive?<span className="pill success"><ShieldCheck size={14}/> FEFO activo</span>:<span className="pill warning"><AlertTriangle size={14}/> Pendiente de conciliación</span>}<small>Stock actual: {selected.stock} · Lotes apertura: {openingQty} · Existencia en lotes: {remaining}</small></div>}
     </div>

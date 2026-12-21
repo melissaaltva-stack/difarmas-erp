@@ -4864,6 +4864,67 @@ test('mobile product editor uses intrinsic rows without blank vertical gaps',asy
 
 
 
+
+test('Farmi appearance optional descriptions across pages and windows',async({page})=>{
+ const backend=await setup(page);backend.release();
+ await page.setViewportSize({width:1440,height:900});
+ await openPos(page);
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const app=page.locator('.app');
+ const setting=page.getByRole('checkbox',{name:'Mostrar descripciones de páginas y ventanas',exact:true});
+ const config=async()=>{
+  await page.locator('.sidebar').getByRole('button',{name:'Configuración',exact:true}).click();
+  const nav=page.getByRole('navigation',{name:'Secciones de configuración',exact:true});
+  await nav.getByRole('button',{name:'Apariencia',exact:true}).click();
+  await expect(setting).toBeVisible();
+  return nav;
+ };
+ const register=async(show,checkError=false)=>{
+  const input=page.getByRole('combobox',{name:'Cliente',exact:true});
+  await input.fill('Cliente de prueba');
+  await page.locator('.customer-create-option:visible').click();
+  const modal=page.getByRole('dialog',{name:'Registrar cliente desde el punto de venta',exact:true});
+  await expect(modal.getByRole('heading',{name:'Nuevo cliente',exact:true})).toBeVisible();
+  const description=modal.locator('[data-farmi-description]').filter({hasText:'Regístralo sin salir del punto de venta'});
+  await expect(description).toHaveCount(1);
+  if(show)await expect(description).toBeVisible();else await expect(description).toBeHidden();
+  const name=modal.getByLabel('Nombre completo / Razón social *',{exact:true});
+  await expect(name).toBeVisible();
+  await expect(modal.getByRole('button',{name:'Guardar y seleccionar',exact:true})).toBeVisible();
+  if(checkError){
+   await name.fill('');
+   await modal.getByRole('button',{name:'Guardar y seleccionar',exact:true}).click();
+   await expect(modal.getByRole('alert')).toHaveText('Escribe el nombre del cliente o razón social.');
+  }
+  await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
+ };
+ await expect(app).toHaveAttribute('data-show-descriptions','false');
+ await register(false,true);
+ const nav=await config();await expect(setting).not.toBeChecked();await setting.check();
+ await expect(app).toHaveAttribute('data-show-descriptions','true');
+ await nav.getByRole('button',{name:'Datos de empresa',exact:true}).click();
+ const companyDescription=page.getByText('Estos datos se mostrarán en los documentos que utilicen la plantilla.',{exact:true});
+ const fiscal=page.getByText('Registra los datos de la autorización para control interno de numeración. FARMI no acredita su validez ante el SAR ni emite documentos fiscales oficiales en esta versión.',{exact:true});
+ await expect(companyDescription).toBeVisible();await expect(fiscal).toBeVisible();
+ await visualNavigate(page,'Compras','Lista de compras','Lista de compras',false);
+ const purchaseDescription=page.getByText('Busca y filtra los registros sin cargar todo el historial en pantalla.',{exact:true});
+ await expect(purchaseDescription).toBeVisible();
+ await page.getByRole('button',{name:'Ir a pestaña Ventas / POS',exact:true}).click();
+ await register(true);
+ // The appearance choice is restored after loading the app again.
+ await page.reload();await expect(app).toHaveAttribute('data-show-descriptions','true');
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const restoredNav=await config();await expect(setting).toBeChecked();
+ await setting.uncheck();await expect(app).toHaveAttribute('data-show-descriptions','false');
+ await restoredNav.getByRole('button',{name:'Datos de empresa',exact:true}).click();
+ await expect(companyDescription).toBeHidden();await expect(fiscal).toBeVisible();
+ await visualNavigate(page,'Compras','Lista de compras','Lista de compras',false);
+ await expect(purchaseDescription).toHaveCount(1);await expect(purchaseDescription).toBeHidden();
+ await page.locator('.sidebar').getByRole('button',{name:'Ventas / POS',exact:true}).click();
+ await register(false);
+ expect(backend.commits()).toBe(0);
+});
+
 test('POS customer registration keeps notifications behind the modal',async({page})=>{
  const backend=await setup(page,{fixture:{...empty,settings:{...printSettings,floatingAlertPreferences:{warning:false,info:false}},products:[{...product,stock:0}]}});
  backend.release();
@@ -4885,7 +4946,8 @@ test('POS customer registration keeps notifications behind the modal',async({pag
  await expect(preview).toHaveCount(0);
  await expect(modal).toBeVisible();
  await expect(modal.getByRole('heading',{name:'Nuevo cliente',exact:true})).toBeVisible();
- await expect(modal.locator('.modal-head p')).toHaveCount(0);
+ await expect(modal.locator('.modal-head [data-farmi-description]')).toHaveCount(1);
+ await expect(modal.locator('.modal-head [data-farmi-description]')).toBeHidden();
  expect(await modal.evaluate(el=>Boolean(el.closest('.checkout')))).toBe(false);
  for(const control of [bell,badge]){
   expect(await control.evaluate(el=>{

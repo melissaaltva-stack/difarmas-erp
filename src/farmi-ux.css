@@ -100,3 +100,9 @@
  }
 }
 @media print{.farmi-nav-search-trigger,.farmi-nav-search,.farmi-quick-actions,.farmi-skip-link{display:none!important}}
+
+/* Personal appearance only: explicitly marked, supplementary UI descriptions.
+   Never hide field labels, record details, alerts, validation or print content. */
+@media screen {
+ #root .app[data-show-descriptions="false"] [data-farmi-description]:not([role="alert"]):not([role="status"]) {display:none!important}
+}

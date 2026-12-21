@@ -113,7 +113,7 @@ export function ProductExcelImport({ products, catalogs, onImport, onClose }: Pr
     <section className="modal" role="dialog" aria-modal="true" aria-labelledby="product-import-title" style={{ width: 'min(850px, calc(100vw - 28px))', maxHeight: 'calc(100vh - 28px)', overflowY: 'auto', padding: 20, display: 'grid', gap: 15 }}>
       <header style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <span style={{ width: 40, height: 40, display: 'grid', placeItems: 'center', borderRadius: 11, background: 'var(--primary-soft,rgba(37,99,235,.10))', color: 'var(--primary,#2563eb)' }}><FileSpreadsheet size={20}/></span>
-        <div style={{ flex: 1, minWidth: 0 }}><h2 id="product-import-title" style={{ margin: 0, fontSize: 18 }}>Cargar productos desde Excel</h2><p className="helper" style={{ margin: '4px 0 0' }}>Importa varios productos de una sola vez con una plantilla.</p></div>
+        <div style={{ flex: 1, minWidth: 0 }}><h2 id="product-import-title" style={{ margin: 0, fontSize: 18 }}>Cargar productos desde Excel</h2><p data-farmi-description="" className="helper" style={{ margin: '4px 0 0' }}>Importa varios productos de una sola vez con una plantilla.</p></div>
         <button type="button" className="icon-btn" aria-label="Cerrar" onClick={onClose}><X size={18}/></button>
       </header>
       <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', alignItems: 'center' }}>

@@ -1,3 +1,9 @@
+## Testing · Descripciones opcionales (21/12/2026)
+
+- Configuración > Apariencia > Mostrar descripciones de páginas y ventanas. Preferencia personal por cuenta y navegador, inicialmente desactivada; exportable e importable con las preferencias de apariencia.
+- Las descripciones de interfaz se marcan explícitamente con data-farmi-description; el selector se aplica solo a pantalla. Se conservan campos, etiquetas, cifras, avisos, errores, contexto fiscal y de seguridad, y contenido de impresión. El texto explicativo del registro rápido POS puede mostrarse al activar la preferencia; continúa oculto por defecto.
+- Validación: pruebas de normalización, persistencia por cuenta y exportación; prueba sintética de apariencia, persistencia tras recarga, página y modal POS, validación de campo y aviso fiscal. Browser smoke comprueba primero la navegación y capa de notificaciones del registro de cliente. Sin cambios de datos, lógica de negocio ni producción.
+
 ## Testing · Registro rápido de cliente desde POS (21/12/2026)
 
 - Base 51722774. Se elimina el texto explicativo de Nuevo cliente y se mueve su modal fuera del panel de cobro para que la campana y el contador de alertas queden detrás del fondo modal. Los avisos flotantes conservan su estado y capa original al cerrar el registro.

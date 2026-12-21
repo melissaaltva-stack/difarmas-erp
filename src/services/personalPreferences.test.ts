@@ -3,6 +3,19 @@ import {normalizePreferences,defaults,makeExport,parseExport,readPreferences,wri
 import {addWorkspaceTab} from './workspaceTabs';
 describe('personal workspace settings',()=>{
  it('preserves defaults and validates unsupported choices',()=>{expect(normalizePreferences(null)).toEqual(defaults);expect(normalizePreferences({pageSize:100000,tabLimit:0,chartDays:1,density:'bad',tableText:99})).toEqual(defaults);});
+ it('defaults optional descriptions to hidden and accepts only booleans',()=>{
+  expect(normalizePreferences(null).showDescriptions).toBe(false);
+  expect(normalizePreferences({showDescriptions:'true'}).showDescriptions).toBe(false);
+  expect(normalizePreferences({showDescriptions:true}).showDescriptions).toBe(true);
+ });
+ it('persists description visibility per account and in exported preferences',()=>{
+  const map=new Map<string,string>();const storage={getItem:(k:string)=>map.get(k)??null,setItem:(k:string,v:string)=>{map.set(k,v);}};
+  const shown={...defaults,showDescriptions:true};
+  expect(writePreferences('a',shown,storage)).toBe(true);
+  expect(readPreferences('a',storage).showDescriptions).toBe(true);
+  expect(readPreferences('b',storage).showDescriptions).toBe(false);
+  expect(parseExport(makeExport(shown,'sidebar','light')).preferences.showDescriptions).toBe(true);
+ });
  it('deduplicates menu ids',()=>{expect(normalizePreferences({menuOrder:['ventas','ventas','inventario',4,'<bad>']}).menuOrder).toEqual(['ventas','inventario']);});
  it('only reorders already-authorized navigation',()=>{const original=[['dashboard','Home'],['ventas','POS'],['inventario','Stock']] as const;expect(sortPersonalMenu(original,['not_authorized','inventario']).map(x=>x[0])).toEqual(['inventario','dashboard','ventas']);expect(original[0][0]).toBe('dashboard');});
  it('keeps at least one visible dashboard block',()=>{expect(normalizePreferences({dashboard:Object.fromEntries(Object.keys(defaults.dashboard).map(k=>[k,false]))}).dashboard.indicators).toBe(true);});

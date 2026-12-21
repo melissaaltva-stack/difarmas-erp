@@ -60,7 +60,7 @@ export function FarmiMobile({userId,products,customers,workspace,remoteReady,onO
   setPendingId(id);workspace.setValue(current=>({...current,drafts:[order,...current.drafts]}));
  }
  return <div className="content farmi-mobile-page">
- <div className="page-intro mobile-page-heading"><div><h2><Smartphone size={20} aria-hidden="true"/> Farmi Móvil</h2><p>Catálogo y preparación de pedidos</p></div><FarmiButton variant="secondary" type="button" className="secondary" onClick={onOpenOrders}><ShoppingCart size={16}/> Pedidos</FarmiButton></div>
+ <div className="page-intro mobile-page-heading"><div><h2><Smartphone size={20} aria-hidden="true"/> Farmi Móvil</h2><p data-farmi-description="">Catálogo y preparación de pedidos</p></div><FarmiButton variant="secondary" type="button" className="secondary" onClick={onOpenOrders}><ShoppingCart size={16}/> Pedidos</FarmiButton></div>
  <WorkspaceStatus {...workspace}/>
  <section className="card mobile-customer" aria-label="Cliente y precios">
   <div className="mobile-field mobile-customer-picker"><label htmlFor="mobile-customer-query"><UsersRound size={15} aria-hidden="true"/> Cliente</label><CustomerSearchInput id="mobile-customer-query" customers={activeCustomers} query={customer?.name??customerQuery} open={customerPickerOpen&&!waiting} disabled={waiting} onOpenChange={setCustomerPickerOpen} onQueryChange={value=>{setCustomerQuery(value);setDraft(d=>({...d,customerId:''}));}} onSelect={chooseCustomer} placeholder="Buscar cliente por nombre, código o RTN"/></div>

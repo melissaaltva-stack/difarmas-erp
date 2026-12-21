@@ -45,7 +45,7 @@ export function FarmiDoctor() {
     <section className="card farmi-doctor-hero">
       <div className="farmi-doctor-brand">
         <span className="farmi-doctor-mark"><HeartPulse size={25}/></span>
-        <div className="card-title"><div><h3>Orientación de salud</h3><p>Asistente virtual de orientación médica y bienestar</p></div></div>
+        <div className="card-title"><div><h3>Orientación de salud</h3><p data-farmi-description="">Asistente virtual de orientación médica y bienestar</p></div></div>
       </div>
       <div className="farmi-doctor-disclaimer"><ShieldCheck size={17}/><span>Farmi ofrece información general. No es un médico, no diagnostica ni sustituye una valoración profesional.</span></div>
     </section>

@@ -189,7 +189,7 @@ export function Dashboard({ quickActions=[], historicalAccess=false, products, s
           </div>}
       </article>
       <article hidden={!blocks.finance} className="card">
-        <div className="card-title"><div><h3>Resumen financiero del mes</h3><p>Movimientos registrados en el mes actual</p></div><DollarSign size={19} aria-hidden="true" /></div>
+        <div className="card-title"><div><h3>Resumen financiero del mes</h3><p data-farmi-description="">Movimientos registrados en el mes actual</p></div><DollarSign size={19} aria-hidden="true" /></div>
         <div className="finance-summary">
           <div><span>Gastos</span><strong>{money(expenseTotal)}</strong></div>
           <div><span>Utilidad bruta</span><strong>{money(grossProfit)}</strong></div>
