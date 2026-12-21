@@ -191,8 +191,8 @@ test('desktop light/dark and mobile demo navigation',async({page})=>{
  await page.setViewportSize({width:390,height:844});
  await expect(page.getByRole('button',{name:'Abrir menú',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Abrir menú',exact:true}).click();
- await page.getByRole('button',{name:'Inventario',exact:true}).click();
- await expect(page.locator('.topbar h1')).toHaveText('Inventario');
+ await openInventorySection(page,'Productos');
+ await expect(page.locator('.topbar h1')).toHaveText('Productos');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
 });
 test('authenticated simulated POS waits for confirmation before printing',async({page})=>{
@@ -853,7 +853,7 @@ test.describe('inventory loss registration',()=>{
   const lot={id:'CI-EXPIRED',productId:product.id,lotCode:'CI-EXPIRED',expiry:expired.expiry,receivedAt:'2019-01-01',supplier:'CI',unitCost:7.25,quantityReceived:5,quantityRemaining:5,sourceReference:'CI',opening:true};
   const fixture=structuredClone({...empty,products:[expired],inventoryLots:[lot],lotKardex:[],fefoProductIds:[product.id]});
   const backend=await setup(page,{fixture,persistFixture:true});
-  const openLosses=async()=>{await page.locator('.sidebar').getByRole('button',{name:'Inventario',exact:true}).click();await page.getByRole('tab',{name:/Pérdidas y bajas/}).click();};
+  const openLosses=async()=>{await openInventorySection(page,'Pérdidas y bajas');};
   try{
    await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();await openLosses();
    await page.getByRole('button',{name:'Registrar pérdida',exact:true}).click();
@@ -885,7 +885,7 @@ test.describe('inventory loss registration',()=>{
   const lot={id:'CI-SIM',productId:product.id,lotCode:'CI-SIM',expiry:expired.expiry,receivedAt:'2019-01-01',supplier:'CI',unitCost:7.25,quantityReceived:5,quantityRemaining:5,sourceReference:'CI',opening:true};
   const fixture=structuredClone({...empty,products:[expired],inventoryLots:[lot],lotKardex:[],fefoProductIds:[product.id]});
   const original=structuredClone(fixture),backend=await setup(page,{fixture,persistFixture:true});backend.release();
-  const openLosses=async()=>{await page.locator('.sidebar').getByRole('button',{name:'Inventario',exact:true}).click();await page.getByRole('tab',{name:/Pérdidas y bajas/}).click();};
+  const openLosses=async()=>{await openInventorySection(page,'Pérdidas y bajas');};
   await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();await openLosses();
   await expect(page.getByText(/Vista de Testing: permite simular la baja/)).toBeVisible();
   await page.getByRole('button',{name:'Registrar pérdida',exact:true}).click();
@@ -911,8 +911,7 @@ test.describe('inventory loss registration',()=>{
   const fixture=structuredClone({...empty,products:[...extras,target]});
   const backend=await setup(page,{fixture,persistFixture:true});backend.release();
   await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
-  await page.locator('.sidebar').getByRole('button',{name:'Inventario',exact:true}).click();
-  await page.getByRole('tab',{name:/Pérdidas y bajas/}).click();
+  await openInventorySection(page,'Pérdidas y bajas');
   await page.getByRole('button',{name:'Registrar pérdida',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'Registrar pérdida',exact:true});
   await expect(dialog.getByText(/131 productos encontrados/)).toBeVisible();
@@ -928,8 +927,7 @@ test.describe('inventory loss registration',()=>{
  test('losses page uses compact shared filters and fits desktop and mobile',async({page})=>{
   const backend=await setup(page,{fixture:structuredClone(empty)});backend.release();
   await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
-  await page.locator('.sidebar').getByRole('button',{name:'Inventario',exact:true}).click();
-  await page.getByRole('tab',{name:/Pérdidas y bajas/}).click();
+  await openInventorySection(page,'Pérdidas y bajas');
   const panel=page.getByRole('region',{name:'Pérdidas y bajas de inventario',exact:true});
   await expect(panel.getByRole('group',{name:'Filtros de pérdidas'})).toBeVisible();
   await expect(panel.getByLabel('Mes de pérdidas',{exact:true})).toBeVisible();
@@ -954,8 +952,7 @@ test.describe('inventory loss registration',()=>{
  test('read-only session cannot authorize a loss',async({page})=>{
   const backend=await setup(page,{readOnly:true,fixture:structuredClone(empty)});backend.release();
   await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
-  await page.locator('.sidebar').getByRole('button',{name:'Inventario',exact:true}).click();
-  await page.getByRole('tab',{name:/Pérdidas y bajas/}).click();
+  await openInventorySection(page,'Pérdidas y bajas');
   await expect(page.getByRole('button',{name:'Registrar pérdida',exact:true})).toBeDisabled();expect(backend.commits()).toBe(0);
  });
 });
@@ -1070,6 +1067,14 @@ const visualSubpages=[
  ['Tienda en línea',null,'Tienda en línea'],
  ...['Gastos','Ventas registradas','Compras recibidas','Historial de cobros y pagos','Movimientos de caja','Cierre de caja diario','Historial de cierres','Gestión y análisis'].map(title=>['Finanzas',title,title]),
 ];
+async function openInventorySection(page,label){
+ const mobileToggle=page.getByRole('button',{name:'Abrir menú',exact:true});
+ if(await mobileToggle.isVisible()&&!await page.locator('.app').evaluate(el=>el.classList.contains('mobile-menu-open')))await mobileToggle.click();
+ const parent=page.locator('.sidebar button[aria-controls="inventory-subnav"]');
+ if(await parent.getAttribute('aria-expanded')!=='true')await parent.click();
+ await page.locator('#inventory-subnav').getByRole('button',{name:label,exact:true}).click();
+ await expect(page.locator('.topbar h1')).toHaveText(label);
+}
 async function visualNavigate(page, parent, child, expected, mobile){
  const started=Date.now();
  await expect(page.locator('.main')).toBeVisible();
@@ -1096,7 +1101,8 @@ async function visualNavigate(page, parent, child, expected, mobile){
  const mobileToggle=page.getByRole('button',{name:'Abrir menú',exact:true});
  if((mobile||await mobileToggle.isVisible())&&!(await page.locator('.app').evaluate(el=>el.classList.contains('mobile-menu-open'))))await mobileToggle.click();
  const nav=page.locator('.sidebar');
- const groupIds={'Facturación':'billing-subnav','Clientes':'customers-subnav','Compras':'purchases-subnav','Finanzas':'finance-subnav','Asistentes IA':'ai-subnav'};
+ if(parent==='Inventario'){child=child||'Productos';expected=child;}
+ const groupIds={'Inventario':'inventory-subnav','Facturación':'billing-subnav','Clientes':'customers-subnav','Compras':'purchases-subnav','Finanzas':'finance-subnav','Asistentes IA':'ai-subnav'};
  const parentButton=child?nav.locator('button[aria-controls="'+groupIds[parent]+'"]'):nav.getByRole('button',{name:parent,exact:true});
  if(child){
   if(await parentButton.getAttribute('aria-expanded')!=='true')await parentButton.click();
@@ -1331,8 +1337,8 @@ for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name
    }
    if(i===6){
     if(mode.dark){
-     const colors=await page.locator('.inventory-tab:visible').evaluateAll(nodes=>nodes.map(el=>({bg:getComputedStyle(el).backgroundColor,fg:getComputedStyle(el.querySelector('strong')).color})));
-     expect(colors.every(x=>x.bg!=='rgb(255, 255, 255)'&&x.bg!=='rgba(0, 0, 0, 0)'&&x.fg==='rgb(226, 236, 231)')).toBeTruthy();
+     await expect(page.locator('.inventory-page .inventory-tabs-bar')).toHaveCount(0);
+     await expect(page.locator('.sidebar button[aria-controls="inventory-subnav"]')).toHaveClass(/active/);
     }
     await page.getByRole('button',{name:'Nuevo producto',exact:true}).click();
     await expect(page.locator('.product-edit-modal')).toBeVisible();
@@ -1490,7 +1496,7 @@ test('inventory product actions never cover expiry and FEFO tables stay within t
   await page.locator('.product-edit-modal').getByRole('button',{name:'Cancelar',exact:true}).click();
  }
  for(const [view,selector] of [['lots','.inventory-lot-table'],['kardex','.inventory-kardex-table']]){
-  await page.locator('#inventory-section-select').selectOption(view);
+  await openInventorySection(page,view==='lots'?'Lotes':'Kardex FEFO');
   const table=page.locator(selector);
   await expect(table.locator('tbody tr')).toHaveCount(1);
   await expect(table.getByText('LOTE-LARGO-AUDITORIA-2026-123456789',{exact:true})).toBeVisible();
@@ -1517,7 +1523,7 @@ test.describe('inventory movement history',()=>{
   await page.goto('/');
   await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
   await visualNavigate(page,'Inventario',null,'Inventario',false);
-  await page.getByRole('tab',{name:/Historial de movimientos/}).click();
+  await openInventorySection(page,'Historial de movimientos');
   const history=page.getByRole('region',{name:'Historial de movimientos',exact:true});
   const search=page.getByRole('textbox',{name:'Buscar movimientos',exact:true});
   const rows=history.locator('tbody tr');
@@ -1654,7 +1660,7 @@ test('sales priorities appear in four selling modules and exclude unsafe invento
   expect(backend.commits()).toBe(0);
  }
  await visualNavigate(page,'Inventario',null,'Inventario',false);
- await page.getByRole('tab',{name:/Impulso de ventas/}).click();
+ await openInventorySection(page,'Impulso de ventas');
  await expect(page.getByRole('heading',{name:'Impulso de ventas'})).toBeVisible();
  await page.getByRole('button',{name:'Configurar prioridad de '+priority.name}).click();
  await page.getByRole('tab',{name:'Promociones',exact:true}).click();
@@ -2926,8 +2932,7 @@ test('physical inventory count has aligned inputs, filterable metrics and no sto
  const backend=await setup(page);
  await page.goto('/');
  await expect(page.locator('.topbar')).toBeVisible();
- await page.getByRole('button',{name:'Inventario',exact:true}).click();
- await page.getByRole('tab',{name:/Inventario físico/}).click();
+ await openInventorySection(page,'Inventario físico');
  const panel=page.locator('.physical-count-page');
  await expect(panel.getByRole('heading',{name:'Inventario físico inteligente',exact:true})).toBeVisible();
  const scan=panel.getByPlaceholder('Escanea o escribe el código');
@@ -3140,7 +3145,7 @@ test('compact inventory loads photos only in product views without changing stor
  await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
  await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  expect(backend.imageReads).toHaveLength(0);
- await page.getByRole('button',{name:'Inventario',exact:true}).click();
+ await openInventorySection(page,'Productos');
  await expect.poll(()=>backend.imageReads.length).toBeGreaterThan(0);
  const photo=page.locator('.inventory-product-row .product-cell img').first();
  await expect(photo).toHaveAttribute('src',/^data:image\/gif;base64,/);
@@ -3207,7 +3212,7 @@ test('movement history fetches all pages for Excel independently of the visible 
  const backend=await setup(page,{fixture:{...empty,inventoryMovements:movements}});backend.release();
  await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  await visualNavigate(page,'Inventario',null,'Inventario',false);
- await page.getByRole('tab',{name:/Historial de movimientos/}).click();
+ await openInventorySection(page,'Historial de movimientos');
  const history=page.getByRole('region',{name:'Historial de movimientos',exact:true});
  for(const position of ['superior','inferior'])await expect(history.getByRole('navigation',{name:'Paginación '+position,exact:true}).getByText('Mostrando 1–25 de 61',{exact:true})).toBeVisible();
  await history.getByRole('navigation',{name:'Paginación inferior',exact:true}).getByRole('button',{name:'Siguiente',exact:true}).click();
@@ -3549,7 +3554,7 @@ test.describe('performance comparison isolated browser',()=>{
   const backend=await backendFor(page);
   await page.goto('/');await synced(page);
   const start=performance.now();
-  await page.getByRole('button',{name:'Inventario',exact:true}).click();
+  await openInventorySection(page,'Productos');
   await expect(page.getByRole('button',{name:'Editar '+product.name,exact:true})).toBeVisible();
   const navigationMs=Math.round(performance.now()-start);
   await page.getByRole('button',{name:'Editar '+product.name,exact:true}).click();
@@ -4553,11 +4558,11 @@ test('physical product locations persist and appear in inventory and POS without
  await expect.poll(backend.commits).toBe(1);
  expect(backend.patches[0].products.find(p=>p.id===1)).toMatchObject({stock:5,physicalLocations:[{container:'Estante 03',level:'02',compartment:'B'}]});
  expect(backend.patches[0].inventoryMovements??[]).toEqual([]);
- await page.getByRole('tab',{name:/Ubicaciones/}).click();
+ await openInventorySection(page,'Ubicaciones');
  const section=page.getByRole('region',{name:'Ubicaciones físicas de inventario'});
  await expect(section.getByText('Estante 03',{exact:true})).toBeVisible();
  await expect(section.getByText(product.name,{exact:false})).toHaveCount(0);
- await page.getByRole('tab',{name:/Sección de inventario/}).click();
+ await openInventorySection(page,'Productos');
  await page.getByLabel('Seleccionar todos los productos visibles').check();
  await page.getByRole('button',{name:'Asignar ubicación (2)',exact:true}).click();
  const batch=page.getByRole('dialog',{name:'Asignar ubicación',exact:true});
@@ -4634,7 +4639,7 @@ test('physical locations lists only containers and registers them separately',as
  const fixture={...empty,products:[{...product,physicalLocations:[{container:'Estante 03',level:'2',compartment:'B'}]},{...product,id:2,code:'AUDIT-002',name:'Segundo producto'}],settings:{...printSettings,physicalContainers:['Estante 03','Vitrina 01']}};
  const backend=await setup(page,{fixture});backend.release();await openPos(page);
  await visualNavigate(page,'Inventario',null,'Inventario',false);
- await page.getByRole('tab',{name:/Ubicaciones/}).click();
+ await openInventorySection(page,'Ubicaciones');
  const section=page.getByRole('region',{name:'Ubicaciones físicas de inventario'});
  await expect(section.locator('tbody tr')).toHaveCount(2);
  await expect(section.locator('tbody')).toContainText('Estante 03');
@@ -4697,7 +4702,7 @@ test('default inventory filters are compact above the search and preserve filter
  const search=page.getByPlaceholder('Buscar por código, producto, categoría...');
  await expect(filters).toBeVisible();await expect(search).toBeVisible();
  const sizes=await filters.evaluate(el=>({bottom:el.getBoundingClientRect().bottom,width:el.clientWidth,scrollWidth:el.scrollWidth,heights:[...el.querySelectorAll('select')].map(e=>e.getBoundingClientRect().height),icons:el.querySelectorAll('.farmi-default-filter-label svg').length}));
- expect(sizes.icons).toBe(2);expect(sizes.heights[0]).toBe(sizes.heights[1]);expect(sizes.scrollWidth).toBeLessThanOrEqual(sizes.width+1);
+ expect(sizes.icons).toBe(1);expect(sizes.heights).toHaveLength(1);expect(sizes.heights[0]).toBeGreaterThanOrEqual(34);expect(sizes.scrollWidth).toBeLessThanOrEqual(sizes.width+1);
  expect((await search.boundingBox()).y).toBeGreaterThan(sizes.bottom);
  await filters.getByLabel('Contenedor de inventario').selectOption('Estante 03');
  await expect(page.locator('.inventory-products-table tbody tr')).toHaveCount(1);
@@ -5031,17 +5036,50 @@ test('Weekly dashboard keeps returns below zero and shows the chosen day without
  expect(backend.commits()).toBe(0);
 });
 
-test('Inventory shortcuts share rows and export actions fit the heading',async({page})=>{
+test('Inventory workspaces keep independent tabs and filters on desktop and mobile',async({page})=>{
+ test.setTimeout(90000);
+ const backend=await setup(page);backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const subnav=page.locator('#inventory-subnav');
+ const labels=['Productos','Lotes','Kardex FEFO','Control de vencimientos','Historial de movimientos','Traslados','Configuración de catálogos','Impulso de ventas','Inventario físico',...(process.env.VITE_FARMI_INVENTORY_LOSSES==='true'?['Pérdidas y bajas']:[]),'Ubicaciones'];
+ const tabs=page.getByRole('navigation',{name:'Módulos abiertos'});
+ for(const width of [1440,390]){
+  await page.setViewportSize({width,height:844});
+  await openInventorySection(page,'Productos');
+  await expect(subnav.locator('button')).toHaveText(labels);
+  const search=page.getByRole('textbox',{name:'Buscar en inventario',exact:true});
+  await search.fill('AUDIT-001');
+  for(const name of labels.slice(1)){
+   await openInventorySection(page,name);
+   const visible=page.locator('.farmi-module-panel[data-workspace-inactive="false"] .inventory-page');
+   await expect(visible).toHaveCount(1);
+   await expect(visible.getByRole('button',{name:'Nuevo producto',exact:true})).toHaveCount(0);
+   await expect(tabs.getByRole('button',{name:'Ir a pestaña '+name,exact:true})).toHaveAttribute('aria-current','page');
+   await tabs.getByRole('button',{name:'Ir a pestaña Productos',exact:true}).click();
+   await expect(search).toHaveValue('AUDIT-001');
+   await tabs.getByRole('button',{name:'Cerrar pestaña '+name,exact:true}).click();
+   await expect(tabs.getByRole('button',{name:'Ir a pestaña '+name,exact:true})).toHaveCount(0);
+  }
+  await openInventorySection(page,'Lotes');await openInventorySection(page,'Kardex FEFO');
+  await openInventorySection(page,'Lotes');
+  await expect(tabs.locator('.farmi-workspace-select')).toHaveCount(3);
+  await tabs.getByRole('button',{name:'Cerrar pestaña Lotes',exact:true}).click();
+  await expect(page.locator('.topbar h1')).toHaveText('Kardex FEFO');
+  await tabs.getByRole('button',{name:'Cerrar pestaña Kardex FEFO',exact:true}).click();
+  await expect(search).toHaveValue('AUDIT-001');
+ }
+ expect(backend.commits()).toBe(0);
+});
+
+test('Inventory workspaces remove the internal selector and export actions fit the heading',async({page})=>{
  const backend=await setup(page);backend.release();
  await page.goto('/');
  await visualNavigate(page,'Inventario',null,'Inventario',false);
  for(const width of [1440,1280,768,390,320]){
   await page.setViewportSize({width,height:844});
-  const rects=await page.locator('.inventory-tabs-bar .inventory-tab').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
-  const losses=process.env.VITE_FARMI_INVENTORY_LOSSES==='true';
-  await expect(page.getByRole('tab',{name:/Pérdidas y bajas/})).toHaveCount(losses?1:0);
-  expect(rects).toHaveLength(losses?9:8);
-  expect(rects.every(rect=>rect.right<=width+1&&Math.abs(rect.height-rects[0].height)<1)).toBe(true);
+  await expect(page.locator('.inventory-page .inventory-tabs-bar,#inventory-section-select')).toHaveCount(0);
+  await expect(page.locator('.inventory-products-table')).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+4);
   if(width>=768){
    const title=await page.locator('.inventory-list-heading-copy').boundingBox();
    const actions=await page.locator('.inventory-list-heading .list-export-actions').boundingBox();
@@ -5146,8 +5184,8 @@ test('Farmi UX navigation searches authorized modules and preserves workspace na
  const quick=page.getByRole('region',{name:'Accesos rápidos del Dashboard'});
  await expect(quick.getByRole('button',{name:'Abrir Inventario',exact:true})).toBeVisible();
  await quick.getByRole('button',{name:'Abrir Inventario',exact:true}).click();
- await expect(page.locator('.topbar h1')).toHaveText('Inventario');
- await expect(page.locator('.sidebar').getByRole('button',{name:'Inventario',exact:true})).toHaveAttribute('aria-current','page');
+ await expect(page.locator('.topbar h1')).toHaveText('Productos');
+ await expect(page.locator('.sidebar').getByRole('button',{name:'Inventario',exact:true})).toHaveClass(/active/);
  await page.keyboard.press('Control+k');
  const dialog=page.getByRole('dialog',{name:'Buscar módulo',exact:true});
  await expect(dialog).toBeVisible();
@@ -5158,7 +5196,7 @@ test('Farmi UX navigation searches authorized modules and preserves workspace na
  await search.press('Enter');
  await expect(dialog).not.toBeVisible();
  await expect(page.locator('.topbar h1')).toHaveText('Facturación estándar');
- await expect(page.getByRole('button',{name:'Ir a pestaña Inventario',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Ir a pestaña Productos',exact:true})).toBeVisible();
  await page.getByRole('switch').click();await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
  await page.setViewportSize({width:390,height:844});
  const trigger=page.getByRole('button',{name:'Buscar módulo',exact:true});

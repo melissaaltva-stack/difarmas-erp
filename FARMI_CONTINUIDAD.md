@@ -1,3 +1,9 @@
+## Testing · Inventario por secciones (21 de diciembre de 2026)
+
+- El menú Inventario abre Productos, Lotes, Kardex FEFO y las demás secciones en pestañas independientes. Se respeta el límite personal, los permisos de Inventario y la habilitación de pérdidas. Los accesos generales abren Productos.
+- Se retiran los accesos superiores y el selector Vista. Cada pestaña mantiene sus propios filtros mientras está abierta. Sin cambios de datos ni de producción.
+- Pruebas en Browser smoke de navegación, filtros, cierre, reapertura y límites, en escritorio y móvil. Revisar el resultado de la ejecución asociada al commit.
+
 ## Testing · Diseño uniforme de Farmi (21 de diciembre de 2026)
 
 - Base f77cbdad. Se comparten estilos de pantalla para formularios, filtros, búsquedas, paginación y tablas. Se migraron acciones de registros, búsquedas de inventario y compras, tablas de recepción, precios y devoluciones. Se mantienen los controles especializados de caja y la impresión.

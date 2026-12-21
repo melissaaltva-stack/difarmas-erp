@@ -13,3 +13,10 @@ describe('internal Farmi workspaces',()=>{
  it('preserves the Dashboard when closing an inactive last tab',()=>{expect(removeWorkspaceTab(['ventas'],'dashboard','ventas','dashboard')).toEqual({tabs:[],active:'dashboard'});});
  it('keeps the final authorized module if Dashboard is not permitted',()=>{expect(removeWorkspaceTab(['rrhh'],'rrhh','rrhh')).toEqual({tabs:['rrhh'],active:'rrhh'});});
 });
+
+it('retains distinct inventory workspaces under the existing module limit',()=>{
+ const tabs=['inventario','inventario_lots','inventario_kardex'] as const;
+ expect(addWorkspaceTab([...tabs],'inventario_lots',3)).toEqual(tabs);
+ expect(addWorkspaceTab([...tabs],'inventario_locations',3)).toBeNull();
+ expect(removeWorkspaceTab([...tabs],'inventario_lots','inventario_lots')).toEqual({tabs:['inventario','inventario_kardex'],active:'inventario_kardex'});
+});
