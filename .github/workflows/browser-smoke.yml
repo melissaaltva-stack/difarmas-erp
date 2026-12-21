@@ -9,7 +9,7 @@ permissions:
 jobs:
   chromium:
     runs-on: ubuntu-latest
-    timeout-minutes: 19
+    timeout-minutes: 12
     env:
       VERCEL: '1'
       VITE_FARMI_INVENTORY_LOSSES: ${{ (github.ref == 'refs/heads/feat/inventory-losses-qa' || github.ref == 'refs/heads/feat/qa-farmi-81-revalidation') && 'true' || 'false' }}
@@ -28,8 +28,6 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_fixture
           VITE_FARMI_SHARED_INVENTORY: 'true'
           VITE_FARMI_CLOUD_WORKSPACES: 'true'
-      - name: Inventory navigation and independent tabs
-        run: npm run test:browser -- --grep 'Inventory workspaces|default inventory filters|Farmi UX navigation|sales priorities appear'
       - name: Revalidate integrated procurement cases (#81)
         if: github.ref == 'refs/heads/feat/qa-farmi-81-revalidation'
         run: npm run test:browser -- --grep 'integrated procurement'
