@@ -13,9 +13,9 @@ export function parseFiscalHistory(value:unknown):FiscalHistoryRow[]{
   return {id:row.id,issuer_rtn:row.issuer_rtn,cai:row.cai,series:row.series,range_start:row.range_start,range_end:row.range_end,recorded_day:row.recorded_day,expiry:row.expiry,status:'unverified',recorded_by:row.recorded_by};
  });
 }
-export async function listFiscalHistory(offset:number):Promise<FiscalHistoryRow[]>{
+export async function listFiscalHistory(offset:number,limit=25):Promise<FiscalHistoryRow[]>{
  if(!fiscalRegistryEnabled())throw new Error('Registro fiscal no habilitado.');
- const {data,error}=await requireSupabase().rpc('farmi_fiscal_list_unverified',{p_limit:25,p_offset:offset});
+ const {data,error}=await requireSupabase().rpc('farmi_fiscal_list_unverified',{p_limit:limit,p_offset:offset});
  if(error)throw new Error('No se pudo consultar el registro fiscal. Verifica permisos y disponibilidad del entorno.');
  return parseFiscalHistory(data);
 }

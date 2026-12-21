@@ -6170,3 +6170,45 @@ test('Farmi design responsive shared controls - navigation, POS and customer geo
  }
  expect(backend.commits()).toBe(0);
 });
+
+test('shared pager navigates long lists, returns to results and keeps filters between modules',async({page})=>{
+ test.setTimeout(90000);
+ const customers=Array.from({length:103},(_,i)=>({id:100+i,name:'Persona '+String(i+1).padStart(3,'0'),phone:'00000000',creditLimit:0,active:true,notes:''}));
+ const backend=await setup(page,{fixture:{...empty,customers}});backend.release();
+ await page.goto('/');
+ await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,'Clientes','Registros de clientes','Clientes',false);
+ const list=page.locator('.customers-page:visible');
+ const top=list.getByRole('navigation',{name:'Paginación superior'});
+ const bottom=list.getByRole('navigation',{name:'Paginación inferior'});
+ await list.getByPlaceholder('Buscar por código, nombre, RTN, teléfono o correo...').fill('Persona');
+ for(const width of [1366,768,360,320]){
+  await page.setViewportSize({width,height:800});
+  await expect(top).toContainText('Página 1 de 5');
+  await bottom.getByRole('button',{name:'Siguiente',exact:true}).click();
+  await expect(top).toContainText('26–50 de 103');
+  await expect(top).toBeInViewport();
+  await expect(top).toBeFocused();
+  expect(await top.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
+  const arrows=await top.getByRole('button').evaluateAll(buttons=>buttons.map(b=>b.getBoundingClientRect().top));
+  expect(arrows).toHaveLength(4);
+  expect(Math.max(...arrows)-Math.min(...arrows)).toBeLessThanOrEqual(1);
+  await page.screenshot({path:test.info().outputPath('pagina-'+width+'.png')});
+  await top.getByRole('button',{name:'Última página'}).click();
+  await expect(bottom).toContainText('101–103 de 103');
+  await expect(list.locator('tbody tr:visible')).toHaveCount(3);
+  await expect(bottom.getByRole('button',{name:'Siguiente'})).toBeDisabled();
+  await bottom.getByRole('button',{name:'Primera página'}).click();
+  await expect(top).toContainText('1–25 de 103');
+ }
+ await page.setViewportSize({width:1366,height:800});
+ await top.getByRole('button',{name:'Siguiente'}).click();
+ await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+ await page.locator('.sidebar').getByRole('button',{name:'Inventario',exact:true}).click();
+ await expect(page.locator('.topbar h1')).toHaveText('Inventario');
+ await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBe(0);
+ await visualNavigate(page,'Clientes','Registros de clientes','Clientes',false);
+ await expect(top).toContainText('Página 2 de 5');
+ await expect(list.getByPlaceholder('Buscar por código, nombre, RTN, teléfono o correo...')).toHaveValue('Persona');
+ expect(backend.commits()).toBe(0);
+});

@@ -719,3 +719,54 @@
   #root .app .pos-missing-dialog .pos-missing-form label {text-align:start!important;align-items:stretch!important}
  }
 }
+
+/* Pager layout follows its panel width, including side panels and dialogs. */
+@layer farmi-design-system {
+ @media screen {
+  #root .app nav.farmi-list-pagination[data-pagination-position] {
+    container-type:inline-size;
+    box-sizing:border-box;width:100%;min-width:0;
+    scroll-margin-block-start:var(--farmi-space-3);
+    padding:var(--farmi-space-2)!important;
+    font-variant-numeric:var(--farmi-numbers);
+  }
+  #root .app .farmi-list-pagination .pager-summary {
+    min-width:0;overflow-wrap:anywhere;line-height:var(--farmi-leading-body);
+  }
+  #root .app .farmi-list-pagination .pager-controls {
+    display:flex;align-items:center;justify-content:center;
+    max-width:100%;flex-wrap:nowrap!important;min-width:0;gap:var(--farmi-space-1)!important;
+  }
+  #root .app .pager-controls [aria-current=page] {
+    text-align:center;padding-inline:var(--farmi-space-2);
+    line-height:var(--farmi-leading-tight);min-width:0;overflow-wrap:anywhere;
+  }
+  #root .app .pager-controls button.farmi-button[data-farmi-button] {
+    margin:0!important;flex:none;min-width:var(--farmi-page-control-height);
+    padding-inline:var(--farmi-space-2)!important;
+  }
+  #root .app .pager-controls button[aria-label="Siguiente"] {flex-direction:row-reverse}
+  #root .app .pager-controls button.farmi-button.pager-edge[data-farmi-button] {
+    padding:0!important;width:var(--farmi-page-control-height);
+  }
+  @container (max-width:580px) {
+    #root .app .pager-controls button.pager-step span {display:none}
+    #root .app .pager-controls button.farmi-button.pager-step[data-farmi-button] {
+      padding:0!important;width:var(--farmi-page-control-height);
+    }
+  }
+  @container (max-width:380px) {
+    #root .app .farmi-list-pagination .pager-summary {flex-basis:100%;text-align:center}
+    #root .app .farmi-list-pagination .pager-controls {width:100%;justify-content:space-between!important}
+    #root .app .pager-controls [aria-current=page] {padding:0}
+  }
+  @container (max-width:330px) {
+    #root .app .pager-controls:has(.pager-edge) .pager-prefix {display:block;font-size:var(--farmi-ui-meta)}
+  }
+  @container (max-width:278px) {
+    #root .app .farmi-list-pagination .pager-controls {flex-wrap:wrap!important;justify-content:center!important}
+    #root .app .pager-controls [aria-current=page] {order:-1;flex-basis:100%}
+  }
+
+ }
+}

@@ -5,7 +5,7 @@ import {FloatingAlerts,useFloatingAlerts} from './components/FloatingAlerts';
 import {sessionDisplayName} from './services/sessionDisplayName';
 import {hasAdminAssistantScope} from './services/adminAssistantService';
 const CompanySummary=lazy(()=>import('./components/CompanySummary').then(m=>({default:m.CompanySummary})));
-import { Activity as ReactActivity, lazy, Suspense, startTransition, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity as ReactActivity, lazy, Suspense, startTransition, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
 import {addWorkspaceTab,removeWorkspaceTab,canonicalWorkspace} from './services/workspaceTabs';
 import {PersonalPreferencesProvider} from './components/PersonalPreferences';
 import {normalizePreferences,readPreferences,writePreferences,sortPersonalMenu,type PersonalPreferences} from './services/personalPreferences';
@@ -339,6 +339,18 @@ function ActiveApp({ userId, userEmail, userMetadata={}, userAppMetadata, signOu
   const goToFinanceSection=(target:typeof financeSection)=>{const module:Module=target==='cobrar'?'cuentas_cobrar':target==='pagar'?'cuentas_pagar':'finanzas';if(!canOpenWorkspace(module))return;if(module==='finanzas')setFinanceSection(target);startTransition(()=>setActive(module));setFinanceExpanded(true);setMobileMenuOpen(false);};
   const [purchaseSectionRequest,setPurchaseSectionRequest]=useState(0);
   const [purchaseRequestedSection,setPurchaseRequestedSection]=useState<'compras'|'proveedores'|'nueva-compra'|'lista-compras'>('compras');
+  // Only reset document scroll when the displayed route changes. Keep list
+  // state, filters and drafts in the mounted workspace intact.
+  const routeKey=active==='finanzas'?active+'/'+financeSection:
+    active==='compras'?active+'/'+purchaseRequestedSection:active;
+  const previousRoute=useRef(routeKey);
+  useLayoutEffect(()=>{
+    if(previousRoute.current===routeKey)return;
+    previousRoute.current=routeKey;
+    window.scrollTo({top:0,behavior:'instant'});
+    const main=document.getElementById('farmi-current-page');
+    if(main)main.scrollTop=0;
+  },[routeKey]);
   const goToPurchaseSection=(target:'nueva-compra'|'lista-compras')=>{if(!canOpenWorkspace('compras'))return;setPurchaseRequestedSection(target);setPurchaseSectionRequest(n=>n+1);startTransition(()=>setActive('compras'));setPurchasesExpanded(true);setMobileMenuOpen(false);window.setTimeout(()=>document.getElementById(target==='nueva-compra'?'purchase-order':'purchases-panel')?.scrollIntoView({behavior:'smooth',block:'start'}),180);};
 
   const canCheckRotation=canSee('compras')||(canSee('inventario')&&(canSee('ventas')||canSee('facturacion_estandar')));
