@@ -938,7 +938,7 @@ test.describe('inventory loss registration',()=>{
   const metrics=await panel.locator('.losses-metrics').boundingBox();
   expect(metrics.height).toBeLessThan(90);
   const search=await panel.getByLabel('Buscar pérdidas',{exact:true}).boundingBox();
-  const pdf=await panel.getByRole('button',{name:'PDF',exact:true}).boundingBox();
+  const pdf=await panel.getByRole('button',{name:'Descargar PDF',exact:true}).boundingBox();
   expect(Math.abs(search.y-pdf.y)).toBeLessThan(25);
   await panel.getByLabel('Limpiar filtros',{exact:true}).click();
   await expect(panel.getByLabel('Mes de pérdidas',{exact:true})).toHaveValue('');
@@ -3037,7 +3037,7 @@ test('simple intelligent purchasing supports bulk selection, optional settings a
  await expect(modal).toBeVisible();await expect(planner).toBeVisible();await expect(planner.getByLabel('Historial de ventas')).toHaveCount(0);
  await expect(modal.getByRole('button',{name:'Simulación histórica · Pruebas',exact:true})).toHaveCount(0);
  await expect(modal.getByRole('button',{name:'Plan de compras',exact:true})).toHaveCount(0);
- await expect(planner.getByRole('button',{name:'PDF',exact:true})).toHaveCount(0);
+ await expect(planner.getByRole('button',{name:'Descargar PDF',exact:true})).toHaveCount(0);
  await planner.getByRole('checkbox',{name:'Seleccionar página',exact:true}).check();
  await expect(planner.getByRole('checkbox',{name:'Seleccionar Agotado popular',exact:true})).toBeChecked();
  await planner.getByRole('checkbox',{name:'Seleccionar página',exact:true}).uncheck();
@@ -3213,7 +3213,8 @@ test('movement history fetches all pages for Excel independently of the visible 
  await history.getByRole('navigation',{name:'Paginación inferior',exact:true}).getByRole('button',{name:'Siguiente',exact:true}).click();
  for(const position of ['superior','inferior'])await expect(history.getByRole('navigation',{name:'Paginación '+position,exact:true}).getByText('Mostrando 26–50 de 61',{exact:true})).toBeVisible();
  const downloadPromise=page.waitForEvent('download');
- await history.getByRole('button',{name:'Excel',exact:true}).click();
+ await history.getByRole('button',{name:'Más formatos de descarga',exact:true}).click();
+ await history.getByRole('menuitem',{name:'Excel'}).click();
  const download=await downloadPromise;
  const stream=await download.createReadStream();
  let text='';for await(const chunk of stream)text+=chunk.toString();
@@ -3382,12 +3383,12 @@ test.describe('selective opt-in synthetic browser',()=>{
    await page.getByLabel('Tipo de reporte').selectOption('compras');
    await page.getByLabel('Desde',{exact:true}).fill('2026-12-01');
    await page.getByLabel('Hasta',{exact:true}).fill('2026-12-01');
-   await expect(page.getByRole('button',{name:/Descargar reporte/})).toBeDisabled();
+   await expect(page.getByRole('button',{name:/Descargar PDF/})).toBeDisabled();
    await expect.poll(()=>backend.reportReads.some(r=>r.p_from==='2026-12-01'&&r.p_to==='2026-12-01')).toBe(true);
    await expect(page.getByRole('cell',{name:'Compra del período',exact:true})).toBeVisible();
    await expect(page.getByRole('cell',{name:'Compra posterior',exact:true})).toHaveCount(0);
    await expect(page.getByRole('cell',{name:'Compra anterior',exact:true})).toHaveCount(0);
-   await expect(page.getByRole('button',{name:/Descargar reporte/})).toBeEnabled();
+   await expect(page.getByRole('button',{name:/Descargar PDF/})).toBeEnabled();
    expect(backend.commits()).toBe(0);
   }finally{backend.releasePage();}
  });
@@ -4442,7 +4443,7 @@ test('Finance receivables opens complete customer ledger and aligned shared cont
  await visualNavigate(page,'Finanzas','Cuentas por cobrar','Cuentas por cobrar',false);
  const module=page.locator('.farmi-receivables-page');await expect(module).toBeVisible();
  await expect(module.getByText('Saldo pendiente',{exact:true})).toBeVisible();
- await expect(module.getByRole('button',{name:'PDF',exact:true})).toBeEnabled();await expect(module.getByRole('button',{name:'Excel',exact:true})).toBeEnabled();
+ await expect(module.getByRole('button',{name:'Descargar PDF',exact:true})).toBeEnabled();await expect(module.getByRole('button',{name:'Más formatos de descarga',exact:true})).toBeEnabled();
  const search=module.getByLabel('Cliente',{exact:true});await search.fill('cliente de auditoría');
  await module.getByRole('button',{name:/Cliente de auditoría/}).click();
  await expect(module.getByRole('heading',{name:'Facturas del cliente'})).toBeVisible();
@@ -4461,7 +4462,7 @@ test('Finance payables uses the shared receivables layout and supplier payment m
  await visualNavigate(page,'Finanzas','Cuentas por pagar','Cuentas por pagar',false);
  const module=page.locator('.farmi-payables-page');await expect(module).toBeVisible();
  await expect(module.getByText('Saldo pendiente',{exact:true})).toBeVisible();
- await expect(module.getByRole('button',{name:'PDF',exact:true})).toBeEnabled();await expect(module.getByRole('button',{name:'Excel',exact:true})).toBeEnabled();
+ await expect(module.getByRole('button',{name:'Descargar PDF',exact:true})).toBeEnabled();await expect(module.getByRole('button',{name:'Más formatos de descarga',exact:true})).toBeEnabled();
  await module.getByLabel('Proveedor',{exact:true}).fill('proveedor de auditoria');
  await module.getByRole('button',{name:/Proveedor de auditoría/}).click();
  await expect(module.getByRole('heading',{name:'Facturas del proveedor'})).toBeVisible();
@@ -4529,7 +4530,7 @@ test('Finance received purchases uses shared filters, summaries, exports and pag
  await expect(module.locator('tbody tr').first()).toContainText('F-26');
  await module.getByRole('navigation',{name:'Paginación inferior',exact:true}).getByRole('button',{name:'Siguiente',exact:true}).click();await expect(module.locator('tbody tr')).toHaveCount(2);
  await module.getByLabel('Buscar compras recibidas').fill('drogueria de auditoria');await expect(module.locator('tbody tr')).toHaveCount(1);await expect(module.locator('tbody')).toContainText('F-26');
- await expect(module.getByRole('button',{name:'Excel',exact:true})).toBeEnabled();await expect(module.getByRole('button',{name:'PDF',exact:true})).toBeEnabled();
+ await expect(module.getByRole('button',{name:'Más formatos de descarga',exact:true})).toBeEnabled();await expect(module.getByRole('button',{name:'Descargar PDF',exact:true})).toBeEnabled();
  await module.getByLabel('Forma de pago',{exact:true}).selectOption('Efectivo');await expect(module.getByText('No hay compras que coincidan con los filtros.')).toBeVisible();
  await module.getByRole('button',{name:'Limpiar filtros'}).click();await expect(module.locator('tbody tr')).toHaveCount(25);
  await module.getByLabel('Desde',{exact:true}).fill('2026-12-27');await expect(module.locator('tbody tr')).toHaveCount(1);
@@ -4767,7 +4768,8 @@ test('product report catalog paginates both ends and downloads all filtered prod
  await expect(bottom).toContainText('Página 2 de 3');await expect(report.locator('.catalog-product').first()).toContainText('Catálogo 025');
  await bottom.getByRole('button',{name:'Siguiente',exact:true}).click();
  await expect(top).toContainText('Página 3 de 3');await expect(report.locator('.catalog-product')).toHaveCount(5);
- await page.getByRole('button',{name:'Descargar catálogo',exact:true}).click();
+ await page.getByRole('button',{name:'Más formatos de descarga'}).click();
+ await page.getByRole('menuitem',{name:'Opciones de descarga'}).click();
  const download=page.getByRole('dialog',{name:'Descargar catálogo',exact:true});await expect(download).toContainText('53 productos');
  await download.getByRole('button',{name:'Cancelar',exact:true}).click();
  await page.getByRole('button',{name:'Configurar catálogo',exact:true}).click();
@@ -5623,7 +5625,7 @@ async function checkPhase10Toolbar(page,selector){
  const result=await group.evaluate(el=>{
   const s=getComputedStyle(el),root=getComputedStyle(document.documentElement);
   const expectedGap=root.getPropertyValue('--farmi-action-group-gap').trim(),expectedHeight=parseFloat(root.getPropertyValue('--farmi-page-control-height')),expectedGlyph=parseFloat(root.getPropertyValue('--farmi-action-icon-size'));
-  return {gap:s.gap,expectedGap,justify:s.justifyContent,expectedHeight,expectedGlyph,buttons:[...el.querySelectorAll(':scope > button.primary,:scope > button.secondary,:scope > button.outline')].map(n=>({height:n.getBoundingClientRect().height,glyph:n.querySelector('svg')?.getBoundingClientRect().width??null}))};
+  return {gap:s.gap,expectedGap,justify:s.justifyContent,expectedHeight,expectedGlyph,buttons:[...el.querySelectorAll(':scope > button.primary,:scope > button.secondary,:scope > button.outline,:scope > .download-split > button')].map(n=>({height:n.getBoundingClientRect().height,glyph:n.querySelector('svg')?.getBoundingClientRect().width??null}))};
  });
  expect(result.gap).toBe(result.expectedGap);expect(['flex-end','flow-end','end']).toContain(result.justify);expect(result.buttons.length).toBeGreaterThan(0);
  for(const b of result.buttons){expect(b.height).toBeGreaterThanOrEqual(result.expectedHeight-1);if(b.glyph!==null)expect(b.glyph).toBeCloseTo(result.expectedGlyph,0);}
@@ -5743,7 +5745,16 @@ test('Farmi phase 6 report UX paginates viewed rows while PDF and CSV contain al
  await expect(rows).toHaveCount(8);
  await page.evaluate(()=>window.dispatchEvent(new Event('beforeprint')));await expect(rows).toHaveCount(33);
  await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));await expect(rows).toHaveCount(8);
- await toolbar.getByRole('button',{name:'Descargar reporte'}).click();
+ const toggle=toolbar.getByRole('button',{name:'Más formatos de descarga'});
+ await toggle.click();
+ await expect(toolbar.getByRole('menuitem')).toHaveCount(5);
+ await page.screenshot({path:test.info().outputPath('reporte.png')});
+ const direct=page.waitForEvent('download');
+ await toolbar.getByRole('menuitem',{name:'CSV',exact:true}).click();
+ const directCsv=await (await import('node:fs/promises')).readFile(await (await direct).path(),'utf8');
+ expect(directCsv).toContain('Cliente Núñez 00');expect(directCsv).toContain('Cliente Núñez 32');
+ await toggle.click();
+ await page.getByRole('menuitem',{name:'Opciones de descarga'}).click();
  const dialog=page.getByRole('dialog',{name:'Descargar reporte'});await expect(dialog).toContainText('33 registros');
  await dialog.getByRole('radio',{name:/CSV/}).check();const event=page.waitForEvent('download');await dialog.getByRole('button',{name:'Descargar archivo'}).click();
  const download=await event,stream=await download.createReadStream();let csv='';for await(const chunk of stream)csv+=chunk.toString();
@@ -5901,7 +5912,7 @@ async function checkUniversalButtonContract(page,context,scope=".app"){
    const pressed=button.getAttribute('aria-pressed')==='true'&&['secondary','outline'].includes(button.dataset.farmiButton);
    const glyphs=[...button.querySelectorAll(':scope > svg')].map(e=>({width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height}));
    return {label:button.getAttribute('aria-label')||button.textContent.trim(),variant:button.dataset.farmiButton,size:button.dataset.farmiButtonSize,
-    font:s.fontSize,expectedFont:s.getPropertyValue('--farmi-ui-font').trim(),radius:s.borderTopLeftRadius,expectedRadius:s.getPropertyValue('--farmi-control-radius').trim(),
+    font:s.fontSize,expectedFont:s.getPropertyValue('--farmi-ui-font').trim(),radius:button.matches('.download-toggle')?s.borderTopRightRadius:s.borderTopLeftRadius,expectedRadius:s.getPropertyValue('--farmi-control-radius').trim(),
     minimum:s.minHeight,expectedHeight:parseFloat(s.getPropertyValue('--farmi-button-effective-height')),height:r.height,width:r.width,
     background:s.backgroundColor,expectedBackground:resolve(button,'background-color',pressed?'--farmi-pro-head':'--farmi-button-bg'),
     color:s.color,expectedColor:resolve(button,'color','--farmi-button-ink'),align:s.alignItems,justify:s.justifyContent,
@@ -5987,9 +5998,9 @@ test('Farmi phase 12 universal buttons match across modules and themes',async({p
    await page.mouse.move(0,0);
    await checkUniversalButtonContract(page,route[2]+'-'+theme+'-'+width);
    if(route[2]==='Reportes e impresión'){
-    await expect(page.getByRole('button',{name:'Descargar reporte',exact:true})).toHaveAttribute('data-farmi-button','secondary');
+    await expect(page.getByRole('button',{name:'Descargar PDF',exact:true})).toHaveAttribute('data-farmi-button','secondary');
     await page.getByLabel('Tipo de reporte').selectOption('catalogo');await page.mouse.move(0,0);
-    await expect(page.getByRole('button',{name:'Descargar catálogo',exact:true})).toHaveAttribute('data-farmi-button','secondary');
+    await expect(page.getByRole('button',{name:'Descargar PDF',exact:true})).toHaveAttribute('data-farmi-button','secondary');
     await checkUniversalButtonContract(page,'Catálogo-'+theme+'-'+width);
     await page.getByLabel('Tipo de reporte').selectOption('resumen');
    }
@@ -6265,5 +6276,47 @@ test('invoice email drafts attach a PDF and direct sending needs confirmation in
   await dialog.getByRole('button',{name:'Cerrar envío'}).click();
   await history.getByRole('button',{name:'Cerrar historial',exact:true}).click();
  }
+ expect(backend.commits()).toBe(0);
+});
+
+test('split download keeps both halves aligned and exports the full filtered list',async({page})=>{
+ test.setTimeout(90000);
+ const customers=Array.from({length:30},(_,i)=>({id:100+i,name:'Prueba '+String(i+1).padStart(2,'0'),phone:'00000000',creditLimit:0,active:true,notes:''}));
+ const backend=await setup(page,{fixture:{...empty,customers}});backend.release();
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,'Clientes','Registros de clientes','Clientes',false);
+ const group=page.locator('.customers-page:visible .download-split');
+ const arrow=group.getByRole('button',{name:'Más formatos de descarga'});
+ const main=group.getByRole('button',{name:'Descargar PDF'});
+ for(const width of [1366,768,320]){
+  await page.setViewportSize({width,height:800});
+  await arrow.scrollIntoViewIfNeeded();
+  const a=await main.boundingBox(),b=await arrow.boundingBox();
+  expect(Math.abs(a.x+a.width-b.x)).toBeLessThan(1);
+  expect(a.height).toEqual(b.height);
+  await arrow.press('ArrowDown');
+  const menu=group.getByRole('menu');
+  await expect(menu.getByRole('menuitem',{name:'PDF'})).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(menu.getByRole('menuitem',{name:'Excel'})).toBeFocused();
+  const box=await menu.boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(width);
+  expect(box.y).toBeGreaterThanOrEqual(0);expect(box.y+box.height).toBeLessThanOrEqual(800);
+  await page.screenshot({path:test.info().outputPath('descarga-'+width+'.png')});
+  await page.keyboard.press('Escape');await expect(arrow).toBeFocused();
+  await arrow.click();await page.locator('.topbar h1').click();await expect(menu).toHaveCount(0);
+ }
+ await arrow.click();
+ const pending=page.waitForEvent('download');
+ await group.getByRole('menuitem',{name:'Excel'}).click();
+ const download=await pending;
+ expect(download.suggestedFilename()).toMatch(/\.xls$/);
+ const content=await (await import('node:fs/promises')).readFile(await download.path(),'utf8');
+ expect(content).toContain('Prueba 30');
+ const opened=page.waitForEvent('popup');
+ await main.click();
+ const popup=await opened;
+ await expect(popup.locator('tbody tr')).toHaveCount(30);
+ await popup.close();
  expect(backend.commits()).toBe(0);
 });

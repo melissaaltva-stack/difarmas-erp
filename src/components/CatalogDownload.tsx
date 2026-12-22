@@ -1,3 +1,4 @@
+import {DownloadSplit} from './DownloadSplit';
 import {FarmiInput} from './FarmiFields';
 import {FarmiButton} from './FarmiButton';
 import {isCatalogImageReference} from '../services/catalogImageReference';
@@ -5,13 +6,49 @@ import {resolveCatalogExportImages} from '../services/catalogImageRead';
 import {buildCatalogHtml} from '../services/productCatalog';
 import {printSheetHtml} from '../services/documentDesign';
 import {useEffect,useRef,useState} from 'react';
-import {Download,FileText,FileSpreadsheet,Globe,Printer,X} from 'lucide-react';
+import {Download,FileText,FileSpreadsheet,Globe,Printer,X,Settings2} from 'lucide-react';
 import type {Product} from '../domain/types';
 import type {CatalogOptions} from '../services/productCatalog';
 import {downloadCatalog,type CatalogDownloadFormat} from '../services/catalogExport';
 import {downloadReport,type ReportDownloadData} from '../services/reportDownload';
 const formats=[{value:'pdf',label:'PDF',extension:'.pdf',description:'Catálogo visual con fotografías y páginas. Guardar desde el diálogo de impresión.',Icon:Printer},{value:'xlsx',label:'Excel',extension:'.xlsx',description:'Tabla editable, con una hoja por laboratorio cuando corresponda.',Icon:FileSpreadsheet},{value:'html',label:'Catálogo web',extension:'.html',description:'Documento visual con fotografías para abrir en el navegador.',Icon:Globe},{value:'csv',label:'CSV',extension:'.csv',description:'Datos en formato tabular, sin imágenes, para otros sistemas.',Icon:FileText}] as const;
-type DownloadProps=({products:Product[];options:CatalogOptions;businessName:string;report?:never}|{report:ReportDownloadData;products?:never;options?:never;businessName?:never})&{onClose:()=>void;onPrint?:()=>boolean};
+type DownloadSource=({products:Product[];options:CatalogOptions;businessName:string;report?:never}|{report:ReportDownloadData;products?:never;options?:never;businessName?:never})&{onPrint?:()=>boolean};
+type DownloadProps=DownloadSource&{onClose:()=>void};
+async function runDownload(props:DownloadSource,format:CatalogDownloadFormat){
+ if(format!=='pdf'){
+  if(props.report)await downloadReport(format,props.report);
+  else await downloadCatalog(format,props.products,props.options,props.businessName);
+  return;
+ }
+ if(!props.report&&props.options.photos&&props.products.some(p=>isCatalogImageReference(p.imageUrl))){
+  const products=await resolveCatalogExportImages(props.products);
+  await printSheetHtml(buildCatalogHtml(products,props.options,props.businessName),'Catálogo de productos');
+ }else if(props.onPrint){
+  if(!props.onPrint())throw new Error('Permite las ventanas emergentes para generar el PDF.');
+ }else window.setTimeout(()=>window.print(),0);
+}
+
+export function ReportSplit({source,disabled,options}:{
+ source:DownloadSource|null;disabled?:boolean;options:()=>void
+}){
+ const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const run=async(format:CatalogDownloadFormat)=>{
+  if(!source||busy||disabled)return;
+  setBusy(true);setError('');
+  try{await runDownload(source,format);}
+  catch(cause){setError(cause instanceof Error?cause.message:'No se pudo generar el archivo.');}
+  finally{setBusy(false);}
+ };
+ return <>
+  <DownloadSplit label="Descargar PDF" context={source?.report?.title??'catálogo'} primary={()=>run('pdf')}
+   disabled={disabled||!source} busy={busy} choices={[
+    ...formats.map(item=>({label:item.value==='html'?'HTML':item.label,icon:item.Icon,run:()=>run(item.value)})),
+    {label:'Opciones de descarga',icon:Settings2,run:options}
+   ]}/>
+  {error&&<span role="alert" className="form-error">{error}</span>}
+ </>;
+}
+
 export function CatalogDownload(props:DownloadProps){
  const {onClose}=props;
  const report=props.report;
@@ -23,11 +60,9 @@ export function CatalogDownload(props:DownloadProps){
  const close=()=>{ref.current?.close();onClose();};
  const submit=async()=>{
   if(busy||!allowDownload)return;
-  if(format==='pdf'&&!props.report&&props.options.photos&&props.products.some(p=>isCatalogImageReference(p.imageUrl))){setBusy(true);setError('');try{const products=await resolveCatalogExportImages(props.products);await printSheetHtml(buildCatalogHtml(products,props.options,props.businessName),'Catálogo de productos');close();}catch{setError('No se pudo recuperar todas las fotografías. Actualiza el catálogo e intenta nuevamente.');}finally{setBusy(false);}return;}
-  if(format==='pdf'){if(props.onPrint){try{if(props.onPrint())close();else setError('Permite las ventanas emergentes para generar el PDF.');}catch{setError('No se pudo preparar la impresión.');}return;}close();window.setTimeout(()=>window.print(),0);return;}
   setBusy(true);setError('');
-  try{if(props.report)await downloadReport(format,props.report);else await downloadCatalog(format,props.products,props.options,props.businessName);close();}
-  catch{setError('No se pudo generar el archivo. Intenta nuevamente.');}
+  try{await runDownload(props,format);close();}
+  catch(cause){setError(cause instanceof Error?cause.message:'No se pudo generar el archivo. Intenta nuevamente.');}
   finally{setBusy(false);}
  };
  return <dialog ref={ref} className="modal catalog-download-dialog no-print" aria-labelledby="catalog-download-title" onCancel={e=>{e.preventDefault();if(!busy)close();}}>
