@@ -164,6 +164,7 @@ export function Customers({customers,setCustomers,receivables,setReceivables,tra
   };
   const toggleActive=(customer:Customer)=>setCustomers(current=>current.map(c=>c.id===customer.id?{...c,active:!c.active}:c));
   return <div className="content customers-page directory-page">
+    <DirectorySearchToolbar label="Buscar clientes" clearLabel="Limpiar búsqueda de clientes" placeholder="Buscar por código, nombre, RTN, teléfono o correo..." value={query} onChange={setQuery} count={activeSection==='clientes'?filtered.length+' de '+customers.length+(customers.length===1?' cliente':' clientes'):receivables.filter(item=>item.total>item.paid).length+' cuentas pendientes'} createLabel="Nuevo cliente" onCreate={startNew}/>
     {activeSection==='clientes'&&<>    <FarmiFilterBar label="Filtros de clientes">
       <FarmiFilterField label="Estado" icon="status"><FarmiSelect aria-label="Filtrar clientes por estado" value={statusFilter} onChange={e=>setStatusFilter(e.target.value as typeof statusFilter)}><option>Todos</option><option>Activo</option><option>Inactivo</option></FarmiSelect></FarmiFilterField>
       <FarmiFilterField label="Tipo de cliente" icon="user"><FarmiSelect aria-label="Filtrar por tipo de cliente" value={typeFilter} onChange={e=>setTypeFilter(e.target.value as typeof typeFilter)}><option>Todos</option><option>Persona natural</option><option>Persona jurídica</option></FarmiSelect></FarmiFilterField>
@@ -171,7 +172,7 @@ export function Customers({customers,setCustomers,receivables,setReceivables,tra
       {commercial&&<><FarmiFilterField label="Segmento comercial" icon="type"><FarmiSelect aria-label="Segmento comercial" value={commercialSegment} disabled={!crm} onChange={e=>setCommercialSegment(e.target.value as CommercialSegment)}>{commercialSegments.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</FarmiSelect></FarmiFilterField><FarmiFilterField label="Vendedor" icon="user"><FarmiSelect aria-label="Vendedor asignado" value={commercialSeller} onChange={e=>setCommercialSeller(e.target.value)}><option value="">Todos</option>{[...new Set(customers.map(c=>c.assignedSeller).filter((s):s is string=>!!s))].sort().map(s=><option key={s}>{s}</option>)}</FarmiSelect></FarmiFilterField></>}
       <FarmiButton variant="secondary" type="button" className="secondary" onClick={()=>{setStatusFilter('Todos');setTypeFilter('Todos');setTermsFilter('Todos');setQuery('');setCommercialSegment('all');setCommercialSeller('');customerColumns.clearAll();pagination.setPage(1);}}>Limpiar filtros</FarmiButton>
     </FarmiFilterBar></>}
-    <DirectorySearchToolbar label="Buscar clientes" clearLabel="Limpiar búsqueda de clientes" placeholder="Buscar por código, nombre, RTN, teléfono o correo..." value={query} onChange={setQuery} count={activeSection==='clientes'?filtered.length+' de '+customers.length+(customers.length===1?' cliente':' clientes'):receivables.filter(item=>item.total>item.paid).length+' cuentas pendientes'} createLabel="Nuevo cliente" onCreate={startNew}/>
+    
     {activeSection==='clientes'?<>
 
     <div className="inventory-alerts directory-metrics">

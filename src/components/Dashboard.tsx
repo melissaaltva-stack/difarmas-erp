@@ -90,6 +90,8 @@ export function Dashboard({ quickActions=[], historicalAccess=false, products, s
     { title:'Vencen en 120 días o menos', count:expiringSoon.length, Icon:CalendarClock, tone:'warning' },
   ];
   return <div className="content dashboard-content">
+    {taxWarnings>0&&<p role="status" className="settings-notice">{taxWarnings} devolución(es) vinculadas a facturas con ISV requieren conciliación fiscal; el ajuste registrado no desglosa el impuesto.</p>}
+    <div className="today-layout">
     <section hidden={!blocks.progress} className="dashboard-progress account-overview day-summary">
       <div>
         <span className="account-date"><CalendarDays size={15} aria-hidden="true"/> DIFARMÁS · {formatDay(todayKey)} de {todayKey.slice(0,4)}</span>
@@ -104,7 +106,7 @@ export function Dashboard({ quickActions=[], historicalAccess=false, products, s
     </section>
 
 
-    {taxWarnings>0&&<p role="status" className="settings-notice">{taxWarnings} devolución(es) vinculadas a facturas con ISV requieren conciliación fiscal; el ajuste registrado no desglosa el impuesto.</p>}
+
     <section hidden={!blocks.indicators} className="grid metrics dashboard-kpis" aria-label="Indicadores principales">
       <article className="card metric">
         <div className="metric-top"><span>Ventas netas del día</span><ShoppingCart size={19} aria-hidden="true" /></div>
@@ -128,6 +130,7 @@ export function Dashboard({ quickActions=[], historicalAccess=false, products, s
       </article>
     </section>
 
+    </div>
     <DashboardQuickActions commands={quickActions}/>
     <section hidden={!blocks.trend&&!blocks.stock} className={"dashboard-grid"+(blocks.trend&&blocks.stock?"":" personal-dashboard-single")}>
       <article hidden={!blocks.trend} className="card weekly-sales">

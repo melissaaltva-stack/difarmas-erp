@@ -242,12 +242,12 @@ export function Inventory({onAssignPhysicalLocation,onSaveLocationSettings,remot
   const movementPageCount=movementHistory.pages,currentMovementPage=movementHistory.page;
   const visibleMovements=movementHistory.rows.map(movement=>({movement,code:movementProductsById.get(movement.productId)?.code}));
   return <div className="content inventory-page">
-    <div className="page-head inventory-page-head-compact"><div className="inventory-actions"><FarmiButton variant="secondary" className="secondary" onClick={()=>setLabelsOpen(true)} disabled={selected.length===0}><Printer size={17}/> Imprimir etiquetas ({selected.length})</FarmiButton><FarmiButton variant="primary" className="primary" onClick={onNew}><Plus size={17}/> Nuevo producto</FarmiButton></div></div>
+    <div className="stock-command">
     <label className="inventory-section-switch">
       <span>Sección</span>
       <select aria-label="Secciones de inventario" value={activeInventoryTab}
         onChange={event=>setActiveInventoryTab(event.currentTarget.value as typeof activeInventoryTab)}>
-        <option value="inventory">Sección de inventario</option>
+        <option value="inventory">Productos y lotes</option>
         <option value="expiry">Control de vencimientos</option>
         <option value="movements">Historial de movimientos</option>
         <option value="transfers">Traslados</option>
@@ -258,6 +258,8 @@ export function Inventory({onAssignPhysicalLocation,onSaveLocationSettings,remot
         <option value="locations">Ubicaciones</option>
       </select>
     </label>
+    <div className="page-head inventory-page-head-compact"><div className="inventory-actions"><FarmiButton variant="secondary" className="secondary" onClick={()=>setLabelsOpen(true)} disabled={selected.length===0}><Printer size={17}/> Imprimir etiquetas ({selected.length})</FarmiButton><FarmiButton variant="primary" className="primary" onClick={onNew}><Plus size={17}/> Nuevo producto</FarmiButton></div></div>
+    </div>
     <div className="inventory-tabs-bar standard-invoice-shortcuts" role="tablist" aria-label="Secciones de inventario">
       <button type="button" role="tab" aria-selected={activeInventoryTab==='inventory'} className={activeInventoryTab==='inventory'?'orders-pending-shortcut inventory-tab active':'orders-pending-shortcut inventory-tab'} onClick={()=>setActiveInventoryTab('inventory')}><span className="orders-pending-shortcut-icon"><Package size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Sección de inventario</strong><small>Consultar productos, lotes y kardex</small></span></button>
       <button type="button" role="tab" aria-selected={activeInventoryTab==='expiry'} className={activeInventoryTab==='expiry'?'orders-pending-shortcut inventory-tab active':'orders-pending-shortcut inventory-tab'} onClick={()=>setActiveInventoryTab('expiry')}><span className="orders-pending-shortcut-icon"><CalendarClock size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Control de vencimientos</strong><small>Revisar fechas y productos por vencer</small></span></button>
@@ -297,10 +299,14 @@ export function Inventory({onAssignPhysicalLocation,onSaveLocationSettings,remot
     </div>
     <div className="inventory-toolbar card farmi-filter-search-row farmi-inventory-search-row"><OperationalSearch className="search" label="Buscar en inventario" clearLabel="Limpiar búsqueda de inventario" value={search} onChange={value=>{setSearch(value);setProductPage(1);}} placeholder="Buscar por código, producto, categoría..."/><span className="count" role="status">{visibleProducts.length} productos</span>{hasProductFilters&&<FarmiButton variant="secondary" type="button" className="secondary farmi-reset-filters" onClick={resetProductFilters}>Restablecer filtros</FarmiButton>}</div>
     </>}
+    <details className="stock-tools" key={inventoryView} open={inventoryView!=='products'||!!locationFilter||unassignedLocations||selected.length>0||undefined}>
+      <summary><span>Filtros y herramientas</span><span>{inventoryView==='products'?'Vista, ubicación e importación':'Cambiar vista'}</span><ChevronDown size={16}/></summary>
     <FarmiFilterBar label="Filtros de inventario" className="inventory-default-filters">
       <FarmiFilterField label="Vista" icon="view" htmlFor="inventory-section-select"><FarmiSelect id="inventory-section-select" value={inventoryView} onChange={e=>setInventoryView(e.target.value as 'products'|'lots'|'kardex')}><option value="products">Productos</option><option value="lots">Lotes</option><option value="kardex">Kardex FEFO</option></FarmiSelect></FarmiFilterField>
       {inventoryView==='products'&&<><FarmiFilterField label="Contenedor" icon="location"><FarmiSelect aria-label="Contenedor de inventario" value={locationFilter} onChange={e=>{setLocationFilter(e.target.value);setUnassignedLocations(false);setProductPage(1);}}><option value="">Todos los contenedores</option>{containerOptions.map(name=><option key={name}>{name}</option>)}</FarmiSelect></FarmiFilterField><label className="farmi-filter-check"><FarmiInput type="checkbox" checked={unassignedLocations} onChange={e=>{setUnassignedLocations(e.target.checked);setLocationFilter('');setProductPage(1);}}/> Sin ubicación</label>{onAssignPhysicalLocation&&<FarmiButton variant="secondary" type="button" className="secondary" disabled={locationBusy||!eligibleSelectedProducts.length||eligibleSelectedProducts.length>500} onClick={()=>{setLocationSelection(eligibleSelectedProducts.map(p=>p.id));setBatchLocation({container:'',level:'',compartment:''});setLocationNotice('');setBatchDialog(true);}}><MapPin size={16}/> Asignar ubicación ({eligibleSelectedProducts.length})</FarmiButton>}<FarmiButton variant="secondary" type="button" className="secondary" onClick={()=>setImportOpen(true)}><FileSpreadsheet size={16}/> Cargar desde Excel</FarmiButton></>}
     </FarmiFilterBar>
+    </details>
+
     {inventoryView==='products' && <>
 
     {locationNotice&&!batchDialog&&<p role="status" className="physical-location-notice">{locationNotice}</p>}
