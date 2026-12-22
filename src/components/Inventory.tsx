@@ -243,6 +243,21 @@ export function Inventory({onAssignPhysicalLocation,onSaveLocationSettings,remot
   const visibleMovements=movementHistory.rows.map(movement=>({movement,code:movementProductsById.get(movement.productId)?.code}));
   return <div className="content inventory-page">
     <div className="page-head inventory-page-head-compact"><div className="inventory-actions"><FarmiButton variant="secondary" className="secondary" onClick={()=>setLabelsOpen(true)} disabled={selected.length===0}><Printer size={17}/> Imprimir etiquetas ({selected.length})</FarmiButton><FarmiButton variant="primary" className="primary" onClick={onNew}><Plus size={17}/> Nuevo producto</FarmiButton></div></div>
+    <label className="inventory-section-switch">
+      <span>Sección</span>
+      <select aria-label="Secciones de inventario" value={activeInventoryTab}
+        onChange={event=>setActiveInventoryTab(event.currentTarget.value as typeof activeInventoryTab)}>
+        <option value="inventory">Sección de inventario</option>
+        <option value="expiry">Control de vencimientos</option>
+        <option value="movements">Historial de movimientos</option>
+        <option value="transfers">Traslados</option>
+        <option value="catalogs">Configuración de catálogos</option>
+        <option value="priority">Impulso de ventas</option>
+        <option value="physical">Inventario físico</option>
+        {import.meta.env.VITE_FARMI_INVENTORY_LOSSES==='true'&&<option value="losses">Pérdidas y bajas</option>}
+        <option value="locations">Ubicaciones</option>
+      </select>
+    </label>
     <div className="inventory-tabs-bar standard-invoice-shortcuts" role="tablist" aria-label="Secciones de inventario">
       <button type="button" role="tab" aria-selected={activeInventoryTab==='inventory'} className={activeInventoryTab==='inventory'?'orders-pending-shortcut inventory-tab active':'orders-pending-shortcut inventory-tab'} onClick={()=>setActiveInventoryTab('inventory')}><span className="orders-pending-shortcut-icon"><Package size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Sección de inventario</strong><small>Consultar productos, lotes y kardex</small></span></button>
       <button type="button" role="tab" aria-selected={activeInventoryTab==='expiry'} className={activeInventoryTab==='expiry'?'orders-pending-shortcut inventory-tab active':'orders-pending-shortcut inventory-tab'} onClick={()=>setActiveInventoryTab('expiry')}><span className="orders-pending-shortcut-icon"><CalendarClock size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Control de vencimientos</strong><small>Revisar fechas y productos por vencer</small></span></button>

@@ -330,3 +330,35 @@
  }
 }
 @media print {.operation-dock,.sale-desk-title,.workspace-symbol {display:none!important}}
+
+@layer farmi-workspace {
+ .inventory-section-switch {display:none}
+ @media screen {
+  #root .app .inventory-page .inventory-tabs-bar button.inventory-tab[aria-selected=true] .orders-pending-shortcut-copy :is(strong,small) {color:#fff!important}
+  #root .app .inventory-page .inventory-tabs-bar button.inventory-tab[aria-selected=true] .orders-pending-shortcut-icon {color:white!important;background:transparent!important}
+  #root .app .inventory-page .inventory-tabs-bar button.inventory-tab[aria-selected=true] .orders-pending-shortcut-icon svg {color:white!important}
+  #root .app .farmi-workspace-tab.is-active .farmi-workspace-select svg {color:white!important}
+ }
+ @media screen and (max-width:900px) {
+  #root .app .inventory-page .inventory-tabs-bar[role=tablist] {display:none!important}
+  #root .app .inventory-section-switch {
+   display:flex!important;gap:10px;align-items:center;min-width:0;
+   font-weight:600;color:var(--desk-ink);font-size:13px;
+  }
+  #root .app .inventory-section-switch select {
+   min-height:44px!important;font-size:16px!important;min-width:0;flex:1 1 0;
+   padding:6px 10px;border-radius:8px;border:1px solid var(--farmi-control-line);
+   color:var(--desk-ink);background-color:var(--desk-surface);
+  }
+ }
+ @media screen and (min-width:901px) {
+  #root .app .inventory-page .inventory-tabs-bar[role=tablist] {
+   display:grid!important;grid-template-columns:repeat(auto-fit,minmax(168px,1fr))!important;gap:5px!important
+  }
+  #root .app .inventory-page .inventory-tabs-bar button.inventory-tab {
+   grid-column:auto!important;padding:6px 8px!important;gap:6px!important;min-width:0!important;min-height:38px!important;height:auto!important;
+  }
+  #root .app .inventory-tabs-bar button.inventory-tab .orders-pending-shortcut-icon {width:22px!important;height:22px!important;flex:0 0 22px!important}
+  #root .app .inventory-tabs-bar button.inventory-tab .orders-pending-shortcut-copy strong {font-size:13px!important;line-height:1.2!important;white-space:normal!important}
+ }
+}
