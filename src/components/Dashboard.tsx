@@ -90,12 +90,10 @@ export function Dashboard({ quickActions=[], historicalAccess=false, products, s
     { title:'Vencen en 120 días o menos', count:expiringSoon.length, Icon:CalendarClock, tone:'warning' },
   ];
   return <div className="content dashboard-content">
-    {taxWarnings>0&&<p role="status" className="settings-notice">{taxWarnings} devolución(es) vinculadas a facturas con ISV requieren conciliación fiscal; el ajuste registrado no desglosa el impuesto.</p>}
-    <div className="today-layout">
-    <section hidden={!blocks.progress} className="dashboard-progress account-overview day-summary">
+    <section hidden={!blocks.progress} className="dashboard-progress account-overview">
       <div>
         <span className="account-date"><CalendarDays size={15} aria-hidden="true"/> DIFARMÁS · {formatDay(todayKey)} de {todayKey.slice(0,4)}</span>
-        <h2>Resumen del día</h2>
+        <h2>Resumen de esta cuenta</h2>
       </div>
       <div className="account-progress">
         <div><h3>Avance de meta mensual</h3><strong>{goal > 0 ? progress.toFixed(1)+'%' : 'Sin meta'}</strong></div>
@@ -105,8 +103,8 @@ export function Dashboard({ quickActions=[], historicalAccess=false, products, s
       </div>
     </section>
 
-
-
+    <DashboardQuickActions commands={quickActions}/>
+    {taxWarnings>0&&<p role="status" className="settings-notice">{taxWarnings} devolución(es) vinculadas a facturas con ISV requieren conciliación fiscal; el ajuste registrado no desglosa el impuesto.</p>}
     <section hidden={!blocks.indicators} className="grid metrics dashboard-kpis" aria-label="Indicadores principales">
       <article className="card metric">
         <div className="metric-top"><span>Ventas netas del día</span><ShoppingCart size={19} aria-hidden="true" /></div>
@@ -130,8 +128,6 @@ export function Dashboard({ quickActions=[], historicalAccess=false, products, s
       </article>
     </section>
 
-    </div>
-    <DashboardQuickActions commands={quickActions}/>
     <section hidden={!blocks.trend&&!blocks.stock} className={"dashboard-grid"+(blocks.trend&&blocks.stock?"":" personal-dashboard-single")}>
       <article hidden={!blocks.trend} className="card weekly-sales">
         <div className="weekly-heading">
