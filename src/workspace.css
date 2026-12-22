@@ -1,0 +1,250 @@
+/* Screen-only visual contract. Geometry of scanners, ledgers, payment keys,
+   printed documents and draggable windows remains with the owning module. */
+@layer farmi-workspace {
+ @media screen {
+  :root {
+   --farmi-card-radius:10px!important;
+   --farmi-control-radius:7px!important;
+   --farmi-modal-radius:14px!important;
+   --farmi-ui-shadow:0 1px 3px #0d302809!important;
+   --farmi-ui-dialog-shadow:0 18px 65px #041d1938!important;
+  }
+  #root .app {
+   --desk-surface:var(--farmi-ui-paper);
+   --desk-ink:var(--farmi-ui-ink);
+   --desk-muted:var(--farmi-ui-caption);
+   --desk-line:color-mix(in srgb,var(--desk-ink) 14%,var(--desk-surface));
+   --desk-quiet:color-mix(in srgb,var(--desk-ink) 4%,var(--desk-surface));
+   --desk-accent:var(--farmi-ui-action);
+   --desk-tint:color-mix(in srgb,var(--desk-accent) 9%,var(--desk-surface));
+   --desk-focus:var(--farmi-ux-focus);
+   --desk-nav:var(--farmi-ui-sidebar,var(--farmi-pro-nav));
+   --desk-nav-active:var(--farmi-ui-sidebar-hover,var(--farmi-pro-nav-active));
+   --desk-highlight:#7ce1b6;
+   --desk-side:212px;
+   font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+   font-variant-numeric:tabular-nums;
+  }
+  #root .app[data-theme=dark] {
+   --desk-focus:#87e3c5;
+   --desk-tint:color-mix(in srgb,#88eac6 12%,var(--desk-surface));
+   --desk-accent:color-mix(in srgb,var(--farmi-ui-primary) 65%,#0b6553);
+  }
+  /* Main navigation */
+  #root .app[data-menu-layout=sidebar]>.sidebar {
+   background:var(--desk-nav)!important;color:#eefaf6!important;
+   border-right:1px solid #0001!important;box-shadow:none!important;
+  }
+  #root .sidebar .brand-wordmark span {color:var(--desk-highlight)!important}
+  #root .app[data-menu-layout=sidebar] .sidebar .section-label {color:#afd2c7!important;letter-spacing:.14em!important}
+  #root .app[data-menu-layout=sidebar] .sidebar :is(.nav,.nav-submenu button) {
+   border-radius:7px!important;color:#deeee9!important;line-height:1.25!important;
+   transition:background-color 120ms ease,color 120ms ease;
+  }
+  #root .app[data-menu-layout=sidebar] .sidebar :is(.nav,.nav-submenu button):hover {background:#ffffff12!important}
+  #root .app[data-menu-layout=sidebar] .sidebar :is(.nav,.nav-submenu button).active {
+   color:white!important;background:var(--desk-nav-active)!important;
+   box-shadow:inset 3px 0 var(--desk-highlight)!important;font-weight:650!important;
+  }
+  #root .app .sidebar .nav.active::before {display:none!important}
+  #root .app[data-menu-layout=sidebar] .nav.active>svg {color:var(--desk-highlight)!important}
+  #root .app .topbar {
+   background:var(--desk-surface)!important;border-bottom:1px solid var(--desk-line)!important;
+   box-shadow:none!important;min-width:0;
+  }
+  #root .workspace-symbol {display:none}
+  #root .topbar-title h1 {color:var(--desk-ink)!important;letter-spacing:-.025em!important}
+  #root .topbar-session-avatar {border-radius:50%!important;background:var(--desk-tint)!important;color:var(--desk-ink)!important}
+  #root .farmi-nav-search-trigger {border-color:var(--desk-line)!important;background:var(--desk-quiet)!important;border-radius:8px!important}
+  #root .farmi-nav-search-trigger kbd {background:var(--desk-surface)!important}
+  #root .farmi-nav-search {border:1px solid var(--desk-line)!important;border-radius:14px!important;box-shadow:var(--farmi-ui-dialog-shadow)!important}
+  #root .farmi-nav-search-results button.is-highlighted {background:var(--desk-tint)!important;box-shadow:inset 3px 0 var(--desk-focus)!important}
+  /* Workspace strip */
+  #root .app .farmi-workspace-tabs {
+   background:color-mix(in srgb,var(--desk-ink) 8%,var(--desk-surface))!important;
+   border-bottom:1px solid var(--desk-line)!important;gap:5px!important;
+  }
+  #root .app .farmi-workspace-track {min-width:0;gap:4px!important}
+  #root .app .farmi-workspace-tab {
+   background:var(--desk-surface)!important;border:1px solid var(--desk-line)!important;
+   border-bottom:0!important;border-radius:7px 7px 0 0!important;
+  }
+  #root .app .farmi-workspace-tab:not(.is-active):hover {background:var(--desk-tint)!important}
+  #root .app .farmi-workspace-tab.is-active,#root .workspace-pin[aria-current=page] {
+   background:var(--desk-accent)!important;border-color:var(--desk-accent)!important;color:white!important;
+  }
+  #root .app .farmi-workspace-tab.is-active button {color:white!important}
+  #root .app .farmi-workspace-tab.is-active button:focus-visible {outline:2px solid white!important;outline-offset:-3px!important}
+  #root .app .workspace-pin {
+   flex:none;display:grid!important;place-items:center;background:transparent!important;
+   border:1px solid transparent!important;border-radius:7px!important;color:var(--desk-ink)!important;
+   padding:0!important;width:31px;min-width:31px!important;height:31px;min-height:31px!important;
+  }
+  #root .app .workspace-pin[aria-current=page] {background:var(--desk-accent)!important;color:white!important}
+  #root .app .workspace-pin:hover:not([aria-current]) {background:var(--desk-surface)!important}
+  #root .workspace-pin:focus-visible {outline:2px solid var(--desk-focus);outline-offset:-2px}
+  /* Shared surfaces, page sections and dense toolbars */
+  #root .app .farmi-page {
+   --farmi-page-gap:10px;--farmi-page-gutter:14px;
+   color:var(--desk-ink);
+  }
+  #root .app .farmi-page :is(.card,.hr-panel,.settings-section,.accounting-panel,.dashboard-progress,.farmi-quick-actions):not(.danger,.alert-card,.form-error,[role=alert],.metric-danger) {
+   border-color:var(--desk-line)!important;border-radius:var(--farmi-card-radius)!important;
+   box-shadow:var(--farmi-ui-shadow)!important;
+  }
+  #root .app .farmi-page :is(.card-title,.settings-section-head,.page-head,.weekly-heading,.modal-head,.modal-header) :is(h2,h3) {
+   line-height:1.3!important;font-size:var(--farmi-ui-section)!important;letter-spacing:-.018em!important;
+   color:var(--desk-ink)!important;font-weight:680!important;
+  }
+  #root .app :is(.farmi-default-filters,.farmi-filter-search-row,.inventory-toolbar,.report-compact-toolbar,.receivables-page-toolbar) {
+   background:var(--desk-surface)!important;border:1px solid var(--desk-line)!important;
+   border-radius:var(--farmi-card-radius)!important;gap:8px!important;
+  }
+  #root .app :is(.farmi-default-filter-label,.checkout-label,.form-grid>label,.customer-form-grid>label,.settings-form-grid>label) {
+   font-weight:600!important;letter-spacing:normal!important;
+  }
+  #root .app [data-farmi-control=field]:not([aria-invalid=true],:disabled,:read-only:is(input,textarea),.error,.invalid) {
+   border-radius:var(--farmi-control-radius)!important;
+   border-color:color-mix(in srgb,var(--desk-ink) 36%,var(--desk-surface))!important;
+   background-color:var(--farmi-ui-field)!important;color:var(--desk-ink)!important;
+  }
+  #root .app [data-farmi-control=field]:not([aria-invalid=true]):focus-visible {
+   outline:2px solid var(--desk-focus)!important;outline-offset:1px!important;
+  }
+  #root .app [data-farmi-control=choice] {accent-color:var(--desk-accent)}
+  #root .app button[data-farmi-button] {border-radius:var(--farmi-control-radius)!important}
+  #root .app button[data-farmi-button=primary]:not(:disabled) {
+   --farmi-button-bg:var(--desk-accent)!important;--farmi-button-border:var(--desk-accent)!important;
+   --farmi-button-hover:color-mix(in srgb,var(--desk-accent) 85%,black)!important;
+  }
+  #root .app button:is([data-farmi-button=secondary],[data-farmi-button=outline]):not(.active,[aria-pressed=true],.danger,:disabled) {
+   --farmi-button-border:color-mix(in srgb,var(--desk-ink) 24%,var(--desk-surface))!important;
+   --farmi-button-ink:var(--desk-ink)!important;--farmi-button-hover:var(--desk-tint)!important;
+  }
+  #root .app :is(.inventory-tabs-bar,.settings-tabs,.hr-tabs,.accounting-tabs,.sales-document-shortcuts,.pos-toolbar) {
+   gap:6px!important;align-items:center;
+  }
+  #root .app :is(.inventory-tabs-bar,.settings-tabs,.hr-tabs,.accounting-tabs,.sales-document-shortcuts) > button:not(:disabled) {
+   border-radius:7px!important;border:1px solid var(--desk-line)!important;
+   color:var(--desk-ink)!important;background:var(--desk-surface)!important;box-shadow:none!important;
+  }
+  #root .app :is(.inventory-tabs-bar,.settings-tabs,.hr-tabs,.accounting-tabs,.sales-document-shortcuts) > button:not(:disabled):is(.active,[aria-selected=true],[aria-pressed=true]) {
+   border-color:var(--desk-accent)!important;background:var(--desk-accent)!important;color:white!important;
+  }
+  #root .app :is(.inventory-tabs-bar,.settings-tabs,.hr-tabs,.accounting-tabs,.sales-document-shortcuts) > button:not(:disabled):hover {box-shadow:inset 0 -3px var(--desk-highlight)!important}
+  /* Tables and ledgers: leave warning, selection and striped rows intact. */
+  #root .app table[data-farmi-list=true] thead>tr>th {
+   background:var(--desk-quiet)!important;color:var(--desk-ink)!important;
+   border-bottom:1px solid var(--desk-line)!important;font-weight:650!important;
+   letter-spacing:normal!important;text-transform:none!important;
+  }
+  #root .app table[data-farmi-list=true] tbody>tr>td {border-bottom-color:var(--desk-line)!important;font-variant-numeric:tabular-nums}
+  #root .app table[data-farmi-list=true] tbody>tr:is(:focus-within,:hover)>td:first-child {box-shadow:inset 3px 0 var(--desk-focus)!important}
+  #root .app :is(.list-pagination,.farmi-list-pagination,.farmi-list-pager) {border-color:var(--desk-line)!important;gap:6px}
+  #root .app :is(.farmi-list-pager,.farmi-list-pagination,.list-pagination) [aria-current=page] {font-weight:700!important}
+  /* Dashboard, reports, directories, accounts and stock */
+  #root .app :is(.metrics,.dashboard-kpis,.directory-metrics,.hr-metrics,.accounting-metrics,.cash-closing-metrics,.metrics-grid,.inventory-overview) {gap:8px!important}
+  #root .app :is(.metric,.hr-metric,.accounting-metric,.directory-metrics>.alert-card,.inventory-overview>button) {
+   border-radius:9px!important;border:1px solid var(--desk-line)!important;box-shadow:none!important;
+  }
+  #root .app :is(.metric,.hr-metric,.accounting-metric) > strong {letter-spacing:-.025em!important;font-variant-numeric:tabular-nums}
+  #root .app .dashboard-kpis>.metric:first-child {border-inline-start:4px solid var(--desk-focus)!important;background:var(--desk-tint)!important}
+  #root .app .farmi-quick-actions button {background:var(--desk-surface)!important;color:var(--desk-ink)!important;border:1px solid var(--desk-line)!important;border-radius:8px!important}
+  #root .app .farmi-quick-actions button:hover {background:var(--desk-tint)!important}
+  #root .app .inventory-overview>button {background:var(--desk-surface)!important;color:var(--desk-ink)!important}
+  #root .app .inventory-overview>button:is([aria-pressed=true],:hover) {background:var(--desk-tint)!important;border-color:var(--desk-focus)!important}
+  #root .app .inventory-overview>button[aria-pressed=true] {box-shadow:inset 0 -3px var(--desk-focus)!important}
+  /* POS, orders, quotes, purchasing and invoicing */
+  #root .app :is(.invoice-header-card,.purchase-head,.cart-card,.invoice-cart,.pos-checkout-compact,.purchase-grid .checkout) {
+   background:var(--desk-surface)!important;border:1px solid var(--desk-line)!important;border-radius:10px!important;
+  }
+  #root .app :is(.invoice-cart,.cart-card,.pos-checkout-compact,.purchase-grid .checkout) > :is(.card-title,h3):first-child {
+   border-bottom:1px solid var(--desk-line)!important;padding-bottom:9px!important;margin-bottom:9px!important;
+  }
+  #root .app :is(.cart-row,.summary-line,.purchase-invoice-summary) {border-color:var(--desk-line)!important;font-variant-numeric:tabular-nums}
+  #root .app .cart-row:focus-within {box-shadow:inset 3px 0 var(--desk-focus)}
+  #root .app .cart-empty {background:var(--desk-quiet)!important;border:1px dashed var(--desk-line)!important;color:var(--desk-muted)!important;border-radius:8px!important}
+  #root .app :is(.pos-sale-summary,.farmi-operation-summary) {border-color:var(--desk-line)!important}
+  #root .app :is(.farmi-operation-total,.payment-modal-total,.checkout-grand-total,.sales-document-page .invoice-cart .invoice-total) {
+   background:var(--desk-tint)!important;color:var(--desk-ink)!important;
+   border:1px solid var(--desk-line)!important;border-radius:8px!important;
+   padding:10px!important;font-variant-numeric:tabular-nums;
+  }
+  #root .app :is(.checkout-grand-total,.farmi-operation-total)>strong {font-size:1.24em!important;color:var(--desk-ink)!important}
+  #root .app .pos-checkout-compact button.primary.checkout-btn {min-height:44px!important;font-weight:700!important}
+  #root .app .sales-document-page .invoice-cart .invoice-summary {
+   background:var(--desk-surface)!important;border:1px solid var(--desk-line)!important;border-radius:9px!important;
+  }
+  #root .app .sales-document-page .invoice-cart .invoice-total strong {color:var(--desk-ink)!important}
+  #root .app .pos-toolbar button.pos-returns-btn:not(:disabled) {
+   background:var(--desk-surface)!important;border-color:var(--desk-line)!important;color:var(--desk-ink)!important;
+  }
+  #root .app .pos-toolbar button.pos-returns-btn:not(:disabled):is(:hover,[aria-expanded=true]) {
+   background:var(--desk-tint)!important;border-color:var(--desk-focus)!important;
+  }
+  #root .app .topbar .status:not(.status-error,.status-pending) {
+   flex:0 0 22px!important;min-width:22px!important;width:22px!important;
+   justify-content:center!important;padding:0!important;background:transparent!important;
+  }
+  #root .app .topbar .status:not(.status-error,.status-pending)>span {
+   background:#18855b!important;box-shadow:0 0 0 4px #1b9d7026!important;
+  }
+  #root .app .inventory-overview button[data-tone=danger] svg {color:var(--farmi-ui-danger-ink)!important}
+  #root .app[data-theme=dark] .inventory-overview button[data-tone=warning] svg {color:#ffd281!important}
+  #root .app[data-theme=dark] .inventory-overview button[data-tone=normal] svg {color:var(--desk-focus)!important}
+  /* Forms, system dialogs, settings and login */
+  #root .app :is(.modal,.modal-card,dialog[open]):not(.danger,.form-error) {
+   border-radius:var(--farmi-modal-radius)!important;box-shadow:var(--farmi-ui-dialog-shadow)!important;
+   border-color:var(--desk-line)!important;
+  }
+  #root .app :is(.modal-header,.modal-head,.modal-actions,.modal-footer,.form-actions) {border-color:var(--desk-line)!important;gap:8px}
+  #root .app .modal-backdrop {background-color:rgb(3 26 22 / 50%)!important}
+  #root .auth-login-page:not(.has-custom-background) {
+   background:radial-gradient(ellipse at 18% 10%,#13594c,transparent 60%),#042a24!important;
+  }
+  #root .auth-login-card {border-radius:18px!important;box-shadow:0 20px 65px #031f1a2b!important}
+  #root .auth-login-card :is(.auth-submit,input:not([type=checkbox])) {border-radius:8px!important}
+  #root .auth-login-card .auth-submit.primary {background:var(--farmi-ui-primary,#07382f)!important;color:white!important}
+ }
+
+ @media screen and (min-width:1160px) {
+  #root .app[data-menu-layout=sidebar]>.sidebar {
+   width:var(--desk-side)!important;min-width:var(--desk-side)!important;flex-basis:var(--desk-side)!important;
+   padding:14px 10px!important;gap:3px!important;
+  }
+  #root .app[data-menu-layout=sidebar].sidebar-collapsed>.sidebar {margin-inline-start:calc(-1 * var(--desk-side))!important}
+  #root .app[data-menu-layout=sidebar] .sidebar .brand {padding:4px 10px 14px!important;border-bottom:1px solid #ffffff24!important}
+  #root .app[data-menu-layout=sidebar] .sidebar .brand-caption {color:#c2d8d1!important}
+  #root .app .topbar-title {display:grid!important;grid-template-columns:36px minmax(0,1fr);column-gap:10px;align-items:center}
+  #root .app .topbar-title .workspace-symbol {display:grid;place-items:center;grid-row:1/3;width:36px;height:36px;border-radius:9px;background:var(--desk-tint);color:var(--desk-ink)}
+  #root .app .topbar-title .eyebrow {display:block!important;font-size:11px!important;letter-spacing:0!important;text-transform:none!important;color:var(--desk-muted)!important;margin:0!important}
+ }
+ @media screen and (min-width:901px) and (min-height:501px) and (pointer:fine) {
+  #root .app {--farmi-page-gap:10px!important;--farmi-page-gutter:14px!important;--farmi-page-control-height:34px!important;--farmi-button-padding:6px 11px!important}
+  #root .app:not([data-table-density=comfortable]) {--farmi-list-cell-padding:4px 6px!important}
+  #root .app[data-menu-layout=sidebar] .sidebar button.nav {min-height:35px!important;height:auto!important;padding:8px 10px!important;gap:10px!important}
+  #root .app .topbar {min-height:58px!important;height:auto!important;padding:8px 14px!important}
+  #root .app .farmi-workspace-tabs {padding:3px 14px 0!important}
+  #root .app .farmi-workspace-tab {flex:0 1 154px!important;min-width:106px!important;min-height:30px!important}
+  #root .app .farmi-workspace-tab .farmi-workspace-select {height:29px!important;min-height:29px!important;font-size:13px!important}
+  #root .app .farmi-workspace-tab .farmi-workspace-close {min-width:26px!important;min-height:26px!important}
+  #root .app :is(.farmi-default-filters,.farmi-filter-search-row,.report-compact-toolbar) {padding:9px 10px!important}
+  #root .app :is(.invoice-layout,.pos-grid,.purchase-grid) {gap:12px!important}
+ }
+ @media screen and (max-width:900px),screen and (pointer:coarse) {
+  #root .app .workspace-pin,#root .app .farmi-workspace-tab button {min-height:44px!important;min-width:44px!important}
+  #root .app .farmi-workspace-tab .farmi-workspace-close {flex-basis:44px!important}
+  #root .app .farmi-workspace-tab {flex:0 0 165px!important}
+  #root .app .farmi-workspace-tabs {padding-inline:6px!important}
+  #root .app .farmi-page {--farmi-page-gutter:10px;--farmi-page-gap:8px}
+ }
+ @media screen and (max-width:600px) {
+  #root .app .farmi-workspace-count {display:none!important}
+  #root .app .farmi-workspace-tabs {gap:2px!important}
+  #root .app .inventory-overview {gap:6px!important}
+  #root .app .farmi-page :is(.farmi-default-filters,.farmi-filter-search-row) {padding:8px!important}
+ }
+ @media screen and (prefers-reduced-motion:reduce) {
+  #root .app .sidebar :is(.nav,.nav-submenu button) {transition:none!important}
+ }
+}
