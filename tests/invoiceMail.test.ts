@@ -1,0 +1,43 @@
+import {it,expect,vi,afterEach} from 'vitest';
+import {PDFDocument} from 'pdf-lib';
+import handler from '../api/invoice-email';
+import {billingRecipient,validAddress} from '../src/services/invoiceMail';
+import type {Customer,SaleRecord} from '../src/domain/types';
+const {getUser,rpc}=vi.hoisted(()=>({getUser:vi.fn(),rpc:vi.fn()}));
+vi.mock('@supabase/supabase-js',()=>({createClient:()=>({auth:{getUser},rpc})}));
+const sale={id:7,date:'2026-04-02T13:00:00Z',invoiceNumber:'EST-7',type:'factura_estandar',customer:'José',total:80,
+ items:Array.from({length:80},()=>({productName:'Artículo',qty:1,unitPrice:1,revenue:1}))} as SaleRecord;
+const customer={name:'José',active:true,email:'test@example.invalid',billingEmail:'billing@example.invalid'} as Customer;
+const body={id:7,date:sale.date,number:'EST-7',total:80,recipient:customer.billingEmail};
+afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();vi.clearAllMocks()});
+it('avoids ambiguous matches and injected recipients',()=>{
+ expect(billingRecipient(sale,[customer,customer])).toBe('');
+ expect(billingRecipient({...sale,customerRtn:'123'},[customer])).toBe('');
+ expect(billingRecipient(sale,[customer])).toBe(customer.billingEmail);
+ expect(validAddress('a@example.com\r\nBcc: b@example.com')).toBe(false);
+});
+it('checks the session, ownership, invoice and recipient before generating a multipage PDF',async()=>{
+ for(const [name,value] of Object.entries({VITE_SUPABASE_URL:'https://example.invalid',VITE_SUPABASE_PUBLISHABLE_KEY:'example',VITE_FARMI_SHARED_INVENTORY:'true',RESEND_API_KEY:'test',FARMI_INVOICE_FROM:'sender@example.invalid'}))vi.stubEnv(name,value);
+ const send=vi.fn().mockResolvedValue({ok:true,json:async()=>({id:'mock'})});
+ vi.stubGlobal('fetch',send);
+ const res={setHeader:vi.fn(),status:vi.fn().mockReturnThis(),json:vi.fn()};
+ const request={method:'POST',headers:{authorization:'Bearer mock'},body};
+ getUser.mockResolvedValueOnce({data:{user:null}});
+ await handler(request,res);
+ expect(res.status).toHaveBeenLastCalledWith(401);
+ getUser.mockResolvedValue({data:{user:{id:'owner',app_metadata:{farmi_active:true,farmi_role:'Administrador'}}}});
+ rpc.mockResolvedValue({data:{state:{sales:[sale],customers:[customer],settings:{businessName:'Farmi'}}}});
+ await handler({...request,body:{...body,id:8}},res);
+ expect(res.status).toHaveBeenLastCalledWith(409);
+ await handler({...request,body:{...body,recipient:'someone@example.invalid'}},res);
+ expect(send).not.toHaveBeenCalled();
+ await handler(request,res);
+ expect(res.json).toHaveBeenLastCalledWith({accepted:true});
+ const payload=JSON.parse(send.mock.calls[0][1].body);
+ expect(payload.to).toEqual([customer.billingEmail]);
+ const pdf=await PDFDocument.load(Buffer.from(payload.attachments[0].content,'base64'));
+ expect(pdf.getPageCount()).toBeGreaterThan(1);
+ await handler(request,res);
+ expect(send.mock.calls[1][1].headers['Idempotency-Key']).toBe(send.mock.calls[0][1].headers['Idempotency-Key']);
+ expect(send.mock.calls[1][1].body).toBe(send.mock.calls[0][1].body);
+});

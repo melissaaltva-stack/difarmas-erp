@@ -1,0 +1,31 @@
+@layer farmi-design-system {
+ @media screen {
+  #root .app dialog.invoice-email {
+   box-sizing:border-box;width:min(32rem,calc(100% - 24px));max-height:90dvh;
+   overflow:auto;overscroll-behavior:contain;margin:auto;
+   color:var(--farmi-ui-ink);background:var(--farmi-ui-paper);
+   padding:var(--farmi-space-4);border:var(--farmi-stroke) var(--farmi-ui-line);
+   border-radius:var(--farmi-modal-radius);box-shadow:var(--farmi-ui-dialog-shadow);
+   font-size:var(--farmi-ui-font);line-height:var(--farmi-leading-body);
+   text-align:start;overflow-wrap:anywhere;
+  }
+  #root .app .invoice-email::backdrop {background:var(--farmi-scrim)}
+  #root .app .invoice-email[open] {display:grid;gap:var(--farmi-space-3);grid-template-columns:minmax(0,1fr)}
+  #root .app .invoice-email :is(header,footer,.invoice-email-summary) {
+   display:flex;align-items:center;justify-content:space-between;gap:var(--farmi-space-2);
+  }
+  #root .app .invoice-email .invoice-email-summary {
+   flex-wrap:wrap;background:var(--farmi-pro-head);padding:var(--farmi-space-3);
+   border-radius:var(--farmi-control-radius);font-variant-numeric:tabular-nums;
+  }
+  #root .app .invoice-email-summary span {flex-basis:100%}
+  #root .app .invoice-email :is(label,p,h3) {margin:0;text-align:start!important}
+  #root .app .invoice-email label {display:grid;gap:var(--farmi-space-1)}
+  #root .app .invoice-email input {width:100%}
+  #root .app .invoice-email footer {flex-wrap:wrap;justify-content:flex-end}
+  #root .app .invoice-email [role=status] {color:var(--farmi-ux-success-ink)}
+  @media(max-width:480px){
+   #root .app .invoice-email footer button {width:100%}
+  }
+ }
+}

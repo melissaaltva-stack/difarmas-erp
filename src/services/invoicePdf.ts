@@ -1,0 +1,73 @@
+import {PDFDocument,StandardFonts,rgb} from 'pdf-lib';
+import type {SaleRecord,ErpSettings} from '../domain/types.js';
+
+// Customer-facing copy. Never serialize the internal record, costs or current CAI.
+export async function invoicePdf(sale:SaleRecord,settings:Pick<ErpSettings,'businessName'|'rtn'|'phone'|'address'>){
+ const pdf=await PDFDocument.create();
+ const issued=new Date(sale.date);
+ if(Number.isFinite(issued.getTime())){pdf.setCreationDate(issued);pdf.setModificationDate(issued);}
+ const plain=await pdf.embedFont(StandardFonts.Helvetica);
+ const bold=await pdf.embedFont(StandardFonts.HelveticaBold);
+ const supported=new Set(plain.getCharacterSet());
+ const clean=(v:unknown)=>Array.from(String(v??'').replace(/\s+/g,' ').trim())
+  .map(c=>supported.has(c.codePointAt(0)!)?c:'?').join('');
+ const money=(n:number)=>Number.isFinite(n)?n.toLocaleString('es-HN',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
+ const green=rgb(.06,.33,.27), ink=rgb(.12,.19,.17);
+ let page=pdf.addPage([612,792]),y=750;
+ function draw(value:unknown,x:number,width:number,size=10,strong=false,right=false){
+  const font=strong?bold:plain;
+  let text=clean(value);
+  while(text && font.widthOfTextAtSize(text,size)>width){
+   if(size>8){size--;continue;}
+   text=text.slice(0,-2)+'…';
+  }
+  page.drawText(text,{x:right?x+width-font.widthOfTextAtSize(text,size):x,y,size,font,color:strong?green:ink});
+ }
+ function heading(){
+  draw(settings.businessName||'Farmi',40,300,17,true);
+  draw('COPIA DE FACTURA',350,222,13,true,true);y-=21;
+  draw(settings.rtn?'RTN '+settings.rtn:'',40,240);
+  draw(sale.invoiceNumber||'V-'+sale.id,285,287,11,true,true);y-=18;
+  draw([settings.address,settings.phone].filter(Boolean).join(' · '),40,532);y-=28;
+  draw(sale.customer||'Consumidor final',40,340,12,true);
+  draw(sale.invoiceDate||new Date(sale.date).toLocaleDateString('es-HN',{timeZone:'America/Tegucigalpa'}),390,182,10,false,true);y-=17;
+  draw(sale.customerRtn?'RTN / ID '+sale.customerRtn:'',40,270);
+  draw(sale.terms||sale.payment,315,257,10,false,true);y-=29;
+  page.drawRectangle({x:40,y:y-7,width:532,height:23,color:rgb(.91,.96,.94)});
+  draw('Producto',46,255,10,true);draw('Cant.',305,48,10,true,true);
+  draw('Precio unitario',358,99,10,true,true);draw('Importe',466,100,10,true,true);y-=26;
+ }
+ function space(height:number){
+  if(y-height>=76)return;
+  page=pdf.addPage([612,792]);y=750;heading();
+ }
+ heading();
+ for(const item of sale.items??[]){
+  const lines:string[]=[];
+  let line='';
+  for(const c of clean([item.productName,item.unit].filter(Boolean).join(' · '))){
+   if(plain.widthOfTextAtSize(line+c,10)>250){lines.push(line);line='';}
+   line+=c;
+  }
+  lines.push(line);
+  space(16*Math.min(lines.length,10));
+  draw(item.qty,305,48,10,false,true);
+  draw(money(item.baseUnitPrice??item.unitPrice),358,99,10,false,true);
+  draw(money(item.lineTotal??item.revenue),466,100,10,false,true);
+  for(const part of lines){space(15);draw(part,46,252);y-=15;}
+  y-=6;
+ }
+ space(105);y-=14;
+ const discount=sale.discountTotal??0,tax=sale.taxTotal??0;
+ for(const [label,n] of [['Subtotal',sale.total+discount-tax],['Descuento',discount],['ISV',tax],['Total (HNL)',sale.total]] as const){
+  const total=label==='Total (HNL)';
+  draw(label,320,130,total?13:10,true);draw(money(n),440,126,total?13:10,total,true);y-=21;
+ }
+ const pages=pdf.getPages();
+ pages.forEach((p,i)=>{
+  page=p;y=36;
+  draw('Copia informativa de la venta registrada. No sustituye el documento fiscal original.',40,445,9);
+  draw((i+1)+' / '+pages.length,490,80,9,true,true);
+ });
+ return pdf.saveAsBase64();
+}

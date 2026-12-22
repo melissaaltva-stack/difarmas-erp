@@ -6212,3 +6212,58 @@ test('shared pager navigates long lists, returns to results and keeps filters be
  await expect(list.getByPlaceholder('Buscar por código, nombre, RTN, teléfono o correo...')).toHaveValue('Persona');
  expect(backend.commits()).toBe(0);
 });
+
+test('invoice email drafts attach a PDF and direct sending needs confirmation in both histories',async({page})=>{
+ test.setTimeout(90000);
+ const date=new Date().toISOString();
+ const customer={id:90,name:'Cliente de prueba',phone:'00000000',creditLimit:0,active:true,notes:'',billingEmail:'facturas@example.invalid',email:'otro@example.invalid'};
+ const base={date,payment:'Efectivo',customer:customer.name,total:20,cost:10,profit:10,items:[{productId:1,productName:'Artículo de prueba',unitPrice:20,qty:1,revenue:20}]};
+ const sales=[{...base,id:1,type:'minorista',invoiceNumber:'POS-01'},{...base,id:2,type:'factura_estandar',invoiceNumber:'EST-02'}];
+ const backend=await setup(page,{fixture:{...empty,customers:[customer],sales}});backend.release();
+ const sent=[];
+ let configured=false;
+ await page.route('**/api/invoice-email',route=>{
+  const req=route.request();
+  if(req.method()==='GET')return route.fulfill({json:{configured}});
+  sent.push(req.postDataJSON());
+  return route.fulfill({json:{accepted:true}});
+ });
+ await openPos(page);
+ for(const sale of sales){
+  if(sale.id===2){
+   configured=true;
+   await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',false);
+   await page.setViewportSize({width:360,height:800});
+  }
+  await page.getByRole('button',{name:/Historial de documentos/}).click();
+  const history=page.getByRole('dialog',{name:'Historial de documentos',exact:true});
+  await history.locator('tbody tr').filter({hasText:sale.invoiceNumber}).getByRole('button',{name:'Ver detalle'}).click();
+  await history.getByRole('button',{name:'Enviar por correo'}).click();
+  const dialog=page.getByRole('dialog',{name:'Enviar factura por correo'});
+  const input=dialog.getByLabel('Correo del destinatario');
+  await expect(input).toHaveValue(customer.billingEmail);
+  if(!configured)await expect(dialog.getByText(/Envío directo sin configurar/)).toBeVisible();
+  else await expect(dialog.getByRole('button',{name:'Confirmar envío'})).toBeVisible();
+  await page.screenshot({path:test.info().outputPath('correo-'+sale.id+'.png')});
+  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
+  await input.fill('error');
+  await expect(dialog.getByRole('button',{name:'Descargar borrador'})).toBeDisabled();
+  await input.fill(customer.billingEmail);
+  const download=page.waitForEvent('download');
+  await dialog.getByRole('button',{name:'Descargar borrador'}).click();
+  const draft=await download;
+  const content=await (await import('node:fs/promises')).readFile(await draft.path(),'utf8');
+  expect(content).toContain('To: '+customer.billingEmail);
+  expect(content).toContain('Factura-'+sale.invoiceNumber+'.pdf');
+  expect(content).toContain('JVBER');
+  expect(sent).toHaveLength(0);
+  if(configured){
+   await dialog.getByRole('button',{name:'Confirmar envío'}).click();
+   await expect(dialog.getByText(/El proveedor aceptó/)).toBeVisible();
+   expect(sent).toEqual([{id:sale.id,number:sale.invoiceNumber,total:20,date,recipient:customer.billingEmail}]);
+  }
+  await dialog.getByRole('button',{name:'Cerrar envío'}).click();
+  await history.getByRole('button',{name:'Cerrar historial',exact:true}).click();
+ }
+ expect(backend.commits()).toBe(0);
+});
