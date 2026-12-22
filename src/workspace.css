@@ -248,3 +248,85 @@
   #root .app .sidebar :is(.nav,.nav-submenu button) {transition:none!important}
  }
 }
+
+@layer farmi-workspace {
+ @media screen {
+  /* A persistent visual landmark, including when the drawer is closed. */
+  #root .app .topbar.farmi-masthead {
+   background:var(--desk-nav)!important;color:#fff!important;
+   border-bottom:1px solid #ffffff21!important;box-shadow:none!important;
+  }
+  #root .app .farmi-masthead .topbar-title :is(h1,.eyebrow),
+  #root .app .farmi-masthead .topbar-session-copy :is(small,strong) {color:white!important}
+  #root .app .farmi-masthead .topbar-title .eyebrow {color:#bee1d6!important}
+  #root .app .farmi-masthead :is(.workspace-symbol,.topbar-session-avatar,.mobile-menu-toggle,.sidebar-toggle,.farmi-nav-search-trigger,.signout,.theme-switch) {
+   color:white!important;background:#ffffff14!important;border-color:#ffffff45!important;
+  }
+  #root .app .farmi-masthead :is(.mobile-menu-toggle,.sidebar-toggle,.farmi-nav-search-trigger,.signout,.theme-switch):hover {background:#ffffff29!important}
+  #root .app .farmi-masthead :is(.signout,.sidebar-toggle,.mobile-menu-toggle,.farmi-nav-search-trigger) :is(svg,span) {color:white!important}
+  #root .app .farmi-masthead :is(.mobile-menu-toggle,.sidebar-toggle,.farmi-nav-search-trigger,.signout,.theme-switch):focus-visible {outline:2px solid white!important}
+  #root .app .farmi-masthead .status[data-sync-state=synced]>span {background:#66e9ae!important;box-shadow:0 0 0 4px #66e9ae22!important}
+  #root .app .farmi-masthead .sync-error {background:#fff0eb!important;color:#912b21!important}
+  #root .app .operation-dock {display:flex;align-items:stretch;gap:4px;padding:5px 14px;background:var(--desk-surface);border-bottom:1px solid var(--desk-line);min-width:0}
+  #root .app .operation-dock button {
+   display:inline-flex!important;align-items:center;justify-content:center;
+   min-width:0!important;gap:7px!important;padding:6px 12px!important;
+   min-height:32px!important;height:auto!important;
+   background:transparent!important;color:var(--desk-ink)!important;
+   font-size:13px!important;font-weight:600!important;line-height:1.25;border:0!important;border-radius:7px!important;box-shadow:none!important;
+  }
+  #root .app .operation-dock button>svg {color:var(--desk-focus)!important;flex:none}
+  #root .app .operation-dock button:hover {background:var(--desk-quiet)!important}
+  #root .app .operation-dock button[aria-current=page] {background:var(--desk-tint)!important;box-shadow:inset 0 -2px var(--desk-focus)!important}
+  #root .app .operation-dock button:focus-visible {outline:2px solid var(--desk-focus)!important}
+  #root .app .dashboard-content .dashboard-progress.day-summary:not([hidden]) {
+   display:flex!important;align-items:center;justify-content:space-between;
+   gap:14px;flex-wrap:wrap;padding:16px 20px!important;
+   background:linear-gradient(112deg,var(--desk-nav),var(--desk-nav-active))!important;
+   color:white!important;border:0!important;border-radius:12px!important;
+  }
+  #root .app .day-summary :is(.account-date,h2,h3,strong,svg) {color:white!important}
+  #root .app .day-summary .account-date {color:#cef1e3!important;font-size:12px!important;background:none!important}
+  #root .app .day-summary h2 {font-size:22px!important;letter-spacing:-.04em!important;margin:4px 0 0!important}
+  #root .app .day-summary .account-progress {flex:0 1 340px;min-width:0!important;max-width:100%;background:transparent!important;border:none!important;box-shadow:none!important;padding:0!important}
+  #root .app .day-summary .account-track {background:#ffffff33!important;height:7px!important}
+  #root .app .day-summary .account-track>div {background:#81e6b9!important}
+  #root .app .dashboard-content .dashboard-kpis:not([hidden]) {display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px!important}
+  #root .app .dashboard-content .dashboard-kpis>.card.metric {min-width:0!important;padding:14px!important;align-items:flex-start!important;text-align:left!important}
+  #root .app .dashboard-content .dashboard-kpis>.metric>.metric-top {display:flex!important;width:100%;align-items:center;justify-content:space-between;gap:6px}
+  #root .app .dashboard-content .dashboard-kpis .metric-top svg {color:var(--desk-focus)!important;flex:none}
+  #root .app .dashboard-content .dashboard-kpis>.metric>strong {font-size:clamp(17px,1.55vw,25px)!important;line-height:1.2!important;overflow-wrap:anywhere;white-space:normal!important}
+  #root .app .dashboard-content .farmi-quick-actions>div {gap:8px!important}
+  #root .app .dashboard-content .farmi-quick-actions>div button {border-radius:9px!important;padding:10px!important}
+  #root .app .farmi-quick-actions .farmi-command-icon {background:var(--desk-tint)!important;color:var(--desk-focus)!important;border-radius:8px!important}
+  #root .app .inventory-page .inventory-overview {margin-block:0!important}
+  #root .app .inventory-page .inventory-overview>button {padding:10px!important;gap:4px 9px!important}
+  #root .app .inventory-page .inventory-overview>button>svg {box-sizing:content-box!important;width:17px!important;height:17px!important;padding:7px!important;background:var(--desk-quiet);border-radius:9px}
+  #root .app .inventory-page .inventory-overview>button[data-tone=danger]>svg {background:var(--farmi-ui-danger-bg)}
+  #root .app .inventory-page .inventory-overview>button[data-tone=warning]>svg {background:var(--farmi-ux-pending-bg)}
+  #root .app .inventory-page .inventory-overview>button>strong {font-size:20px!important}
+  #root .app .inventory-page .inventory-default-filters {background:var(--desk-quiet)!important}
+  #root .app .sale-desk-title {display:flex;align-items:center;gap:8px;border-radius:8px;background:var(--desk-nav);color:white;padding:10px 12px;margin-bottom:8px}
+  #root .app .sale-desk-title :is(strong,span,svg){color:white!important}
+  #root .app .sale-desk-title span {margin-inline-start:auto;font-size:12px}
+  #root .app :is(.pos-checkout-compact,.invoice-cart,.purchase-grid .checkout,.cart-card) {border-top:3px solid var(--desk-focus)!important}
+  #root .app .pos-grid .pos-toolbar button.pos-returns-btn {background:var(--desk-tint)!important;color:var(--desk-ink)!important;border-color:transparent!important}
+  #root .app .pos-grid .pos-toolbar button.pos-returns-btn:hover {border-color:var(--desk-focus)!important}
+ }
+ @media screen and (max-width:1050px) {
+  #root .app .dashboard-content .dashboard-kpis:not([hidden]) {grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ }
+ @media screen and (max-width:760px),screen and (pointer:coarse) {
+  #root .app .operation-dock {padding:4px;gap:2px}
+  #root .app .operation-dock button {flex:1 1 0;flex-direction:column;gap:3px!important;min-height:46px!important;padding:4px 1px!important}
+  #root .app .operation-dock button span {font-size:clamp(10px,2.8vw,13px)!important;line-height:1.2;overflow-wrap:anywhere}
+ }
+ @media screen and (max-width:600px) {
+  #root .app .dashboard-content .dashboard-progress.day-summary:not([hidden]) {padding:12px!important;gap:8px}
+  #root .app .dashboard-content .dashboard-kpis>.card.metric {padding:10px!important}
+  #root .app .dashboard-content .dashboard-kpis .metric-top>span {font-size:12px!important}
+  #root .app .inventory-page .inventory-overview>button {padding:7px!important}
+  #root .app .inventory-page .inventory-overview>button>svg {padding:4px!important}
+ }
+}
+@media print {.operation-dock,.sale-desk-title,.workspace-symbol {display:none!important}}
