@@ -162,7 +162,9 @@
    text-transform:none!important;
    letter-spacing:normal!important;
    cursor:pointer;
-   transition:background-color var(--farmi-motion),border-color var(--farmi-motion),color var(--farmi-motion)!important;
+   /* Palette changes must switch text and its background atomically.
+      Keep border movement without interpolating through unreadable colors. */
+   transition:border-color var(--farmi-motion)!important;
    -webkit-tap-highlight-color:transparent;
   }
   @media(prefers-reduced-motion:reduce){

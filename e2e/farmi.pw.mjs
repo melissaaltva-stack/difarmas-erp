@@ -6783,6 +6783,9 @@ test('professional design audit - POS customer search follows the same keyboard 
  const list=[{id:91,name:'Cliente prueba Alfa',code:'CLI-091',phone:'',active:true,creditLimit:0,notes:''},{id:92,name:'Cliente prueba Beta',code:'CLI-092',phone:'',active:true,creditLimit:0,notes:''}];
  const backend=await setup(page,{fixture:{...empty,customers:list}});backend.release();await openPos(page);
  await page.locator('.topbar').getByRole('switch',{name:'Activar modo nocturno'}).click();
+ // Text and its background must change together, not pass through a low-contrast intermediate palette.
+ const buttonTransitions=await page.locator('button.farmi-button[data-farmi-button]:visible').evaluateAll(buttons=>buttons.map(button=>getComputedStyle(button).transitionProperty).filter(properties=>/(?:^|,\s*)(?:all|color|background|background-color)(?:,|$)/.test(properties)));
+ expect(buttonTransitions).toEqual([]);
  const lookup=page.getByRole('combobox',{name:'Cliente',exact:true});
  await lookup.fill('Cliente prueba');
  await expect(page.getByRole('option',{name:/Cliente prueba Alfa/})).toBeVisible();
@@ -7540,3 +7543,35 @@ test('reprint format changes the actual paper preview and prints exactly the sel
  expect(await page.locator('iframe[data-print-called="yes"]').last().contentFrame().locator('main.receipt').evaluate(el=>el.outerHTML)).toBe(html);
  expect(backend.commits()).toBe(0);
 });
+
+for(const mode of [{name:'lateral claro',layout:'sidebar',width:1440,palette:'petroleum'},{name:'lateral minimal móvil',layout:'sidebar',width:390,palette:'minimal'},{name:'compacto oscuro',layout:'compact',width:1280,palette:'petroleum',dark:true},{name:'horizontal',layout:'horizontal',width:1440,palette:'minimal'}]){
+ test('Farmi navigation shows expandable modules and meaningful submenu icons - '+mode.name,async({page},testInfo)=>{
+  const backend=await setup(page,{fixture:empty});backend.release();
+  await page.addInitScript(({layout,palette})=>{localStorage.setItem('farmi-menu-layout:11111111-1111-4111-8111-111111111111',layout);localStorage.setItem('farmi-personal-preferences:11111111-1111-4111-8111-111111111111',JSON.stringify({lightPalette:palette}));},mode);
+  await page.setViewportSize({width:mode.width,height:900});await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+  if(mode.dark)await page.getByRole('switch',{name:'Activar modo nocturno'}).click();
+  const toggle=page.getByRole('button',{name:'Abrir menú',exact:true});if(await toggle.isVisible())await toggle.click();
+  const navigation=page.locator('.sidebar');
+  for(const [group,items] of [['Facturación',4],['Clientes',2],['Compras',3],['Finanzas',11],['Asistentes IA',2]]){
+   const parent=navigation.getByRole('button',{name:group,exact:true});
+   await expect(parent).toBeVisible();
+   const disclosure=parent.locator('.nav-chevron svg');await expect(disclosure).toBeVisible();
+   await expect(parent).toHaveAttribute('aria-expanded','false');
+   const dimensions=await disclosure.boundingBox();expect(dimensions.width).toBeGreaterThanOrEqual(9);
+   const opacity=await disclosure.evaluate(el=>getComputedStyle(el.parentElement).opacity);expect(opacity).toBe('1');
+   await parent.click();await expect(parent).toHaveAttribute('aria-expanded','true');
+   const id=await parent.getAttribute('aria-controls');const submenu=navigation.locator('#'+id);
+   const options=submenu.getByRole('button');await expect(options).toHaveCount(items);
+   for(const option of await options.all()){
+    const icon=option.locator('svg.nav-option-icon');await expect(icon).toBeVisible();
+    await expect(icon).toHaveAttribute('aria-hidden','true');
+    const box=await icon.boundingBox();expect(box.width).toBeGreaterThanOrEqual(14);
+    await expect(option.locator('.nav-option-label')).not.toBeEmpty();
+   }
+   const keys=await submenu.locator('svg.nav-option-icon').evaluateAll(icons=>icons.map(icon=>[...icon.classList].find(c=>c.startsWith('lucide-'))));expect(new Set(keys).size).toBe(items);
+   if(process.env.FARMI_VISUAL_EVIDENCE==='true'&&group==='Facturación')await page.screenshot({path:testInfo.outputPath('navigation-expanded.png'),animations:'disabled'});
+   await parent.click();await expect(parent).toHaveAttribute('aria-expanded','false');
+  }
+  expect(backend.commits()).toBe(0);
+ });
+}

@@ -281,3 +281,39 @@
   #root .app[data-farmi-palette][data-show-descriptions="false"] :is(.inventory-page,.intelligence360-page) .inventory-tabs-bar{grid-template-columns:1fr!important}
  }
 }
+
+/* Collapsible modules have a visibly separate control and meaningful child
+   icons. Use the existing theme colors rather than a new navigation skin. */
+@media screen {
+ #root .app.app[data-farmi-palette] .sidebar .nav-parent {
+  position:relative;
+  background:color-mix(in srgb,var(--farmi-pro-nav-hover) 65%,var(--farmi-pro-nav))!important;
+  font-weight:700!important;
+  box-shadow:inset 0 0 0 1px var(--farmi-skin-nav-line);
+ }
+ #root .app.app[data-farmi-palette] .sidebar .nav-parent:is(:hover,:focus-visible,[aria-expanded="true"]){background:var(--farmi-pro-nav-hover)!important}
+ #root .app.app[data-farmi-palette] .sidebar .nav-parent.active{background:var(--farmi-pro-nav-active)!important;box-shadow:inset 3px 0 var(--farmi-skin-nav-selected)}
+ #root .app.app[data-farmi-palette] .sidebar .nav-parent>.nav-chevron {
+  width:22px;height:22px;min-width:22px;flex:0 0 22px!important;
+  display:inline-grid!important;place-items:center;margin-inline-start:auto;
+  border-radius:6px;background:var(--farmi-pro-nav-active);
+  color:var(--farmi-skin-nav-selected)!important;opacity:1;
+ }
+ #root .app.app[data-farmi-palette] .sidebar .nav-chevron svg{width:16px!important;height:16px!important;min-width:0!important;margin:0!important;flex:none!important;stroke-width:2.6}
+ #root .app.app[data-farmi-palette] .sidebar .nav-submenu button {
+  display:flex!important;align-items:center;justify-content:flex-start;gap:8px;
+  text-align:start!important;padding-inline:7px;min-width:0;
+ }
+ #root .app.app[data-farmi-palette] .sidebar .nav-option-icon {
+  width:16px!important;height:16px!important;min-width:16px!important;flex:0 0 16px!important;margin:0!important;
+  color:var(--farmi-skin-nav-selected)!important;stroke-width:2;
+ }
+ #root .app.app[data-farmi-palette] .sidebar .nav-option-label{flex:1;min-width:0;overflow-wrap:anywhere;text-align:start;line-height:1.35}
+ @media (min-width:761px){
+  #root .app.app[data-farmi-palette][data-menu-layout="compact"][data-menu-expanded="false"] .sidebar .nav-parent>.nav-chevron {
+   display:grid!important;position:absolute;inset:auto 1px 2px auto;width:13px;min-width:13px;height:13px;border-radius:4px;
+  }
+  #root .app.app[data-farmi-palette][data-menu-layout="compact"][data-menu-expanded="false"] .sidebar .nav-chevron svg{width:10px!important;height:10px!important}
+  #root .app.app[data-farmi-palette][data-menu-layout="horizontal"] .sidebar .nav-parent.active{box-shadow:inset 0 -3px var(--farmi-skin-nav-selected)}
+ }
+}
