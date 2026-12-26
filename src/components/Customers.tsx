@@ -150,7 +150,7 @@ function CustomerEditorFields({form,setForm,customers,editing,products=NO_PRODUC
   </>;
 }
 
-export function Customers({customers,setCustomers,receivables,setReceivables,transactions,setTransactions,saveFinance,remoteReady,syncStatus,commercial,products=NO_PRODUCTS,users=NO_USERS,demoMode=false}:{products?:Product[];users?:UserAccess[];demoMode?:boolean;customers:Customer[];setCustomers:(value:Customer[]|((current:Customer[])=>Customer[]))=>void;receivables:Receivable[];setReceivables:Dispatch<SetStateAction<Receivable[]>>;transactions:PaymentTransaction[];setTransactions:Dispatch<SetStateAction<PaymentTransaction[]>>;saveFinance:SaveFinance;remoteReady:boolean;syncStatus:'loading'|'saving'|'synced'|'error';commercial?:{sales:SaleRecord[];adjustments:SaleAdjustmentRecord[];userEmail:string}}) {
+export function Customers({requestedRecord,onRecordOpened,customers,setCustomers,receivables,setReceivables,transactions,setTransactions,saveFinance,remoteReady,syncStatus,commercial,products=NO_PRODUCTS,users=NO_USERS,demoMode=false}:{requestedRecord?:{targetId:number};onRecordOpened?:()=>void;products?:Product[];users?:UserAccess[];demoMode?:boolean;customers:Customer[];setCustomers:(value:Customer[]|((current:Customer[])=>Customer[]))=>void;receivables:Receivable[];setReceivables:Dispatch<SetStateAction<Receivable[]>>;transactions:PaymentTransaction[];setTransactions:Dispatch<SetStateAction<PaymentTransaction[]>>;saveFinance:SaveFinance;remoteReady:boolean;syncStatus:'loading'|'saving'|'synced'|'error';commercial?:{sales:SaleRecord[];adjustments:SaleAdjustmentRecord[];userEmail:string}}) {
   const [query,setQuery]=useState('');
   const [activeSection,setActiveSection]=useState<'clientes'|'cuentas_cobrar'>('clientes');
   const [showForm,setShowForm]=useState(false);
@@ -169,6 +169,7 @@ export function Customers({customers,setCustomers,receivables,setReceivables,tra
   const [commercialSeller,setCommercialSeller]=useState('');
   const [showCommercial,setShowCommercial]=useState(true);
   const [commercialCustomerId,setCommercialCustomerId]=useState<number|null>(null);
+  useEffect(()=>{if(!requestedRecord)return;const found=customers.find(c=>c.id===requestedRecord.targetId);if(found){setActiveSection('clientes');setCommercialCustomerId(null);setDetailCustomer(found);}onRecordOpened?.();},[requestedRecord,customers,onRecordOpened]);
   const today=businessDateKey(new Date()),commercialSales=commercial?.sales,commercialAdjustments=commercial?.adjustments;
   const crm=useMemo(()=>commercialSales&&commercialAdjustments&&remoteReady?buildCommercialCRM(customers,commercialSales,commercialAdjustments,receivables,today):null,[customers,commercialSales,commercialAdjustments,receivables,today,remoteReady]);
   const crmById=useMemo(()=>new Map(crm?.rows.map(row=>[row.customer.id,row])??[]),[crm]);

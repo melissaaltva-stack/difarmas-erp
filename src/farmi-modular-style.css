@@ -148,3 +148,136 @@
     align-self:flex-end;
   }
 }
+
+/* Closer Modular shell: neutral work surfaces with Farmi's petroleum accent.
+   The original wordmark, the alternate palette, dark mode, compact/horizontal
+   preference, printing, transactional layouts and keyboard behavior remain intact. */
+@media screen {
+  #root .app[data-farmi-palette="petroleum"]{
+    --farmi-skin-workspace:#f6f8fc;
+    --farmi-ui-ink:#1b293f;
+    --farmi-ui-caption:#607088;
+    --farmi-ui-line:#e1e6ee;
+    --farmi-ui-border:#e1e6ee;
+    --farmi-pro-soft:#f8fafc;
+    --farmi-pro-head:#f0f3f8;
+    --farmi-pro-nav:#fff;
+    --farmi-pro-nav-hover:#f6f8fc;
+    --farmi-pro-nav-active:#e7f3ee;
+    --farmi-skin-nav-text:#465369;
+    --farmi-skin-nav-muted:#69788d;
+    --farmi-skin-nav-selected:#176d57;
+    --farmi-skin-nav-line:#e1e6ee;
+    --farmi-skin-hero:#fff;
+    --farmi-skin-hero-text:#1b293f;
+    --farmi-skin-hero-muted:#607088;
+    --farmi-skin-hero-track:#e8edf2;
+    --farmi-skin-chart:#9ddacc;
+    --farmi-ui-shadow:0 2px 5px #192a4b08;
+  }
+  #root .app[data-farmi-palette="petroleum"] .sidebar :is(.brand-wordmark,.farmi-compact-brand){color:var(--farmi-ui-ink)!important}
+  #root .app[data-farmi-palette="petroleum"] .farmi-page .dashboard-content .account-track>div{background:var(--farmi-ui-primary)}
+  #root .app[data-farmi-palette] .sidebar .farmi-sidebar-context{
+    display:flex;align-items:center;gap:9px;min-width:0;
+    margin:3px 2px 5px;padding:10px 9px;border:1px solid var(--farmi-skin-nav-line);
+    border-radius:11px;background:var(--farmi-ui-paper);color:var(--farmi-ui-ink);
+    box-shadow:0 1px 3px #192a4b07;flex:0 0 auto;
+  }
+  #root .app[data-farmi-palette] .farmi-sidebar-context-icon{
+    display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;
+    border-radius:9px;background:var(--farmi-ui-secondary-bg);color:var(--farmi-skin-accent);
+  }
+  #root .app[data-farmi-palette] .farmi-sidebar-context>span:last-child{min-width:0;flex:1}
+  #root .app[data-farmi-palette] .farmi-sidebar-context :is(strong,small){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3;text-align:start!important}
+  #root .app[data-farmi-palette] .farmi-sidebar-context strong{font-family:var(--farmi-modular-heading);font-size:14px!important;font-weight:700}
+  #root .app[data-farmi-palette] .farmi-sidebar-context small{font-size:11px!important;color:var(--farmi-ui-caption);margin-top:3px}
+  #root .app[data-farmi-palette] .sidebar .section-label{
+    padding-block:10px 3px;font-weight:700;text-transform:uppercase;font-size:10px!important;letter-spacing:.09em
+  }
+  #root .app[data-farmi-palette] .sidebar .nav.active{font-weight:700}
+  #root .app[data-farmi-palette] .sidebar .nav.active>svg{stroke-width:2.2}
+  #root .app[data-farmi-palette] .sidebar .nav-chevron{opacity:.65}
+  #root .app[data-farmi-palette] .sidebar-footer{padding-top:12px}
+  #root .app[data-farmi-palette] .topbar .topbar-session-avatar{
+    border-radius:50%;font-family:var(--farmi-modular-heading);font-weight:700;background:var(--farmi-ui-secondary-bg);color:var(--farmi-skin-accent);
+  }
+  #root .app[data-farmi-palette] .topbar .farmi-nav-search-trigger{background:var(--farmi-pro-soft);border-color:var(--farmi-ui-line)}
+  #root .app[data-farmi-palette] .topbar .farmi-nav-search-trigger kbd{background:var(--farmi-ui-paper)}
+  #root .app[data-farmi-palette] .topbar .status[data-sync-state="synced"]{
+    background:var(--farmi-ui-secondary-bg);color:var(--farmi-ui-secondary-ink);border-color:transparent;
+  }
+  #root .app[data-farmi-palette] .farmi-nav-search-results .farmi-command-icon{background:var(--farmi-ui-secondary-bg);color:var(--farmi-skin-accent)}
+  #root .app[data-farmi-palette] .farmi-page .dashboard-content .account-overview{box-shadow:var(--farmi-ui-shadow)}
+  #root .app[data-farmi-palette] .farmi-page .dashboard-content .card-title{padding-bottom:8px;border-bottom:1px solid var(--farmi-ui-line);margin-bottom:10px}
+  #root .app[data-farmi-palette] .farmi-page .dashboard-content .account-track{height:8px}
+  #root .app[data-farmi-palette] .farmi-page .dashboard-content .weekly-plot .weekly-bar{border-radius:5px 5px 2px 2px}
+  #root .app[data-farmi-palette] .farmi-list-pagination[data-pagination-position]{border:1px solid var(--farmi-ui-line)}
+  @media(min-width:901px){
+    #root .app[data-farmi-palette][data-menu-layout="sidebar"] .sidebar{
+      padding:15px 12px;box-shadow:none;gap:3px
+    }
+    #root .app[data-farmi-palette][data-menu-layout="sidebar"] .sidebar .brand{margin-bottom:7px}
+    #root .app[data-farmi-palette][data-menu-layout="sidebar"] .sidebar .nav{
+      min-height:36px;padding:7px 11px;flex-shrink:0
+    }
+    #root .app[data-farmi-palette][data-menu-layout="sidebar"] .sidebar .nav-submenu button{min-height:30px}
+    #root .app[data-farmi-palette][data-menu-layout="horizontal"] .farmi-sidebar-context,
+    #root .app[data-farmi-palette][data-menu-layout="compact"][data-menu-expanded="false"] .farmi-sidebar-context{display:none}
+  }
+  @media(min-width:1280px){
+    #root .app[data-farmi-palette] .topbar{min-height:70px;height:70px;padding-inline:20px}
+    #root .app[data-farmi-palette] .topbar .farmi-nav-search-trigger{
+      flex:0 0 auto;width:clamp(166px,14vw,232px);height:38px;justify-content:flex-start;padding-inline:10px;white-space:nowrap
+    }
+    #root .app[data-farmi-palette] .topbar .farmi-nav-search-trigger :is(span,kbd){display:inline}
+    #root .app[data-farmi-palette] .topbar .farmi-nav-search-trigger span{font-size:12px!important}
+    #root .app[data-farmi-palette] .topbar .farmi-nav-search-trigger kbd{margin-inline-start:auto}
+    #root .app[data-farmi-palette] .topbar .status[data-sync-state="synced"]{font-size:0!important;white-space:nowrap}
+    #root .app[data-farmi-palette] .topbar .status[data-sync-state="synced"]::after{content:"Al día";font-size:12px;font-weight:650;margin-inline-start:2px}
+    #root .app[data-farmi-palette] .topbar .topbar-session-avatar{width:34px;height:34px;flex-basis:34px}
+  }
+  @media(max-width:900px){
+    #root .app[data-farmi-palette].mobile-menu-open .sidebar .farmi-sidebar-context{display:flex}
+  }
+}
+@layer farmi-design-system {
+ @media screen {
+  #root .app[data-farmi-palette] table[data-farmi-list=true]>thead>tr>th {
+    text-transform:none!important;letter-spacing:.01em!important;
+  }
+ }
+}
+
+/* Segmented navigation, instead of large cards, when explanations are disabled.
+   The user's description preference continues to restore the full cards. */
+@media screen {
+ #root .app[data-farmi-palette][data-show-descriptions="false"] :is(.inventory-page,.intelligence360-page) .inventory-tabs-bar{
+   background:var(--farmi-ui-paper)!important;border:1px solid var(--farmi-ui-line)!important;
+   border-radius:12px;padding:5px!important;gap:4px!important;
+   display:grid!important;grid-template-columns:repeat(auto-fit,minmax(185px,1fr))!important;
+ }
+ #root .app[data-farmi-palette][data-show-descriptions="false"] :is(.inventory-page,.intelligence360-page) .inventory-tabs-bar .inventory-tab{
+   min-width:0!important;max-width:none!important;min-height:44px!important;height:44px!important;
+   padding:5px 8px!important;gap:7px!important;
+   border:1px solid transparent!important;border-radius:8px!important;
+   background:var(--farmi-ui-paper)!important;box-shadow:none!important;transform:none!important;
+   color:var(--farmi-ui-ink)!important;
+ }
+ #root .app[data-farmi-palette][data-show-descriptions="false"] :is(.inventory-page,.intelligence360-page) .inventory-tabs-bar .inventory-tab:is(:hover,:focus-visible,.active){
+   background:var(--farmi-ui-secondary-bg)!important;border-color:var(--farmi-ui-line)!important;color:var(--farmi-skin-accent)!important;
+ }
+ #root .app[data-farmi-palette][data-show-descriptions="false"] :is(.inventory-page,.intelligence360-page) .inventory-tab .orders-pending-shortcut-icon{
+   width:26px!important;height:26px!important;flex:0 0 26px!important;border-radius:7px!important;
+   background:var(--farmi-pro-soft)!important;color:var(--farmi-skin-accent)!important;
+ }
+ #root .app[data-farmi-palette][data-show-descriptions="false"] :is(.inventory-page,.intelligence360-page) .inventory-tab .orders-pending-shortcut-copy{min-width:0}
+ #root .app[data-farmi-palette][data-show-descriptions="false"] :is(.inventory-page,.intelligence360-page) .inventory-tab .orders-pending-shortcut-copy strong{font-size:12px!important;line-height:1.25;white-space:normal;text-align:start}
+ #root .app[data-farmi-palette][data-show-descriptions="false"] :is(.inventory-page,.intelligence360-page) .inventory-tab .orders-pending-shortcut-copy small{display:none!important}
+ @media(max-width:650px){
+  #root .app[data-farmi-palette][data-show-descriptions="false"] :is(.inventory-page,.intelligence360-page) .inventory-tabs-bar{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  #root .app[data-farmi-palette][data-show-descriptions="false"] :is(.inventory-page,.intelligence360-page) .inventory-tabs-bar .inventory-tab{min-height:48px!important;height:48px!important}
+ }
+ @media(max-width:360px){
+  #root .app[data-farmi-palette][data-show-descriptions="false"] :is(.inventory-page,.intelligence360-page) .inventory-tabs-bar{grid-template-columns:1fr!important}
+ }
+}

@@ -5329,9 +5329,9 @@ test('Farmi UX navigation searches authorized modules and preserves workspace na
  await expect(page.locator('.topbar h1')).toHaveText('Inventario');
  await expect(page.locator('.sidebar').getByRole('button',{name:'Inventario',exact:true})).toHaveAttribute('aria-current','page');
  await page.keyboard.press('Control+k');
- const dialog=page.getByRole('dialog',{name:'Buscar módulo',exact:true});
+ const dialog=page.getByRole('dialog',{name:'Buscar en Farmi',exact:true});
  await expect(dialog).toBeVisible();
- const search=dialog.getByRole('combobox',{name:'Buscar por nombre de módulo'});
+ const search=dialog.getByRole('combobox',{name:'Buscar módulo o registro'});
  await expect(search).toBeFocused();
  await search.fill('facturacion estandar');
  await expect(dialog.getByRole('option')).toHaveCount(1);
@@ -5341,9 +5341,9 @@ test('Farmi UX navigation searches authorized modules and preserves workspace na
  await expect(page.getByRole('button',{name:'Ir a pestaña Inventario',exact:true})).toBeVisible();
  await page.getByRole('switch').click();await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
  await page.setViewportSize({width:390,height:844});
- const trigger=page.getByRole('button',{name:'Buscar módulo',exact:true});
+ const trigger=page.getByRole('button',{name:'Buscar en Farmi',exact:true});
  await trigger.click();await expect(dialog).toBeVisible();
- await search.fill('nombre que no existe');await expect(dialog.getByText('No hay módulos que coincidan. Prueba con otro nombre.')).toBeVisible();
+ await search.fill('nombre que no existe');await expect(dialog.getByText('No hay coincidencias. Prueba con otro nombre o código.')).toBeVisible();
  await search.fill('lotes');await expect(dialog.getByRole('option',{name:/Inventario/})).toBeVisible();
  const bounds=await dialog.boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(390);
  await page.keyboard.press('Escape');await expect(dialog).not.toBeVisible();await expect(trigger).toBeFocused();
@@ -5354,8 +5354,8 @@ test('Farmi UX navigation searches authorized modules and preserves workspace na
 test('Farmi UX navigation only indexes authorized HR modules',async({page})=>{
  const backend=await setup(page,{hr:true});backend.release();
  await page.goto('/');await expect(page.locator('.topbar')).toBeVisible({timeout:20000});
- await page.getByRole('button',{name:'Buscar módulo',exact:true}).click();
- const dialog=page.getByRole('dialog',{name:'Buscar módulo',exact:true});await expect(dialog).toBeVisible();
+ await page.getByRole('button',{name:'Buscar en Farmi',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Buscar en Farmi',exact:true});await expect(dialog).toBeVisible();
  await expect(dialog.getByRole('option',{name:/Recursos Humanos/})).toBeVisible();
  await dialog.getByRole('combobox').fill('inventario');await expect(dialog.getByRole('option')).toHaveCount(0);
  await expect(dialog.getByRole('status')).toHaveText('0 coincidencias');
@@ -5379,8 +5379,8 @@ test('Farmi operational UX: POS search and quantity actions preserve the draft',
  await search.fill('otra búsqueda');await page.getByRole('button',{name:'Limpiar búsqueda de ventas',exact:true}).click();
  await expect(search).toBeFocused();await expect(search).toHaveValue('');await expect(row.locator('.qty b')).toHaveText('2');
  await page.keyboard.press('Control+k');
- const dialog=page.getByRole('dialog',{name:'Buscar módulo',exact:true});await expect(dialog).toBeVisible();
- const command=dialog.getByRole('combobox',{name:'Buscar por nombre de módulo'});await expect(command).toBeFocused();
+ const dialog=page.getByRole('dialog',{name:'Buscar en Farmi',exact:true});await expect(dialog).toBeVisible();
+ const command=dialog.getByRole('combobox',{name:'Buscar módulo o registro'});await expect(command).toBeFocused();
  await page.keyboard.press('F2');await expect(command).toBeFocused();await page.keyboard.press('Escape');
  await search.fill('AUDIT-TAX');await search.press('Enter');
  await expect(page.locator('#pos-tax-review')).toHaveCount(0);
@@ -6458,7 +6458,7 @@ test('Farmi atajos opcionales: navegación autorizada, búsqueda y persistencia 
  const backend=await setup(page);backend.release();
  await page.goto('/');
  await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible({timeout:20000});
- const trigger=page.getByRole('button',{name:'Buscar módulo',exact:true});
+ const trigger=page.getByRole('button',{name:'Buscar en Farmi',exact:true});
  await page.keyboard.press('Alt+Shift+4');
  await expect(page.locator('.topbar h1')).toHaveText('Inventario');
  const search=page.getByRole('textbox',{name:'Buscar en inventario',exact:true});
@@ -6467,7 +6467,7 @@ test('Farmi atajos opcionales: navegación autorizada, búsqueda y persistencia 
  await page.keyboard.press('Alt+Shift+2');
  await expect(page.locator('.topbar h1')).toHaveText('Inventario');
  await page.keyboard.press('Control+k');
- const dialog=page.getByRole('dialog',{name:'Buscar módulo',exact:true});await expect(dialog).toBeVisible();
+ const dialog=page.getByRole('dialog',{name:'Buscar en Farmi',exact:true});await expect(dialog).toBeVisible();
  await page.keyboard.press('Escape');
  await page.getByRole('button',{name:'Configuración',exact:true}).click();
  const nav=page.getByRole('navigation',{name:'Secciones de configuración',exact:true});
@@ -6483,7 +6483,7 @@ test('Farmi atajos opcionales: navegación autorizada, búsqueda y persistencia 
  await page.keyboard.press('Escape');
  await page.reload();
  await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible({timeout:20000});
- await expect(page.getByRole('button',{name:'Buscar módulo',exact:true})).not.toHaveAttribute('aria-keyshortcuts','Control+K Meta+K');
+ await expect(page.getByRole('button',{name:'Buscar en Farmi',exact:true})).not.toHaveAttribute('aria-keyshortcuts','Control+K Meta+K');
  expect(backend.commits()).toBe(0);
 });
 
@@ -6602,7 +6602,7 @@ test('Farmi approved palettes select, persist and restore the alternate light sk
  const backend=await setup(page);backend.release();await page.setViewportSize({width:1440,height:900});await openPos(page);
  const app=page.locator('.app');
  await expect(app).toHaveAttribute('data-farmi-palette','petroleum');
- await expect(app.locator('.sidebar')).toHaveCSS('background-color','rgb(16, 47, 42)');
+ await expect(app.locator('.sidebar')).toHaveCSS('background-color','rgb(255, 255, 255)');
  await page.getByRole('button',{name:'Configuración',exact:true}).click();
  const appearance=page.getByRole('navigation',{name:'Secciones de configuración',exact:true}).getByRole('button',{name:'Apariencia',exact:true});
  await appearance.click();
@@ -6630,7 +6630,7 @@ test('Farmi approved palettes select, persist and restore the alternate light sk
  await page.getByRole('button',{name:'Configuración',exact:true}).click();await appearance.click();await select.selectOption('light');
  await expect(app).toHaveAttribute('data-farmi-palette','petroleum');
  await page.getByRole('button',{name:'Dashboard',exact:true}).click();
- await expect(page.locator('.dashboard-content .account-overview')).toHaveCSS('background-color','rgb(24, 77, 64)');
+ await expect(page.locator('.dashboard-content .account-overview')).toHaveCSS('background-color','rgb(255, 255, 255)');
  const metrics=await page.locator('.dashboard-kpis .metric').first().evaluate(el=>{
   const label=el.querySelector('.metric-top span').getBoundingClientRect(),figure=el.querySelector('strong').getBoundingClientRect(),icon=el.querySelector('.metric-top svg').getBoundingClientRect();
   return {labelBottom:label.bottom,figureTop:figure.top,iconLeft:icon.left,labelRight:label.right,size:parseFloat(getComputedStyle(el.querySelector('strong')).fontSize)};
@@ -6643,7 +6643,7 @@ test('Farmi approved palettes select, persist and restore the alternate light sk
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
  await page.getByRole('button',{name:'Abrir menú',exact:true}).click();
  await expect(app.locator('.sidebar')).toBeVisible();
- await expect(app.locator('.sidebar')).toHaveCSS('background-color','rgb(16, 47, 42)');
+ await expect(app.locator('.sidebar')).toHaveCSS('background-color','rgb(255, 255, 255)');
  expect(backend.commits()).toBe(0);
 });
 
@@ -7181,8 +7181,9 @@ test('Modular-inspired Farmi visual language preserves the three approved palett
  await expect(app.locator('.brand-caption')).toHaveCSS('font-family',/^Inter, system-ui/);
  await expect(app.locator('.brand-wordmark')).toHaveCSS('font-synthesis','none');
  await expect(app.locator('.dashboard-kpis .metric').first()).toHaveCSS('border-top-left-radius','14px');
- await expect(app.locator('.sidebar')).toHaveCSS('background-color','rgb(16, 47, 42)');
+ await expect(app.locator('.sidebar')).toHaveCSS('background-color','rgb(255, 255, 255)');
  await expect(app.locator('.sidebar .nav.active')).toHaveCSS('border-top-left-radius','10px');
+ await expect(app.locator('.farmi-nav-search-trigger span')).toBeVisible();
  await page.screenshot({path:testInfo.outputPath('dashboard-modular-style.jpg'),type:'jpeg'});
  await page.getByRole('button',{name:'Inventario',exact:true}).click();
  await expect(page.getByRole('button',{name:'Nuevo producto',exact:true})).toBeVisible();
@@ -7213,5 +7214,43 @@ test('Modular-inspired Farmi visual language preserves the three approved palett
  await page.screenshot({path:testInfo.outputPath('mobile-dark-modular-style.jpg'),type:'jpeg'});
  await page.getByRole('button',{name:'Abrir menú',exact:true}).click();
  await expect(app.locator('.sidebar')).toBeVisible();
+ expect(backend.commits()).toBe(0);
+});
+
+test('Modular-style global search opens authorized product and customer details without writes',async({page})=>{
+ const customer={id:8431,code:'SEARCH-CLI-8431',name:'Cliente búsqueda global',phone:'',active:true,creditLimit:0,notes:''};
+ const fixture=structuredClone({...empty,products:[product],customers:[customer]});
+ const backend=await setup(page,{fixture});backend.release();await page.setViewportSize({width:1440,height:900});await page.goto('/');
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible({timeout:20000});
+ await expect(page.locator('.sidebar .farmi-sidebar-context')).toBeVisible();
+ await expect(page.locator('.sidebar .section-label').first()).toHaveText('Principal');
+ await page.keyboard.press('Control+k');
+ const dialog=page.getByRole('dialog',{name:'Buscar en Farmi',exact:true}),search=dialog.getByRole('combobox');
+ await expect(dialog).toBeVisible();await expect(dialog.getByRole('option',{name:/Producto de auditoría/})).toHaveCount(0);
+ await search.fill(product.code);await expect(dialog.getByRole('option',{name:/Producto de auditoría/})).toBeVisible();
+ await search.press('Enter');await expect(page.getByRole('dialog',{name:'Detalle del producto'})).toBeVisible();
+ await expect(page.getByRole('dialog',{name:'Detalle del producto'})).toContainText(product.name);
+ await page.getByRole('dialog',{name:'Detalle del producto'}).getByRole('button',{name:'Cerrar',exact:true}).first().click();
+ await page.getByRole('button',{name:'Buscar en Farmi',exact:true}).click();await search.fill(customer.code);await search.press('Enter');
+ await expect(page.getByRole('dialog',{name:'Información de '+customer.name})).toBeVisible();
+ await page.getByRole('dialog',{name:'Información de '+customer.name}).getByRole('button',{name:'Cerrar',exact:true}).click();
+ expect(backend.commits()).toBe(0);
+});
+
+test('Modular-style profitability compares historical months without inventing missing data',async({page})=>{
+ const backend=await setup(page,{fixture:visualFixture});backend.release();
+ await page.setViewportSize({width:1440,height:900});await page.goto('/');
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible({timeout:20000});
+ await page.getByRole('button',{name:'Inteligencia 360',exact:true}).click();
+ await page.getByRole('navigation',{name:'Secciones de Inteligencia 360'}).getByRole('button',{name:'Rentabilidad',exact:true}).click();
+ const detail=page.locator('.intelligence360-detail');
+ await expect(detail.getByRole('heading',{name:'Rentabilidad',exact:true})).toBeVisible();
+ await detail.getByRole('combobox',{name:'Horizonte de meses'}).selectOption('3');
+ await expect(detail.getByRole('heading',{name:'Evolución mensual (3 meses)'})).toBeVisible();
+ await detail.getByLabel('Mes de análisis',{exact:true}).fill('2026-12');
+ await expect(detail).toContainText('Rentabilidad por producto · 2026-12');
+ await expect(detail).toContainText(product.name);
+ await expect(detail).toContainText('Sin registros');
+ await expect(detail).toContainText('Ventas disponibles de esta cuenta; no consolidado');
  expect(backend.commits()).toBe(0);
 });

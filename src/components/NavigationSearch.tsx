@@ -6,12 +6,12 @@ import {editableShortcutTarget,hasBlockingShortcutSurface} from '../services/key
 import {searchNavigation,type NavigationSearchItem} from '../services/navigationSearch';
 
 export type NavigationCommand=NavigationSearchItem&{icon:LucideIcon;onSelect:()=>void;current?:boolean};
-export function NavigationSearch({commands}:{commands:NavigationCommand[]}){
+export function NavigationSearch({commands,records=[]}:{commands:NavigationCommand[];records?:NavigationCommand[]}){
  const enabled=usePersonalPreferences().keyboardShortcuts;
  const dialog=useRef<HTMLDialogElement>(null),input=useRef<HTMLInputElement>(null),trigger=useRef<HTMLButtonElement>(null);
  const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[index,setIndex]=useState(0);
  const listId=useId(),titleId=useId(),hintId=useId();
- const results=searchNavigation(commands,query),active=Math.min(index,Math.max(0,results.length-1));
+ const results=searchNavigation(query.trim()?[...commands,...records]:commands,query),active=Math.min(index,Math.max(0,results.length-1));
  const openSearch=()=>{setQuery('');setIndex(0);setOpen(true);};
  useEffect(()=>{
   if(!enabled)return;
@@ -34,16 +34,16 @@ export function NavigationSearch({commands}:{commands:NavigationCommand[]}){
   else if(e.key==='Enter'&&results[active]){e.preventDefault();choose(results[active]);}
  };
  return <>
-  <button ref={trigger} type="button" className="farmi-nav-search-trigger" aria-label="Buscar módulo" aria-haspopup="dialog" aria-expanded={open} title={enabled?"Buscar módulo (Ctrl+K / ⌘K)":"Buscar módulo"} aria-keyshortcuts={enabled?"Control+K Meta+K":undefined} onClick={openSearch}><Search size={18} aria-hidden="true"/><span>Buscar módulo</span>{enabled&&<kbd aria-hidden="true">Ctrl K</kbd>}</button>
+  <button ref={trigger} type="button" className="farmi-nav-search-trigger" aria-label="Buscar en Farmi" aria-haspopup="dialog" aria-expanded={open} title={enabled?"Buscar en Farmi (Ctrl+K / ⌘K)":"Buscar en Farmi"} aria-keyshortcuts={enabled?"Control+K Meta+K":undefined} onClick={openSearch}><Search size={18} aria-hidden="true"/><span>Buscar en Farmi</span>{enabled&&<kbd aria-hidden="true">Ctrl K</kbd>}</button>
   <dialog ref={dialog} className="farmi-nav-search" aria-labelledby={titleId} onClose={()=>{setOpen(false);trigger.current?.focus();}} onClick={e=>{if(e.target===e.currentTarget)close();}}>
    <div className="farmi-nav-search-panel">
-    <header><h2 id={titleId}>Buscar módulo</h2><button type="button" className="farmi-nav-search-close" aria-label="Cerrar búsqueda de módulos" onClick={close}><X size={20}/></button></header>
-    <label className="farmi-nav-search-field"><Search size={20} aria-hidden="true"/><FarmiInput ref={input} role="combobox" aria-label="Buscar por nombre de módulo" aria-autocomplete="list" aria-expanded={open} aria-controls={listId} aria-activedescendant={results.length?listId+'-'+active:undefined} aria-describedby={hintId} placeholder="Ej. inventario, facturas, cobros" value={query} onChange={e=>{setQuery(e.target.value);setIndex(0);}} onKeyDown={handleKey}/></label>
-    <div className="farmi-nav-search-meta" role="status">{query.trim()?results.length+' '+(results.length===1?'coincidencia':'coincidencias'):'Módulos disponibles'}</div>
-    <div id={listId} role="listbox" aria-label="Módulos disponibles" className="farmi-nav-search-results">
+    <header><h2 id={titleId}>Buscar en Farmi</h2><button type="button" className="farmi-nav-search-close" aria-label="Cerrar búsqueda de módulos" onClick={close}><X size={20}/></button></header>
+    <label className="farmi-nav-search-field"><Search size={20} aria-hidden="true"/><FarmiInput ref={input} role="combobox" aria-label="Buscar módulo o registro" aria-autocomplete="list" aria-expanded={open} aria-controls={listId} aria-activedescendant={results.length?listId+'-'+active:undefined} aria-describedby={hintId} placeholder="Módulo, producto, código o cliente" value={query} onChange={e=>{setQuery(e.target.value);setIndex(0);}} onKeyDown={handleKey}/></label>
+    <div className="farmi-nav-search-meta" role="status">{query.trim()?results.length+' '+(results.length===1?'coincidencia':'coincidencias'):'Módulos disponibles · Escribe para buscar registros'}</div>
+    <div id={listId} role="listbox" aria-label="Resultados de búsqueda" className="farmi-nav-search-results">
      {results.map((cmd,i)=>{const Icon=cmd.icon;return <button type="button" key={cmd.id} id={listId+'-'+i} role="option" aria-selected={i===active} tabIndex={-1} className={i===active?'is-highlighted':''} onMouseEnter={()=>setIndex(i)} onClick={()=>choose(cmd)}><span className="farmi-command-icon"><Icon size={19} aria-hidden="true"/></span><span className="farmi-command-copy"><strong>{cmd.title}</strong><small>{cmd.group}{cmd.current?' · Actual':''}</small></span><ArrowRight size={16} aria-hidden="true"/></button>;})}
     </div>
-    {!results.length&&<p className="farmi-nav-search-empty">No hay módulos que coincidan. Prueba con otro nombre.</p>}
+    {!results.length&&<p className="farmi-nav-search-empty">No hay coincidencias. Prueba con otro nombre o código.</p>}
     <footer id={hintId}><span><kbd>↑</kbd> <kbd>↓</kbd> Seleccionar</span><span><kbd>Enter</kbd> Abrir</span><span><kbd>Esc</kbd> Cerrar</span></footer>
    </div>
   </dialog>
