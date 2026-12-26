@@ -7664,29 +7664,38 @@ test('document type switching does not expose quotations to a role without acces
  const backend=await setup(page,{readOnly:true,fixture:{...empty,quotes:[quote]}});backend.release();await openPos(page);await page.getByRole('button',{name:/Historial de documentos/}).click();const dialog=page.getByRole('dialog',{name:'Historial de documentos',exact:true});const selector=dialog.getByLabel('Tipo de documento');await expect(selector).toBeEnabled();await expect(selector.locator('option[value="quote"]')).toHaveCount(0);await selector.selectOption('all');await dialog.getByRole('button',{name:'Todo el historial',exact:true}).click();await expect(dialog).not.toContainText(quote.number);expect(backend.commits()).toBe(0);
 });
 
-test('Farmi module families use distinct monochromatic shades with accessible icon contrast',async({page},testInfo)=>{
+test('Farmi module families stay uniform until hovered, change only color and remain readable in every palette',async({page},testInfo)=>{
  const backend=await setup(page,{fixture:empty});backend.release();await page.setViewportSize({width:1440,height:900});await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  const navigation=page.locator('.sidebar');
  const names=['Dashboard','Notificaciones','Ventas / POS','Facturación','Inventario','Clientes','Compras'];
  const colors=async()=>navigation.locator('.nav').evaluateAll((nodes,names)=>{
   const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
-  const rgb=color=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data].slice(0,3);};
-  const lum=values=>values.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((v,c,i)=>v+c*[.2126,.7152,.0722][i],0);
-  return nodes.filter(n=>names.includes(n.getAttribute('aria-label'))).map(n=>{const icon=n.querySelector(':scope > svg'),css=getComputedStyle(icon),fg=rgb(css.color),bg=rgb(css.backgroundColor);return {name:n.getAttribute('aria-label'),tone:n.closest('[data-module-tone]').dataset.moduleTone,bg:bg.join(','),contrast:(Math.max(lum(fg),lum(bg))+.05)/(Math.min(lum(fg),lum(bg))+.05)};});
+  const rgba=color=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data];};
+  const blend=(over,under)=>over.slice(0,3).map((v,i)=>v*over[3]/255+under[i]*(1-over[3]/255));
+  const lum=values=>values.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((v,c,i)=>v+c*[.2126,.7152,.0722][i],0);
+  return nodes.filter(n=>names.includes(n.getAttribute('aria-label'))).map(n=>{const icon=n.querySelector(':scope > svg'),css=getComputedStyle(icon),button=getComputedStyle(n),sidebar=rgba(getComputedStyle(n.closest('.sidebar')).backgroundColor),rowBg=blend(rgba(button.backgroundColor),sidebar),bg=blend(rgba(css.backgroundColor),rowBg),fg=rgba(css.color),rect=n.getBoundingClientRect(),ir=icon.getBoundingClientRect();return {name:n.getAttribute('aria-label'),tone:n.closest('[data-module-tone]').dataset.moduleTone,rowColor:button.backgroundColor,iconColor:css.backgroundColor,fg:css.color,contrast:(Math.max(lum(fg),lum(bg))+.05)/(Math.min(lum(fg),lum(bg))+.05),rect:[rect.x,rect.y,rect.width,rect.height],icon:[ir.x,ir.y,ir.width,ir.height],animation:css.animationName,transform:css.transform};});
  },names);
- async function verifyPalette(palette){await expect(page.locator('.app')).toHaveAttribute('data-farmi-palette',palette);const rows=await colors();expect(rows).toHaveLength(7);expect(new Set(rows.map(r=>r.tone)).size).toBe(7);expect(new Set(rows.map(r=>r.bg)).size).toBe(7);expect(rows.filter(r=>r.contrast<3)).toEqual([]);}
+ async function verifyPalette(palette,hover=true){
+  await expect(page.locator('.app')).toHaveAttribute('data-farmi-palette',palette);await page.mouse.move(Math.min(page.viewportSize().width-10,1000),85);
+  const rows=await colors();expect(rows).toHaveLength(7);expect(new Set(rows.map(r=>r.tone)).size).toBe(7);expect(new Set(rows.map(r=>r.rowColor)).size).toBe(1);expect(new Set(rows.map(r=>r.iconColor)).size).toBe(1);expect(new Set(rows.map(r=>r.fg)).size).toBe(1);expect(rows.filter(r=>r.contrast<3)).toEqual([]);
+  if(!hover)return;
+  const hovered=[];
+  for(const name of names){const target=navigation.getByRole('button',{name,exact:true});await target.scrollIntoViewIfNeeded();await page.mouse.move(1000,85);const baseline=(await colors()).find(r=>r.name===name);await target.hover();const current=(await colors()).find(r=>r.name===name);expect(current.rowColor).not.toBe(baseline.rowColor);expect(current.rect).toEqual(baseline.rect);expect(current.icon).toEqual(baseline.icon);expect(current.animation).toBe('none');expect(current.transform).toBe('none');expect(current.contrast).toBeGreaterThanOrEqual(3);hovered.push(current.rowColor);await page.mouse.move(1000,85);const rest=(await colors()).find(r=>r.name===name);expect(rest.rowColor).toBe(baseline.rowColor);expect(rest.iconColor).toBe(baseline.iconColor);}
+  expect(new Set(hovered).size).toBe(7);
+ }
  await verifyPalette('petroleum');
- if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('monocromia-clara.png'),animations:'disabled'});
+ if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('modulos-reposo-claro.png'),animations:'disabled'});
+ await navigation.getByRole('button',{name:'Compras',exact:true}).hover();if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('modulos-hover-compras.png'),animations:'disabled'});
  await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);await expect(page.locator('.topbar')).toHaveAttribute('data-module-tone','pos');await expect(page.locator('.farmi-workspace-tab.is-active')).toHaveAttribute('data-module-tone','pos');
  const posBg=await page.locator('.topbar').evaluate(el=>getComputedStyle(el).backgroundColor);
  await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);await expect(page.locator('.topbar')).toHaveAttribute('data-module-tone','documents');await expect(page.locator('.farmi-workspace-tab.is-active')).toHaveAttribute('data-module-tone','documents');
- expect(await page.locator('.topbar').evaluate(el=>getComputedStyle(el).backgroundColor)).not.toBe(posBg);
+ expect(await page.locator('.topbar').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe(posBg);
  await page.getByRole('switch',{name:'Activar modo nocturno'}).click();await verifyPalette('professional');
  const dark=await auditDesignAccessibility(page,'Módulos monocromáticos en modo oscuro');expect(dark.lowContrast).toEqual([]);
- if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('monocromia-oscura.png'),animations:'disabled'});
+ if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('modulos-reposo-oscuro.png'),animations:'disabled'});
  await page.getByRole('button',{name:'Configuración',exact:true}).click();await page.getByRole('navigation',{name:'Secciones de configuración'}).getByRole('button',{name:'Apariencia',exact:true}).click();await page.getByRole('combobox',{name:'Tema',exact:true}).selectOption('minimal');await verifyPalette('minimal');
- await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'Abrir menú',exact:true}).click();await verifyPalette('minimal');expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
+ await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'Abrir menú',exact:true}).click();await page.mouse.move(380,800);await verifyPalette('minimal',false);expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
  const close=page.getByRole('button',{name:'Cerrar menú',exact:true});await expect(close).toBeVisible();const closeColors=await close.evaluate(el=>({fg:getComputedStyle(el).color,bg:getComputedStyle(el).backgroundColor}));expect(closeColors.fg).not.toBe(closeColors.bg);
- if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('monocromia-minimal-movil.png'),animations:'disabled'});
+ if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('modulos-reposo-mobile.png'),animations:'disabled'});
  expect(backend.commits()).toBe(0);
 });

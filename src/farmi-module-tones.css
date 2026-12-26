@@ -3,65 +3,90 @@
    Meaningful labels and icons remain the primary identifiers. */
 @media screen {
  #root .app[data-farmi-palette] [data-module-tone]{
-  --module-strength:18%;--module-header-strength:3%;
+  --module-strength:18%;
   --module-sidebar-badge:color-mix(in srgb,var(--farmi-skin-accent) var(--module-strength),var(--farmi-pro-nav));
   --module-surface-badge:color-mix(in srgb,var(--farmi-skin-accent) var(--module-strength),var(--farmi-ui-paper));
   --module-group-bg:color-mix(in srgb,var(--module-sidebar-badge) 48%,var(--farmi-pro-nav));
-  --module-header-bg:color-mix(in srgb,var(--farmi-skin-accent) var(--module-header-strength),var(--farmi-skin-header));
-  --module-rail:color-mix(in srgb,var(--farmi-skin-accent) 62%,var(--module-surface-badge));
   --module-ink:var(--farmi-ui-secondary-ink);
  }
- #root .app[data-farmi-palette] [data-module-tone="system"]{--module-strength:7%;--module-header-strength:1%}
- #root .app[data-farmi-palette] [data-module-tone="overview"]{--module-strength:12%;--module-header-strength:2%}
- #root .app[data-farmi-palette] [data-module-tone="notices"]{--module-strength:16%;--module-header-strength:2.5%}
- #root .app[data-farmi-palette] [data-module-tone="customers"]{--module-strength:21%;--module-header-strength:3%}
- #root .app[data-farmi-palette] [data-module-tone="analytics"]{--module-strength:25%;--module-header-strength:3.5%}
- #root .app[data-farmi-palette] [data-module-tone="documents"]{--module-strength:29%;--module-header-strength:4%}
- #root .app[data-farmi-palette] [data-module-tone="channels"]{--module-strength:33%;--module-header-strength:4.5%}
- #root .app[data-farmi-palette] [data-module-tone="pos"]{--module-strength:37%;--module-header-strength:5%}
- #root .app[data-farmi-palette] [data-module-tone="assistance"]{--module-strength:41%;--module-header-strength:5.5%}
- #root .app[data-farmi-palette] [data-module-tone="inventory"]{--module-strength:45%;--module-header-strength:6%}
- #root .app[data-farmi-palette] [data-module-tone="finance"]{--module-strength:49%;--module-header-strength:6.5%}
- #root .app[data-farmi-palette] [data-module-tone="purchases"]{--module-strength:53%;--module-header-strength:7%}
- /* The square module badges are tinted with the chosen family. A small
-    outward ring uses existing whitespace and never shrinks the icon glyph. */
- #root .app.app[data-farmi-palette] .sidebar :is(.nav[data-module-tone],.nav-group[data-module-tone]>.nav)>svg{
-  border-radius:4px;background:var(--module-sidebar-badge)!important;
-  color:var(--module-ink)!important;box-shadow:0 0 0 3px var(--module-sidebar-badge);stroke-width:2;
+ #root .app[data-farmi-palette] [data-module-tone="system"]{--module-strength:7%;}
+ #root .app[data-farmi-palette] [data-module-tone="overview"]{--module-strength:12%;}
+ #root .app[data-farmi-palette] [data-module-tone="notices"]{--module-strength:16%;}
+ #root .app[data-farmi-palette] [data-module-tone="customers"]{--module-strength:21%;}
+ #root .app[data-farmi-palette] [data-module-tone="analytics"]{--module-strength:25%;}
+ #root .app[data-farmi-palette] [data-module-tone="documents"]{--module-strength:29%;}
+ #root .app[data-farmi-palette] [data-module-tone="channels"]{--module-strength:33%;}
+ #root .app[data-farmi-palette] [data-module-tone="pos"]{--module-strength:37%;}
+ #root .app[data-farmi-palette] [data-module-tone="assistance"]{--module-strength:41%;}
+ #root .app[data-farmi-palette] [data-module-tone="inventory"]{--module-strength:45%;}
+ #root .app[data-farmi-palette] [data-module-tone="finance"]{--module-strength:49%;}
+ #root .app[data-farmi-palette] [data-module-tone="purchases"]{--module-strength:53%;}
+ /* Uniform resting state. The selected module stays identifiable by its
+    existing bold label and a neutral rail, not by a permanent color fill. */
+ #root .app.app[data-farmi-palette] .sidebar :is(.nav[data-module-tone],.nav-group[data-module-tone]>.nav,.nav-group[data-module-tone] .nav-submenu button){
+  background:transparent!important;color:var(--farmi-skin-nav-text)!important;
+  box-shadow:none!important;border-color:transparent!important;
+  transform:none!important;animation:none!important;transition:none!important;
  }
- #root .app.app[data-farmi-palette] .sidebar .nav-group[data-module-tone]>.nav-parent:not(.active,:hover,:focus-visible,[aria-expanded="true"]){
-  background:var(--module-group-bg)!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--module-rail) 32%,var(--farmi-skin-nav-line));
+ #root .app.app[data-farmi-palette] .sidebar :is(.nav[data-module-tone],.nav-group[data-module-tone]>.nav,.nav-group[data-module-tone] .nav-submenu button).active{
+  box-shadow:inset 3px 0 var(--farmi-skin-nav-muted)!important;
+  font-weight:700!important;
  }
- #root .app.app[data-farmi-palette] .sidebar .nav-group[data-module-tone] .nav-parent:not(.active)>.nav-chevron{
-  background:var(--module-sidebar-badge)!important;color:var(--module-ink)!important;
+ #root .app.app[data-farmi-palette] .sidebar :is(.nav[data-module-tone],.nav-group[data-module-tone]>.nav,.nav-group[data-module-tone] .nav-submenu button):focus-visible{
+  outline:2px solid var(--farmi-ux-focus)!important;outline-offset:-2px;
  }
- #root .app.app[data-farmi-palette] .sidebar .nav-group[data-module-tone] .nav-submenu{border-inline-start-color:var(--module-rail)!important}
- #root .app.app[data-farmi-palette] .sidebar .nav-group[data-module-tone] .nav-option-icon{
-  color:var(--module-ink)!important;background:var(--module-sidebar-badge);border-radius:3px;box-shadow:0 0 0 2px var(--module-sidebar-badge);
+ #root .app.app[data-farmi-palette] .sidebar :is(.nav[data-module-tone],.nav-group[data-module-tone]>.nav,.nav-group[data-module-tone] .nav-submenu button)>svg{
+  color:inherit!important;background:transparent!important;box-shadow:none!important;
+  filter:none!important;transform:none!important;animation:none!important;transition:none!important;
  }
- /* Selected tab, header stripe and page shortcuts carry the same identity.
-    The active state still uses the original contrasting selection border. */
+ #root .app.app[data-farmi-palette] .sidebar .nav-group[data-module-tone] .nav-parent>.nav-chevron{
+  background:transparent!important;color:inherit!important;border:1px solid var(--farmi-skin-nav-line)!important;
+  box-shadow:none!important;opacity:1;transform:none!important;animation:none!important;transition:none!important;
+ }
+ #root .app.app[data-farmi-palette] .sidebar .nav-group[data-module-tone] .nav-chevron svg{
+  transform:none!important;animation:none!important;transition:none!important;
+ }
+ #root .app.app[data-farmi-palette] .sidebar .nav-group[data-module-tone] .nav-submenu{border-inline-start-color:var(--farmi-skin-nav-line)!important}
+ /* Header and workspace use a single neutral surface across modules. */
  #root .app.app[data-farmi-palette] .topbar[data-module-tone]{
-  background:var(--module-header-bg)!important;border-bottom-color:var(--module-rail)!important;
-  box-shadow:inset 0 -2px var(--module-rail),var(--farmi-modular-shell-shadow);
+  background:var(--farmi-skin-header)!important;border-bottom-color:var(--farmi-ui-line)!important;
+  box-shadow:var(--farmi-modular-shell-shadow);transition-property:box-shadow,transform!important;
+ }
+ #root .app.app[data-farmi-palette] .farmi-workspace-tab[data-module-tone]{
+  background:var(--farmi-modular-pager)!important;transition:none!important;transform:none!important;
+ }
+ #root .app.app[data-farmi-palette] .farmi-workspace-tab[data-module-tone] .farmi-workspace-select{
+  color:var(--farmi-ui-ink)!important;transition:none!important;transform:none!important;animation:none!important;
  }
  #root .app.app[data-farmi-palette] .farmi-workspace-tab[data-module-tone] .farmi-workspace-select>svg{
-  color:var(--module-ink)!important;background:var(--module-surface-badge);border-radius:3px;box-shadow:0 0 0 2px var(--module-surface-badge);
+  color:inherit!important;background:transparent!important;box-shadow:none!important;
+  filter:none!important;transform:none!important;animation:none!important;transition:none!important;
  }
- #root .app.app[data-farmi-palette] .farmi-workspace-tab[data-module-tone].is-active::before{background:var(--module-rail)!important}
+ #root .app.app[data-farmi-palette] .farmi-workspace-tab[data-module-tone].is-active::before{background:var(--farmi-ui-caption)!important}
+ #root .app.app[data-farmi-palette] :is(.farmi-quick-actions,.farmi-nav-search-results) button[data-module-tone]{transform:none!important;animation:none!important;transition:none!important}
  #root .app.app[data-farmi-palette] :is(.farmi-quick-actions,.farmi-nav-search-results) button[data-module-tone] .farmi-command-icon{
-  background:var(--module-surface-badge)!important;color:var(--module-ink)!important;
+  background:var(--farmi-pro-soft)!important;color:var(--farmi-ui-ink)!important;transform:none!important;animation:none!important;transition:none!important;
  }
- /* Header colors switch immediately so text remains readable when themes or
-    modules change; no interpolated foreground/background pair. */
- #root .app.app[data-farmi-palette] .topbar[data-module-tone]{transition-property:transform,box-shadow!important}
+ #root .app.app[data-farmi-palette] :is(.sidebar,.farmi-workspace-tabs,.farmi-quick-actions,.farmi-nav-search-results) [data-module-tone] svg{
+  transform:none!important;animation:none!important;transition:none!important;
+ }
 }
-@media screen {
- /* The inherited icon color used to animate after the palette background had
-    already changed. Keep color and its badge atomic; retain movement effects. */
- #root .app.app[data-farmi-palette] :is(.sidebar,.farmi-workspace-tabs,.farmi-quick-actions,.farmi-nav-search-results) [data-module-tone] svg,
- #root .app.app[data-farmi-palette] .sidebar .nav-group[data-module-tone] svg {
-  transition-property:transform,box-shadow!important;
+@media screen and (min-width:761px){
+ #root .app.app[data-farmi-palette][data-menu-layout="horizontal"] .sidebar :is(.nav[data-module-tone],.nav-group[data-module-tone]>.nav).active{
+  box-shadow:inset 0 -3px var(--farmi-skin-nav-muted)!important;
+ }
+}
+/* On mouse/trackpad only, use a different strength of the same Farmi color.
+   No geometry, scale, font size, borders or motion changes on hover. */
+@media screen and (hover:hover) and (pointer:fine){
+ #root .app.app[data-farmi-palette] .sidebar :is(.nav[data-module-tone],.nav-group[data-module-tone]>.nav,.nav-group[data-module-tone] .nav-submenu button):hover{
+  background:var(--module-group-bg)!important;color:var(--module-ink)!important;
+ }
+ #root .app.app[data-farmi-palette] .farmi-workspace-tab[data-module-tone]:hover{
+  background:color-mix(in srgb,var(--module-surface-badge) 48%,var(--farmi-ui-paper))!important;
+ }
+ #root .app.app[data-farmi-palette] :is(.farmi-quick-actions,.farmi-nav-search-results) button[data-module-tone]:hover .farmi-command-icon{
+  background:var(--module-surface-badge)!important;color:var(--module-ink)!important;
  }
 }
 @media screen {
