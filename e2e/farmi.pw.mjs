@@ -7394,3 +7394,39 @@ test('physical 80mm ticket matches the stacked receipt preview for POS and stand
   if(process.env.FARMI_VISUAL_EVIDENCE==='true')await (await import('node:fs/promises')).writeFile(test.info().outputPath('ticket-termico.pdf'),pdf);
  }finally{await printPage.close();}
 });
+
+test('Farmi medium and semibold typography improves readability without changing layout or the brand',async({page})=>{
+ const backend=await setup(page,{fixture:{...empty,products:[product]}});backend.release();await openPos(page);
+ const app=page.locator('.app');
+ const weight=async(el)=>Number(await el.evaluate(n=>getComputedStyle(n).fontWeight));
+ const stableLogo=await app.locator('.brand-wordmark').evaluate(el=>({family:getComputedStyle(el).fontFamily,weight:getComputedStyle(el).fontWeight,spacing:getComputedStyle(el).letterSpacing}));
+ const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
+ expect(await weight(search)).toBeGreaterThanOrEqual(600);
+ expect(await weight(app.locator('.nav:not(.active) .farmi-nav-label').first())).toBeGreaterThanOrEqual(600);
+ expect(await weight(app.locator('.nav.active .farmi-nav-label'))).toBeGreaterThanOrEqual(700);
+ // Theme switching must never briefly expose low-contrast dark navigation.
+ await page.locator('.topbar').getByRole('switch',{name:'Activar modo nocturno'}).click();
+ await expect(app).toHaveAttribute('data-farmi-palette','professional');
+ const findings=await auditDesignAccessibility(page,'Menú nocturno tras cambio de tema');
+ expect(findings.lowContrast.filter(x=>/farmi-nav-label/.test(x.component))).toEqual([]);
+ expect(await weight(search)).toBeGreaterThanOrEqual(600);
+ await page.locator('.topbar').getByRole('switch',{name:'Desactivar modo nocturno'}).click();
+ await page.getByRole('button',{name:'Inventario',exact:true}).click();
+ const table=app.locator('.inventory-products-table');
+ await expect(table).toBeVisible();
+ const cell=table.locator('tbody tr td').filter({hasText:product.name}).first();
+ expect(await weight(cell)).toBeGreaterThanOrEqual(600);
+ expect(await page.evaluate(async()=>{await document.fonts.load('500 14px "Farmi Inter"');await document.fonts.load('600 14px "Farmi Inter"');return [...document.fonts].filter(f=>f.family.includes('Farmi Inter')&&f.status==='loaded').map(f=>f.weight).includes('600')})).toBe(true);
+ expect(await app.locator('.brand-wordmark').evaluate(el=>({family:getComputedStyle(el).fontFamily,weight:getComputedStyle(el).fontWeight,spacing:getComputedStyle(el).letterSpacing}))).toEqual(stableLogo);
+ if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:test.info().outputPath('tipografia-escritorio.png'),animations:'disabled',timeout:30000});
+ await page.getByRole('button',{name:'Configuración',exact:true}).click();
+ await page.getByRole('navigation',{name:'Secciones de configuración'}).getByRole('button',{name:'Apariencia',exact:true}).click();
+ await page.getByRole('combobox',{name:'Tema',exact:true}).selectOption('minimal');
+ await expect(app).toHaveAttribute('data-farmi-palette','minimal');
+ await page.getByRole('button',{name:'Ventas / POS',exact:true}).click();
+ expect(await weight(search)).toBeGreaterThanOrEqual(600);
+ await page.setViewportSize({width:390,height:844});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
+ if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:test.info().outputPath('tipografia-movil.png'),animations:'disabled',timeout:30000});
+ expect(backend.commits()).toBe(0);
+});

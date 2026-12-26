@@ -1,0 +1,86 @@
+/* Readable typography on screen: real Inter Medium and SemiBold. Do not
+   restyle the brand or print/PDF documents. Sizes and density stay personal. */
+@font-face {
+ font-family:"Farmi Inter";
+ src:url('/fonts/inter-500.woff2') format('woff2');
+ font-style:normal;font-weight:500;font-display:swap;
+}
+@font-face {
+ font-family:"Farmi Inter";
+ src:url('/fonts/inter-600.woff2') format('woff2');
+ font-style:normal;font-weight:600;font-display:swap;
+}
+@media screen{
+ #root .app.app[data-farmi-palette]{
+  font-weight:500;
+  --farmi-weight-body:600;
+  --farmi-weight-label:700;
+ }
+ /* Keep the personal themes and their accent, but reinforce secondary text. */
+ #root .app.app[data-farmi-palette="petroleum"]{
+  --farmi-ui-caption:#4b5c73;
+  --farmi-skin-hero-muted:#4b5c73;
+  --farmi-skin-nav-muted:#526279;
+ }
+ #root .app.app[data-farmi-palette="minimal"]{
+  --farmi-ui-caption:#405b61;
+  --farmi-skin-hero-muted:#405b61;
+  --farmi-skin-nav-muted:#49666d;
+ }
+ #root .app.app[data-farmi-palette="professional"]{
+  --farmi-ui-caption:#bfd2cd;
+  --farmi-skin-nav-muted:#afc7c1;
+ }
+ /* Previously the logo caption inherited the regular body. Keep it regular. */
+ #root .app.app[data-farmi-palette] .sidebar .brand{font-weight:400}
+ #root .app.app[data-farmi-palette] .sidebar .brand-caption{font-weight:400!important}
+ /* Avoid mixed light/dark foreground/background during palette interpolation.
+    Keep shadows and movement animated, but text contrast changes atomically. */
+ #root .app.app[data-farmi-palette] .sidebar :is(.nav,.nav-submenu button){
+  font-weight:600!important;
+  transition-property:transform,box-shadow,border-color!important;
+ }
+ #root .app.app[data-farmi-palette] .sidebar :is(.nav.active,.nav-submenu button.active){
+  font-weight:700!important;
+ }
+ #root .app.app[data-farmi-palette] .sidebar .nav>span:not(.nav-chevron){
+  font-weight:inherit!important;
+ }
+ #root .app.app[data-farmi-palette] .sidebar :is(.section-label,.sidebar-footer){
+  font-weight:600;
+ }
+ /* Ordinary text and data are medium/semibold; headings and numeric emphasis
+    retain their stronger hierarchy rather than turning every word bold. */
+ #root .app.app[data-farmi-palette] :is(.farmi-page,.topbar,.modal,.invoice-history-modal,.issued-document-preview) :is(.field-label,.farmi-default-filter-label,.checkout-label,.invoice-field>label,.settings-form-grid>label,.form-grid>label:not(.inline-check)){
+  font-weight:700!important;
+ }
+ #root .app.app[data-farmi-palette] :is(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range],[type=hidden],[type=button],[type=submit],[type=reset]),select,textarea):not(:where(.brand *,[hidden])){
+  font-weight:600!important;
+ }
+ #root .app.app[data-farmi-palette] :is(input,textarea)::placeholder{
+  font-weight:500!important;
+  color:var(--farmi-ui-caption)!important;
+  opacity:1;
+ }
+ #root .app.app[data-farmi-palette] :is(.farmi-operational-search,.invoice-search,.farmi-nav-search-trigger,.farmi-workspace-tab,.inventory-tab,.farmi-dropdown-popup .farmi-dropdown-option){
+  font-weight:600!important;
+ }
+ #root .app.app[data-farmi-palette] :is(.farmi-button[data-farmi-button-size="control"],.farmi-workspace-tab.is-active,.inventory-tab.active){
+  font-weight:700!important;
+ }
+ #root .app.app[data-farmi-palette] table.farmi-table.farmi-table--list[data-farmi-list="true"]>tbody>tr>td{
+  font-weight:600!important;
+ }
+ #root .app.app[data-farmi-palette] table.farmi-table.farmi-table--list[data-farmi-list="true"]>tbody>tr>td :is(strong,b){
+  font-weight:700!important;
+ }
+ #root .app.app[data-farmi-palette] :is(.helper,.muted,.farmi-default-filter-label small,.farmi-sidebar-context small,.sales-history-movement small,.sales-history-date small,.issued-document-note){
+  font-weight:500!important;
+ }
+ #root .app.app[data-farmi-palette] table.farmi-table.farmi-table--list[data-farmi-list="true"]>tbody>tr>td small{
+  font-weight:500!important;
+ }
+ #root .app.app[data-farmi-palette] :is(.summary-line,.invoice-summary-row,.issued-document-pair,.farmi-list-pagination .pager-summary){
+  font-weight:600;
+ }
+}
