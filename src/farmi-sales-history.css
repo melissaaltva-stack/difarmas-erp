@@ -1,0 +1,69 @@
+/* The Modular movement list, adapted to the existing unified history and
+   Farmi table tokens. Only presentation: no payment, fiscal or stock writes. */
+@media screen {
+ #root .app.app .unified-document-history.is-list .sales-history-filters,
+ #root .app.app .unified-document-history.is-list .farmi-filter-search-row {
+  flex:0 0 auto;
+ }
+ #root .app.app .unified-document-history .sales-history-table-wrap {
+  border:1px solid var(--farmi-ui-line);
+  border-radius:var(--farmi-card-radius);
+ }
+ #root .app.app .unified-document-history table.farmi-sales-history-table{
+  width:100%;min-width:0;table-layout:fixed;
+ }
+ #root .app.app .unified-document-history table.farmi-sales-history-table :is(th,td){
+  white-space:normal;overflow-wrap:anywhere;min-width:0;
+ }
+ #root .app.app .unified-document-history table.farmi-sales-history-table .sales-history-row[data-interactive="true"]{cursor:pointer}
+ #root .app.app .unified-document-history .sales-history-movement{display:flex;align-items:center;gap:10px;min-width:0}
+ #root .app.app .unified-document-history .sales-history-movement>span:last-child{display:grid;gap:3px;min-width:0}
+ #root .app.app .unified-document-history .sales-history-movement small,
+ #root .app.app .unified-document-history .sales-history-date small{display:block;color:var(--farmi-ui-caption);font-weight:400}
+ #root .app.app .unified-document-history .sales-history-icon{
+  width:38px;height:38px;border-radius:var(--farmi-control-radius);display:grid;place-items:center;flex:0 0 38px;
+  color:var(--farmi-ui-primary);background:color-mix(in srgb,var(--farmi-ui-primary) 12%,var(--farmi-ui-paper));
+ }
+ #root .app.app .unified-document-history .sales-history-icon[data-source="standard"]{
+  color:var(--farmi-ui-caption);background:var(--farmi-pro-head);
+ }
+ #root .app.app .unified-document-history .sales-history-icon[data-source="order"]{
+  color:var(--farmi-ui-caption);background:var(--farmi-pro-soft);border:1px solid var(--farmi-ui-line);
+ }
+ #root .app.app .unified-document-history .sales-history-amount{text-align:right}
+ #root .app.app .unified-document-history .sales-history-tools .invoice-history-actions{justify-content:flex-end;gap:4px}
+ #root .app.app .unified-document-history .sales-history-empty{
+  display:flex;flex-direction:column;align-items:center;gap:10px;padding:28px 12px;color:var(--farmi-ui-caption);text-align:center;
+ }
+}
+@media screen and (max-width:900px){
+ #root .app.app .unified-document-history.is-list{overflow-y:auto!important}
+ #root .app.app .unified-document-history.is-list>.sales-history-table-wrap{
+  flex:1 0 auto;min-height:96px;overflow:visible!important;border:0!important;
+ }
+ #root .app.app .unified-document-history table.farmi-sales-history-table{
+  display:block;width:100%!important;min-width:0!important;max-width:100%!important;
+ }
+ #root .app.app .unified-document-history table.farmi-sales-history-table colgroup{display:none}
+ #root .app.app .unified-document-history table.farmi-sales-history-table thead{
+  position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap;
+ }
+ #root .app.app .unified-document-history table.farmi-sales-history-table tbody{display:grid;gap:8px;width:100%}
+ #root .app.app .unified-document-history table.farmi-sales-history-table tbody>tr.sales-history-row{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;
+  border:1px solid var(--farmi-ui-line);border-radius:var(--farmi-card-radius);padding:10px;min-width:0;
+ }
+ #root .app.app .unified-document-history table.farmi-sales-history-table tbody>tr.sales-history-row>td{
+  display:block;width:auto!important;max-width:none!important;min-width:0!important;padding:0!important;border:0!important;background:transparent!important;
+ }
+ #root .app.app .unified-document-history table.farmi-sales-history-table .sales-history-document{grid-column:1/-1}
+ #root .app.app .unified-document-history table.farmi-sales-history-table .sales-history-customer{grid-column:1/-1}
+ #root .app.app .unified-document-history table.farmi-sales-history-table td[data-label]:not(.sales-history-document)::before{
+  content:attr(data-label);display:block;color:var(--farmi-ui-caption);font-size:var(--farmi-list-meta-font);font-weight:600;margin-bottom:3px;
+ }
+ #root .app.app .unified-document-history table.farmi-sales-history-table .sales-history-status{grid-column:1}
+ #root .app.app .unified-document-history table.farmi-sales-history-table .sales-history-amount{grid-column:2;text-align:right}
+ #root .app.app .unified-document-history table.farmi-sales-history-table .sales-history-tools{grid-column:1/-1}
+ #root .app.app .unified-document-history table.farmi-sales-history-table tbody>tr:not(.sales-history-row){display:block}
+ #root .app.app .unified-document-history table.farmi-sales-history-table tbody>tr:not(.sales-history-row)>td{display:block;white-space:normal}
+}

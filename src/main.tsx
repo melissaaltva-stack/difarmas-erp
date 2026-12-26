@@ -18,6 +18,7 @@ import './farmi-palettes.css';
 import './farmi-accessibility.css';
 import './farmi-returns-window.css';
 import './farmi-modular-style.css';
+import './farmi-sales-history.css';
 import {installFarmiCalendar} from './services/farmiCalendar';
 import {installFarmiDropdown} from './services/farmiDropdown';
 import {installMobileDialogViewport} from './services/mobileDialogViewport';
