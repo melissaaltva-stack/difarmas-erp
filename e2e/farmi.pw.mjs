@@ -7995,3 +7995,95 @@ test('Configuración por módulo respeta permisos y limita catálogos a administ
  await expect(page.locator('.app')).toHaveAttribute('data-table-density','compact');
  expect(backend.commits()).toBe(0);
 });
+
+// Independent actions must not touch. Measure actual border boxes, not only
+// CSS gap: a legacy inline block or a nested flex wrapper may have no gap.
+async function auditActionSpacing(page){
+ return page.evaluate(()=>{
+  const root=document.querySelector('.farmi-module-panel:not([data-workspace-inactive="true"])')||document.querySelector('.farmi-page');
+  const regions=[document.querySelector('.topbar'),root,...document.querySelectorAll('dialog[open],[role=dialog],.modal')].filter(Boolean);
+  const seen=new Set(),pairs=new Map();let measured=0;
+  const label=e=>(e.getAttribute('aria-label')||e.getAttribute('title')||e.textContent.trim()).slice(0,65);
+  const cls=e=>e.tagName.toLowerCase()+[...e.classList].slice(0,5).map(c=>'.'+c).join('');
+  const excluded='.download-split, [role=tablist], [role=listbox], [role=menu], .pager-controls, .farmi-calendar-popup, .farmi-workspace-tabs, .farmi-dropdown-popup, .customer-search-results, .farmi-nav-search-results, .sales-expiry-ticker, .orders-tabs-bar';
+  for(const region of regions){
+   const nodes=[...region.querySelectorAll('button')].filter(e=>{
+    if(seen.has(e)||e.closest('[hidden],[inert],[aria-hidden=true],'+excluded)||!e.getClientRects().length)return false;
+    const r=e.getBoundingClientRect(),s=getComputedStyle(e);
+    return r.width>=12&&r.height>=12&&s.visibility==='visible'&&s.display!=='none';
+   });
+   for(const e of nodes)seen.add(e);
+   for(let i=0;i<nodes.length;i++){
+    const a=nodes[i],ar=a.getBoundingClientRect();
+    // Inspect adjacent controls sharing a common local group, allowing one
+    // intermediate wrapper. Ignore deliberate composite controls.
+    for(let j=i+1;j<nodes.length;j++){
+     const b=nodes[j],br=b.getBoundingClientRect();
+     let p=a.parentElement;while(p&&!p.contains(b))p=p.parentElement;
+     if(!p||!p.parentElement)continue;
+     if(a.parentElement!==p&&a.parentElement.parentElement!==p)continue;
+     if(b.parentElement!==p&&b.parentElement.parentElement!==p)continue;
+     if(p.closest('nav')||p.closest('.farmi-calendar-popup'))continue;
+     const bothShared=a.matches('.farmi-button')&&b.matches('.farmi-button');
+     const bothBordered=[a,b].every(e=>{const s=getComputedStyle(e);return parseFloat(s.borderWidth)>0&&s.borderStyle!=='none';});
+     if(!bothShared&&!bothBordered)continue;
+     const dx=Math.max(ar.left,br.left)-Math.min(ar.right,br.right);
+     const dy=Math.max(ar.top,br.top)-Math.min(ar.bottom,br.bottom);
+     // Ignore unrelated corners and distant controls; count adjacent edges.
+     if(!(dx<24&&dy<=-5||dy<24&&dx<=-5))continue;
+     measured++;
+     const minimum=p.matches('.pos-checkout-compact,#purchase-reception')?8:4;
+     if(dx>=minimum-.1||dy>=minimum-.1)continue;
+     const key=cls(p)+'|'+cls(a)+'|'+cls(b);
+     if(!pairs.has(key))pairs.set(key,{group:cls(p),a:label(a),b:label(b),dx:Math.round(dx*10)/10,dy:Math.round(dy*10)/10,display:getComputedStyle(p).display,gap:getComputedStyle(p).gap});
+    }
+   }
+  }
+  return {measured,issues:[...pairs.values()]};
+ });
+}
+
+for(const mode of [{width:1440,height:900},{width:390,height:844}]){
+ test('Farmi audit independent button spacing '+mode.width,async({page})=>{
+  test.setTimeout(240000);
+  const supplier={id:71,name:'Proveedor de prueba visual',contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true};
+  const backend=await setup(page,{fixture:{...structuredClone(visualFixture),suppliers:[supplier]}});backend.release();
+  await page.setViewportSize(mode);await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+  const issues=[];let measurements=0,views=0;
+  const scan=async(view)=>{const r=await auditActionSpacing(page);measurements+=r.measured;views++;if(r.issues.length){console.log('SPACING '+view+' '+JSON.stringify(r));issues.push({view,...r});}};
+  for(const route of [...visualRoutes,...visualSubpages]){
+   await visualNavigate(page,...route,mode.width<761);
+   await scan(route[2]);
+   if(process.env.FARMI_VISUAL_EVIDENCE==='true'&&['Ventas / POS','Nueva compra'].includes(route[2])){
+    const checkout=page.locator(route[2]==='Ventas / POS'?'.pos-checkout-compact':'#purchase-reception');
+    await checkout.screenshot({path:test.info().outputPath('acciones-'+(route[2]==='Ventas / POS'?'pos':'compra')+'-'+mode.width+'.png'),animations:'disabled'});
+   }
+  }
+  await visualNavigate(page,'Inventario',null,'Inventario',mode.width<761);
+  await page.getByRole('button',{name:'Nuevo producto',exact:true}).click();
+  await expect(page.locator('.product-edit-modal')).toBeVisible();
+  await scan('Editor de producto');
+  await page.locator('.product-edit-modal').getByRole('button',{name:'Cancelar',exact:true}).click();
+  for(const [route,open,selector,close] of [
+   [['Clientes','Registros de clientes','Clientes'],'Nuevo cliente','.customer-form-modal','Cancelar'],
+   [['Compras','Registros de proveedores','Proveedores'],'Nuevo proveedor','[aria-labelledby=supplier-modal-title]','Cerrar'],
+   [['Compras','Nueva compra','Nueva compra'],'Cambios y devoluciones','.supplier-returns-modal','Cerrar panel'],
+   [['Ventas / POS',null,'Ventas / POS'],'Abrir devoluciones','.returns-modal-shell','Cerrar devoluciones y anulaciones'],
+   [['Ventas / POS',null,'Ventas / POS'],'Abrir cierre diario de caja','.pos-cash-closure-modal','Cerrar cierre diario'],
+   [['Ventas / POS',null,'Ventas / POS'],'Abrir movimiento de caja','.pos-cash-movement-modal','Cerrar movimiento de caja'],
+   [['Facturación','Facturación estándar','Facturación estándar'],'Historial de documentos','.invoice-history-modal','Cerrar historial'],
+   [['Recursos Humanos',null,'Recursos Humanos'],'Nuevo colaborador','.hr-employee-modal','Cerrar'],
+  ]){
+   await visualNavigate(page,...route,mode.width<761);
+   await page.getByRole('button',{name:open,exact:open!=='Historial de documentos'}).click();
+   const dialog=page.locator(selector);await expect(dialog).toBeVisible();
+   await scan(open);
+   await dialog.getByRole('button',{name:close,exact:true}).click();
+   await expect(dialog).toHaveCount(0);
+  }
+  console.log('FARMI_BUTTON_SPACING '+JSON.stringify({viewport:mode.width,views,measurements}));
+  expect(measurements).toBeGreaterThan(50);
+  expect(backend.commits()).toBe(0);
+  expect(issues).toEqual([]);
+ });
+}

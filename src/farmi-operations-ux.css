@@ -10,6 +10,15 @@
  #root .app .farmi-pos-page .pos-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
  #root .app .farmi-operation-summary :is(.summary-line,.invoice-summary-row) strong,#root .app .farmi-operation-total strong{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
  #root .app .farmi-operation-actions{gap:8px}
+ /* Checkout summaries remain block containers. Their internal gap does not
+    separate successive block/inline-flex actions, so use a shared external
+    spacing token for independent controls (including the last sale action). */
+ #root .app .pos-checkout-compact>.pos-order-actions,
+ #root .app .pos-checkout-compact>button.checkout-btn,
+ #root .app #purchase-reception>button.farmi-button{
+  margin-block-start:var(--farmi-space-2,8px)!important;
+ }
+
  #root .app .farmi-operation-warning{margin:0;padding:8px 10px;border:1px solid currentColor;border-radius:var(--farmi-control-radius);background:var(--farmi-ux-pending-bg);color:var(--farmi-ux-pending-ink);font-size:inherit;line-height:1.4}
  #root .app .farmi-operation-warning strong{display:block}
  #root .app .farmi-inventory-search-row>.farmi-reset-filters{white-space:nowrap}
