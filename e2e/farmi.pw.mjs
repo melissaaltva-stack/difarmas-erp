@@ -7044,3 +7044,47 @@ test('Farmi Enter never chooses a payment action or a covered dialog default',as
  expect(await page.evaluate(()=>({main:window.__enterCount,other:window.__otherCount}))).toEqual({main:1,other:1});
  await outer.evaluate(el=>el.remove());expect(backend.commits()).toBe(0);
 });
+
+test('expiry ticker Enter transfers focus to product search and never repeats a sale action',async({page})=>{
+ test.setTimeout(90000);
+ const d=new Date();d.setDate(d.getDate()+20);
+ const expiry=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+ const fixture={...empty,products:[{...product,expiry,name:'Producto próximo a vencer de prueba'}]};
+ const backend=await setup(page,{fixture});backend.release();await openPos(page);
+ const ticker=page.getByRole('region',{name:'Próximos vencimientos'});
+ const item=ticker.getByRole('button',{name:/Localizar Producto próximo a vencer de prueba/});
+ const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
+ await item.focus();await page.keyboard.down('Enter');
+ await expect(search).toHaveValue('AUDIT-001');await expect(search).toBeFocused();
+ // Holding Enter must not immediately add the product after focus moves.
+ await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+ await expect(search).toHaveValue('AUDIT-001');expect(backend.commits()).toBe(0);
+ await search.press('Enter');await expect(search).toHaveValue('');
+ await expect(page.getByRole('button',{name:'Cobrar',exact:true})).toBeEnabled();
+ expect(backend.commits()).toBe(0);
+ // Configuration confirmation via keyboard resumes product search, not the band.
+ const configure=ticker.getByRole('button',{name:'Configurar banda de vencimientos'});
+ await configure.press('Enter');
+ const config=page.getByRole('dialog',{name:'Configuración de banda'});
+ await config.getByRole('button',{name:'Guardar cambios',exact:true}).press('Enter');
+ await expect(config).not.toBeVisible();await expect(search).toBeFocused();
+ await configure.focus();await page.keyboard.press('Escape');await expect(search).toBeFocused();
+ await page.getByRole('button',{name:/^Por vencer/}).click();
+ const reminder=page.getByRole('dialog',{name:'Productos próximos a vencer'});
+ await reminder.getByRole('button',{name:'Buscar Producto próximo a vencer de prueba'}).press('Enter');
+ await expect(reminder).not.toBeVisible();await expect(search).toBeFocused();
+ await expect(search).toHaveValue('AUDIT-001');
+ // Same reusable search module in standard invoices, quotes and orders.
+ for(const [child,heading] of [['Facturación estándar','Facturación estándar'],['Cotizaciones','Cotizaciones'],['Pedidos','Pedidos guardados']]){
+  await visualNavigate(page,'Facturación',child,heading,false);
+  // Create a new draft in modules that open their document list first.
+  const visibleTicker=page.getByRole('region',{name:'Próximos vencimientos'});
+  if(!await visibleTicker.isVisible()){
+   const create=page.getByRole('button',{name:/^(Nueva cotización|Nuevo pedido)$/});await create.click();
+  }
+  const documentSearch=page.getByRole('textbox',{name:'Buscar producto',exact:true});
+  await visibleTicker.getByRole('button',{name:/Localizar Producto próximo a vencer de prueba/}).press('Enter');
+  await expect(documentSearch).toHaveValue('AUDIT-001');await expect(documentSearch).toBeFocused();
+ }
+ expect(backend.commits()).toBe(0);
+});

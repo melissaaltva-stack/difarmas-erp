@@ -1,0 +1,5 @@
+# Farmi Testing — foco Enter en banda de próximos vencimientos
+Base c4bc2b8. Melissa reportó que Enter se queda en banda. Reproducción: Enter en botón Localizar deja código en buscador pero activeElement sigue siendo botón de banda. Cada Enter repite localización y no continúa POS.
+- Ref explícita de búsqueda por instancia/módulo; al elegir producto, onSearch solo rellena búsqueda, devuelve foco sin desplazamiento. Recordatorio cierra primero antes de devolver foco. Guardar ajustes vía teclado devuelve foco al buscador; clic y Escape dentro de diálogo conservan restauración nativa anterior. Escape desde banda cerrada vuelve al buscador.
+- Enter sostenido tras transferir foco no debe disparar escaneo repetido; ignorar keydown repeat conservando Enter deliberado. No agregar producto automáticamente, cambiar precio, cobro o registros. Factura estándar, Cotización y Pedido comparten búsqueda.
+- Prueba Chromium red/green real sintética: primer Enter rellena, foco retorna, mantener Enter no añade, siguiente Enter deliberado POS procesa, configurar/reminder/Esc y documentos. Pruebas previas de ticker y teclado. Solo Testing; producción y datos reales intactos.

@@ -28,11 +28,11 @@ export function SalesPriorityMark({productId}:{productId:number}){
  const p=useContext(PriorityContext).get(productId);
  return p?<span className={'sales-priority-mark priority-'+p.rank} title={p.reasons.map(r=>r.text).join(' · ')}><Flag size={12} aria-hidden="true"/>{label(p)}</span>:null;
 }
-export function SalesExpiryTicker({onSearch}:{onSearch:(value:string)=>void}){
+export function SalesExpiryTicker({onSearch,focusSearch}:{onSearch:(value:string)=>void;focusSearch:()=>void}){
  const index=useContext(PriorityContext),ready=useContext(PriorityReadyContext);
  const {settings,save}=useContext(TickerContext);
- const [draft,setDraft]=useState(settings),[storageError,setStorageError]=useState(false),[configOpen,setConfigOpen]=useState(false);
- const dialog=useRef<HTMLDialogElement>(null),titleId=useId();
+ const [draft,setDraft]=useState(settings),[storageError,setStorageError]=useState(false),[configOpen,setConfigOpen]=useState(false),[hovered,setHovered]=useState(false);
+ const dialog=useRef<HTMLDialogElement>(null),titleId=useId(),keyboardSave=useRef(false);
  const items=useMemo(()=>{
   const list=selectUpcomingExpiryProducts(index.values(),Infinity).filter(p=>p.daysRemaining<=settings.days);
   if(settings.order==='stock')list.sort((a,b)=>b.available-a.available||a.daysRemaining-b.daysRemaining||a.product.id-b.product.id);
@@ -73,9 +73,9 @@ export function SalesExpiryTicker({onSearch}:{onSearch:(value:string)=>void}){
  },[configOpen]);
  const openSettings=()=>{
   const el=dialog.current;if(!el||el.open)return;
-  drag.current=null;
+  drag.current=null;keyboardSave.current=false;
   for(const name of ['inset','margin','left','top'])el.style.removeProperty(name);
-  setDraft({...settings});setStorageError(false);setConfigOpen(true);el.showModal();
+  setDraft({...settings});setStorageError(false);setHovered(false);setConfigOpen(true);el.showModal();
  };
  const closeSettings=()=>dialog.current?.close();
  const viewport=useRef<HTMLDivElement>(null),track=useRef<HTMLDivElement>(null),group=useRef<HTMLDivElement>(null);
@@ -108,20 +108,20 @@ export function SalesExpiryTicker({onSearch}:{onSearch:(value:string)=>void}){
   const name=item.product.name,days=item.daysRemaining;
   return <button key={item.product.id} type="button" className="sales-expiry-ticker-product" tabIndex={duplicate?-1:undefined} title={name+' · Vence en '+days+' días. Localizar producto'} aria-label={'Localizar '+name+'; vence en '+days+' días'} onMouseDown={duplicate?e=>e.preventDefault():undefined} onFocus={duplicate?undefined:e=>{if(e.currentTarget.matches(':focus-visible'))moveTo(e.currentTarget);}} onClick={()=>onSearch(item.product.code||name)}><span className="sales-expiry-ticker-name">{name}</span><span className="sales-expiry-ticker-days">{days} {days===1?'día':'días'}</span></button>;
  });
- return <div className={'sales-expiry-ticker'+(!count?' is-empty':'')} role="region" aria-label="Próximos vencimientos" data-paused={configOpen} data-hover-pause={settings.hoverPause} data-moving={count>1}>
+ return <div className={'sales-expiry-ticker'+(!count?' is-empty':'')} role="region" aria-label="Próximos vencimientos" data-paused={configOpen} data-hover-pause={settings.hoverPause} data-hovered={hovered} data-moving={count>1} onKeyDown={event=>{if(event.key==='Escape'&&!dialog.current?.open&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();focusSearch();}}}>
   <span className="sales-expiry-ticker-label"><Clock size={13} aria-hidden="true"/><span>Vence pronto</span></span>
-  {count>0?<div className="sales-expiry-ticker-viewport" ref={viewport}><div className="sales-expiry-ticker-track" ref={track} key={identity}><div className="sales-expiry-ticker-group" ref={group}>{renderItems()}</div>{count>1&&<div className="sales-expiry-ticker-group sales-expiry-ticker-copy" aria-hidden="true">{renderItems(true)}</div>}</div></div>:<span className="sales-expiry-ticker-empty" title={message}>{message}</span>}
+  {count>0?<div className="sales-expiry-ticker-viewport" ref={viewport} onPointerMove={event=>{if(event.pointerType==='mouse'&&!dialog.current?.open)setHovered(true);}} onPointerLeave={()=>setHovered(false)}><div className="sales-expiry-ticker-track" ref={track} key={identity}><div className="sales-expiry-ticker-group" ref={group}>{renderItems()}</div>{count>1&&<div className="sales-expiry-ticker-group sales-expiry-ticker-copy" aria-hidden="true">{renderItems(true)}</div>}</div></div>:<span className="sales-expiry-ticker-empty" title={message}>{message}</span>}
   <div className="sales-expiry-ticker-actions"><button type="button" className="sales-expiry-ticker-action" aria-label="Configurar banda de vencimientos" title="Configurar banda" aria-haspopup="dialog" onClick={openSettings}><Settings2 size={15} aria-hidden="true"/></button>{count>1&&<button type="button" className="sales-expiry-ticker-action" aria-label="Siguiente vencimiento" onClick={next}><ChevronRight size={15}/></button>}</div>
-  <dialog ref={dialog} className="sales-expiry-dialog sales-expiry-config-dialog" aria-labelledby={titleId} onClose={()=>{drag.current=null;setConfigOpen(false);}} onClick={e=>{if(e.target!==e.currentTarget)return;const rect=e.currentTarget.getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)closeSettings();}}>
+  <dialog ref={dialog} className="sales-expiry-dialog sales-expiry-config-dialog" aria-labelledby={titleId} onClose={()=>{drag.current=null;setHovered(false);setConfigOpen(false);}} onClick={e=>{if(e.target!==e.currentTarget)return;const rect=e.currentTarget.getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)closeSettings();}}>
    <header className="sales-expiry-header sales-expiry-config-drag" onPointerDown={beginConfigDrag} onPointerMove={moveConfigDrag} onPointerUp={endConfigDrag} onPointerCancel={endConfigDrag} onLostPointerCapture={()=>{drag.current=null;}}><div><Settings2 size={19} aria-hidden="true"/><h3 id={titleId}>Configuración de banda</h3></div><FarmiButton variant="secondary" size="icon" type="button" className="icon-button" aria-label="Cerrar configuración de banda" onClick={closeSettings}><X size={18}/></FarmiButton></header>
-   <form className="sales-expiry-config-form" onSubmit={e=>{e.preventDefault();if(save(draft))closeSettings();else setStorageError(true);}}>
+   <form className="sales-expiry-config-form" onSubmit={e=>{e.preventDefault();const viaKeyboard=keyboardSave.current;keyboardSave.current=false;if(save(draft)){closeSettings();if(viaKeyboard)focusSearch();}else setStorageError(true);}}>
     <label className="sales-expiry-config-check"><FarmiInput type="checkbox" checked={draft.enabled} onChange={e=>setDraft(v=>({...v,enabled:e.target.checked}))}/> Mostrar productos en la banda</label>
     <label>Anticipación de vencimiento<FarmiSelect aria-label="Anticipación de vencimiento" value={draft.days} onChange={e=>setDraft(v=>({...v,days:Number(e.target.value) as TickerSettings['days']}))}>{[30,60,90,120].map(days=><option key={days} value={days}>{days} días</option>)}</FarmiSelect></label>
     <label>Velocidad de desplazamiento<FarmiSelect aria-label="Velocidad de desplazamiento" value={draft.speed} onChange={e=>setDraft(v=>({...v,speed:e.target.value as TickerSettings['speed']}))}><option value="slow">Lenta</option><option value="normal">Normal</option><option value="fast">Rápida</option></FarmiSelect></label>
     <label>Orden de productos<FarmiSelect aria-label="Orden de productos" value={draft.order} onChange={e=>setDraft(v=>({...v,order:e.target.value as TickerSettings['order']}))}><option value="expiry">Vencimiento más próximo</option><option value="stock">Mayor existencia</option><option value="name">Orden alfabético</option></FarmiSelect></label>
     <label className="sales-expiry-config-check"><FarmiInput type="checkbox" checked={draft.hoverPause} onChange={e=>setDraft(v=>({...v,hoverPause:e.target.checked}))}/> Pausar al colocar el cursor sobre la banda</label>
     {storageError&&<p role="alert" className="form-error">No se pudo guardar la preferencia en este navegador.</p>}
-    <div className="sales-expiry-config-footer"><FarmiButton variant="secondary" type="button" className="secondary" onClick={()=>setDraft({...defaultTicker})}>Restablecer</FarmiButton><FarmiButton variant="secondary" type="button" className="secondary" onClick={closeSettings}>Cancelar</FarmiButton><FarmiButton variant="primary" type="submit" className="primary" data-farmi-enter-default="true">Guardar cambios</FarmiButton></div>
+    <div className="sales-expiry-config-footer"><FarmiButton variant="secondary" type="button" className="secondary" onClick={()=>setDraft({...defaultTicker})}>Restablecer</FarmiButton><FarmiButton variant="secondary" type="button" className="secondary" onClick={closeSettings}>Cancelar</FarmiButton><FarmiButton variant="primary" type="submit" className="primary" data-farmi-enter-default="true" onClick={event=>{keyboardSave.current=event.detail===0;}}>Guardar cambios</FarmiButton></div>
    </form>
   </dialog>
  </div>;
@@ -146,7 +146,7 @@ export function SalesExpiryReminder({onSearch}:{onSearch:(value:string)=>void}){
    <div className="sales-expiry-filter"><Search size={16} aria-hidden="true"/><FarmiInput aria-label="Buscar en próximos a vencer" placeholder="Buscar producto, código o lote" value={query} onChange={e=>setQuery(e.target.value)}/><FarmiButton variant="secondary" type="button" className="secondary" onClick={()=>{setRange('all');setQuery('');}}>Ver todos</FarmiButton></div>
    <div className="sales-expiry-summary">{productCount} productos · {rows.length} registros de vencimiento</div>
    <div className="sales-expiry-list">
-    {shown.map(({product,lot})=><div className="sales-expiry-item" key={product.id+':'+lot.key}><div><strong>{product.name}</strong><small>{product.code} · {lot.lotCode?'Lote: '+lot.lotCode:'Sin lote registrado'} · {lot.quantity} unidades disponibles</small><small className={'sales-expiry-days'+(lot.daysRemaining<=30?' urgent':'')}>Vence en {lot.daysRemaining} {lot.daysRemaining===1?'día':'días'} · {lot.expiry.split('-').reverse().join('/')}{lot.source==='product'?' · Ficha de producto':''}</small></div><button type="button" className="icon-button" aria-label={'Buscar '+product.name} title="Localizar producto" onClick={()=>{onSearch(product.code||product.name);close();}}><Search size={17}/></button></div>)}
+    {shown.map(({product,lot})=><div className="sales-expiry-item" key={product.id+':'+lot.key}><div><strong>{product.name}</strong><small>{product.code} · {lot.lotCode?'Lote: '+lot.lotCode:'Sin lote registrado'} · {lot.quantity} unidades disponibles</small><small className={'sales-expiry-days'+(lot.daysRemaining<=30?' urgent':'')}>Vence en {lot.daysRemaining} {lot.daysRemaining===1?'día':'días'} · {lot.expiry.split('-').reverse().join('/')}{lot.source==='product'?' · Ficha de producto':''}</small></div><button type="button" className="icon-button" aria-label={'Buscar '+product.name} title="Localizar producto" onClick={()=>{close();onSearch(product.code||product.name);}}><Search size={17}/></button></div>)}
     {!shown.length&&<p className="muted">No hay productos próximos a vencer para este filtro.</p>}
    </div>
    <p className="sales-priority-disclaimer">Solo existencias vigentes verificables. Antes de dispensar, confirma el lote y que su vigencia cubra el tratamiento o uso previsto. No es una recomendación clínica.</p>
