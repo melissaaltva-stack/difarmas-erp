@@ -225,7 +225,7 @@ export function Customers({customers,setCustomers,receivables,setReceivables,tra
       <div className="customer-form-header"><div className="customer-form-title-icon"><UserRound size={22}/></div><div><h2>{editing?'Editar cliente':'Registrar nuevo cliente'}</h2><p data-farmi-description="">Administra datos de contacto, información fiscal y condiciones de pago.</p></div><FarmiButton variant="secondary" size="icon" className="icon-btn" type="button" onClick={closeForm} aria-label="Cerrar"><X size={18}/></FarmiButton></div>
       <CustomerEditorFields form={form} setForm={setForm} customers={customers} editing={editing} products={products} users={users} demoMode={demoMode}/>
       {error&&<p className="form-error" role="alert">{error}</p>}
-      <div className="customer-form-footer"><FarmiButton variant="secondary" className="secondary" type="button" onClick={closeForm}>Cancelar</FarmiButton><FarmiButton variant="primary" className="primary" type="button" onClick={save}><Save size={16}/> Guardar</FarmiButton></div>
+      <div className="customer-form-footer"><FarmiButton variant="secondary" className="secondary" type="button" onClick={closeForm}>Cancelar</FarmiButton><FarmiButton variant="primary" className="primary" type="button" data-farmi-enter-default="true" onClick={save}><Save size={16}/> Guardar</FarmiButton></div>
     </div></div>}
   </div>;
 }
@@ -300,6 +300,6 @@ export function RegisterCustomerModal({customers,onClose,onSave,products=NO_PROD
     <div className="customer-form-header"><div className="customer-form-title-icon"><UserRound size={22}/></div><div><h2>Registrar nuevo cliente</h2><p data-farmi-description="">Completa los datos y condiciones de pago del cliente.</p></div><FarmiButton variant="secondary" size="icon" className="icon-btn" type="button" onClick={onClose} aria-label="Cerrar"><X size={18}/></FarmiButton></div>
     <CustomerEditorFields form={form} setForm={setForm} customers={customers} editing={null} products={products} users={users} demoMode={demoMode}/>
     {error&&<p className="form-error" role="alert">{error}</p>}
-    <div className="customer-form-footer"><FarmiButton variant="secondary" className="secondary" type="button" onClick={onClose}>Cancelar</FarmiButton><FarmiButton variant="primary" className="primary" type="button" onClick={save}><Save size={16}/> Guardar cliente</FarmiButton></div>
+    <div className="customer-form-footer"><FarmiButton variant="secondary" className="secondary" type="button" onClick={onClose}>Cancelar</FarmiButton><FarmiButton variant="primary" className="primary" type="button" data-farmi-enter-default="true" onClick={save}><Save size={16}/> Guardar cliente</FarmiButton></div>
   </div></div>;
 }

@@ -80,7 +80,7 @@ export function Suppliers({suppliers,setSuppliers,products,purchases,costHistory
           </aside>
         </div>
         {error&&<p className="form-error" role="alert">{error}</p>}
-        <div className="customer-form-footer"><FarmiButton variant="secondary" type="button" className="secondary" onClick={()=>setModalOpen(false)}>Cancelar</FarmiButton><FarmiButton variant="primary" type="button" className="primary" onClick={save}><Save size={16}/> Guardar proveedor</FarmiButton></div>
+        <div className="customer-form-footer"><FarmiButton variant="secondary" type="button" className="secondary" onClick={()=>setModalOpen(false)}>Cancelar</FarmiButton><FarmiButton variant="primary" type="button" className="primary" data-farmi-enter-default="true" onClick={save}><Save size={16}/> Guardar proveedor</FarmiButton></div>
       </section>
     </div>}
     

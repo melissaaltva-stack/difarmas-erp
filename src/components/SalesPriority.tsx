@@ -121,7 +121,7 @@ export function SalesExpiryTicker({onSearch}:{onSearch:(value:string)=>void}){
     <label>Orden de productos<FarmiSelect aria-label="Orden de productos" value={draft.order} onChange={e=>setDraft(v=>({...v,order:e.target.value as TickerSettings['order']}))}><option value="expiry">Vencimiento más próximo</option><option value="stock">Mayor existencia</option><option value="name">Orden alfabético</option></FarmiSelect></label>
     <label className="sales-expiry-config-check"><FarmiInput type="checkbox" checked={draft.hoverPause} onChange={e=>setDraft(v=>({...v,hoverPause:e.target.checked}))}/> Pausar al colocar el cursor sobre la banda</label>
     {storageError&&<p role="alert" className="form-error">No se pudo guardar la preferencia en este navegador.</p>}
-    <div className="sales-expiry-config-footer"><FarmiButton variant="secondary" type="button" className="secondary" onClick={()=>setDraft({...defaultTicker})}>Restablecer</FarmiButton><FarmiButton variant="secondary" type="button" className="secondary" onClick={closeSettings}>Cancelar</FarmiButton><FarmiButton variant="primary" type="submit" className="primary">Guardar cambios</FarmiButton></div>
+    <div className="sales-expiry-config-footer"><FarmiButton variant="secondary" type="button" className="secondary" onClick={()=>setDraft({...defaultTicker})}>Restablecer</FarmiButton><FarmiButton variant="secondary" type="button" className="secondary" onClick={closeSettings}>Cancelar</FarmiButton><FarmiButton variant="primary" type="submit" className="primary" data-farmi-enter-default="true">Guardar cambios</FarmiButton></div>
    </form>
   </dialog>
  </div>;

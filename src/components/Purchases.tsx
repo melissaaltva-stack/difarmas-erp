@@ -472,7 +472,7 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
       <label>Costo estimado (opcional)<FarmiInput type="number" min="0" step="0.01" value={manualDraft.estimatedCost??''} onChange={e=>setManualDraft({...manualDraft,estimatedCost:e.target.value===''?null:Number(e.target.value)})}/></label>
       <label>Observaciones<FarmiTextarea value={manualDraft.notes} onChange={e=>setManualDraft({...manualDraft,notes:e.target.value})}/></label>
     </div>
-    <div className="modal-actions"><FarmiButton variant="secondary" className="secondary" type="button" onClick={()=>setManualDraft(null)}>Cancelar</FarmiButton><FarmiButton variant="primary" className="primary" type="button" disabled={!manualValid} onClick={addManual}>Agregar a la solicitud</FarmiButton></div>
+    <div className="modal-actions"><FarmiButton variant="secondary" className="secondary" type="button" onClick={()=>setManualDraft(null)}>Cancelar</FarmiButton><FarmiButton variant="primary" className="primary" type="button" data-farmi-enter-default="true" disabled={!manualValid} onClick={addManual}>Agregar a la solicitud</FarmiButton></div>
   </dialog>}
   {showNewSupplierModal&&<QuickSupplierModal
     title="Crear proveedor"

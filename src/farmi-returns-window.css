@@ -1,0 +1,226 @@
+/* POS returns: compact search, one scrollable work area and permanently reachable actions.
+   All controls and business rules stay in POS.tsx; use Farmi tokens for each palette. */
+@media screen {
+ #root .app.app .modal.returns-modal-shell[role="dialog"] {
+  width:min(920px,calc(100vw - 32px)) !important;
+  max-width:920px !important;
+  max-height:calc(100dvh - 32px) !important;
+  overflow:hidden !important;
+ }
+ #root .app.app .modal.returns-modal-shell[role="dialog"] > .sales-return-panel {
+  display:flex !important;
+  flex:1 1 auto;
+  flex-direction:column;
+  min-height:0 !important;
+  padding:0 !important;
+  overflow:hidden !important;
+  gap:0;
+ }
+ #root .app.app .returns-modal-shell .returns-scroll-region {
+  flex:1 1 auto;
+  min-height:0;
+  overflow:auto;
+  overscroll-behavior:contain;
+  padding:2px;
+ }
+ #root .app.app .returns-modal-shell .invoice-search-box {margin:0 0 8px !important}
+ #root .app.app .returns-modal-shell .invoice-search-box .checkout-label {margin:0 0 5px !important}
+ #root .app.app .returns-modal-shell .invoice-return-results {
+  max-height:none !important;
+  overflow:visible !important;
+  margin:0 0 8px !important;
+ }
+ #root .app.app .returns-modal-shell .invoice-results-heading {
+  background:var(--farmi-ui-surface-muted,var(--farmi-ui-paper));
+  color:var(--farmi-ui-ink);
+  border-color:var(--farmi-ui-line);
+  padding:7px 10px;
+ }
+ #root .app.app .returns-modal-shell .invoice-results-heading span {
+  color:var(--farmi-ui-caption);
+  background:var(--farmi-ui-paper);
+ }
+ #root .app.app .returns-modal-shell .invoice-return-results .invoice-result-row {
+  padding:7px 10px !important;
+  border-color:var(--farmi-ui-line);
+ }
+ #root .app.app .returns-modal-shell .invoice-result-main :is(strong,small),
+ #root .app.app .returns-modal-shell .invoice-result-side :is(strong,small) {
+  color:var(--farmi-ui-ink) !important;
+ }
+ #root .app.app .returns-modal-shell .invoice-selected-banner {
+  display:flex;
+  flex-direction:row;
+  align-items:center;
+  background:var(--farmi-ui-paper) !important;
+  border-color:var(--farmi-ui-line) !important;
+  box-shadow:none;
+  gap:8px;
+  margin:0 0 10px !important;
+  padding:8px 10px;
+ }
+ #root .app.app .returns-modal-shell .invoice-selected-banner :is(span,strong,small) {
+  color:var(--farmi-ui-ink) !important;
+  margin:0 !important;
+ }
+ #root .app.app .returns-modal-shell .sales-return-detail {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(220px,30%);
+  grid-template-areas:"products settings";
+  align-items:start;
+  gap:12px;
+  border:0;
+  padding:0;
+  margin:0;
+ }
+ #root .app.app .returns-modal-shell .returns-operation-settings {
+  grid-area:settings;
+  min-width:0;
+  display:grid;
+  gap:8px;
+  background:var(--farmi-ui-paper);
+  border:1px solid var(--farmi-ui-line);
+  border-radius:8px;
+  padding:10px;
+ }
+ #root .app.app .returns-modal-shell .returns-operation-settings .form-grid {
+  grid-template-columns:minmax(0,1fr) !important;
+  gap:8px;
+  margin:0 !important;
+ }
+ #root .app.app .returns-modal-shell .returns-operation-settings .form-grid label {
+  margin:0 !important;
+ }
+ #root .app.app .returns-modal-shell .returns-operation-settings .inline-check {
+  margin:0 !important;
+  align-items:flex-start;
+  line-height:1.3;
+ }
+ #root .app.app .returns-modal-shell .returns-operation-settings .inline-check input {flex:none}
+ #root .app.app .returns-modal-shell .returns-operation-settings .helper {margin:0}
+ #root .app.app .returns-modal-shell .helper {color:var(--farmi-ui-caption) !important}
+ #root .app.app .returns-modal-shell .returns-fixed-footer :is(.returns-fiscal-note,[role="alert"]) {color:var(--farmi-ui-ink) !important}
+ #root .app.app .returns-modal-shell .returns-products {
+  grid-area:products;
+  min-width:0;
+  margin:0;
+  border:1px solid var(--farmi-ui-line);
+  border-radius:8px;
+  overflow-x:auto;
+ }
+ #root .app.app .returns-modal-shell .returns-products table {
+  min-width:0 !important;
+  table-layout:fixed;
+ }
+ #root .app.app .returns-modal-shell .returns-products th:first-child {width:28%}
+ #root .app.app .returns-modal-shell .returns-products :is(th,td) {
+  padding:8px 5px !important;
+  overflow-wrap:anywhere;
+ }
+ #root .app.app .returns-modal-shell .returns-products input[type="number"] {
+  min-width:0 !important;
+  width:100% !important;
+  max-width:84px !important;
+ }
+ #root .app.app .returns-modal-shell .sales-return-history {
+  margin-top:8px !important;
+  padding-top:6px !important;
+ }
+ #root .app.app .returns-modal-shell .returns-fixed-footer {
+  flex:0 0 auto;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:6px 12px;
+  align-items:center;
+  border-top:1px solid var(--farmi-ui-line);
+  background:var(--farmi-ui-paper);
+  padding:9px 2px 0;
+  margin-top:8px;
+ }
+ #root .app.app .returns-modal-shell .returns-total {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:6px;
+  margin:0 !important;
+  padding:0 !important;
+  font-size:13px;
+ }
+ #root .app.app .returns-modal-shell .returns-total strong {font-variant-numeric:tabular-nums}
+ #root .app.app .returns-modal-shell .returns-actions {
+  flex-wrap:nowrap;
+  margin:0 !important;
+  padding:0 !important;
+ }
+ #root .app.app .returns-modal-shell .returns-fixed-footer > :is([role="status"],[role="alert"],.returns-fiscal-note) {
+  grid-column:1/-1;
+  margin:0 !important;
+  overflow-wrap:anywhere;
+ }
+}
+@media screen and (max-width:760px) {
+ #root .app.app .modal.returns-modal-shell[role="dialog"] {
+  width:var(--farmi-dialog-width) !important;
+  max-height:calc(var(--farmi-visible-height,100dvh) - 16px) !important;
+ }
+ #root .app.app .returns-modal-shell .invoice-selected-banner > button {
+  width:auto !important;
+  white-space:normal;
+  flex-shrink:0;
+ }
+ #root .app.app .returns-modal-shell .sales-return-detail {
+  grid-template-columns:minmax(0,1fr);
+  grid-template-areas:"settings" "products";
+  gap:8px;
+ }
+ #root .app.app .returns-modal-shell .returns-operation-settings {
+  padding:8px;
+ }
+ #root .app.app .returns-modal-shell .returns-operation-settings .form-grid {
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important;
+  gap:6px;
+ }
+ #root .app.app .returns-modal-shell .returns-fixed-footer {
+  grid-template-columns:minmax(0,1fr);
+  padding:7px 2px 0;
+ }
+ #root .app.app .returns-modal-shell .returns-actions {display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px}
+ #root .app.app .returns-modal-shell .returns-actions button {min-height:44px;white-space:normal}
+}
+@media screen and (max-width:540px) {
+ #root .app.app .returns-modal-shell .returns-operation-settings .form-grid {grid-template-columns:minmax(0,1fr) !important}
+ #root .app.app .returns-modal-shell .returns-products {overflow-x:hidden}
+ #root .app.app .returns-modal-shell .returns-products table {display:block}
+ #root .app.app .returns-modal-shell .returns-products thead {
+  position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);
+ }
+ #root .app.app .returns-modal-shell .returns-products tbody {display:block}
+ #root .app.app .returns-modal-shell .returns-products tr {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  gap:2px;
+  padding:6px;
+  border-bottom:1px solid var(--farmi-ui-line);
+ }
+ #root .app.app .returns-modal-shell .returns-products tr:last-child {border-bottom:0}
+ #root .app.app .returns-modal-shell .returns-products td {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:4px;
+  border:0;
+  padding:3px !important;
+ }
+ #root .app.app .returns-modal-shell .returns-products td:first-child {grid-column:1/-1;font-weight:600}
+ #root .app.app .returns-modal-shell .returns-products td:not(:first-child)::before {
+  content:attr(data-label);
+  color:var(--farmi-ui-caption);
+  font-size:11px;
+ }
+ #root .app.app .returns-modal-shell .returns-products td:nth-child(4) input {
+  min-height:44px;
+  width:64px !important;
+ }
+}

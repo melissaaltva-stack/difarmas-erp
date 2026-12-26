@@ -78,7 +78,7 @@ export function QuickSupplierModal({title='Nuevo proveedor',description,onSave,o
     {error&&<p className="form-error" role="alert">{error}</p>}
     <div className="modal-actions">
       <FarmiButton variant="secondary" type="button" className="secondary" onClick={close} disabled={saving}>Cancelar</FarmiButton>
-      <FarmiButton variant="primary" type="button" className="primary" onClick={()=>void save()} disabled={saving}><Save size={16} aria-hidden="true"/>{saving?'Guardando…':'Guardar proveedor'}</FarmiButton>
+      <FarmiButton variant="primary" type="button" className="primary" data-farmi-enter-default="true" onClick={()=>void save()} disabled={saving}><Save size={16} aria-hidden="true"/>{saving?'Guardando…':'Guardar proveedor'}</FarmiButton>
     </div>
   </dialog>;
 }

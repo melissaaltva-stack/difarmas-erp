@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {moduleShortcut,moduleShortcuts} from './keyboardShortcuts';
+import {moduleShortcut,moduleShortcuts,plainEnterKey} from './keyboardShortcuts';
 import {defaults,normalizePreferences,readPreferences,writePreferences,parseExport,makeExport} from './personalPreferences';
 describe('Farmi keyboard shortcuts',()=>{
  const shortcut={key:'!',code:'Digit1',altKey:true,shiftKey:true,ctrlKey:false,metaKey:false,repeat:false,isComposing:false,defaultPrevented:false};
@@ -12,6 +12,12 @@ describe('Farmi keyboard shortcuts',()=>{
  it('does not consume modified, repeated, composing or already handled events',()=>{
   for(const change of [{altKey:false},{shiftKey:false},{ctrlKey:true},{metaKey:true},{repeat:true},{isComposing:true},{defaultPrevented:true}])
    expect(moduleShortcut({...shortcut,...change})).toBeUndefined();
+ });
+ it('recognizes a single unmodified Enter without overriding existing handlers',()=>{
+  const event={...shortcut,key:'Enter',code:'Enter',altKey:false,shiftKey:false};
+  expect(plainEnterKey(event)).toBe(true);
+  for(const change of [{key:'Escape'},{altKey:true},{shiftKey:true},{ctrlKey:true},{metaKey:true},{repeat:true},{isComposing:true},{defaultPrevented:true}])
+   expect(plainEnterKey({...event,...change})).toBe(false);
  });
  it('preserves old defaults and saves the opt-out separately per user',()=>{
   expect(normalizePreferences({}).keyboardShortcuts).toBe(true);

@@ -61,6 +61,6 @@ export function CatalogConfiguration({products,presentations,options,query,onApp
     </section>
    </div>
   </div>
-  <footer className="catalog-config-footer"><FarmiButton variant="secondary" className="secondary" type="button" onClick={()=>{setDraft(defaultCatalogOptions);setLabQuery('');}}>Restablecer</FarmiButton><FarmiButton variant="secondary" className="secondary" type="button" onClick={close}>Cancelar</FarmiButton><FarmiButton variant="primary" className="primary" type="button" onClick={()=>{ref.current?.close();onApply(draft);}}>Aplicar configuración</FarmiButton></footer>
+  <footer className="catalog-config-footer"><FarmiButton variant="secondary" className="secondary" type="button" onClick={()=>{setDraft(defaultCatalogOptions);setLabQuery('');}}>Restablecer</FarmiButton><FarmiButton variant="secondary" className="secondary" type="button" onClick={close}>Cancelar</FarmiButton><FarmiButton variant="primary" className="primary" type="button" data-farmi-enter-default="true" onClick={()=>{ref.current?.close();onApply(draft);}}>Aplicar configuración</FarmiButton></footer>
  </dialog>;
 }

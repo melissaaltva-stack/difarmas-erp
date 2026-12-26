@@ -1,6 +1,6 @@
 import {FarmiLoading} from './components/FarmiFeedback';
 import {FarmiButton} from './components/FarmiButton';
-import {editableShortcutTarget,hasBlockingShortcutSurface,moduleShortcut} from './services/keyboardShortcuts';
+import {editableShortcutTarget,hasBlockingShortcutSurface,moduleShortcut,installDialogEnterShortcut} from './services/keyboardShortcuts';
 import {NavigationSearch,type NavigationCommand} from './components/NavigationSearch';
 import {FloatingAlerts,useFloatingAlerts} from './components/FloatingAlerts';
 import {sessionDisplayName} from './services/sessionDisplayName';
@@ -375,6 +375,7 @@ function ActiveApp({ userId, userEmail, userMetadata={}, userAppMetadata, signOu
     window.addEventListener('keydown',handle);
     return()=>window.removeEventListener('keydown',handle);
   },[personal.keyboardShortcuts,navigationCommands]);
+  useEffect(()=>personal.keyboardShortcuts?installDialogEnterShortcut():undefined,[personal.keyboardShortcuts]);
   const quickActions=['ventas','facturacion_estandar','inventario','purchase-new','clientes'].flatMap(id=>navigationCommands.filter(command=>command.id===id));
   const openNotificationTarget=(target:Module)=>{if(!canSee(target))return;if(target==='compras')goToPurchaseSection('nueva-compra');else{startTransition(()=>setActive(target));setMobileMenuOpen(false);}};
   const [priorityDate,setPriorityDate]=useState(()=>localDateKey());

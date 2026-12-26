@@ -5025,6 +5025,47 @@ test('POS returns and notification preview remain independently clickable on des
  expect(backend.commits()).toBe(0);
 });
 
+test('POS returns compact workspace keeps the total and actions visible while long invoices scroll',async({page})=>{
+ const items=Array.from({length:14},(_,i)=>({productId:100+i,productName:'Producto de devolución '+(i+1),qty:2,unitPrice:20,unitCost:10,revenue:40,cost:20}));
+ const sales=[{id:92,date:'2026-12-01T12:00:00Z',type:'minorista',invoiceNumber:'RETURN-COMPACT-92',customer:'Cliente de auditoría',payment:'Efectivo',total:560,cost:280,profit:280,items}];
+ const backend=await setup(page,{fixture:{...empty,products:[],sales}});backend.release();
+ await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const returns=page.getByRole('dialog',{name:'Devoluciones y anulaciones de facturas',exact:true});
+ const trigger=page.getByRole('button',{name:'Abrir devoluciones',exact:true});
+ await trigger.click();
+ await returns.locator('#invoice-return-search').fill('RETURN-COMPACT-92');
+ await returns.getByRole('button',{name:/RETURN-COMPACT-92/}).click();
+ await expect(returns.getByText('Factura seleccionada',{exact:true})).toBeVisible();
+ await expect(returns.locator('#invoice-return-search')).toHaveCount(0);
+ await expect(returns.getByRole('table',{name:'Productos de la factura'}).locator('tbody tr')).toHaveCount(14);
+ const amount=returns.getByRole('spinbutton',{name:'Cantidad a devolver de Producto de devolución 1',exact:true});
+ await amount.fill('1');
+ await returns.getByPlaceholder('Motivo obligatorio').fill('Prueba sintética');
+ const scroll=returns.locator('.returns-scroll-region'),footer=returns.locator('.returns-fixed-footer');
+ for(const [width,height] of [[1440,900],[1024,768],[390,844],[320,568],[844,390]]){
+  await page.setViewportSize({width,height});
+  await scroll.evaluate(el=>el.scrollTop=0);
+  await expect(footer.getByRole('button',{name:'Registrar operación',exact:true})).toBeVisible();
+  const before=await footer.boundingBox(),frame=await returns.boundingBox();
+  expect(before.y+before.height).toBeLessThanOrEqual(frame.y+frame.height+1);
+  expect(before.y+before.height).toBeLessThanOrEqual(height+1);
+  expect(before.x).toBeGreaterThanOrEqual(0);expect(before.x+before.width).toBeLessThanOrEqual(width+1);
+  expect(await returns.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  expect(await scroll.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await scroll.evaluate(el=>el.scrollTop=el.scrollHeight);
+  expect(await scroll.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
+  const after=await footer.boundingBox();expect(Math.abs(after.y-before.y)).toBeLessThanOrEqual(1);
+ }
+ await returns.getByRole('combobox',{name:'Operación',exact:true}).selectOption('Anulación');
+ await expect(footer.getByText(/Una anulación fiscal oficial puede requerir nota de crédito/)).toBeVisible();
+ const fiscal=await footer.getByText(/Una anulación fiscal oficial puede requerir nota de crédito/).boundingBox();
+ expect(fiscal.y+fiscal.height).toBeLessThanOrEqual(391);
+ await footer.getByRole('button',{name:'Cancelar',exact:true}).click();
+ await expect(returns.locator('#invoice-return-search')).toBeVisible();
+ await returns.getByRole('button',{name:'Cerrar devoluciones y anulaciones',exact:true}).click();
+ expect(backend.commits()).toBe(0);
+});
+
 test('inventory deactivation retains the colored row in the main table and excludes it from sales',async({page})=>{
  const removed={...product,id:2,code:'DELETED-002',name:'Producto eliminado',archivedAt:'2026-12-01T00:00:00Z'};
  const fixture={...empty,products:[{...product},removed]};
@@ -6935,4 +6976,71 @@ test('invoice WhatsApp native file share handles cancellation without claiming d
  await share.click();await expect(dialog.getByText('Archivo compartido con la aplicación seleccionada. No se confirmó la entrega.')).toBeVisible();
  const calls=await page.evaluate(()=>window.__shares);expect(calls).toHaveLength(2);expect(calls[0].name).toBe('Factura-WA-NATIVE.pdf');expect(calls[0].type).toBe('application/pdf');expect(calls[0].bytes).toBeGreaterThan(100);
  expect(calls[0].text).not.toContain(sale.invoiceNumber);expect(backend.commits()).toBe(0);
+});
+
+test('Farmi Enter confirms the selected dialog action, protects fields and respects opt-out',async({page})=>{
+ test.setTimeout(90000);
+ const backend=await setup(page,{fixture:structuredClone(empty),persistFixture:true});backend.release();await openPos(page);
+ await visualNavigate(page,'Clientes','Registros de clientes','Clientes',false);
+ const open=page.getByRole('button',{name:'Nuevo cliente',exact:true});
+ await open.click();
+ const form=page.getByRole('dialog',{name:'Registrar nuevo cliente',exact:true});
+ const name=form.getByPlaceholder('Nombre de cliente o razón social');
+ await expect(name).toBeFocused();
+ await name.fill('Cliente Enter sintético');await name.press('Enter');
+ await expect(form).toBeVisible();expect(backend.patches.flatMap(p=>p.customers??[]).some(c=>c.name==='Cliente Enter sintético')).toBe(false);
+ // Clicking a non-editable dialog heading selects the window's default action.
+ await form.getByRole('heading',{name:'Registrar nuevo cliente',exact:true}).click();
+ await expect(form).toBeFocused();
+ await page.keyboard.press('Enter');
+ await expect(form).not.toBeVisible();
+ await expect.poll(()=>backend.patches.flatMap(p=>p.customers??[]).some(c=>c.name==='Cliente Enter sintético')).toBe(true);
+ await visualNavigate(page,'Configuración',null,'Configuración',false);
+ await page.getByRole('navigation',{name:'Secciones de configuración',exact:true}).getByRole('button',{name:'Apariencia',exact:true}).click();
+ const setting=page.getByRole('checkbox',{name:'Habilitar atajos de teclado',exact:true});
+ await setting.uncheck();
+ await visualNavigate(page,'Clientes','Registros de clientes','Clientes',false);
+ await open.click();await name.fill('Cliente Enter manual');
+ await form.evaluate(el=>{el.tabIndex=-1;el.focus()});
+ await page.keyboard.press('Enter');await expect(form).toBeVisible();
+ expect(backend.patches.flatMap(p=>p.customers??[]).some(c=>c.name==='Cliente Enter manual')).toBe(false);
+ await form.getByRole('button',{name:'Guardar',exact:true}).focus();await page.keyboard.press('Enter');
+ await expect(form).not.toBeVisible();await expect.poll(()=>backend.patches.flatMap(p=>p.customers??[]).some(c=>c.name==='Cliente Enter manual')).toBe(true);
+ // Exactly the two intentional customer saves, no sales, inventory or payment writes.
+ expect(backend.commits()).toBe(2);
+ expect(backend.patches.flatMap(p=>p.sales??[])).toHaveLength(0);
+ expect(backend.patches.flatMap(p=>p.paymentTransactions??[])).toHaveLength(0);
+});
+
+test('Farmi Enter never chooses a payment action or a covered dialog default',async({page})=>{
+ const backend=await setup(page);backend.release();await openPos(page);
+ const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
+ await search.fill('AUDIT-001');await search.press('Enter');
+ await page.getByRole('button',{name:'Cobrar',exact:true}).click();
+ const payment=page.getByRole('dialog',{name:'Cobro y emisión de factura'});
+ const amount=payment.getByRole('spinbutton',{name:'Monto entregado por el cliente',exact:true});
+ await amount.fill('20');await amount.press('Enter');await expect(payment).toBeVisible();
+ await payment.evaluate(el=>{el.tabIndex=-1;el.focus()});await page.keyboard.press('Enter');
+ await expect(payment).toBeVisible();expect(backend.commits()).toBe(0);
+ await payment.getByRole('button',{name:'Cerrar ventana de cobro',exact:true}).click();
+ // Check explicitly marked harmless fixture windows against ambiguity and blocked controls.
+ await page.evaluate(()=>{
+  const outer=document.createElement('section');outer.id='enter-outer-test';outer.setAttribute('role','dialog');outer.setAttribute('aria-modal','true');
+  outer.innerHTML='<h2>Ventana de prueba</h2><button type="button" data-farmi-enter-default="true">Aplicar prueba</button><button type="button" id="enter-other">Otra acción</button>';
+  window.__enterCount=0;window.__otherCount=0;
+  outer.querySelector('[data-farmi-enter-default]').onclick=()=>window.__enterCount++;
+  outer.querySelector('#enter-other').onclick=()=>window.__otherCount++;
+  document.querySelector('#root .app').append(outer);
+ });
+ const outer=page.locator('#enter-outer-test');await expect(outer).toBeFocused();
+ const marked=outer.getByRole('button',{name:'Aplicar prueba',exact:true});
+ await marked.evaluate(b=>b.disabled=true);await page.keyboard.press('Enter');expect(await page.evaluate(()=>window.__enterCount)).toBe(0);
+ await marked.evaluate(b=>b.disabled=false);
+ await page.evaluate(()=>{const inner=document.createElement('dialog');inner.id='enter-inner-test';inner.innerHTML='<button type="button">Cerrar prueba</button>';document.querySelector('#enter-outer-test').append(inner);inner.showModal();inner.tabIndex=-1;inner.focus();});
+ await page.keyboard.press('Enter');expect(await page.evaluate(()=>window.__enterCount)).toBe(0);
+ await page.locator('#enter-inner-test').evaluate(el=>{el.close();el.remove()});await outer.focus();
+ await page.keyboard.press('Enter');expect(await page.evaluate(()=>window.__enterCount)).toBe(1);
+ await outer.getByRole('button',{name:'Otra acción',exact:true}).focus();await page.keyboard.press('Enter');
+ expect(await page.evaluate(()=>({main:window.__enterCount,other:window.__otherCount}))).toEqual({main:1,other:1});
+ await outer.evaluate(el=>el.remove());expect(backend.commits()).toBe(0);
 });
