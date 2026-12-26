@@ -7,7 +7,7 @@ import './BranchDirectory.css';
 
 const empty:BranchInput={name:'',code:'',location:''};
 type Editing={id:string|null;principal:boolean;input:BranchInput};
-export function BranchDirectoryButton({admin,placement='header'}:{admin:boolean;placement?:'header'|'settings'}){
+export function BranchDirectoryButton({admin,placement='header',companyName='DIFARMÁS'}:{admin:boolean;placement?:'header'|'settings'|'sidebar';companyName?:string}){
  const trigger=useRef<HTMLButtonElement>(null),dialog=useRef<HTMLDialogElement>(null),busyRef=useRef(false);
  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[directory,setDirectory]=useState<BranchDirectory|null>(null),[editing,setEditing]=useState<Editing|null>(null),[error,setError]=useState('');
  const title=useId(),dialogId=useId();
@@ -43,7 +43,11 @@ export function BranchDirectoryButton({admin,placement='header'}:{admin:boolean;
  }
  const principal=directory?.branches.find(branch=>branch.status==='operational');
  return <>
-  <FarmiButton ref={trigger} type="button" variant="secondary" className={placement==='header'?'farmi-branch-trigger':'secondary farmi-branch-settings'} aria-haspopup="dialog" aria-expanded={open} aria-controls={dialogId} aria-label={admin?'Gestionar sucursales':'Ver sucursales'} title="Sucursales" onClick={show}><Store size={18} aria-hidden="true"/><span>{placement==='header'?(principal?.name??'Sucursales'):'Gestionar sucursales'}</span><ChevronDown size={14} aria-hidden="true"/></FarmiButton>
+  {placement==='settings'?<FarmiButton ref={trigger} type="button" variant="secondary" className="secondary farmi-branch-settings" aria-haspopup="dialog" aria-expanded={open} aria-controls={dialogId} aria-label={admin?'Gestionar sucursales':'Ver sucursales'} title="Sucursales" onClick={show}><Store size={18} aria-hidden="true"/><span>Gestionar sucursales</span><ChevronDown size={14} aria-hidden="true"/></FarmiButton>:
+  // A workspace selector is navigation chrome, not a universal form action.
+  <button ref={trigger} type="button" className={placement==='sidebar'?'farmi-sidebar-context farmi-branch-sidebar-trigger':'farmi-branch-trigger farmi-branch-header-fallback'} aria-haspopup="dialog" aria-expanded={open} aria-controls={dialogId} aria-label={admin?'Gestionar sucursales':'Ver sucursales'} title="Sucursales" onClick={show}>
+    {placement==='sidebar'?<><span className="farmi-sidebar-context-icon"><Store size={18} aria-hidden="true"/></span><span className="farmi-branch-context-copy"><strong>{principal?.name??companyName}</strong><small>Espacio de trabajo</small></span><ChevronDown className="farmi-branch-context-chevron" size={15} aria-hidden="true"/></>:<><Store size={18} aria-hidden="true"/><span>{principal?.name??companyName}</span><ChevronDown size={14} aria-hidden="true"/></>}
+  </button>}
   <dialog ref={dialog} id={dialogId} className="farmi-branches-dialog" aria-labelledby={title} onCancel={event=>{if(busyRef.current)event.preventDefault();}} onClose={()=>{setOpen(false);setEditing(null);setError('');trigger.current?.focus({preventScroll:true});}} onClick={event=>{if(event.target===event.currentTarget)close();}}>
    <section className="farmi-branches-panel">
     <header className="farmi-branches-heading"><div><h2 id={title}>Sucursales</h2><p>Directorio central de DIFARMÁS</p></div><FarmiButton type="button" variant="secondary" size="icon" aria-label="Cerrar sucursales" disabled={busy} onClick={close}><X size={18}/></FarmiButton></header>
