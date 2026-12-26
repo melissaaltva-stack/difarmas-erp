@@ -3,6 +3,9 @@
    print formats, data contracts and independent login customization. */
 @media screen {
   #root .app[data-farmi-palette]{
+    /* The original Farmi brand is independent of the interface palette. */
+    --farmi-brand-ink:#0b2e25;
+    --farmi-brand-accent:#45c195;
     --farmi-ui-paper:#fff;
     --farmi-ui-ink:#152e29;
     --farmi-ui-caption:#4c665f;
@@ -77,6 +80,7 @@
     --farmi-skin-accent:#176d76;
   }
   #root .app[data-farmi-palette="professional"]{
+    --farmi-brand-ink:#fff;
     --farmi-ui-paper:#192a2c;
     --farmi-ui-ink:#e2ece7;
     --farmi-ui-caption:#a4bcb6;
@@ -134,8 +138,8 @@
   }
   #root .app[data-farmi-palette] .sidebar :is(.brand,.sidebar-footer,.nav-submenu){border-color:var(--farmi-skin-nav-line)}
   #root .app[data-farmi-palette] .sidebar :is(.brand-caption,.section-label,.sidebar-footer){color:var(--farmi-skin-nav-muted)!important}
-  #root .app[data-farmi-palette] .sidebar :is(.brand-wordmark,.farmi-compact-brand){color:var(--farmi-skin-nav-text)!important}
-  #root .app[data-farmi-palette] .sidebar :is(.brand-wordmark,.farmi-compact-brand)>span{color:var(--farmi-skin-nav-selected)!important}
+  #root .app[data-farmi-palette] .sidebar :is(.brand-wordmark,.farmi-compact-brand){color:var(--farmi-brand-ink)!important}
+  #root .app[data-farmi-palette] .sidebar :is(.brand-wordmark,.farmi-compact-brand)>span{color:var(--farmi-brand-accent)!important}
   #root .app[data-farmi-palette] .sidebar .nav,
   #root .app[data-farmi-palette] .sidebar .nav-submenu button {color:var(--farmi-skin-nav-text)!important}
   #root .app[data-farmi-palette] .sidebar :is(.nav,.nav-submenu button):is(:hover,:focus-visible){background:var(--farmi-pro-nav-hover)!important;color:var(--farmi-skin-nav-selected)!important}

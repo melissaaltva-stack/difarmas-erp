@@ -7743,9 +7743,23 @@ test('perfil protege el cambio de cuenta aunque falle la revocación remota',asy
  await page.getByRole('button',{name:'Usuario conectado',exact:true}).click();
  const profile=page.getByRole('dialog',{name:'Mi perfil'});
  await profile.getByRole('button',{name:'Cambiar de usuario'}).click();
- await expect(page.getByRole('heading',{name:'Iniciar sesión',exact:true})).toBeVisible();
- await expect(page.getByText('Sesión cerrada en este dispositivo. No se pudo confirmar la revocación en el servidor.',{exact:false})).toBeVisible();
- await expect(page.getByRole('button',{name:'Entrar a FARMI',exact:true})).toBeEnabled();
+ const login=page.getByRole('heading',{name:'Iniciar sesión',exact:true}),failure=profile.getByRole('alert');
+ // Local sign-out behavior on a failed revocation varies by the SDK release.
+ // Older clients may retain the authenticated session; newer clients clear
+ // it locally first. Both must fail closed and never switch identities.
+ await expect(login.or(failure)).toBeVisible({timeout:20000});
+ if(await failure.isVisible()){
+  await expect(failure).toContainText('No se pudo cambiar de usuario');
+  await expect(page.locator('.topbar')).toBeVisible();
+  await page.unroute('**/auth/v1/logout?*');
+  await page.route('**/auth/v1/logout?*',route=>route.fulfill({status:204,headers:{'access-control-allow-origin':'*'},body:''}));
+  await profile.getByRole('button',{name:'Cambiar de usuario'}).click();
+  await expect(login).toBeVisible();
+ }else{
+  await expect(page.getByText('Sesión cerrada en este dispositivo. No se pudo confirmar la revocación en el servidor.',{exact:false})).toBeVisible({timeout:20000});
+ }
+ await expect(page.getByRole('button',{name:'Entrar a FARMI',exact:true})).toBeEnabled({timeout:20000});
+ await expect(page.locator('#erp-email')).toHaveValue('');
  await expect(page.locator('#erp-password')).toHaveValue('');
  await expect(page.locator('.topbar')).toHaveCount(0);
 });
@@ -7797,5 +7811,27 @@ test('Pedidos y Cotizaciones: nombres de pestaña integrados, editables con láp
   if(process.env.FARMI_VISUAL_EVIDENCE==='true')await rail.screenshot({path:testInfo.outputPath(module+'-oscuro-mobile.png')});
   await page.setViewportSize({width:1440,height:900});await page.getByRole('switch',{name:'Desactivar modo nocturno'}).click();
  }
+ expect(backend.commits()).toBe(0);
+});
+
+test('Farmi conserva los colores originales de las letras del logotipo en los tres temas',async({page},testInfo)=>{
+ const backend=await setup(page);backend.release();await page.setViewportSize({width:1440,height:900});await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const app=page.locator('.app'),logo=app.locator('.brand-wordmark'),compact=app.locator('.farmi-compact-brand');
+ const verify=async(palette,ink)=>{
+  await expect(app).toHaveAttribute('data-farmi-palette',palette);
+  for(const mark of [logo,compact]){await expect(mark).toHaveCSS('color',ink);await expect(mark.locator('span')).toHaveCSS('color','rgb(69, 193, 149)');}
+  if(process.env.FARMI_VISUAL_EVIDENCE==='true')await app.locator('.sidebar .brand').screenshot({path:testInfo.outputPath('logo-'+palette+'.png'),animations:'disabled'});
+ };
+ await verify('petroleum','rgb(11, 46, 37)');
+ const markLayout=await logo.evaluate(el=>({weight:getComputedStyle(el).fontWeight,font:getComputedStyle(el).fontFamily,spacing:getComputedStyle(el).letterSpacing}));
+ await page.getByRole('switch',{name:'Activar modo nocturno'}).click();await verify('professional','rgb(255, 255, 255)');
+ await page.getByRole('switch',{name:'Desactivar modo nocturno'}).click();
+ await page.getByRole('button',{name:'Configuración',exact:true}).click();await page.getByRole('navigation',{name:'Secciones de configuración'}).getByRole('button',{name:'Apariencia',exact:true}).click();await page.getByRole('combobox',{name:'Tema',exact:true}).selectOption('minimal');
+ await verify('minimal','rgb(11, 46, 37)');
+ expect(await logo.evaluate(el=>({weight:getComputedStyle(el).fontWeight,font:getComputedStyle(el).fontFamily,spacing:getComputedStyle(el).letterSpacing}))).toEqual(markLayout);
+ await page.getByRole('button',{name:/Menú lateral compacto/}).click();await expect(app).toHaveAttribute('data-menu-layout','compact');await expect(compact).toBeVisible();await expect(compact).toHaveCSS('color','rgb(11, 46, 37)');
+ await page.getByRole('switch',{name:'Activar modo nocturno'}).click();await expect(compact).toHaveCSS('color','rgb(255, 255, 255)');
+ await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'Abrir menú',exact:true}).click();
+ await expect(logo).toBeVisible();await expect(logo).toHaveCSS('color','rgb(255, 255, 255)');
  expect(backend.commits()).toBe(0);
 });

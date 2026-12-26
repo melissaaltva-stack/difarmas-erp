@@ -175,7 +175,6 @@
     --farmi-skin-chart:#9ddacc;
     --farmi-ui-shadow:0 2px 5px #192a4b08;
   }
-  #root .app[data-farmi-palette="petroleum"] .sidebar :is(.brand-wordmark,.farmi-compact-brand){color:var(--farmi-ui-ink)!important}
   #root .app[data-farmi-palette="petroleum"] .farmi-page .dashboard-content .account-track>div{background:var(--farmi-ui-primary)}
   #root .app[data-farmi-palette] .sidebar .farmi-sidebar-context{
     display:flex;align-items:center;gap:9px;min-width:0;
