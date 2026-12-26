@@ -6298,7 +6298,6 @@ test('invoice email drafts attach a PDF and direct sending needs confirmation in
   await expect(input).toHaveValue(customer.billingEmail);
   if(!configured)await expect(dialog.getByText(/Envío directo sin configurar/)).toBeVisible();
   else await expect(dialog.getByRole('button',{name:'Confirmar envío'})).toBeVisible();
-  await page.screenshot({path:test.info().outputPath('correo-'+sale.id+'.png')});
   expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
   await input.fill('error');
   await expect(dialog.getByRole('button',{name:'Descargar borrador'})).toBeDisabled();
@@ -6866,4 +6865,74 @@ test('Farmi dynamic calendar stays inside a native registration dialog without s
  await expect(hireDate).toHaveValue('2026-12-26');await expect(hireDate).toBeFocused();await expect(dialog).toBeVisible();
  await dialog.getByRole('button',{name:'Cerrar',exact:true}).click();
  expect(backend.commits()).toBe(0);
+});
+
+test('invoice WhatsApp prepares the PDF and opens the reviewed phone in both histories',async({page})=>{
+ test.setTimeout(90000);
+ const customer={id:90,name:'Cliente ficticio',phone:'9876-5432',creditLimit:0,active:true,notes:'',billingEmail:'facturas@example.invalid'};
+ const base={date:new Date().toISOString(),payment:'Efectivo',customer:customer.name,total:20,cost:10,profit:10,items:[{productId:1,productName:'Artículo ficticio',unitPrice:20,qty:1,revenue:20}]};
+ const sales=[{...base,id:1,type:'minorista',invoiceNumber:'POS-WA-01',customerPhone:'8765-4321'},{...base,id:2,type:'factura_estandar',invoiceNumber:'EST-WA-02'}];
+ await page.addInitScript(()=>{
+  window.__waOpened=[];
+  window.open=(url,target,features)=>{window.__waOpened.push({url:String(url),target,features});return null;};
+  Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>false});
+ });
+ const backend=await setup(page,{fixture:{...empty,customers:[customer],sales}});backend.release();await openPos(page);
+ for(const sale of sales){
+  if(sale.id===2){await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',false);await page.setViewportSize({width:360,height:800});}
+  await page.getByRole('button',{name:/Historial de documentos/}).click();
+  const history=page.getByRole('dialog',{name:'Historial de documentos',exact:true});
+  await history.locator('tbody tr').filter({hasText:sale.invoiceNumber}).getByRole('button',{name:'Ver detalle'}).click();
+  await expect(history.getByRole('button',{name:'Enviar por correo',exact:true})).toBeVisible();
+  await history.getByRole('button',{name:'Enviar por WhatsApp',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Enviar factura por WhatsApp'});
+  const target=dialog.getByLabel('Número de WhatsApp');
+  await expect(target).toHaveValue(sale.id===1?'+50487654321':'+50498765432');
+  await expect(dialog.getByRole('button',{name:'Abrir WhatsApp',exact:true})).toBeDisabled();
+  await expect(dialog.getByRole('button',{name:'Descargar PDF',exact:true})).toBeEnabled();
+  await target.fill('999');await expect(dialog.getByText('Escribe un número válido con código de país.')).toBeVisible();
+  const download=page.waitForEvent('download');await dialog.getByRole('button',{name:'Descargar PDF',exact:true}).click();
+  const file=await download;expect(file.suggestedFilename()).toBe('Factura-'+sale.invoiceNumber+'.pdf');
+  const content=await (await import('node:fs/promises')).readFile(await file.path());expect(content.subarray(0,5).toString()).toBe('%PDF-');
+  const {PDFDocument}=await import('pdf-lib');expect((await PDFDocument.load(content)).getPageCount()).toBeGreaterThan(0);
+  await expect(dialog.getByRole('button',{name:'Abrir WhatsApp',exact:true})).toBeDisabled();
+  await target.fill('+504 9876-5432');await expect(dialog.getByRole('button',{name:'Abrir WhatsApp',exact:true})).toBeEnabled();
+  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
+  const rect=await dialog.boundingBox(),viewport=page.viewportSize();
+  expect(rect.x).toBeGreaterThanOrEqual(0);expect(rect.x+rect.width).toBeLessThanOrEqual(viewport.width+1);
+  expect(rect.y).toBeGreaterThanOrEqual(0);expect(rect.y+rect.height).toBeLessThanOrEqual(viewport.height+1);
+  expect((await page.evaluate(()=>window.__waOpened)).length).toBe(sale.id-1);
+  await dialog.getByRole('button',{name:'Abrir WhatsApp',exact:true}).click();
+  const opened=await page.evaluate(()=>window.__waOpened);expect(opened.length).toBe(sale.id);
+  const url=new URL(opened.at(-1).url);expect(url.origin).toBe('https://wa.me');expect(url.pathname).toBe('/50498765432');expect(url.href).not.toContain(sale.invoiceNumber);
+  expect(opened.at(-1).features).toContain('noopener');
+  await expect(dialog.getByText(/adjunta manualmente/i)).toBeVisible();
+  await dialog.getByRole('button',{name:'Cerrar WhatsApp',exact:true}).click();
+  await history.getByRole('button',{name:'Cerrar historial',exact:true}).click();
+ }
+ expect(backend.commits()).toBe(0);
+});
+
+test('invoice WhatsApp native file share handles cancellation without claiming delivery',async({page})=>{
+ const customer={id:91,name:'Cliente ficticio',phone:'9876-5432',creditLimit:0,active:true,notes:''};
+ const sale={id:91,date:new Date().toISOString(),payment:'Efectivo',customer:customer.name,total:20,cost:10,profit:10,type:'minorista',invoiceNumber:'WA-NATIVE',items:[{productId:1,productName:'Artículo ficticio',unitPrice:20,qty:1,revenue:20}]};
+ await page.addInitScript(()=>{
+  window.__shares=[];
+  Object.defineProperty(navigator,'canShare',{configurable:true,value:data=>data.files?.[0]?.type==='application/pdf'});
+  Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{
+   const file=data.files[0];window.__shares.push({name:file.name,type:file.type,bytes:file.size,text:data.text});
+   if(window.__shares.length===1)throw new DOMException('Cancelado','AbortError');
+  }});
+ });
+ const backend=await setup(page,{fixture:{...empty,customers:[customer],sales:[sale]}});backend.release();await openPos(page);
+ await page.getByRole('button',{name:/Historial de documentos/}).click();
+ const history=page.getByRole('dialog',{name:'Historial de documentos',exact:true});
+ await history.locator('tbody tr').filter({hasText:sale.invoiceNumber}).getByRole('button',{name:'Ver detalle'}).click();
+ await history.getByRole('button',{name:'Enviar por WhatsApp',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Enviar factura por WhatsApp'});
+ const share=dialog.getByRole('button',{name:'Compartir PDF',exact:true});
+ await expect(share).toBeEnabled();await share.click();await expect(dialog.getByText('Compartir cancelado. No se confirmó ningún envío.')).toBeVisible();
+ await share.click();await expect(dialog.getByText('Archivo compartido con la aplicación seleccionada. No se confirmó la entrega.')).toBeVisible();
+ const calls=await page.evaluate(()=>window.__shares);expect(calls).toHaveLength(2);expect(calls[0].name).toBe('Factura-WA-NATIVE.pdf');expect(calls[0].type).toBe('application/pdf');expect(calls[0].bytes).toBeGreaterThan(100);
+ expect(calls[0].text).not.toContain(sale.invoiceNumber);expect(backend.commits()).toBe(0);
 });

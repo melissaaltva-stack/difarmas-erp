@@ -4,16 +4,19 @@ export function validAddress(address:string){
  return address.length<=254 && !address.includes('..') &&
   /^[a-zA-Z0-9_+%-]+(?:\.[a-zA-Z0-9_+%-]+)*@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$/.test(address);
 }
-export function billingRecipient(sale:SaleRecord, customers:Customer[]){
+export function billingCustomer(sale:SaleRecord, customers:Customer[]){
  const digits=(s?:string)=>s?.replace(/\D/g,'')??'';
  const name=(s?:string)=>s?.trim().toLowerCase().replace(/\s+/g,' ');
  const rtn=digits(sale.customerRtn);
  const customer=name(sale.customer);
- if(!customer||customer==='consumidor final')return '';
+ if(!customer||customer==='consumidor final')return undefined;
  const matches=customers.filter(c=>c.active && (name(c.name)===customer||name(c.legalName)===customer)
    && (!rtn || digits(c.rtn)===rtn || digits(c.documentNumber)===rtn));
- if(matches.length!==1)return '';
- const email=matches[0].billingEmail?.trim()||matches[0].email?.trim()||'';
+ return matches.length===1?matches[0]:undefined;
+}
+export function billingRecipient(sale:SaleRecord, customers:Customer[]){
+ const customer=billingCustomer(sale,customers);
+ const email=customer?.billingEmail?.trim()||customer?.email?.trim()||'';
  return validAddress(email)?email:'';
 }
 export function canSendInvoice(meta:Record<string,unknown>){
