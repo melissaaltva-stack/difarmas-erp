@@ -7432,3 +7432,53 @@ test('Farmi medium and semibold typography improves readability without changing
  if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:test.info().outputPath('tipografia-movil.png'),animations:'disabled',timeout:30000});
  expect(backend.commits()).toBe(0);
 });
+
+test('reprint format changes the actual paper preview and prints exactly the selected document layout',async({page})=>{
+ const date=new Date().toISOString();
+ const sale={id:951,date,type:'minorista',invoiceNumber:'FORMATO-POS-951',customer:'Cliente de prueba',payment:'Efectivo',total:20,cost:10,profit:10,posReceipt:{format:'ticket',received:20,change:0},items:[{productId:1,productName:product.name,qty:1,unitPrice:20,revenue:20,unit:'Unidad'}]};
+ const standard={...sale,id:952,type:'factura_estandar',invoiceNumber:'FORMATO-EST-952'};
+ const order={id:953,number:'FORMATO-PED-953',date,updatedAt:date,status:'Pendiente',total:20,customer:'Cliente de pedido',items:[{...product,qty:1,price:20}]};
+ const settings={...printSettings,documentLayouts:{'pos-ticket':printFormatFixture('TICKET PERSONALIZADO','ticket'),'pos-letter':printFormatFixture('CARTA PERSONALIZADA','carta')}};
+ const backend=await setup(page,{fixture:{...empty,settings,sales:[sale,standard],orders:[order]}});backend.release();await openPos(page);
+ await page.getByRole('button',{name:/Historial de documentos/}).click();
+ const history=page.getByRole('dialog',{name:'Historial de documentos',exact:true});
+ let printCount=0;
+ for(const record of [sale,standard]){
+  await history.locator('tbody tr').filter({hasText:record.invoiceNumber}).getByRole('button',{name:'Ver detalle',exact:true}).click();
+  const selector=history.getByLabel('Formato de reimpresión de factura');
+  for(const paper of ['carta','ticket']){
+   await selector.selectOption(paper);
+   const frame=history.locator('iframe[title="Vista previa de impresión"]');
+   await expect(frame).toHaveAttribute('data-paper',paper);
+   const receipt=frame.contentFrame().locator('main.receipt');
+   await expect(receipt).toContainText(record.invoiceNumber);
+   if(record.id===sale.id)await expect(receipt).toContainText(paper==='ticket'?'TICKET PERSONALIZADO':'CARTA PERSONALIZADA');
+   await expect(receipt.locator(paper==='ticket'?'.fl-ticket-lines':'.fl-table')).toBeVisible();
+   expect(await page.evaluate(()=>window.__auditPrints)).toBe(printCount);
+   const geometry=await frame.boundingBox();
+   expect(geometry.width).toBeGreaterThan(0);
+   if(record.id===sale.id&&process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:test.info().outputPath('vista-'+paper+'.png'),animations:'disabled',timeout:30000});
+   const html=await receipt.evaluate(el=>el.outerHTML);
+   await history.getByRole('button',{name:'Reimprimir factura',exact:true}).click();
+   await expect.poll(()=>page.evaluate(()=>window.__auditPrints)).toBe(++printCount);
+   const printed=page.locator('iframe[data-print-called="yes"]').last().contentFrame().locator('main.receipt');
+   expect(await printed.evaluate(el=>el.outerHTML)).toBe(html);
+  }
+  await history.getByRole('button',{name:'Volver al historial',exact:true}).click();
+ }
+ await history.locator('tbody tr').filter({hasText:order.number}).getByRole('button',{name:'Ver detalle',exact:true}).click();
+ await history.getByRole('button',{name:'Reimprimir pedido',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Imprimir pedido',exact:true});
+ await dialog.getByLabel('Formato de impresión').selectOption('order-ticket');
+ await page.setViewportSize({width:360,height:800});
+ const frame=dialog.locator('iframe[title="Vista previa de impresión"]');
+ await expect(frame).toHaveAttribute('data-paper','ticket');
+ const orderReceipt=frame.contentFrame().locator('main.receipt');
+ await expect(orderReceipt).toContainText(order.number);
+ expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+2)).toBeTruthy();
+ const html=await orderReceipt.evaluate(el=>el.outerHTML);
+ await dialog.getByRole('button',{name:'Imprimir',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>window.__auditPrints)).toBe(++printCount);
+ expect(await page.locator('iframe[data-print-called="yes"]').last().contentFrame().locator('main.receipt').evaluate(el=>el.outerHTML)).toBe(html);
+ expect(backend.commits()).toBe(0);
+});

@@ -8,14 +8,15 @@ import {FarmiTable} from './FarmiTable';
 import {FarmiFilterBar,FarmiFilterField} from './FarmiFilters';
 import {OrderPrintDialog} from './OrderPrintDialog';
 import {IssuedDocumentSheet} from './IssuedDocumentSheet';
+import {DocumentPaperPreview} from './DocumentPaperPreview';
 import {useState,useRef,useEffect,useMemo} from 'react';
-import {ReceiptText,ShoppingBag,ClipboardList,ChevronRight,Printer,Search,X,FolderOpen,Check,RotateCcw,CircleMinus} from 'lucide-react';
+import {ReceiptText,ShoppingBag,ClipboardList,ChevronRight,Printer,Search,X,FolderOpen,Check,RotateCcw,CircleMinus,Eye} from 'lucide-react';
 import type {SaleRecord,OrderRecord,ErpSettings,Product,Customer} from '../domain/types';
 import {type PosHistoryReader,type PosHistoryPage} from '../services/posHistoryPage';
 import {recoveryRevision,sharedInventoryEnabled} from '../services/remoteErpState';
 import {localDateKey} from '../utils/dates';
 import {buildDocumentHistory,invoiceHistoryRow,type HistoryFilter,type DocumentHistoryRow} from '../services/documentHistory';
-import {posReceiptData,standardData,standardInvoiceLayout,printInvoiceDocument,savedOrderPrintData,type LayoutData} from '../services/printLayout';
+import {posReceiptData,standardData,standardInvoiceLayout,layoutFor,printInvoiceDocument,savedOrderPrintData,type LayoutData} from '../services/printLayout';
 import {fiscalRegistryEnabled} from '../services/fiscalRegistryClient';
 import {prepareFiscalInvoicePrint} from '../services/fiscalPrintPreparation';
 import {publishFloatingFeedback} from '../services/floatingAlerts';
@@ -31,6 +32,7 @@ export function DocumentHistory({historicalAccess=false,sales,orders,settings,pr
  const [search,setSearch]=useState(''),[page,setPage]=useState(1);
  const [selectedKey,setSelectedKey]=useState<string|null>(null);
  const [format,setFormat]=useState<Format|''>('');
+ const [showPaper,setShowPaper]=useState(false),[paperRetry,setPaperRetry]=useState(0);
  const [orderPrint,setOrderPrint]=useState<LayoutData|null>(null);
  const [printing,setPrinting]=useState(false),[error,setError]=useState('');
  const busy=useRef(false);
@@ -63,7 +65,28 @@ export function DocumentHistory({historicalAccess=false,sales,orders,settings,pr
  const visible=server?(display?.rows??[]).map(invoiceHistoryRow):filtered.slice((currentPage-1)*PAGE_SIZE,currentPage*PAGE_SIZE);
  const selected=loading||showHistorical?undefined:visible.find(r=>r.key===selectedKey);
  const standardPaper:Format=standardInvoiceLayout(settings).paper==='carta'?'carta':'ticket';
- const select=(row:DocumentHistoryRow)=>{setSelectedKey(row.key);setFormat(row.kind==='invoice'?(row.standard?standardPaper:row.sale.posReceipt?.format??''):'');setError('');};
+ const select=(row:DocumentHistoryRow)=>{
+  const initial=row.kind==='invoice'?(row.standard?standardPaper:row.sale.posReceipt?.format??''):'';
+  setSelectedKey(row.key);setFormat(initial);setShowPaper(initial==='carta');setError('');
+ };
+ const selectedSale=selected?.kind==='invoice'?selected.sale:undefined;
+ const selectedStandard=selected?.kind==='invoice'&&selected.standard;
+ const paperRequest=useMemo(()=>selectedSale&&showPaper&&format?{sale:selectedSale,standard:selectedStandard,format,settings,products,remote,userId,revision,paperRetry}:null,[selectedSale,selectedStandard,showPaper,format,settings,products,remote,userId,revision,paperRetry]);
+ const [paperResult,setPaperResult]=useState<{request:typeof paperRequest;data?:LayoutData;error?:string}|null>(null);
+ useEffect(()=>{
+  if(!paperRequest)return;
+  let active=true;
+  const {sale,standard,settings,products,remote,userId}=paperRequest;
+  const data=standard?standardData(sale,settings,products):posReceiptData(sale,settings,products);
+  const work=fiscalRegistryEnabled()?prepareFiscalInvoicePrint(data,sale,{remote,userId}):Promise.resolve(data);
+  void work.then(data=>{if(active)setPaperResult({request:paperRequest,data});}).catch(cause=>{if(active)setPaperResult({request:paperRequest,error:cause instanceof Error?cause.message:'No se pudo preparar la vista previa.'});});
+  return()=>{active=false;};
+ },[paperRequest]);
+ const prepared=paperRequest&&paperResult?.request===paperRequest?paperResult:null;
+ const paperLayout=useMemo(()=>paperRequest?paperRequest.standard?standardInvoiceLayout(paperRequest.settings,paperRequest.format):layoutFor(paperRequest.settings,paperRequest.format==='ticket'?'pos-ticket':'pos-letter'):null,[paperRequest]);
+ const paperPending=!!paperRequest&&!prepared?.data;
+ const changeFormat=(next:Format|'')=>{setFormat(next);setShowPaper(!!next);setError('');};
+
  const reprint=async(row:DocumentHistoryRow,chosen?:Format|'',base=false)=>{
   if(busy.current)return;
   setError('');
@@ -129,17 +152,17 @@ export function DocumentHistory({historicalAccess=false,sales,orders,settings,pr
     <ListPagination {...pagination} position="bottom" className="invoice-history-pagination"/></>}
   </section>
   {selected&&<div className="issued-document-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!printing&&!orderPrint)returnToList();}}>
-    <section className="card issued-document-preview" role="dialog" aria-modal="true" aria-label="Historial de documentos" onKeyDown={e=>{if(e.key==='Escape'&&!e.defaultPrevented&&!printing&&!orderPrint&&!(e.target instanceof Element&&e.target.closest('dialog[open]'))){e.stopPropagation();e.preventDefault();returnToList();}}}>
-     <header className="issued-document-header"><h3 ref={previewHeading} tabIndex={-1}>{selected.kind==='order'?'Pedido':selected.standard?'Factura':'Ticket'} {selected.number}</h3><FarmiButton variant="secondary" size="icon" className="icon-button" type="button" aria-label="Cerrar historial" disabled={printing||!!orderPrint} onClick={onClose}><X size={18}/></FarmiButton></header>
+    <section className={"card issued-document-preview"+(paperLayout&&paperLayout.paper!=='ticket'?" is-paper-wide":"")} role="dialog" aria-modal="true" aria-label="Historial de documentos" onKeyDown={e=>{if(e.key==='Escape'&&!e.defaultPrevented&&!printing&&!orderPrint&&!(e.target instanceof Element&&e.target.closest('dialog[open]'))){e.stopPropagation();e.preventDefault();returnToList();}}}>
+     <header className="issued-document-header"><h3 ref={previewHeading} tabIndex={-1}>{selected.kind==='order'?'Pedido':paperLayout?.paper==='carta'||selected.standard?'Factura':'Ticket'} {selected.number}</h3><FarmiButton variant="secondary" size="icon" className="icon-button" type="button" aria-label="Cerrar historial" disabled={printing||!!orderPrint} onClick={onClose}><X size={18}/></FarmiButton></header>
      <div className="issued-document-body" role="region" aria-label="Documento emitido" tabIndex={0}>
-      <IssuedDocumentSheet row={selected} settings={settings} associatedInvoice={linkedInvoice}/>
+      {paperRequest&&paperLayout?<>{prepared?.data?<DocumentPaperPreview layout={paperLayout} data={prepared.data}/>:prepared?.error?<div className="document-paper-error"><p className="form-error" role="alert">{prepared.error}</p><FarmiButton variant="secondary" type="button" onClick={()=>setPaperRetry(value=>value+1)}>Reintentar vista previa</FarmiButton></div>:<p role="status" className="document-paper-loading">Preparando formato de impresión…</p>}</>:<IssuedDocumentSheet row={selected} settings={settings} associatedInvoice={linkedInvoice}/>}
       {error&&<p className="form-error" role="alert">{error}</p>}
      </div>
      <footer className="issued-document-footer">
-      {selected.kind==='invoice'&&<label className="issued-document-format">Formato de impresión<FarmiSelect aria-label="Formato de reimpresión de factura" value={format} onChange={e=>setFormat(e.target.value as Format|'')} disabled={printing}><option value="">Seleccionar formato</option><option value="ticket">Ticket (80 mm)</option><option value="carta">Tamaño carta</option></FarmiSelect></label>}
+      {selected.kind==='invoice'&&<div className="issued-document-format-row"><label className="issued-document-format">Formato de impresión<FarmiSelect aria-label="Formato de reimpresión de factura" value={format} onChange={e=>changeFormat(e.target.value as Format|'')} disabled={printing}><option value="">Seleccionar formato</option><option value="ticket">Ticket (80 mm)</option><option value="carta">Tamaño carta</option></FarmiSelect></label>{format&&<FarmiButton variant="secondary" type="button" aria-pressed={showPaper} disabled={printing} onClick={()=>setShowPaper(value=>!value)}><Eye size={15}/>{showPaper?'Detalle original':'Vista de impresión'}</FarmiButton>}</div>}
       <div className="issued-document-actions">
        {canAdjust&&selected.kind==='invoice'&&<><FarmiButton variant="secondary" type="button" disabled={printing} onClick={()=>onAdjust?.(selected.sale.id,'Anulación')}><CircleMinus size={16}/>Anular</FarmiButton><FarmiButton variant="secondary" type="button" disabled={printing} onClick={()=>onAdjust?.(selected.sale.id,'Devolución parcial')}><RotateCcw size={16}/>Devolver</FarmiButton></>}
-       <FarmiButton variant="secondary" type="button" disabled={printing||(selected.kind==='invoice'&&!format)} onClick={()=>void reprint(selected,format)}><Printer size={16}/> Reimprimir {selected.kind==='order'?'pedido':'factura'}</FarmiButton>
+       <FarmiButton variant="secondary" type="button" disabled={printing||(selected.kind==='invoice'&&(!format||paperPending))} onClick={()=>void reprint(selected,format)}><Printer size={16}/> Reimprimir {selected.kind==='order'?'pedido':'factura'}</FarmiButton>
       </div>
       {selected.kind==='invoice'&&<div className="issued-document-actions issued-document-share"><InvoiceEmail key={selected.key} sale={selected.sale} customers={customers} settings={settings} userId={userId} remote={remote} disabled={printing}/><InvoiceWhatsApp key={selected.key+'-whatsapp'} sale={selected.sale} customers={customers} settings={settings} disabled={printing}/>{selected.standard&&<FarmiButton variant="secondary" type="button" disabled={printing} onClick={()=>void reprint(selected,undefined,true)}><Printer size={14}/> Imprimir con plantilla base</FarmiButton>}</div>}
       <div className="issued-document-bottom"><FarmiButton variant="primary" type="button" aria-label="Volver al historial" disabled={printing||!!orderPrint} onClick={returnToList}><Check size={16}/> Listo</FarmiButton></div>
