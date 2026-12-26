@@ -6235,6 +6235,8 @@ test('shared pager navigates long lists, returns to results and keeps filters be
   await top.getByRole('button',{name:'Última página'}).click();
   await expect(bottom).toContainText('101–103 de 103');
   await expect(list.locator('tbody tr:visible')).toHaveCount(3);
+  const lastGeometry=await headerGeometry();expect(lastGeometry.map(c=>c.text)).toEqual(original.map(c=>c.text));
+  for(let i=0;i<lastGeometry.length;i++){expect(Math.abs(lastGeometry[i].width-original[i].width)).toBeLessThanOrEqual(2);expect(Math.abs(lastGeometry[i].x-original[i].x)).toBeLessThanOrEqual(2);}
   await expect(bottom.getByRole('button',{name:'Siguiente'})).toBeDisabled();
   await bottom.getByRole('button',{name:'Primera página'}).click();
   await expect(top).toContainText('1–25 de 103');
@@ -6460,4 +6462,33 @@ test('Testing additional customer price level applies catalog price and saves th
  const saved=backend.patches.flatMap(p=>p.sales??[]).find(s=>s.customer===customer.name);
  expect(saved.priceList).toBe('Especial');expect(saved.items[0].baseUnitPrice).toBe(25);
  expect(saved.taxTotal).toBe(3.75);expect(saved.total).toBe(28.75);
+});
+
+test('Farmi customer registration lists active sellers and configured catalog levels',async({page})=>{
+ const fixture={...empty,products:[{...product,additionalPrices:[{id:'special-a',name:'Especial',price:25,marginPercent:60}]}]};
+ const backend=await setup(page,{fixture,persistFixture:true});backend.release();
+ const sellers=[{id:'seller-active-a',name:'Vendedor activo A'},{id:'seller-active-b',name:'Vendedor activo B'}];
+ const requests=[];
+ await page.route('**/api/admin-users',async route=>{
+  const req=route.request();requests.push(req.postDataJSON());
+  await route.fulfill({json:{sellers}});
+ });
+ await openPos(page);await visualNavigate(page,'Clientes','Registros de clientes','Clientes',false);
+ await page.getByRole('button',{name:'Nuevo cliente',exact:true}).click();
+ const form=page.getByRole('dialog',{name:'Registrar nuevo cliente',exact:true});
+ await form.getByPlaceholder('Nombre de cliente o razón social').fill('Cliente de ensayo vendedor');
+ const seller=form.getByRole('combobox',{name:'Vendedor asignado',exact:true});
+ await expect(seller.locator('option').filter({hasText:sellers[0].name})).toHaveCount(1);
+ await expect(seller.locator('option').filter({hasText:sellers[1].name})).toHaveCount(1);
+ await seller.selectOption(sellers[0].id);
+ const levels=form.getByRole('combobox',{name:'Lista de precios',exact:true});
+ await expect(levels.locator('option').filter({hasText:/Especial/})).toHaveCount(1);
+ const enabled=process.env.VITE_FARMI_ADDITIONAL_PRICING==='1';
+ if(enabled)await levels.selectOption('Especial');
+ else {await expect(levels.locator('option').filter({hasText:/Especial/})).toBeDisabled();await levels.selectOption('Precio de venta mayoreo');}
+ await form.getByRole('button',{name:'Guardar',exact:true}).click();
+ await expect.poll(()=>backend.patches.flatMap(p=>p.customers??[]).find(c=>c.name==='Cliente de ensayo vendedor')?.assignedSellerId).toBe(sellers[0].id);
+ const saved=backend.patches.flatMap(p=>p.customers??[]).find(c=>c.name==='Cliente de ensayo vendedor');
+ expect(saved.assignedSeller).toBe(sellers[0].name);expect(saved.priceList).toBe(enabled?'Especial':'Precio de venta mayoreo');
+ expect(requests.some(r=>r.action==='list-sellers')).toBe(true);
 });

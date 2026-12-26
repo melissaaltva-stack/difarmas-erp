@@ -57,7 +57,7 @@ jobs:
         if: github.ref == 'refs/heads/feat/qa-farmi-81-revalidation'
         run: |
           npm run build
-          npm run test:browser -- --grep 'Testing additional customer price level'
+          npm run test:browser -- --grep 'Testing additional customer price level|Farmi customer registration lists active sellers'
         env:
           VERCEL: '1'
           VITE_SUPABASE_URL: https://farmi-e2e.invalid

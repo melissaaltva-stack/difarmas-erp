@@ -34,7 +34,14 @@ precios minorista/mayorista conservan su contrato anterior.
    validador previo si ya existen borradores especiales sin revisar; conservar
    documentos y coordinar el retroceso exclusivamente en Testing.
 
-Ninguna habilitación ni operación SQL de esta tarea se ejecutó contra una base
-de datos conectada. El SQL valida que cada línea usa el precio configurado para
+**Estado 25 dic 19:50 (Honduras):** CI de seguridad del commit 19ab35e
+confirmó delta y snapshot en PostgreSQL desechable. Se verificó que el preview
+de la rama de Testing apunta al proyecto Farmi-testing, separado de Producción.
+Se conservó la definición anterior coincidente con `testing_pos_isv.sql`, se
+aplicó el validador en Farmi-testing con guardia de versión y se ejecutaron las
+pruebas sintéticas del helper sin escribir registros reales; la función sigue
+privada. Bandera habilitada exclusivamente para la rama preview Testing:
+`feat/qa-farmi-81-revalidation`. Pendiente comprobar desplegado READY y CI de
+la nueva revisión; no se cambió Producción. El SQL valida que cada línea usa el precio configurado para
 ese producto y nivel; rechaza nombres desconocidos y duplicados, y mantiene
 costos, redondeo, impuestos, descuentos y totales bajo el control anterior.
