@@ -304,3 +304,21 @@
   #root .app .farmi-column-menu>input {min-height:44px!important;font-size:16px!important;}
  }
 }
+
+/* Keep filter captions visually descriptive, not activation targets. Native
+   label association remains available to assistive technology and controls
+   stay keyboard-focusable. Only apply this to selector labels in filter bars. */
+@media screen {
+ #root .app :is(.farmi-default-filters,[class*="filter-row"],[class*="filters"],[class*="filter-bar"],[class*="filter-grid"]) label:has(select) {pointer-events:none;}
+ #root .app :is(.farmi-default-filters,[class*="filter-row"],[class*="filters"],[class*="filter-bar"],[class*="filter-grid"]) label:has(select) :is(select,input,button,textarea,a,[role="combobox"]) {pointer-events:auto;}
+ #root .app table[data-pager-fixed]{table-layout:fixed;}
+ #root .app table[data-pager-fixed] > thead > tr:first-child > th[data-pager-width]{width:var(--pager-width);}
+ #root .app .farmi-list-pagination[data-pagination-position] .pager-controls{gap:3px!important;flex-wrap:wrap!important}
+ #root .app .farmi-list-pagination .pager-position{font-variant-numeric:tabular-nums;text-align:center;white-space:nowrap;order:9;font-size:11px;color:var(--farmi-ui-caption)}
+ #root .app .farmi-list-pagination button.pager-segment{padding-inline:8px!important;min-width:var(--farmi-page-control-height,36px);font-variant-numeric:tabular-nums}
+ #root .app .farmi-list-pagination button.pager-segment[aria-current=page]{background:var(--farmi-ui-primary,#16856b)!important;color:#fff!important;border-color:var(--farmi-ui-primary,#16856b)!important;font-weight:700}
+ @media(max-width:600px){
+  #root .app .farmi-list-pagination .pager-controls .pager-position{flex-basis:100%}
+  #root .app .farmi-list-pagination .pager-controls button.pager-step span{display:none}
+ }
+}

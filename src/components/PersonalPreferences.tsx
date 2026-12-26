@@ -5,6 +5,7 @@ import {FarmiButton} from './FarmiButton';
 import {createContext,useContext,useRef,useState,type ChangeEvent} from 'react';
 import {ArrowUp,ArrowDown,RotateCcw,Download,Upload,Star,LayoutDashboard,SlidersHorizontal} from 'lucide-react';
 import {DASHBOARD_BLOCKS,defaults,makeExport,parseExport,sortPersonalMenu,type PersonalPreferences} from '../services/personalPreferences';
+import {moduleShortcuts} from '../services/keyboardShortcuts';
 import type {MenuLayout} from '../services/menuLayout';
 type Model={preferences:PersonalPreferences;update:(next:PersonalPreferences)=>void;navItems:readonly (readonly [string,string])[];theme:'light'|'dark';setTheme:(theme:'light'|'dark')=>void;menuLayout:MenuLayout;setMenuLayout:(layout:MenuLayout)=>void};
 const Context=createContext<Model|null>(null);
@@ -29,6 +30,11 @@ export function PersonalPreferencesEditor(){
  <label className="farmi-personal-check"><FarmiInput type="checkbox" checked={p.striped} onChange={e=>patch('striped',e.target.checked)}/> Alternar color de filas</label>
  <label className="farmi-personal-check"><FarmiInput type="checkbox" checked={p.showDescriptions} onChange={e=>patch('showDescriptions',e.target.checked)}/> Mostrar descripciones de páginas y ventanas</label></div>
  <div className="farmi-personal-table-preview" aria-label="Vista previa de tabla"><table className="farmi-table farmi-table--list" data-farmi-list="true"><thead><tr><th>Producto</th><th>Existencia</th></tr></thead><tbody><tr><td>Producto de ejemplo A</td><td>25</td></tr><tr><td>Producto de ejemplo B</td><td>10</td></tr></tbody></table></div></section>
+ <section className="card settings-editor"><div className="settings-section-head"><h3>Atajos de teclado</h3></div>
+ <label className="farmi-personal-check"><FarmiInput type="checkbox" checked={p.keyboardShortcuts} onChange={e=>patch('keyboardShortcuts',e.target.checked)}/> Habilitar atajos de teclado</label>
+ <p>Preferencia personal. Los atajos de navegación directa no interrumpen la escritura ni diálogos y solo abren módulos autorizados. No realizan cobros, guardados ni otras operaciones comerciales.</p>
+ <div className="farmi-personal-menu-order"><div><kbd>Ctrl + K / ⌘ + K</kbd><span>Buscar cualquier módulo autorizado</span></div><div><kbd>F2</kbd><span>Enfocar búsqueda de la página, cuando exista</span></div>{moduleShortcuts.map(([,digit,id,label])=><div key={id}><kbd>Alt + Mayús + {digit}</kbd><span>{label}</span></div>)}</div>
+ <small>Esc, Enter, Tab y las flechas siguen funcionando normalmente en campos y diálogos.</small></section>
  <FarmiDesignPreview/>
  <FarmiStatusPreview/>
  <section className="card settings-editor"><div className="settings-section-head"><h3>Organización del menú</h3><FarmiButton variant="secondary" type="button" className="secondary" onClick={()=>patch('menuOrder',[])}><RotateCcw size={14}/> Orden original</FarmiButton></div><div className="farmi-personal-menu-order">{items.map(([id,label],i)=><div key={id}><span>{i+1}.</span><strong>{label}</strong><button type="button" className="icon-btn" title="Priorizar módulo" aria-label={'Priorizar '+label} disabled={i===0} onClick={()=>move(id,'first')}><Star size={15}/></button><button type="button" className="icon-btn" aria-label={'Subir '+label} disabled={i===0} onClick={()=>move(id,-1)}><ArrowUp size={15}/></button><button type="button" className="icon-btn" aria-label={'Bajar '+label} disabled={i===items.length-1} onClick={()=>move(id,1)}><ArrowDown size={15}/></button></div>)}</div></section>

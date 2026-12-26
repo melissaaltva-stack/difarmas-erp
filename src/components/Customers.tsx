@@ -8,30 +8,58 @@ import {FarmiTable,useColumnFilters} from './FarmiTable';
 import {spanishTextProps} from '../services/spanishAccents';
 import { type SaveFinance, validMoney } from '../services/financeService';
 import {ListPagination,useListPagination} from './ListPagination';
-import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { ListExportActions } from './ListExportActions';
 import { Plus, Pencil, UserRound, UsersRound, X, Save, Ban, CheckCircle2, FileText, CreditCard, Receipt, Pill, Printer, History, Trash2, CalendarDays, ClipboardPlus } from 'lucide-react';
-import type { Customer, MedicationInstructionItem, MedicationInstructionRecord, Receivable, PaymentTransaction } from '../domain/types';
+import type { Customer, Product, UserAccess, MedicationInstructionItem, MedicationInstructionRecord, Receivable, PaymentTransaction } from '../domain/types';
 import { nextCustomerCode } from '../services/customerCodeService';
 import {buildCommercialCRM,commercialSegments,matchesCommercialSegment,type CommercialSegment} from '../services/commercialCRM';
 import {businessDateKey} from '../services/reportingService';
 import {CustomerCommercialDetail} from './CommercialCRM';
 import type {SaleRecord,SaleAdjustmentRecord} from '../domain/types';
 
+import { supabase } from '../services/supabaseClient';
+import { catalogPriceLevels, builtInPriceLevels, localSellerChoices, type SellerChoice } from '../services/customerSelections';
+
+const NO_USERS:UserAccess[]=[];
+const NO_PRODUCTS:Product[]=[];
+function useActiveSellerChoices(users:UserAccess[],demoMode=false){
+ const [choices,setChoices]=useState<SellerChoice[]>([]);
+ const [warning,setWarning]=useState('');
+ useEffect(()=>{
+  if(demoMode){setChoices(localSellerChoices(users));setWarning('');return;}
+  let live=true;
+  setChoices([]);setWarning('');
+  async function load(){
+   try{
+    if(!supabase)throw new Error();
+    const {data,error}=await supabase.auth.getSession();
+    if(error||!data.session?.access_token)throw new Error();
+    const result=await fetch('/api/admin-users',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:JSON.stringify({action:'list-sellers'})});
+    if(!result.ok)throw new Error();
+    const body=await result.json();
+    if(!Array.isArray(body.sellers))throw new Error();
+    if(live)setChoices(body.sellers.filter((item:SellerChoice)=>typeof item.id==='string'&&typeof item.name==='string'));
+   } catch {if(live)setWarning('No se pudo consultar los vendedores activos. Se conserva la asignación anterior.');}
+  }
+  void load();return ()=>{live=false;};
+ },[users,demoMode]);
+ return {choices,warning};
+}
 type CustomerForm = {
   name:string; customerType:'Persona natural'|'Persona jurídica'; documentType:'RTN'|'Identidad'|'Pasaporte'|'Otro'; documentNumber:string;
   rtn:string; legalName:string; taxRegime:string; phone:string; email:string; billingEmail:string; address:string;
-  creditLimit:string; paymentTerms:'Contado'|'Crédito'; creditDays:string; assignedSeller:string; priceList:string;
+  creditLimit:string; paymentTerms:'Contado'|'Crédito'; creditDays:string; assignedSeller:string; assignedSellerId:string; priceList:string;
   active:boolean; notes:string;
 };
-const emptyForm:CustomerForm={name:'',customerType:'Persona natural',documentType:'Identidad',documentNumber:'',rtn:'',legalName:'',taxRegime:'Persona Natural',phone:'',email:'',billingEmail:'',address:'',creditLimit:'0',paymentTerms:'Contado',creditDays:'0',assignedSeller:'',priceList:'Precio de venta 1',active:true,notes:''};
+const emptyForm:CustomerForm={name:'',customerType:'Persona natural',documentType:'Identidad',documentNumber:'',rtn:'',legalName:'',taxRegime:'Persona Natural',phone:'',email:'',billingEmail:'',address:'',creditLimit:'0',paymentTerms:'Contado',creditDays:'0',assignedSeller:'',assignedSellerId:'',priceList:'Precio de venta 1',active:true,notes:''};
 const customerToForm=(customer:Customer):CustomerForm=>({
   name:customer.name,customerType:customer.customerType==='Empresa'?'Persona jurídica':(customer.customerType??'Persona natural'),documentType:customer.documentType??'Identidad',
   documentNumber:customer.documentNumber??'',rtn:customer.rtn??'',legalName:customer.legalName??'',
   taxRegime:customer.taxRegime??(customer.customerType==='Empresa'||customer.customerType==='Persona jurídica'?'Régimen General':'Persona Natural'),
   phone:customer.phone??'',email:customer.email??'',billingEmail:customer.billingEmail??customer.email??'',
   address:customer.address??'',creditLimit:String(customer.creditLimit??0),paymentTerms:customer.paymentTerms??'Contado',
-  creditDays:String(customer.creditDays??0),assignedSeller:customer.assignedSeller??'',priceList:customer.priceList??'Precio de venta 1',
+  creditDays:String(customer.creditDays??0),assignedSeller:customer.assignedSeller??'',assignedSellerId:customer.assignedSellerId??'',priceList:customer.priceList??'Precio de venta 1',
   active:customer.active,notes:customer.notes??''
 });
 const toCustomer=(form:CustomerForm,id:number,code:string):Customer=>({
@@ -39,7 +67,7 @@ const toCustomer=(form:CustomerForm,id:number,code:string):Customer=>({
   rtn:form.rtn.trim(),legalName:form.legalName.trim(),taxRegime:form.taxRegime,phone:form.phone.trim(),email:form.email.trim(),
   billingEmail:form.billingEmail.trim(),address:form.address.trim(),creditLimit:Number(form.creditLimit)||0,
   paymentTerms:form.paymentTerms,creditDays:form.paymentTerms==='Crédito'?Number(form.creditDays)||0:0,
-  assignedSeller:form.assignedSeller.trim(),priceList:form.priceList,active:form.active,notes:form.notes.trim()
+  assignedSeller:form.assignedSeller.trim(),assignedSellerId:form.assignedSellerId||undefined,priceList:form.priceList,active:form.active,notes:form.notes.trim()
 });
 const money=(value:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL',maximumFractionDigits:2}).format(value);
 const receivableBalance=(item:Receivable)=>Math.max(0,item.total+(item.debitNotes||0)-item.paid-(item.creditNotes||0));
@@ -64,7 +92,12 @@ function CustomerReceivablesOverview({customers,receivables,setReceivables,trans
   return <div className="customer-ar-overview"><div className="inventory-alerts"><div className="card alert-card"><CreditCard size={18}/><div><strong>{money(total)}</strong><small>Saldo total pendiente</small></div></div><div className="card alert-card"><Receipt size={18}/><div><strong>{open.length}</strong><small>Ventas pendientes</small></div></div><div className="card alert-card"><CalendarDays size={18}/><div><strong>{overdue}</strong><small>Ventas vencidas</small></div></div></div>
     {list.length===0?<div className="card customer-ar-empty">No hay cuentas por cobrar para mostrar{query?' con esa búsqueda.':'.'}</div>:<div className="customer-ar-customer-list">{list.map(customer=><section className="card customer-ar-customer" key={customer.id}><header><div><strong>{customer.name}</strong><small>{customer.code||'Sin código'} · {customer.phone||'Sin teléfono'}</small></div><span>{money(receivables.filter(item=>item.customer.trim().toLocaleLowerCase()===customer.name.trim().toLocaleLowerCase()).reduce((sum,item)=>sum+receivableBalance(item),0))}</span></header><CustomerReceivablesSection customer={customer} receivables={receivables} setReceivables={setReceivables} transactions={transactions} setTransactions={setTransactions} saveFinance={saveFinance} canWrite={canWrite}/></section>)}</div>}</div>;
 }
-function CustomerEditorFields({form,setForm,customers,editing}:{form:CustomerForm;setForm:Dispatch<SetStateAction<CustomerForm>>;customers:Customer[];editing:Customer|null}) {
+function CustomerEditorFields({form,setForm,customers,editing,products=NO_PRODUCTS,users=NO_USERS,demoMode=false}:{form:CustomerForm;setForm:Dispatch<SetStateAction<CustomerForm>>;customers:Customer[];editing:Customer|null;products?:Product[];users?:UserAccess[];demoMode?:boolean}) {
+  const {choices,warning}=useActiveSellerChoices(users,demoMode);
+  const priceLevels=catalogPriceLevels(products);
+  const previousSeller=form.assignedSellerId|| (form.assignedSeller?'__historical':'');
+  const hasSeller=choices.some(item=>item.id===previousSeller);
+
   const code=editing?.code??nextCustomerCode(customers);
   return <>
     <div className="customer-form-top">
@@ -108,8 +141,8 @@ function CustomerEditorFields({form,setForm,customers,editing}:{form:CustomerFor
         </section>
         <section className="customer-form-section customer-additional-section">
           <h3><Receipt size={17}/> Información adicional</h3>
-          <label className="customer-form-field"><span>Vendedor asignado</span><FarmiInput value={form.assignedSeller} onChange={e=>setForm(f=>({...f,assignedSeller:e.target.value}))} placeholder="Nombre del vendedor" maxLength={100}/></label>
-          <label className="customer-form-field"><span>Lista de precios</span><FarmiSelect value={form.priceList} onChange={e=>setForm(f=>({...f,priceList:e.target.value}))}><option>Precio de venta 1</option><option>Precio de venta mayoreo</option><option>Precio especial</option></FarmiSelect></label>
+          <label className="customer-form-field"><span>Vendedor asignado</span><FarmiSelect value={previousSeller} onChange={e=>{const seller=choices.find(item=>item.id===e.target.value);setForm(f=>({...f,assignedSellerId:seller?.id??'',assignedSeller:seller?.name??''}));}}><option value="">Sin asignar</option>{previousSeller&&!hasSeller&&<option value={previousSeller}>{form.assignedSeller} (asignación anterior)</option>}{choices.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</FarmiSelect>{warning&&<small>{warning}</small>}</label>
+          <label className="customer-form-field"><span>Lista de precios</span><FarmiSelect value={form.priceList} onChange={e=>setForm(f=>({...f,priceList:e.target.value}))}>{!priceLevels.includes(form.priceList)&&<option value={form.priceList}>{form.priceList} (anterior)</option>}{priceLevels.map(level=><option key={level} value={level} disabled={!builtInPriceLevels.includes(level)&&level!==form.priceList}>{level}{!builtInPriceLevels.includes(level)?' (pendiente habilitación en ventas)':''}</option>)}</FarmiSelect></label>
           <p data-farmi-description="" className="customer-additional-hint">Los términos y el límite se conservarán en la ficha del cliente.</p>
         </section>
       </aside>
@@ -117,7 +150,7 @@ function CustomerEditorFields({form,setForm,customers,editing}:{form:CustomerFor
   </>;
 }
 
-export function Customers({customers,setCustomers,receivables,setReceivables,transactions,setTransactions,saveFinance,remoteReady,syncStatus,commercial}:{customers:Customer[];setCustomers:(value:Customer[]|((current:Customer[])=>Customer[]))=>void;receivables:Receivable[];setReceivables:Dispatch<SetStateAction<Receivable[]>>;transactions:PaymentTransaction[];setTransactions:Dispatch<SetStateAction<PaymentTransaction[]>>;saveFinance:SaveFinance;remoteReady:boolean;syncStatus:'loading'|'saving'|'synced'|'error';commercial?:{sales:SaleRecord[];adjustments:SaleAdjustmentRecord[];userEmail:string}}) {
+export function Customers({customers,setCustomers,receivables,setReceivables,transactions,setTransactions,saveFinance,remoteReady,syncStatus,commercial,products=NO_PRODUCTS,users=NO_USERS,demoMode=false}:{products?:Product[];users?:UserAccess[];demoMode?:boolean;customers:Customer[];setCustomers:(value:Customer[]|((current:Customer[])=>Customer[]))=>void;receivables:Receivable[];setReceivables:Dispatch<SetStateAction<Receivable[]>>;transactions:PaymentTransaction[];setTransactions:Dispatch<SetStateAction<PaymentTransaction[]>>;saveFinance:SaveFinance;remoteReady:boolean;syncStatus:'loading'|'saving'|'synced'|'error';commercial?:{sales:SaleRecord[];adjustments:SaleAdjustmentRecord[];userEmail:string}}) {
   const [query,setQuery]=useState('');
   const [activeSection,setActiveSection]=useState<'clientes'|'cuentas_cobrar'>('clientes');
   const [showForm,setShowForm]=useState(false);
@@ -190,7 +223,7 @@ export function Customers({customers,setCustomers,receivables,setReceivables,tra
     {medicationCustomer&&<MedicationInstructions customers={customers} setCustomers={setCustomers} initialCustomerId={medicationCustomer.id} onClose={()=>setMedicationCustomer(null)}/>}
     {showForm&&<div className="modal-backdrop customer-form-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)closeForm();}}><div className="modal customer-modal customer-form-modal" role="dialog" aria-modal="true" aria-label={editing?'Editar cliente':'Registrar nuevo cliente'}>
       <div className="customer-form-header"><div className="customer-form-title-icon"><UserRound size={22}/></div><div><h2>{editing?'Editar cliente':'Registrar nuevo cliente'}</h2><p data-farmi-description="">Administra datos de contacto, información fiscal y condiciones de pago.</p></div><FarmiButton variant="secondary" size="icon" className="icon-btn" type="button" onClick={closeForm} aria-label="Cerrar"><X size={18}/></FarmiButton></div>
-      <CustomerEditorFields form={form} setForm={setForm} customers={customers} editing={editing}/>
+      <CustomerEditorFields form={form} setForm={setForm} customers={customers} editing={editing} products={products} users={users} demoMode={demoMode}/>
       {error&&<p className="form-error" role="alert">{error}</p>}
       <div className="customer-form-footer"><FarmiButton variant="secondary" className="secondary" type="button" onClick={closeForm}>Cancelar</FarmiButton><FarmiButton variant="primary" className="primary" type="button" onClick={save}><Save size={16}/> Guardar</FarmiButton></div>
     </div></div>}
@@ -249,7 +282,7 @@ function MedicationInstructions({customers,setCustomers,initialCustomerId,onClos
 
 
 /** Modal reutilizable para registrar clientes desde otros módulos del ERP. */
-export function RegisterCustomerModal({customers,onClose,onSave}:{customers:Customer[];onClose:()=>void;onSave:(customer:Customer)=>void}) {
+export function RegisterCustomerModal({customers,onClose,onSave,products=NO_PRODUCTS,users=NO_USERS,demoMode=false}:{products?:Product[];users?:UserAccess[];demoMode?:boolean;customers:Customer[];onClose:()=>void;onSave:(customer:Customer)=>void}) {
   const [form,setForm]=useState<CustomerForm>(emptyForm);
   const [error,setError]=useState('');
   const lastCustomerId=useRef(0);
@@ -265,7 +298,7 @@ export function RegisterCustomerModal({customers,onClose,onSave}:{customers:Cust
   };
   return <div className="modal-backdrop customer-form-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><div className="modal customer-modal customer-form-modal" role="dialog" aria-modal="true" aria-label="Registrar nuevo cliente">
     <div className="customer-form-header"><div className="customer-form-title-icon"><UserRound size={22}/></div><div><h2>Registrar nuevo cliente</h2><p data-farmi-description="">Completa los datos y condiciones de pago del cliente.</p></div><FarmiButton variant="secondary" size="icon" className="icon-btn" type="button" onClick={onClose} aria-label="Cerrar"><X size={18}/></FarmiButton></div>
-    <CustomerEditorFields form={form} setForm={setForm} customers={customers} editing={null}/>
+    <CustomerEditorFields form={form} setForm={setForm} customers={customers} editing={null} products={products} users={users} demoMode={demoMode}/>
     {error&&<p className="form-error" role="alert">{error}</p>}
     <div className="customer-form-footer"><FarmiButton variant="secondary" className="secondary" type="button" onClick={onClose}>Cancelar</FarmiButton><FarmiButton variant="primary" className="primary" type="button" onClick={save}><Save size={16}/> Guardar cliente</FarmiButton></div>
   </div></div>;

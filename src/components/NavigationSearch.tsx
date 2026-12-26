@@ -1,25 +1,29 @@
 import {FarmiInput} from './FarmiFields';
 import {useEffect,useId,useRef,useState,type KeyboardEvent} from 'react';
 import {Search,ArrowRight,X,type LucideIcon} from 'lucide-react';
+import {usePersonalPreferences} from './PersonalPreferences';
+import {editableShortcutTarget,hasBlockingShortcutSurface} from '../services/keyboardShortcuts';
 import {searchNavigation,type NavigationSearchItem} from '../services/navigationSearch';
 
 export type NavigationCommand=NavigationSearchItem&{icon:LucideIcon;onSelect:()=>void;current?:boolean};
 export function NavigationSearch({commands}:{commands:NavigationCommand[]}){
+ const enabled=usePersonalPreferences().keyboardShortcuts;
  const dialog=useRef<HTMLDialogElement>(null),input=useRef<HTMLInputElement>(null),trigger=useRef<HTMLButtonElement>(null);
  const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[index,setIndex]=useState(0);
  const listId=useId(),titleId=useId(),hintId=useId();
  const results=searchNavigation(commands,query),active=Math.min(index,Math.max(0,results.length-1));
  const openSearch=()=>{setQuery('');setIndex(0);setOpen(true);};
  useEffect(()=>{
+  if(!enabled)return;
   const handler=(e:globalThis.KeyboardEvent)=>{
-   if(!(e.ctrlKey||e.metaKey)||e.altKey||e.key.toLowerCase()!=='k'||e.repeat||e.isComposing)return;
+   if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||e.defaultPrevented||e.key.toLowerCase()!=='k'||e.repeat||e.isComposing)return;
    if(dialog.current?.open){e.preventDefault();input.current?.focus();return;}
    // Never interrupt checkout, forms, dialogs or printing.
-   if([...document.querySelectorAll('dialog[open],.modal-backdrop,[aria-modal="true"]')].some(el=>el.getClientRects().length>0))return;
+   if((editableShortcutTarget(e.target)&&!(e.target instanceof Element&&e.target.closest('.farmi-operational-search')))||hasBlockingShortcutSurface())return;
    e.preventDefault();openSearch();
   };
   window.addEventListener('keydown',handler);return()=>window.removeEventListener('keydown',handler);
- },[]);
+ },[enabled]);
  useEffect(()=>{if(open&&dialog.current&&!dialog.current.open){dialog.current.showModal();input.current?.focus();}},[open]);
  useEffect(()=>{if(open&&results.length)document.getElementById(listId+'-'+active)?.scrollIntoView({block:'nearest'});},[open,active,listId,query,results.length]);
  const close=()=>{dialog.current?.close();setOpen(false);trigger.current?.focus();};
@@ -30,7 +34,7 @@ export function NavigationSearch({commands}:{commands:NavigationCommand[]}){
   else if(e.key==='Enter'&&results[active]){e.preventDefault();choose(results[active]);}
  };
  return <>
-  <button ref={trigger} type="button" className="farmi-nav-search-trigger" aria-label="Buscar módulo" aria-haspopup="dialog" aria-expanded={open} title="Buscar módulo (Ctrl+K / ⌘K)" onClick={openSearch}><Search size={18} aria-hidden="true"/><span>Buscar módulo</span><kbd aria-hidden="true">Ctrl K</kbd></button>
+  <button ref={trigger} type="button" className="farmi-nav-search-trigger" aria-label="Buscar módulo" aria-haspopup="dialog" aria-expanded={open} title={enabled?"Buscar módulo (Ctrl+K / ⌘K)":"Buscar módulo"} aria-keyshortcuts={enabled?"Control+K Meta+K":undefined} onClick={openSearch}><Search size={18} aria-hidden="true"/><span>Buscar módulo</span>{enabled&&<kbd aria-hidden="true">Ctrl K</kbd>}</button>
   <dialog ref={dialog} className="farmi-nav-search" aria-labelledby={titleId} onClose={()=>{setOpen(false);trigger.current?.focus();}} onClick={e=>{if(e.target===e.currentTarget)close();}}>
    <div className="farmi-nav-search-panel">
     <header><h2 id={titleId}>Buscar módulo</h2><button type="button" className="farmi-nav-search-close" aria-label="Cerrar búsqueda de módulos" onClick={close}><X size={20}/></button></header>

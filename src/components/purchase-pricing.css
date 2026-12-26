@@ -50,3 +50,29 @@
   display: block;
   margin-top: 4px;
 }
+
+/* Direct purchase detail: receipt lot occupies its own aligned column. */
+#purchase-detail.purchase-detail-card .purchase-lot-field {
+  display:grid; min-width:0; margin:0; align-items:center;
+}
+#purchase-detail.purchase-detail-card .purchase-lot-field input {
+  width:100%; min-width:0; height:30px; min-height:30px; box-sizing:border-box; margin:0;
+}
+@media(min-width:701px) {
+  #purchase-detail.purchase-detail-card .purchase-detail-columns,
+  #purchase-detail.purchase-detail-card .purchase-row-expiry {
+    grid-template-columns:minmax(120px,1.3fr) minmax(82px,.8fr) minmax(105px,1fr) minmax(80px,.8fr) 68px 82px minmax(90px,.85fr) 32px;
+    min-width:730px;
+  }
+  #purchase-detail.purchase-detail-card .purchase-detail-columns span:nth-child(4){text-align:left}
+  #purchase-detail.purchase-detail-card .purchase-detail-columns span:nth-child(6){text-align:center}
+  #purchase-detail.purchase-detail-card .purchase-detail-columns span:nth-child(7){text-align:right}
+}
+@media(max-width:700px) {
+  #purchase-detail.purchase-detail-card .purchase-lot-field {grid-column:1;grid-row:2}
+  #purchase-detail.purchase-detail-card .purchase-detail-expiry-cell {grid-column:2;grid-row:2}
+  #purchase-detail.purchase-detail-card .purchase-cost-label {grid-column:1;grid-row:3}
+  #purchase-detail.purchase-detail-card .purchase-isv-label {grid-column:2;grid-row:3}
+  #purchase-detail.purchase-detail-card .purchase-detail-qty {grid-column:1;grid-row:4;justify-self:start}
+  #purchase-detail.purchase-detail-card .purchase-detail-total-cell {grid-column:2;grid-row:4;min-width:0}
+}

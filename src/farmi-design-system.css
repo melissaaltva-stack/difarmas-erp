@@ -770,3 +770,12 @@
 
  }
 }
+
+/* Segmented pagination keeps the page readout and numbered buttons compact.
+   Narrow containers may wrap instead of widening the table. */
+@media screen {
+ #root .app .farmi-list-pagination[data-pagination-position] .pager-controls{gap:3px!important;flex-wrap:wrap!important;justify-content:center!important;}
+ #root .app .pager-controls button.farmi-button.pager-segment[data-farmi-button][aria-current=page]{background:var(--farmi-ui-primary,#16856b)!important;color:#fff!important;border-color:var(--farmi-ui-primary,#16856b)!important;order:0;flex-basis:auto;}
+ #root .app .pager-controls button.farmi-button.pager-segment[data-farmi-button]{padding-inline:8px!important;min-width:var(--farmi-page-control-height,36px);}
+ @container(max-width:380px){#root .app .pager-controls .pager-position{order:9;flex-basis:100%;}}
+}

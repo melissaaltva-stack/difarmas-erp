@@ -93,7 +93,7 @@ export function createCashClosure(
     purchasesCash,
     expected,
     counted,
-    difference: counted - expected,
+    difference: Math.round((counted - expected)*100)/100,
     note,
   };
 }

@@ -176,6 +176,19 @@ export default async function handler(req: Req, res: Res) {
       return reply(res, 200, { isAdmin: isAdmin(currentUser), canBootstrap: isBootstrapAccount(currentUser, process.env.FARMI_ADMIN_BOOTSTRAP_USER_ID) && admins.length === 0 && Boolean(process.env.FARMI_ADMIN_BOOTSTRAP_TOKEN), email: currentUser.email ?? '' });
     }
 
+    if (action === 'list-sellers') {
+      // Narrow, read-only directory for users authorized to manage customers.
+      // Never return e-mail, sign-in metadata or permissions for the listed accounts.
+      const fresh = await adminClient.auth.admin.getUserById(currentUser.id);
+      if (fresh.error || !fresh.data.user) return reply(res, 403, {error: 'No se pudo verificar la autorización actual.'});
+      const requester=fresh.data.user;
+      const role=safeRole(requester.app_metadata?.farmi_role);
+      if (!isUserActive(requester)||role==='Solo lectura'||!safePermissions(role,requester.app_metadata?.farmi_permissions).includes('clientes')) return reply(res,403,{error:'No tienes permiso para consultar vendedores.'});
+      const sellers=(await listAllUsers()).filter(user=>isUserActive(user)&&user.app_metadata?.farmi_role==='Ventas').map(user=>{
+        const {id,name}=safeUser(user);return {id,name};
+      }).sort((a,b)=>a.name.localeCompare(b.name,'es'));
+      return reply(res,200,{sellers});
+    }
     const mutate = async () => {
     const fresh = await adminClient.auth.admin.getUserById(currentUser.id);
     if (fresh.error || !fresh.data.user) return reply(res, 403, {error: 'No se pudo verificar la autorización actual.'});

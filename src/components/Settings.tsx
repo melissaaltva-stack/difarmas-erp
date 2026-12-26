@@ -304,7 +304,7 @@ export function Settings({settings,setSettings,saveDocumentSettings,userEmail,us
 
     <SectionNavigation<SettingsTab> label="Secciones de configuración" className="settings-tabs" active={tab} onSelect={selectTab} items={settingsSections}/>
     {notice&&<div className="settings-notice" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Cerrar aviso">×</button></div>}
-    {tab==='documentos'&&<DocumentDesigner settings={settings} orders={orders} customers={customers} onDraftStateChange={setDocumentState} onSave={async next=>{
+    {tab==='documentos'&&<DocumentDesigner key={userId} settings={settings} orders={orders} customers={customers} onDraftStateChange={setDocumentState} onSave={async next=>{
       setNotice('');
       const saved=await saveDocumentSettings(next,{title:'Formato guardado',description:'El formato de documento se guardó correctamente.'});
       if(!saved)setNotice('No se confirmó el guardado del formato. Revisa la sincronización.');

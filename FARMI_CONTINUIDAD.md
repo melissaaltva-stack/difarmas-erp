@@ -1320,3 +1320,13 @@ Se corrigieron controles de registro equivalentes de 24/25/30/34 px; misma geome
 - Nota de prueba: el directorio de Clientes integra CRM comercial; el caso de cliente con venta asociada debe verificar las tres acciones (seguimiento, edición y desactivación) en ambos accesos, no dos. Se ajustó esa expectativa antes de la revalidación.
 
 - Primer CI 715d839: los 28 escenarios prioritarios anteriores pasaron; los dos nuevos casos se detuvieron por la serialización de Chromium `flow-end` equivalente a `flex-end`. Las medidas de filas de Inventario y RRHH previamente verificadas fueron 34/16 px y separación 6 px. Se aceptan las serializaciones equivalentes sin relajar tamaño, geometría y semántica; revalidación pendiente.
+
+## Testing · Cola de mejoras solicitada 22–25 diciembre 2026
+
+- Base `885b01b`, rama `feat/qa-farmi-81-revalidation`. Producción/main intactos. Se conserva el diseño original restaurado.
+- Compras: guardar lote/fecha en historial de costo y movimientos de recepción, consultable desde el detalle de factura de compra incluso sin FEFO; FEFO continúa sujeto a reconciliación existente. Selector de proveedor activo, términos normalizados, vencimiento recalculado al cambiar fecha (excepto override manual), y campo Lote alineado.
+- Cierre diario: conteo por billetes/monedas con subtotales y diferencia; se conserva entrada manual y cierre histórico; metadatos del conteo en el cierre.
+- Formatos: editor reinicia al cambiar de cuenta, persiste mediante el snapshot existente por usuario; pruebas aisladas de configuración e impresión.
+- Atajos configurables: preferencia por usuario en Configuración > Apariencia, Ctrl+K, F2 y Alt+Mayús+1–9; sin acciones comerciales automáticas. Filtros se activan desde el control, paginador segmentado con estabilidad de encabezados/última página.
+- Clientes: directorio de vendedores activos con acceso acotado a nombre e identificador, preserva asignación histórica. Niveles de precios del catálogo visibles; minorista/mayoreo se aplican en nuevos documentos. **Pendiente:** habilitar niveles adicionales de modo seguro en contratos SQL y todas las rutas de venta; actualmente no se pueden elegir nuevos niveles adicionales no soportados. No se alteran precios históricos.
+- Validación local sintética: build y 743 pruebas unitarias aprobados; contrato de diseño aprobado. Chromium no arrancó por ejecutable del entorno ausente, descarga del navegador bloqueada (HTTP 403); se incorporaron casos de navegador para CI, pendientes de ejecución. Sin aceptación en sesión real, impresora o base de datos real; no promover a producción.

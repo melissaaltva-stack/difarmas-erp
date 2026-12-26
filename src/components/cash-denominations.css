@@ -1,0 +1,5 @@
+.cash-denominations{display:grid;gap:5px;margin:10px 0 14px}
+.cash-denominations-head,.cash-denominations-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(64px,0.8fr) minmax(0,1fr);align-items:center;gap:8px;font-variant-numeric:tabular-nums}
+.cash-denominations-head>:last-child,.cash-denominations-row>:last-child{text-align:right}
+.cash-denominations-row input{width:100%;min-width:0}
+.cash-denominations [role=alert]{color:var(--danger,#b45309)}

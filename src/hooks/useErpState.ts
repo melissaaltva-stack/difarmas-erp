@@ -17,6 +17,7 @@ import { fractionPlan } from '../services/fractionService';
 import {catalogPosTaxes,summarizePosPricing} from '../services/posPricing';
 import { buildSaleRecord, createReceivableFromSale } from '../services/salesService';
 import { createPayableFromPurchase } from '../services/purchaseService';
+import {purchaseReceiptTrace} from '../services/purchaseTrace';
 import { createInventoryMovementsForPurchase, createInventoryMovementsForSale } from '../services/inventoryMovementService';
 import { loadErpSnapshot, saveErpSnapshot, saveQuotesForUser, saveProductDelta, savePurchaseDelta, savePosSaleDelta, snapshotFieldsEqual, recoveryRevision, verifyRecoveryRevision, sharedInventoryEnabled, hasDeferredAccounting, hasDeferredPurchaseCosts, acceptSharedSnapshotBaseline, getCentralInvoiceNumber, type ErpSnapshot } from '../services/remoteErpState';
 import { ensureCustomerCodes } from '../services/customerCodeService';
@@ -1242,6 +1243,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     let updated: Product[];
     try {
       inventoryItems = purchaseItemsInBaseUnits(items);
+      inventoryItems.forEach(purchaseReceiptTrace);
       updated = applyPurchaseToInventory(products,inventoryItems,receivingSupplier,new Set(priceUpdateIds));
     } catch {
       return false;
@@ -1256,7 +1258,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     const nextPurchases:PurchaseRecord[]=[{id:referenceId,supplier:receivingSupplier,total,paymentMethod:paymentMethod as 'Efectivo'|'Transferencia'|'Crédito',date:receivedAt,invoiceNumber,invoiceDate,notes,paymentTerms,dueDate:paymentMethod==='Crédito'?dueDate:undefined},...purchases];
     const nextLots=newLots.length?[...inventoryLots,...newLots]:inventoryLots;
     const nextKardex=newLotMovements.length?[...lotKardex,...newLotMovements]:lotKardex;
-    const nextHistory=[...inventoryItems.map((item):PurchaseCostHistoryEntry=>({id:nextPurchaseCostHistoryId(),purchaseId:referenceId,productId:item.id,productCode:item.code,productName:item.name,supplier:receivingSupplier,unitCost:item.unitCost,quantity:item.qty,date:receivedAt})),...purchaseCostHistory];
+    const nextHistory=[...inventoryItems.map((item):PurchaseCostHistoryEntry=>({id:nextPurchaseCostHistoryId(),purchaseId:referenceId,productId:item.id,productCode:item.code,productName:item.name,supplier:receivingSupplier,unitCost:item.unitCost,quantity:item.qty,date:receivedAt,...purchaseReceiptTrace(item)})),...purchaseCostHistory];
     const nextPayables=paymentMethod==='Crédito'?[...payables,{...createPayableFromPurchase(items,receivingSupplier,dueDate,new Date(),referenceId,invoiceNumber,nextPayableId()),total}]:payables;
     purchaseInProgress.current=true;
     try{
@@ -1322,6 +1324,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     let updatedProducts: Product[];
     try {
       inventoryItems = purchaseItemsInBaseUnits(items);
+      inventoryItems.forEach(purchaseReceiptTrace);
       updatedProducts = applyPurchaseToInventory(products,inventoryItems,order.supplier);
     } catch {
       return false;
@@ -1344,7 +1347,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       const nextMovements=[...inventoryMovements,...createInventoryMovementsForPurchase(products,inventoryItems,purchaseId,nextInventoryMovementId)];
       const nextLots=newLots.length?[...inventoryLots,...newLots]:inventoryLots;
       const nextKardex=lotMovements.length?[...lotKardex,...lotMovements]:lotKardex;
-      const nextHistory=[...inventoryItems.map((item):PurchaseCostHistoryEntry=>({id:nextPurchaseCostHistoryId(),purchaseId,productId:item.id,productCode:item.code,productName:item.name,supplier:order.supplier,unitCost:item.unitCost,quantity:item.qty,date:receivedAt})),...purchaseCostHistory];
+      const nextHistory=[...inventoryItems.map((item):PurchaseCostHistoryEntry=>({id:nextPurchaseCostHistoryId(),purchaseId,productId:item.id,productCode:item.code,productName:item.name,supplier:order.supplier,unitCost:item.unitCost,quantity:item.qty,date:receivedAt,...purchaseReceiptTrace(item)})),...purchaseCostHistory];
       const nextPurchases:PurchaseRecord[]=shouldRegisterPurchase?[{id:purchaseId,supplier:order.supplier,total:order.total,paymentMethod:order.paymentMethod,date:receivedAt,invoiceNumber:order.invoiceNumber,invoiceDate:order.invoiceDate,notes:order.notes,paymentTerms:order.paymentTerms,dueDate:order.paymentMethod==='Crédito'?order.dueDate:undefined},...purchases]:purchases;
       const nextPayables=shouldRegisterPurchase&&order.paymentMethod==='Crédito'?[...payables,{...createPayableFromPurchase(order.items,order.supplier,order.dueDate,new Date(),purchaseId,order.invoiceNumber,nextPayableId()),total:order.total}]:payables;
       const nextOrders:PurchaseLogisticsRecord[]=purchaseLogistics.map(record=>record.id===orderId?{...record,purchaseId,purchaseRegistered:record.purchaseRegistered||shouldRegisterPurchase,receivedItems:updatedReceived,status:remaining?'Recepción parcial':'Recibida',receivedAt}:record);

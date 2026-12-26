@@ -88,6 +88,24 @@ describe('remoteErpState', () => {
     expect(mocks.query.eq).toHaveBeenCalledWith('updated_at', firstRevision);
   });
 
+  it('writes updated document settings only to the authenticated account revision', async () => {
+    const firstRevision='2026-10-17T12:00:00.000Z';
+    const nextRevision='2026-10-17T12:00:01.000Z';
+    const ownSettings={businessName:'Cuenta A',standardPrintFormat:{title:'Original A'}};
+    const otherSettings={businessName:'Cuenta B',standardPrintFormat:{title:'Original B'}};
+    mocks.query.maybeSingle
+      .mockResolvedValueOnce({data:{user_id:'user-a',updated_at:firstRevision,state:{...emptySnapshot,settings:ownSettings}},error:null})
+      .mockResolvedValueOnce({data:{updated_at:nextRevision},error:null})
+      .mockResolvedValueOnce({data:{user_id:'user-b',updated_at:firstRevision,state:{...emptySnapshot,settings:otherSettings}},error:null});
+    const {loadErpSnapshot,saveErpSnapshot}=await import('./remoteErpState');
+    const own=await loadErpSnapshot('user-a');
+    const settings={...own!.settings,standardPrintFormat:{...own!.settings!.standardPrintFormat,title:'Personalizado A'}} as NonNullable<typeof own>['settings'];
+    await saveErpSnapshot('user-a',{...own!,settings});
+    expect(mocks.query.eq).toHaveBeenCalledWith('user_id','user-a');
+    expect(mocks.query.update).toHaveBeenCalledWith(expect.objectContaining({state:expect.objectContaining({settings})}));
+    expect((await loadErpSnapshot('user-b'))?.settings).toEqual(otherSettings);
+  });
+
   it('does not overwrite a cloud record created after the initial read', async () => {
     mocks.query.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
     mocks.query.single.mockResolvedValue({ data: null, error: { code: '23505', message: 'duplicate key' } });
@@ -109,7 +127,7 @@ describe('remoteErpState', () => {
 
   it('preserves cash closures, cash movements, and collection/payment transactions from the cloud snapshot', async () => {
     const finance = {
-      cashClosures: [{ id: 101, date: '2026-10-18', expected: 500, counted: 490, difference: -10 }],
+      cashClosures: [{ id: 101, date: '2026-10-18', expected: 500, counted: 490, difference: -10 }, {id:104,date:'2026-10-19',expected:200,counted:204.5,difference:4.5,cashCount:{bills:{'1':2,'2':1,'200':1},coins:0.5}}],
       cashMovements: [{ id: 102, type: 'Entrada', description: 'Aporte', amount: 200, category: 'Aporte', date: '2026-10-18' }],
       paymentTransactions: [{ id: 103, type: 'Cobro', accountId: 9, party: 'Cliente', amount: 75, date: '2026-10-18', paymentMethod: 'Efectivo' }],
     };

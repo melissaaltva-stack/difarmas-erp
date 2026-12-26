@@ -6,5 +6,9 @@ export function FarmiFilterBar({label,className='',children}:{label:string;class
 }
 export function FarmiFilterField({label,icon,htmlFor,children}:{label:string;icon:keyof typeof icons;htmlFor?:string;children:ReactNode}){
  const Icon=icons[icon];
- return <label className="farmi-default-filter-field" htmlFor={htmlFor}><span className="farmi-default-filter-label"><Icon size={16} aria-hidden="true"/><span>{label}</span></span>{children}</label>;
+ return <label className="farmi-default-filter-field" htmlFor={htmlFor} onClick={event=>{
+  // Keep native label association for the accessible name, without forwarding
+  // clicks on the caption (or the empty area) to the linked field.
+  if(event.target instanceof Element&&!event.target.closest('select,input,button,textarea,a,[role="combobox"]'))event.preventDefault();
+ }}><span className="farmi-default-filter-label"><Icon size={16} aria-hidden="true"/><span>{label}</span></span>{children}</label>;
 }
