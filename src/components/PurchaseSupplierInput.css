@@ -1,0 +1,16 @@
+@media screen {
+ #root .app #purchases-panel .purchase-inline-header-form {align-items:start!important;}
+ #root .app #purchases-panel .purchase-inline-header-form>.purchase-supplier-label {
+  display:flex;flex-direction:column;gap:4px;min-width:0;align-self:start;position:relative;
+ }
+ #root .app #purchases-panel .purchase-supplier-label>label {display:block;font-size:var(--farmi-ui-meta,12px)!important;line-height:1.4!important;font-weight:600!important;color:var(--farmi-ui-caption)!important;}
+ #root .app #purchases-panel .purchase-supplier-field {display:flex;align-items:center;gap:5px;min-width:0;}
+ #root .app #purchases-panel .purchase-supplier-search-wrap {display:flex;flex:1 1 auto;min-width:0;position:relative;align-items:center;gap:0;}
+ #root .app #purchases-panel .purchase-supplier-search-wrap>input {flex:1 1 0;min-width:0;width:0!important;margin:0!important;padding-inline:9px!important;}
+ #root .app #purchases-panel .purchase-supplier-expand {position:static;align-self:stretch;flex:0 0 28px;width:28px;min-width:28px;padding:0;display:grid;place-items:center;appearance:none;background:var(--farmi-ui-field);border:1px solid var(--farmi-ui-line);border-radius:7px;color:var(--farmi-ui-caption);cursor:pointer;box-shadow:none;margin-inline-start:3px;}
+ #root .app #purchases-panel .purchase-supplier-expand:disabled {cursor:not-allowed;opacity:.5;}
+ #root .app #purchases-panel .purchase-supplier-label .purchase-supplier-hint {display:block;margin-top:1px;color:var(--farmi-ui-caption);font-size:10px!important;line-height:1.15;}
+ #root .app #purchases-panel .purchase-supplier-popover {position:fixed;inset:auto;margin:0;min-width:0;box-sizing:border-box;max-width:calc(100vw - 16px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;z-index:2100;}
+ #root .app #purchases-panel .purchase-supplier-popover>button {width:100%;min-width:0;overflow-wrap:anywhere;word-break:normal;}
+ #root .app #purchases-panel .purchase-supplier-popover>button :is(strong,small) {max-width:100%;white-space:normal;overflow-wrap:anywhere;}
+}

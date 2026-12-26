@@ -7889,3 +7889,21 @@ test('directorio de sucursales no expone sedes pendientes ni edición a usuarios
  await expect(directory.getByRole('alert')).toContainText('No se pudo consultar');
  await expect(directory.locator('.farmi-branch-row')).toHaveCount(0);expect(writes).toBe(0);expect(backend.commits()).toBe(0);
 });
+
+test('Nueva compra permite reabrir y buscar proveedores sin perder selección ni términos manuales',async({page},testInfo)=>{
+ const vendors=Array.from({length:12},(_,i)=>({id:100+i,code:'PV-'+String(i+1).padStart(2,'0'),name:i===11?'Distribuidora Médica Internacional de Honduras':'Droguería '+(i+1),contact:'Contacto '+(i+1),phone:'',email:'',rtn:'0801199000'+i,address:'',paymentTerms:i===11?'7 días':'Contado',notes:'',active:true}));
+ const fixture={...empty,suppliers:[...vendors,{...vendors[0],id:999,name:'Proveedor inactivo',active:false}]};
+ const backend=await setup(page,{fixture});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
+ const field=page.getByRole('combobox',{name:'Buscar proveedor',exact:true}),terms=page.getByRole('combobox',{name:'Términos de pago',exact:true});
+ await field.fill('PV-12');await field.press('Enter');await expect(field).toHaveValue(vendors[11].name);await expect(terms).toHaveValue('Crédito a 7 días');
+ await terms.selectOption('Crédito a 15 días');await field.click();const options=page.getByRole('listbox',{name:'Proveedores encontrados'});
+ await expect(options).toBeVisible();const alignment=await page.locator('.purchase-inline-header-form').evaluate(el=>[...el.children].slice(0,5).map(c=>{const l=c.matches('label')?c:c.querySelector('label'),f=c.querySelector('input,select'),s=getComputedStyle(l),r=f.getBoundingClientRect();return {font:s.fontSize,color:s.color,weight:s.fontWeight,top:r.top,height:r.height};}));expect(alignment[1].font).toBe(alignment[0].font);expect(alignment[1].color).toBe(alignment[0].color);expect(alignment[1].weight).toBe(alignment[0].weight);expect(Math.abs(alignment[1].top-alignment[0].top)).toBeLessThanOrEqual(1);await expect(options.getByRole('option')).toHaveCount(12);await expect(options.getByText('Proveedor inactivo')).toHaveCount(0);if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('proveedor-desktop.png'),animations:'disabled'});
+ await field.press('Escape');await field.click();await expect(options).toBeVisible();
+ await options.getByRole('option',{name:new RegExp(vendors[11].name)}).click();await expect(terms).toHaveValue('Crédito a 15 días');
+ await field.click();await field.fill('Droguería 2');await options.getByRole('option',{name:/Droguería 2/}).click();await expect(terms).toHaveValue('Contado - Efectivo');
+ await page.setViewportSize({width:390,height:844});await field.click();await expect(options).toBeVisible();
+ const geometry=await options.evaluate(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,visible:document.elementFromPoint(r.left+8,r.top+8)?.closest('[role=listbox]')===el};});
+ expect(geometry.left).toBeGreaterThanOrEqual(0);expect(geometry.right).toBeLessThanOrEqual(390);expect(geometry.top).toBeGreaterThanOrEqual(0);expect(geometry.bottom).toBeLessThanOrEqual(844);expect(geometry.visible).toBe(true);if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('proveedor-mobile.png'),animations:'disabled'});
+ await field.fill('medica internacional');await field.press('Enter');await expect(field).toHaveValue(vendors[11].name);await expect(terms).toHaveValue('Crédito a 7 días');expect(backend.commits()).toBe(0);
+});
