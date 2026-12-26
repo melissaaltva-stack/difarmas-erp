@@ -4,6 +4,7 @@ import {Search,ArrowRight,X,type LucideIcon} from 'lucide-react';
 import {usePersonalPreferences} from './PersonalPreferences';
 import {editableShortcutTarget,hasBlockingShortcutSurface} from '../services/keyboardShortcuts';
 import {searchNavigation,type NavigationSearchItem} from '../services/navigationSearch';
+import {moduleTone} from '../services/moduleTones';
 
 export type NavigationCommand=NavigationSearchItem&{icon:LucideIcon;onSelect:()=>void;current?:boolean};
 export function NavigationSearch({commands,records=[]}:{commands:NavigationCommand[];records?:NavigationCommand[]}){
@@ -41,7 +42,7 @@ export function NavigationSearch({commands,records=[]}:{commands:NavigationComma
     <label className="farmi-nav-search-field"><Search size={20} aria-hidden="true"/><FarmiInput ref={input} role="combobox" aria-label="Buscar módulo o registro" aria-autocomplete="list" aria-expanded={open} aria-controls={listId} aria-activedescendant={results.length?listId+'-'+active:undefined} aria-describedby={hintId} placeholder="Módulo, producto, código o cliente" value={query} onChange={e=>{setQuery(e.target.value);setIndex(0);}} onKeyDown={handleKey}/></label>
     <div className="farmi-nav-search-meta" role="status">{query.trim()?results.length+' '+(results.length===1?'coincidencia':'coincidencias'):'Módulos disponibles · Escribe para buscar registros'}</div>
     <div id={listId} role="listbox" aria-label="Resultados de búsqueda" className="farmi-nav-search-results">
-     {results.map((cmd,i)=>{const Icon=cmd.icon;return <button type="button" key={cmd.id} id={listId+'-'+i} role="option" aria-selected={i===active} tabIndex={-1} className={i===active?'is-highlighted':''} onMouseEnter={()=>setIndex(i)} onClick={()=>choose(cmd)}><span className="farmi-command-icon"><Icon size={19} aria-hidden="true"/></span><span className="farmi-command-copy"><strong>{cmd.title}</strong><small>{cmd.group}{cmd.current?' · Actual':''}</small></span><ArrowRight size={16} aria-hidden="true"/></button>;})}
+     {results.map((cmd,i)=>{const Icon=cmd.icon;return <button type="button" key={cmd.id} data-module-tone={moduleTone(cmd.id)} id={listId+'-'+i} role="option" aria-selected={i===active} tabIndex={-1} className={i===active?'is-highlighted':''} onMouseEnter={()=>setIndex(i)} onClick={()=>choose(cmd)}><span className="farmi-command-icon"><Icon size={19} aria-hidden="true"/></span><span className="farmi-command-copy"><strong>{cmd.title}</strong><small>{cmd.group}{cmd.current?' · Actual':''}</small></span><ArrowRight size={16} aria-hidden="true"/></button>;})}
     </div>
     {!results.length&&<p className="farmi-nav-search-empty">No hay coincidencias. Prueba con otro nombre o código.</p>}
     <footer id={hintId}><span><kbd>↑</kbd> <kbd>↓</kbd> Seleccionar</span><span><kbd>Enter</kbd> Abrir</span><span><kbd>Esc</kbd> Cerrar</span></footer>
@@ -51,5 +52,5 @@ export function NavigationSearch({commands,records=[]}:{commands:NavigationComma
 }
 export function DashboardQuickActions({commands}:{commands:NavigationCommand[]}){
  if(!commands.length)return null;
- return <section className="farmi-quick-actions" aria-label="Accesos rápidos del Dashboard"><h3>Accesos rápidos</h3><div>{commands.map(command=>{const Icon=command.icon;return <button key={command.id} type="button" aria-label={'Abrir '+command.title} onClick={command.onSelect}><span className="farmi-command-icon"><Icon size={20} aria-hidden="true"/></span><span>{command.title}</span><ArrowRight size={15} aria-hidden="true"/></button>;})}</div></section>;
+ return <section className="farmi-quick-actions" aria-label="Accesos rápidos del Dashboard"><h3>Accesos rápidos</h3><div>{commands.map(command=>{const Icon=command.icon;return <button key={command.id} data-module-tone={moduleTone(command.id)} type="button" aria-label={'Abrir '+command.title} onClick={command.onSelect}><span className="farmi-command-icon"><Icon size={20} aria-hidden="true"/></span><span>{command.title}</span><ArrowRight size={15} aria-hidden="true"/></button>;})}</div></section>;
 }

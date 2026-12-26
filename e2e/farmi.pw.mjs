@@ -7663,3 +7663,30 @@ test('document type switching does not expose quotations to a role without acces
  const date=new Date().toISOString();const quote={id:91,number:'RESTRICTED-COT-91',client:'Cliente privado',date:date.slice(0,10),valid:'2099-12-31',discount:0,notes:'',lines:[]};
  const backend=await setup(page,{readOnly:true,fixture:{...empty,quotes:[quote]}});backend.release();await openPos(page);await page.getByRole('button',{name:/Historial de documentos/}).click();const dialog=page.getByRole('dialog',{name:'Historial de documentos',exact:true});const selector=dialog.getByLabel('Tipo de documento');await expect(selector).toBeEnabled();await expect(selector.locator('option[value="quote"]')).toHaveCount(0);await selector.selectOption('all');await dialog.getByRole('button',{name:'Todo el historial',exact:true}).click();await expect(dialog).not.toContainText(quote.number);expect(backend.commits()).toBe(0);
 });
+
+test('Farmi module families use distinct monochromatic shades with accessible icon contrast',async({page},testInfo)=>{
+ const backend=await setup(page,{fixture:empty});backend.release();await page.setViewportSize({width:1440,height:900});await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const navigation=page.locator('.sidebar');
+ const names=['Dashboard','Notificaciones','Ventas / POS','Facturación','Inventario','Clientes','Compras'];
+ const colors=async()=>navigation.locator('.nav').evaluateAll((nodes,names)=>{
+  const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+  const rgb=color=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data].slice(0,3);};
+  const lum=values=>values.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((v,c,i)=>v+c*[.2126,.7152,.0722][i],0);
+  return nodes.filter(n=>names.includes(n.getAttribute('aria-label'))).map(n=>{const icon=n.querySelector(':scope > svg'),css=getComputedStyle(icon),fg=rgb(css.color),bg=rgb(css.backgroundColor);return {name:n.getAttribute('aria-label'),tone:n.closest('[data-module-tone]').dataset.moduleTone,bg:bg.join(','),contrast:(Math.max(lum(fg),lum(bg))+.05)/(Math.min(lum(fg),lum(bg))+.05)};});
+ },names);
+ async function verifyPalette(palette){await expect(page.locator('.app')).toHaveAttribute('data-farmi-palette',palette);const rows=await colors();expect(rows).toHaveLength(7);expect(new Set(rows.map(r=>r.tone)).size).toBe(7);expect(new Set(rows.map(r=>r.bg)).size).toBe(7);expect(rows.filter(r=>r.contrast<3)).toEqual([]);}
+ await verifyPalette('petroleum');
+ if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('monocromia-clara.png'),animations:'disabled'});
+ await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);await expect(page.locator('.topbar')).toHaveAttribute('data-module-tone','pos');await expect(page.locator('.farmi-workspace-tab.is-active')).toHaveAttribute('data-module-tone','pos');
+ const posBg=await page.locator('.topbar').evaluate(el=>getComputedStyle(el).backgroundColor);
+ await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);await expect(page.locator('.topbar')).toHaveAttribute('data-module-tone','documents');await expect(page.locator('.farmi-workspace-tab.is-active')).toHaveAttribute('data-module-tone','documents');
+ expect(await page.locator('.topbar').evaluate(el=>getComputedStyle(el).backgroundColor)).not.toBe(posBg);
+ await page.getByRole('switch',{name:'Activar modo nocturno'}).click();await verifyPalette('professional');
+ const dark=await auditDesignAccessibility(page,'Módulos monocromáticos en modo oscuro');expect(dark.lowContrast).toEqual([]);
+ if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('monocromia-oscura.png'),animations:'disabled'});
+ await page.getByRole('button',{name:'Configuración',exact:true}).click();await page.getByRole('navigation',{name:'Secciones de configuración'}).getByRole('button',{name:'Apariencia',exact:true}).click();await page.getByRole('combobox',{name:'Tema',exact:true}).selectOption('minimal');await verifyPalette('minimal');
+ await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'Abrir menú',exact:true}).click();await verifyPalette('minimal');expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
+ const close=page.getByRole('button',{name:'Cerrar menú',exact:true});await expect(close).toBeVisible();const closeColors=await close.evaluate(el=>({fg:getComputedStyle(el).color,bg:getComputedStyle(el).backgroundColor}));expect(closeColors.fg).not.toBe(closeColors.bg);
+ if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('monocromia-minimal-movil.png'),animations:'disabled'});
+ expect(backend.commits()).toBe(0);
+});
