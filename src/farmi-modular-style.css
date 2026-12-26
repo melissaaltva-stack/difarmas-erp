@@ -1,0 +1,144 @@
+/* Modular ERP visual language, adapted to Farmi's approved A/B/C palettes.
+   Screen only: no new widgets, layout changes to transactions, data or print
+   formats. Shared radius/surface tokens remain in farmi-design-system.css. */
+@font-face {
+  font-family: "Farmi Inter";
+  src: url('/fonts/inter-400.woff') format('woff');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Farmi Inter";
+  src: url('/fonts/inter-700.woff') format('woff');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM Sans";
+  src: url('/fonts/dm-sans-400.woff') format('woff');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM Sans";
+  src: url('/fonts/dm-sans-700.woff') format('woff');
+  font-weight: 700;
+  font-display: swap;
+}
+@media screen {
+  #root .app[data-farmi-palette]{
+    --farmi-modular-heading:"DM Sans",Inter,system-ui,sans-serif;
+    --farmi-modular-shell-shadow:0 2px 10px #102e200b;
+    --farmi-modular-nav-shadow:3px 0 16px #102e2009;
+    --farmi-modular-pager:color-mix(in srgb,var(--farmi-ui-paper) 84%,var(--farmi-pro-head));
+    font-family:"Farmi Inter",Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    font-synthesis:weight;
+  }
+  #root .app[data-farmi-palette="professional"]{
+    --farmi-modular-shell-shadow:0 2px 10px #0003;
+    --farmi-modular-nav-shadow:3px 0 16px #0002;
+  }
+  /* Modular uses display type for headings, Inter for dense work surfaces. */
+  #root .app[data-farmi-palette] :is(.topbar-title h1,.page-head h2,.page-head h3,.card-title h3,.section-heading h3,.settings-section-head h3,.hr-panel-heading h3,.accounting-section-head h3,.dashboard-kpis .metric strong,.dashboard-goals .metric strong,.account-overview h2,.brand-wordmark){
+    font-family:var(--farmi-modular-heading);
+    letter-spacing:-.025em;
+  }
+  #root .app[data-farmi-palette] :is(.modal-head,.modal-header,.dialog-head,.dialog-header,.customer-form-header,.inventory-detail-head,.invoice-history-heading,.returns-modal-head) :is(h2,h3){
+    font-family:var(--farmi-modular-heading);
+    letter-spacing:-.02em;
+  }
+  #root .app[data-farmi-palette] .topbar{
+    box-shadow:var(--farmi-modular-shell-shadow);
+    border-bottom-color:var(--farmi-ui-line)!important;
+  }
+  #root .app[data-farmi-palette] .topbar .eyebrow{
+    letter-spacing:.075em;
+  }
+  #root .app[data-farmi-palette] .sidebar{
+    box-shadow:var(--farmi-modular-nav-shadow);
+  }
+  #root .app[data-farmi-palette] .sidebar :is(.nav,.nav-submenu button){
+    border-radius:var(--farmi-control-radius);
+  }
+  #root .app[data-farmi-palette] .sidebar .section-label{
+    letter-spacing:.075em;
+  }
+  #root .app[data-farmi-palette] .sidebar :is(.nav.active,.nav-submenu button.active){
+    border-color:transparent;
+    box-shadow:inset 3px 0 var(--farmi-skin-nav-selected);
+  }
+  #root .app[data-farmi-palette] .sidebar .nav.active::before{content:none}
+  #root .app[data-farmi-palette][data-menu-layout="horizontal"] .sidebar .nav.active{
+    box-shadow:inset 0 -3px var(--farmi-skin-nav-selected);
+  }
+  /* The app's existing browser-style tabs stay open and fully functional. */
+  #root .app[data-farmi-palette] .farmi-workspace-tabs{
+    padding-block:7px;
+    background:var(--farmi-skin-header);
+  }
+  #root .app[data-farmi-palette] .farmi-workspace-tab{
+    border-radius:var(--farmi-control-radius);
+    background:var(--farmi-modular-pager);
+  }
+  #root .app[data-farmi-palette] .farmi-workspace-tab.is-active{
+    background:var(--farmi-ui-paper);
+    border-color:var(--farmi-skin-accent);
+  }
+  #root .app[data-farmi-palette] .farmi-workspace-tab.is-active::before{
+    inset-inline:10px;
+    background:var(--farmi-skin-accent);
+  }
+  #root .app[data-farmi-palette] .farmi-list-pagination[data-pagination-position]{
+    background:var(--farmi-modular-pager);
+    border-radius:var(--farmi-control-radius);
+    font-variant-numeric:tabular-nums;
+  }
+  #root .app[data-farmi-palette] .dashboard-content .metric-top svg{
+    border-radius:var(--farmi-control-radius);
+  }
+  #root .app[data-farmi-palette] .dashboard-content .dashboard-kpis>.metric,
+  #root .app[data-farmi-palette] .dashboard-content .dashboard-goals>.metrics>.metric{
+    border-radius:var(--farmi-card-radius)!important;
+    box-shadow:var(--farmi-ui-shadow);
+  }
+  /* Generous workspace margins on larger screens, without altering POS,
+     invoice line editors, page-size, column sizing, or mobile scroll. */
+  @media(min-width:1280px){
+    #root .app[data-farmi-palette] {
+      --farmi-ui-heading:22px;
+      --farmi-page-gutter:20px;
+      --farmi-page-gap:16px;
+    }
+  }
+  @media(max-width:760px){
+    #root .app[data-farmi-palette] .farmi-workspace-tabs{padding-block:5px}
+  }
+  @media(prefers-reduced-motion:reduce){
+    #root .app[data-farmi-palette] :is(.sidebar,.nav,.farmi-workspace-tab,.farmi-button){
+      transition:none!important;
+    }
+  }
+}
+
+/* Narrow inventory columns have a separate filter control below the label.
+   This keeps complete words visible, including in compact lists, and preserves
+   the existing fixed column widths between every page of results. */
+@media screen {
+  #root .app[data-farmi-palette] .inventory-products-table thead .farmi-column-heading{
+    flex-direction:column;
+    align-items:flex-start;
+    justify-content:center;
+    gap:2px;
+  }
+  #root .app[data-farmi-palette] .inventory-products-table thead .farmi-column-heading>span{
+    flex:0 0 auto;
+    max-width:100%;
+    text-transform:none!important;
+    letter-spacing:normal!important;
+    overflow-wrap:normal!important;
+    word-break:normal!important;
+  }
+  #root .app[data-farmi-palette] .inventory-products-table thead .farmi-column-trigger{
+    align-self:flex-end;
+  }
+}

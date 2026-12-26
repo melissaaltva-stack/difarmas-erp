@@ -30,7 +30,7 @@ jobs:
           VITE_FARMI_SHARED_INVENTORY: 'true'
           VITE_FARMI_CLOUD_WORKSPACES: 'true'
       - name: Farmi design responsive verification
-        run: npm run test:browser -- --grep 'Farmi design responsive shared controls|Farmi approved palettes select'
+        run: npm run test:browser -- --grep 'Farmi design responsive shared controls|Farmi approved palettes select|Modular-inspired Farmi visual language'
       - name: Keyboard action confirmation and protection
         run: npm run test:browser -- --grep 'Farmi Enter|POS Enter advances|Document Enter advances|Farmi atajos opcionales|expiry ticker Enter transfers|urgent expiry ticker scrolls'
       - name: Date calendar controls and native value regression

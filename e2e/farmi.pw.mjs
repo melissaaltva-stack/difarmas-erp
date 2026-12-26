@@ -1162,8 +1162,10 @@ async function expectSharedPageLayout(page,title){
    return {left:box.left-main.left,right:main.right-box.right,padding:getComputedStyle(node).paddingInline};
   })};
  });
- // The restored original design uses the 12px shared tablet/mobile gutter.
- const gutter=(await page.evaluate(()=>innerWidth))<=1024?12:16;
+ // Modular's wider desktop workspace uses a 20px gutter; compact
+ // screens retain the previous 16px / 12px geometry.
+ const width=await page.evaluate(()=>innerWidth);
+ const gutter=width>=1280?20:width<=1024?12:16;
  expect(layout.gutter,title+' shared page gutter').toBe(gutter);
  expect(layout.pages.length,title+' page content').toBeGreaterThan(0);
  for(const bounds of layout.pages){
@@ -7165,4 +7167,46 @@ test('POS Enter advances from an empty product search to payment without confirm
  await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);
  await search.fill('');await search.press('Enter');await expect(checkoutDialog).not.toBeVisible();
  await search.fill('AUDIT-001');await search.press('Enter');await expect(search).toHaveValue('');await expect(checkoutDialog).not.toBeVisible();expect(backend.commits()).toBe(0);
+});
+
+test('Modular-inspired Farmi visual language preserves the three approved palettes',async({page},testInfo)=>{
+ const backend=await setup(page);backend.release();await page.setViewportSize({width:1440,height:900});await openPos(page);
+ const app=page.locator('.app');
+ await expect(app).toHaveAttribute('data-farmi-palette','petroleum');
+ await page.getByRole('button',{name:'Dashboard',exact:true}).click();
+ await expect(app.locator('.topbar-title h1')).toHaveCSS('font-family',/DM Sans/);
+ await expect(app.locator('.dashboard-kpis .metric').first()).toHaveCSS('border-top-left-radius','14px');
+ await expect(app.locator('.sidebar')).toHaveCSS('background-color','rgb(16, 47, 42)');
+ await expect(app.locator('.sidebar .nav.active')).toHaveCSS('border-top-left-radius','10px');
+ await page.screenshot({path:testInfo.outputPath('dashboard-modular-style.jpg'),type:'jpeg'});
+ await page.getByRole('button',{name:'Inventario',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Nuevo producto',exact:true})).toBeVisible();
+ await expect(app.locator('.farmi-workspace-tab.is-active')).toHaveCSS('border-top-left-radius','10px');
+ const wordLabels=await app.locator('.inventory-products-table thead .farmi-column-heading>span').evaluateAll(nodes=>nodes.filter(n=>!n.textContent.trim().includes(' ')).map(n=>({text:n.textContent.trim(),height:n.getBoundingClientRect().height,lineHeight:parseFloat(getComputedStyle(n).lineHeight)})));
+ expect(wordLabels.length).toBeGreaterThan(3);
+ for(const label of wordLabels)expect(label.height,label.text+' is not broken between letters').toBeLessThanOrEqual(label.lineHeight+1);
+ expect(await page.evaluate(async()=>{await document.fonts.ready;return document.fonts.check('700 22px "DM Sans"')&&document.fonts.check('400 14px "Farmi Inter"')})).toBe(true);
+ await page.screenshot({path:testInfo.outputPath('inventory-modular-style.jpg'),type:'jpeg'});
+ await page.getByRole('button',{name:'Nuevo producto',exact:true}).click();
+ await expect(app.locator('.product-edit-modal')).toBeVisible();
+ await expectDialogSurfaceContract(app.locator('.product-edit-modal'));
+ await page.screenshot({path:testInfo.outputPath('product-dialog-modular-style.jpg'),type:'jpeg'});
+ await app.locator('.product-edit-modal').getByRole('button',{name:'Cancelar',exact:true}).click();
+ await page.getByRole('button',{name:'Configuración',exact:true}).click();
+ await page.getByRole('navigation',{name:'Secciones de configuración',exact:true}).getByRole('button',{name:'Apariencia',exact:true}).click();
+ const theme=page.getByRole('combobox',{name:'Tema',exact:true});
+ for(const [value,palette,nav] of [['minimal','minimal','rgb(255, 255, 255)'],['dark','professional','rgb(11, 24, 26)']]){
+  await theme.selectOption(value);
+  await expect(app).toHaveAttribute('data-farmi-palette',palette);
+  await expect(app.locator('.sidebar')).toHaveCSS('background-color',nav);
+  await expect(app.locator('.topbar-title h1')).toHaveCSS('font-family',/DM Sans/);
+ }
+ await page.getByRole('button',{name:'Dashboard',exact:true}).click();
+ await page.setViewportSize({width:390,height:844});
+ await expect(app.locator('.dashboard-content')).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
+ await page.screenshot({path:testInfo.outputPath('mobile-dark-modular-style.jpg'),type:'jpeg'});
+ await page.getByRole('button',{name:'Abrir menú',exact:true}).click();
+ await expect(app.locator('.sidebar')).toBeVisible();
+ expect(backend.commits()).toBe(0);
 });

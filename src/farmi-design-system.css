@@ -27,9 +27,9 @@
   --farmi-space-3: 12px;
   --farmi-space-4: 16px;
   --farmi-space-5: 20px;
-  --farmi-card-radius: 12px;
-  --farmi-control-radius: 8px;
-  --farmi-modal-radius: 12px;
+  --farmi-card-radius: 14px;
+  --farmi-control-radius: 10px;
+  --farmi-modal-radius: 16px;
   --farmi-control-height: 36px;
   --farmi-icon-height: 34px;
   --farmi-ui-paper: #fff;
@@ -44,8 +44,8 @@
   --farmi-ui-action-hover: color-mix(in srgb,var(--farmi-ui-primary,#16856b) 62%,#12362c);
   --farmi-ui-danger-bg: #fcecec;
   --farmi-ui-danger-ink: #a82626;
-  --farmi-ui-shadow: 0 1px 2px rgba(19,45,36,.035);
-  --farmi-ui-dialog-shadow: 0 18px 56px rgba(10,30,25,.22);
+  --farmi-ui-shadow: 0 2px 8px rgba(19,45,36,.045);
+  --farmi-ui-dialog-shadow: 0 24px 80px rgba(10,30,25,.22);
   --farmi-pro-nav: color-mix(in srgb,var(--farmi-ui-primary,#16856b) 12%,#10382f);
   --farmi-pro-nav-hover: color-mix(in srgb,var(--farmi-ui-primary,#16856b) 32%,#123f35);
   --farmi-pro-nav-active: color-mix(in srgb,var(--farmi-ui-primary,#16856b) 60%,#123f35);
