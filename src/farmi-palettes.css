@@ -5,7 +5,7 @@
   #root .app[data-farmi-palette]{
     --farmi-ui-paper:#fff;
     --farmi-ui-ink:#152e29;
-    --farmi-ui-caption:#58726b;
+    --farmi-ui-caption:#4c665f;
     --farmi-ui-line:#d8e4df;
     --farmi-ui-border:#d8e4df;
     --farmi-ui-field:#fff;
@@ -44,7 +44,7 @@
   }
   #root .app[data-farmi-palette="minimal"]{
     --farmi-ui-ink:#123a40;
-    --farmi-ui-caption:#607a80;
+    --farmi-ui-caption:#506a70;
     --farmi-ui-line:#dce6e8;
     --farmi-ui-border:#dce6e8;
     --farmi-ui-primary:#176d76;

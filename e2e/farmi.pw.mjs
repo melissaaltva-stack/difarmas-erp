@@ -1272,20 +1272,22 @@ async function expectDialogSurfaceContract(dialog){
  expect.soft(result.issues,'dialog surface '+JSON.stringify(result)).toEqual([]);
  console.log('FARMI_DIALOG_CONTRACT '+JSON.stringify(result));
 }
-for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name:'desktop-dark',width:1440,height:900,dark:true},{name:'laptop-light',width:1280,height:800,dark:false},{name:'tablet-light',width:768,height:900,dark:false},{name:'mobile-light',width:390,height:844,dark:false},{name:'mobile-dark',width:390,height:844,dark:true}]){
+for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name:'desktop-dark',width:1440,height:900,dark:true},{name:'laptop-light',width:1280,height:800,dark:false},{name:'tablet-light',width:768,height:900,dark:false},{name:'mobile-light',width:390,height:844,dark:false},{name:'mobile-dark',width:390,height:844,dark:true},{name:'desktop-minimal',width:1440,height:900,dark:false,minimal:true},{name:'mobile-minimal',width:390,height:844,dark:false,minimal:true}]){
  test('visual system '+mode.name,async({page},testInfo)=>{
   test.setTimeout(150000);
   const backend=await setup(page);backend.release();
+  if(mode.minimal)await page.addInitScript(()=>localStorage.setItem('farmi-personal-preferences:11111111-1111-4111-8111-111111111111',JSON.stringify({lightPalette:'minimal'})));
   await page.setViewportSize({width:mode.width,height:mode.height});
   await page.goto('/');
   await expect(page.locator('.topbar')).toBeVisible();
+  if(mode.minimal)await expect(page.locator('.app')).toHaveAttribute('data-farmi-palette','minimal');
   await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
   if(mode.dark){
    await page.getByRole('switch').click();
    await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
   }
   const mobile=mode.width<600;
-  const routes=['desktop-light','mobile-dark'].includes(mode.name)?[...visualRoutes,...visualSubpages]:visualRoutes;
+  const routes=['desktop-light','mobile-dark','desktop-minimal','mobile-minimal'].includes(mode.name)?[...visualRoutes,...visualSubpages]:visualRoutes;
   for(let i=0;i<routes.length;i++){
    const [parent,child,title]=routes[i];
    await visualNavigate(page,parent,child,title,mobile);
@@ -1383,10 +1385,11 @@ async function inspectDialog(page,testInfo,mode,slug,selector,closeName){
  await dialog.getByRole('button',{name:closeName,exact:true}).click();
  await expect(dialog).toHaveCount(0);
 }
-for(const mode of [{name:'desktop-dark',width:1440,height:900,dark:true},{name:'mobile-light',width:390,height:844,dark:false}]){
+for(const mode of [{name:'desktop-dark',width:1440,height:900,dark:true},{name:'mobile-light',width:390,height:844,dark:false},{name:'mobile-minimal',width:390,height:844,dark:false,minimal:true}]){
  test('secondary windows '+mode.name,async({page},testInfo)=>{
   test.setTimeout(150000);
   const backend=await setup(page,{fixture:visualFixture});backend.release();
+  if(mode.minimal)await page.addInitScript(()=>localStorage.setItem('farmi-personal-preferences:11111111-1111-4111-8111-111111111111',JSON.stringify({lightPalette:'minimal'})));
   await page.setViewportSize({width:mode.width,height:mode.height});
   await page.goto('/');
   await expect(page.locator('.topbar')).toBeVisible();
@@ -6588,5 +6591,154 @@ test('Farmi approved palettes select, persist and restore the alternate light sk
  await page.getByRole('button',{name:'Abrir menú',exact:true}).click();
  await expect(app.locator('.sidebar')).toBeVisible();
  await expect(app.locator('.sidebar')).toHaveCSS('background-color','rgb(16, 47, 42)');
+ expect(backend.commits()).toBe(0);
+});
+
+// Professional UX diagnostics: contrast measured against the effective solid
+// background, no gradient/image inference and no claims about disabled controls.
+async function auditDesignAccessibility(page,title){
+ return page.evaluate(title=>{
+  const root=document.querySelector('.farmi-module-panel:not([data-workspace-inactive="true"])')||document.querySelector('.farmi-page');
+  const regions=[document.querySelector('.topbar'),document.querySelector('.sidebar'),root].filter(Boolean);
+  const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+  const rgba=color=>{ctx.clearRect(0,0,1,1);ctx.fillStyle='transparent';ctx.fillStyle=color;ctx.fillRect(0,0,1,1);const [r,g,b,a]=ctx.getImageData(0,0,1,1).data;return [r,g,b,a/255];};
+  const blend=(over,under)=>[0,1,2].map(i=>over[i]*over[3]+under[i]*(1-over[3])).concat(1);
+  const luminance=rgb=>rgb.slice(0,3).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((a,x,i)=>a+x*[.2126,.7152,.0722][i],0);
+  const contrast=(a,b)=>(Math.max(luminance(a),luminance(b))+.05)/(Math.min(luminance(a),luminance(b))+.05);
+  const styleCache=new WeakMap(),styles=el=>{if(!styleCache.has(el))styleCache.set(el,getComputedStyle(el));return styleCache.get(el);};
+  const desc=el=>el.tagName.toLowerCase()+[...el.classList].slice(0,3).map(x=>'.'+x).join('');
+  const visible=el=>{
+   if(!el.getClientRects().length||el.closest('[hidden],[inert],[aria-hidden="true"]')||el.matches(':disabled'))return false;
+   for(let n=el;n;n=n.parentElement)if(styles(n).visibility!=='visible'||Number(styles(n).opacity)<.98)return false;
+   return true;
+  };
+  const effective=el=>{
+   const ancestors=[];for(let n=el;n;n=n.parentElement)ancestors.unshift(n);
+   let bg=[255,255,255,1];
+   for(const n of ancestors){const css=styles(n);if(css.backgroundImage!=='none')return null;bg=blend(rgba(css.backgroundColor),bg);}
+   return bg;
+  };
+  const textIssues=[],unnamed=[],small=[];let measured=0,unknown=0,actions=0;
+  for(const region of regions){
+   const tree=document.createTreeWalker(region,NodeFilter.SHOW_TEXT);
+   while(tree.nextNode()){
+    const node=tree.currentNode,label=node.textContent.trim(),el=node.parentElement;if(!label||!el||!visible(el)||el.closest('svg,script,style,option,select,textarea,input'))continue;
+    const r=document.createRange();r.selectNodeContents(node);const rect=r.getBoundingClientRect();if(rect.width<1||rect.height<1)continue;
+    const bg=effective(el);if(!bg){unknown++;continue;}
+    const css=styles(el),fg=blend(rgba(css.color),bg),threshold=(parseFloat(css.fontSize)>=24||(parseFloat(css.fontSize)>=18.66&&parseInt(css.fontWeight)>=700))?3:4.5;
+    const ratio=contrast(fg,bg);measured++;
+    if(ratio<threshold-.03)textIssues.push({component:desc(el),parent:desc(el.parentElement),label:label.slice(0,70),ratio:Number(ratio.toFixed(2)),required:threshold,fg:css.color,bg:bg.slice(0,3).map(Math.round).join(',')});
+   }
+   for(const el of region.querySelectorAll('button,a[href],input:not([type=hidden]),select,textarea,[role=button]')){
+    if(!visible(el))continue;actions++;
+    const rect=el.getBoundingClientRect();
+    const label=el.textContent.trim()||el.getAttribute('aria-label')||el.getAttribute('aria-labelledby')||el.getAttribute('title')||[...(el.labels||[])].map(x=>x.textContent.trim()).filter(Boolean).join(' ')||el.querySelector('img[alt]')?.alt;
+    if(!label)unnamed.push({component:desc(el),placeholder:el.getAttribute('placeholder'),type:el.getAttribute('type')});
+    if((rect.width<24||rect.height<24)&&!el.matches('input[type=checkbox],input[type=radio],input[type=range]'))small.push({component:desc(el),label:label?.slice(0,65),w:Math.round(rect.width),h:Math.round(rect.height)});
+   }
+  }
+  const unique=(list,key)=>[...new Map(list.map(x=>[key(x),x])).values()];
+  return {title,measured,unknown,actions,lowContrast:unique(textIssues,x=>x.component+'|'+x.parent+'|'+x.fg+'|'+x.bg).sort((a,b)=>a.ratio-b.ratio).slice(0,40),missingName:unique(unnamed,x=>JSON.stringify(x)).slice(0,20),smallTargets:unique(small,x=>x.component+'|'+x.w+'|'+x.h).slice(0,20)};
+ },title);
+}
+for(const mode of [{name:'A-desktop',palette:'petroleum',width:1440,height:900},{name:'B-tablet',palette:'minimal',width:768,height:900},{name:'C-mobile',palette:'petroleum',dark:true,width:390,height:844}]){
+ test('professional design audit diagnostics '+mode.name,async({page})=>{
+  test.skip(process.env.FARMI_DESIGN_AUDIT!=='1','Full diagnostic sweep, run on demand');
+  test.setTimeout(240000);
+  const fixture=structuredClone(visualFixture);const backend=await setup(page,{fixture});backend.release();
+  await page.addInitScript(p=>localStorage.setItem('farmi-personal-preferences:11111111-1111-4111-8111-111111111111',JSON.stringify({lightPalette:p})),mode.palette);
+  await page.setViewportSize({width:mode.width,height:mode.height});await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+  if(mode.dark)await page.locator('.topbar').getByRole('switch').click();
+  const report=[];
+  for(const [parent,child,title] of [...visualRoutes,...visualSubpages]){
+   await visualNavigate(page,parent,child,title,mode.width<600);
+   const findings=await auditDesignAccessibility(page,title);report.push(findings);
+   console.log('FARMI_PROFESSIONAL_AUDIT '+JSON.stringify({profile:mode.name,...findings}));
+  }
+  await test.info().attach('audit-'+mode.name,{body:JSON.stringify(report,null,2),contentType:'application/json'});
+  expect(backend.commits()).toBe(0);
+ });
+}
+
+test('professional design audit - labeled order expense forms and readable operational captions',async({page})=>{
+ test.setTimeout(90000);
+ const backend=await setup(page,{fixture:structuredClone(visualFixture)});backend.release();await page.goto('/');
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
+ const editor=page.locator('.orders-tab-panel:visible .order-editor');
+ for(const [selector,label] of [['.invoice-field-number input','N.º de pedido'],['.invoice-field-seller select','Vendedor'],['.invoice-field-date input','Fecha'],['.invoice-field-max-date input','Fecha máxima'],['.invoice-payment-inline select','Forma de pago'],['.invoice-field-price select','Precio de venta'],['.invoice-field-address input','Dirección'],['.invoice-field-phone input','Teléfono'],['.invoice-field-rtn input','RTN']]){
+  await expect.soft(editor.locator(selector)).toHaveAccessibleName(label,{timeout:1000});
+ }
+ const original=editor.getByRole('combobox',{name:'Cliente',exact:true});
+ await expect(original).toBeVisible();
+ const tabs=page.getByRole('tablist',{name:'Pedidos abiertos'});
+ await tabs.getByRole('button',{name:'Nuevo',exact:true}).click();
+ const ids=await page.locator('.order-editor .customer-search-control input').evaluateAll(nodes=>nodes.map(n=>n.id));
+ expect.soft(new Set(ids).size).toBe(ids.length);
+ await visualNavigate(page,'Finanzas','Gastos','Gastos',false);
+ await expect.soft(page.getByPlaceholder('Descripción del gasto')).toHaveAccessibleName('Descripción del gasto',{timeout:1000});
+ await expect.soft(page.getByPlaceholder('Monto',{exact:true})).toHaveAccessibleName('Monto del gasto',{timeout:1000});
+ for(const [parent,child,title] of [['Dashboard',null,'Panel de control'],['Ventas / POS',null,'Ventas / POS'],['Facturación','Facturación estándar','Facturación estándar'],['Inventario',null,'Inventario'],['Compras','Nueva compra','Nueva compra'],['Finanzas','Cierre de caja diario','Cierre de caja diario']]){
+  await visualNavigate(page,parent,child,title,false);
+  const result=await auditDesignAccessibility(page,title);
+  const captions=result.lowContrast.filter(x=>/cart-empty|goal-setting-help|document-notes-count|invoice-fiscal-note|invoice-summary-row|purchase-detail-empty|purchase-detail-counts|purchase-invoice-summary|count|cash-closing-date|cash-closing-footnote|cash-closing-line|farmi-column-heading|cash-count-card/.test(x.component+' '+x.parent));
+  expect.soft(captions,title+' legacy operational captions').toEqual([]);
+  if(title==='Inventario'){
+   const filter=page.getByRole('button',{name:'Filtrar columna Vencimiento',exact:true});
+   const bounds=await filter.boundingBox();
+   expect.soft(bounds.width).toBeGreaterThanOrEqual(24);
+   expect.soft(bounds.height).toBeGreaterThanOrEqual(24);
+  }
+ }
+ await page.locator('.topbar').getByRole('switch',{name:'Activar modo nocturno'}).click();
+ for(const [parent,child,title] of [['Dashboard',null,'Panel de control'],['Ventas / POS',null,'Ventas / POS'],['Facturación','Facturación estándar','Facturación estándar'],['Compras','Nueva compra','Nueva compra'],['Finanzas','Cierre de caja diario','Cierre de caja diario']]){
+  await visualNavigate(page,parent,child,title,false);
+  const result=await auditDesignAccessibility(page,title);
+  const critical=result.lowContrast.filter(x=>/goal-setting-label|field-label|grand|summary-line|purchase-detail|purchase-invoice-summary|cash-closing-subtotal|cash-closing-line/.test(x.component+' '+x.parent));
+  expect.soft(critical,title+' dark theme transaction information').toEqual([]);
+ }
+ expect(backend.commits()).toBe(0);
+});
+
+test('professional design audit - customer search supports explicit arrow selection without a write',async({page})=>{
+ const list=[{id:91,name:'Cliente prueba Alfa',code:'CLI-091',rtn:'ABC1',phone:'',active:true,creditLimit:0,notes:''},{id:92,name:'Cliente prueba Beta',code:'CLI-092',rtn:'ABC2',phone:'',active:true,creditLimit:0,notes:''}];
+ const backend=await setup(page,{fixture:{...empty,customers:list}});backend.release();await openPos(page);
+ await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',false);
+ await page.locator('.topbar').getByRole('switch',{name:'Activar modo nocturno'}).click();
+ const lookup=page.getByRole('combobox',{name:'Cliente',exact:true});
+ await lookup.fill('Cliente prueba');
+ await expect(page.getByRole('option',{name:/Cliente prueba Alfa/})).toBeVisible();
+ await lookup.press('ArrowDown');await lookup.press('ArrowDown');
+ const active=await lookup.getAttribute('aria-activedescendant');
+ expect(active).toBeTruthy();
+ await expect(page.getByRole('option',{name:/Cliente prueba Beta/})).toHaveAttribute('id',active);
+ const diagnostics=await auditDesignAccessibility(page,'Opciones de cliente - modo oscuro');
+ expect(diagnostics.lowContrast).toEqual([]);
+ await lookup.press('Enter');
+ await expect(lookup).toHaveValue(list[1].name);
+ await expect(lookup).toHaveAttribute('aria-expanded','false');
+ await expect(lookup).toBeFocused();
+ await lookup.fill('Cliente prueba');await lookup.press('ArrowDown');await lookup.press('Escape');
+ await expect(lookup).toHaveAttribute('aria-expanded','false');
+ await expect(lookup).toHaveValue('Cliente prueba');
+ expect(backend.commits()).toBe(0);
+});
+
+test('professional design audit - POS customer search follows the same keyboard selection contract',async({page})=>{
+ const list=[{id:91,name:'Cliente prueba Alfa',code:'CLI-091',phone:'',active:true,creditLimit:0,notes:''},{id:92,name:'Cliente prueba Beta',code:'CLI-092',phone:'',active:true,creditLimit:0,notes:''}];
+ const backend=await setup(page,{fixture:{...empty,customers:list}});backend.release();await openPos(page);
+ await page.locator('.topbar').getByRole('switch',{name:'Activar modo nocturno'}).click();
+ const lookup=page.getByRole('combobox',{name:'Cliente',exact:true});
+ await lookup.fill('Cliente prueba');
+ await expect(page.getByRole('option',{name:/Cliente prueba Alfa/})).toBeVisible();
+ await lookup.press('ArrowDown');await lookup.press('ArrowDown');
+ const active=await lookup.getAttribute('aria-activedescendant');expect(active).toBeTruthy();
+ await expect(page.getByRole('option',{name:/Cliente prueba Beta/})).toHaveAttribute('id',active);
+ const diagnostics=await auditDesignAccessibility(page,'Opciones de cliente - modo oscuro');
+ expect(diagnostics.lowContrast).toEqual([]);
+ await lookup.press('Enter');await expect(lookup).toHaveValue(list[1].name);
+ await expect(lookup).toHaveAttribute('aria-expanded','false');await expect(lookup).toBeFocused();
+ await lookup.fill('Cliente prueba');await lookup.press('ArrowDown');await lookup.press('Escape');
+ await expect(lookup).toHaveAttribute('aria-expanded','false');await expect(lookup).toHaveValue('Cliente prueba');
  expect(backend.commits()).toBe(0);
 });

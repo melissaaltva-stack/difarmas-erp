@@ -25,6 +25,7 @@ const money=(value:number)=>new Intl.NumberFormat('es-HN',{style:'currency',curr
 const orderDate=(value:string)=>{const date=new Date(value);return Number.isNaN(date.getTime())?'—':date.toLocaleString('es-HN');};
 function OrderEditor({settings,products,customers,initialItems,initialCustomer='',initialRtn='',initialCode,initialDate,initialPrintDetails,initialPriceList,orderNumber='',saveLabel='Guardar pedido',onSave,onCancel,onDraftChange,onCreateCustomer}:{settings:ErpSettings;products:Product[];customers:Customer[];initialItems:CartItem[];initialCustomer?:string;initialRtn?:string;initialCode?:string;initialDate?:string;initialPrintDetails?:OrderPrintDetails;initialPriceList?:OrderDraft['priceList'];orderNumber?:string;saveLabel?:string;onSave:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails,print:boolean)=>Promise<boolean>;onCancel?:()=>void;onDraftChange?:(items:CartItem[],customer:string,rtn:string,priceList:NonNullable<OrderDraft['priceList']>,customerCode:string)=>void;onCreateCustomer:(customer:Customer)=>void}){
  const customerCodeId=useId();
+ const fieldId=(name:string)=>customerCodeId+"-order-"+name;
  const [items,setItems]=useState<CartItem[]>(()=>initialItems.map(item=>({...item})));
  const [customer,setCustomer]=useState(initialCustomer);
  const [customerSearch,setCustomerSearch]=useState(initialCustomer);
@@ -74,24 +75,24 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
   <div className="invoice-layout">
    <section className="card invoice-header-card order-invoice-header"><div className="invoice-header-grid">
     <div className="invoice-top-fields-row">
-     <div className="invoice-field invoice-field-number"><label className="field-label">N.º de pedido</label><FarmiInput value={orderNumber} placeholder="Se asigna al guardar" readOnly/></div>
-     <div className="invoice-field invoice-field-seller"><label className="field-label">Vendedor</label><FarmiSelect value={seller} onChange={e=>setSeller(e.target.value)}><option>General</option></FarmiSelect></div>
-     <div className="invoice-field invoice-field-date"><label className="field-label">Fecha</label><FarmiInput type="date" value={invoiceDate} readOnly/></div>
-     <div className="invoice-field invoice-field-max-date"><label className="field-label">Fecha máxima</label><FarmiInput type="date" min={invoiceDate} value={maxDate} onChange={e=>setMaxDate(e.target.value)}/></div>
+     <div className="invoice-field invoice-field-number"><label className="field-label" htmlFor={fieldId('number')}>N.º de pedido</label><FarmiInput id={fieldId('number')} value={orderNumber} placeholder="Se asigna al guardar" readOnly/></div>
+     <div className="invoice-field invoice-field-seller"><label className="field-label" htmlFor={fieldId('seller')}>Vendedor</label><FarmiSelect id={fieldId('seller')} value={seller} onChange={e=>setSeller(e.target.value)}><option>General</option></FarmiSelect></div>
+     <div className="invoice-field invoice-field-date"><label className="field-label" htmlFor={fieldId('date')}>Fecha</label><FarmiInput id={fieldId('date')} type="date" value={invoiceDate} readOnly/></div>
+     <div className="invoice-field invoice-field-max-date"><label className="field-label" htmlFor={fieldId('due')}>Fecha máxima</label><FarmiInput id={fieldId('due')} type="date" min={invoiceDate} value={maxDate} onChange={e=>setMaxDate(e.target.value)}/></div>
     </div>
     <div className="invoice-field invoice-customer-field">
-     <CustomerSearchInput id="order-customer" label="Cliente" customers={customers} query={customerSearch} open={customerPickerOpen} onOpenChange={setCustomerPickerOpen}
+     <CustomerSearchInput id={fieldId('customer')} label="Cliente" customers={customers} query={customerSearch} open={customerPickerOpen} onOpenChange={setCustomerPickerOpen}
       onQueryChange={value=>{setCustomerCode('');setCustomerSearch(value);setCustomer('');setCustomerRtn('');}}
       onSelect={selectedCustomer=>{if(!applyCustomerPriceList(selectedCustomer))return;setCustomerCode(selectedCustomer?.code??'');setCustomer(selectedCustomer?.name??'');setCustomerSearch(selectedCustomer?.name??'Consumidor Final');setCustomerRtn(selectedCustomer?.rtn??'');}}
       onRegisterNew={()=>setNewCustomer(true)} includeConsumerFinal placeholder="Buscar cliente por nombre, código o RTN">
-      <div className="invoice-payment-inline"><label className="field-label">Forma de pago</label><FarmiSelect value={payment} onChange={e=>setPayment(e.target.value)}><option>Efectivo</option><option>Transferencia</option><option>Crédito</option></FarmiSelect></div>
+      <div className="invoice-payment-inline"><label className="field-label" htmlFor={fieldId('payment')}>Forma de pago</label><FarmiSelect id={fieldId('payment')} value={payment} onChange={e=>setPayment(e.target.value)}><option>Efectivo</option><option>Transferencia</option><option>Crédito</option></FarmiSelect></div>
      </CustomerSearchInput>
     </div>
     <div className="invoice-bottom-fields-row">
-     <div className="invoice-field invoice-field-price"><label className="field-label">Precio de venta</label><FarmiSelect value={priceList} onChange={e=>changePriceList(e.target.value)}>{(!catalogPriceLevels(products).includes(priceList)?[priceList,...catalogPriceLevels(products)]:catalogPriceLevels(products)).map(level=><option key={level} value={level} disabled={isAdditionalPriceLevel(level)&&!additionalPricingEnabled()}>{level}</option>)}</FarmiSelect></div>
-     <div className="invoice-field invoice-field-address"><label className="field-label">Dirección</label><FarmiInput value={printDetails.customerAddress??''} readOnly placeholder="Dirección del cliente"/></div>
-     <div className="invoice-field invoice-field-phone"><label className="field-label">Teléfono</label><FarmiInput value={printDetails.customerPhone??''} readOnly placeholder="Teléfono del cliente"/></div>
-     <CustomerCodeField id={customerCodeId} value={customerCode}/><div className="invoice-field invoice-field-rtn"><label className="field-label">RTN</label><FarmiInput value={customerRtn} onChange={e=>{setCustomerRtn(e.target.value);setCustomerCode(resolveDocumentCustomer(customers,customer,e.target.value,customerCode)?.code??'');}} placeholder="RTN del cliente"/></div>
+     <div className="invoice-field invoice-field-price"><label className="field-label" htmlFor={fieldId('price')}>Precio de venta</label><FarmiSelect id={fieldId('price')} value={priceList} onChange={e=>changePriceList(e.target.value)}>{(!catalogPriceLevels(products).includes(priceList)?[priceList,...catalogPriceLevels(products)]:catalogPriceLevels(products)).map(level=><option key={level} value={level} disabled={isAdditionalPriceLevel(level)&&!additionalPricingEnabled()}>{level}</option>)}</FarmiSelect></div>
+     <div className="invoice-field invoice-field-address"><label className="field-label" htmlFor={fieldId('address')}>Dirección</label><FarmiInput id={fieldId('address')} value={printDetails.customerAddress??''} readOnly placeholder="Dirección del cliente"/></div>
+     <div className="invoice-field invoice-field-phone"><label className="field-label" htmlFor={fieldId('phone')}>Teléfono</label><FarmiInput id={fieldId('phone')} value={printDetails.customerPhone??''} readOnly placeholder="Teléfono del cliente"/></div>
+     <CustomerCodeField id={customerCodeId} value={customerCode}/><div className="invoice-field invoice-field-rtn"><label className="field-label" htmlFor={fieldId('rtn')}>RTN</label><FarmiInput id={fieldId('rtn')} value={customerRtn} onChange={e=>{setCustomerRtn(e.target.value);setCustomerCode(resolveDocumentCustomer(customers,customer,e.target.value,customerCode)?.code??'');}} placeholder="RTN del cliente"/></div>
     </div></div>
     {newCustomer&&<RegisterCustomerModal products={products} users={settings.users} customers={customers} onClose={()=>setNewCustomer(false)} onSave={customerRecord=>{onCreateCustomer(customerRecord);setCustomerCode(customerRecord.code??'');setCustomer(customerRecord.name);setCustomerSearch(customerRecord.name);setCustomerPickerOpen(false);setCustomerRtn(customerRecord.rtn??'');applyCustomerPriceList(customerRecord);setNewCustomer(false);}}/>}
    </section>

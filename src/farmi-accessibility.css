@@ -1,0 +1,84 @@
+/* Professional Farmi design audit: legibility + target-size fixes for legacy
+   screen primitives. Keep semantic warning colors, print and transaction rules.
+   Captions inherit each skin's tested accessible foreground instead of
+   historical light-mode-only hex codes. */
+@media screen {
+ #root .app[data-farmi-palette] .farmi-page :is(
+   .muted,.count,.cart-empty,.goal-setting-help,.document-notes-count,
+   .purchase-list-summary,.cash-closing-footnote,.accounting-disclaimer,
+   .accounting-note,.ai-disclaimer,.hr-footnote,.farmi-doctor-footnote,
+   .report-footnote
+ ){color:var(--farmi-ui-caption)!important}
+ #root .app[data-farmi-palette] .farmi-page :is(
+   .empty,.social-empty,.hr-empty,.receivables-empty-ledger,.purchase-detail-empty
+ ) :is(p,span,small){color:var(--farmi-ui-caption)!important}
+ #root .app[data-farmi-palette] .farmi-page :is(
+   .empty,.social-empty,.hr-empty,.receivables-empty-ledger,.purchase-detail-empty
+ ) >strong{color:var(--farmi-ui-ink)!important}
+ #root .app[data-farmi-palette] .farmi-page :is(
+   .orders-pending-shortcut-copy,.purchase-invoice-summary,.receivables-history-title,
+   .product-cell,.expense-row,.farmi-doctor-welcome
+ ) small,
+ #root .app[data-farmi-palette] .farmi-page td small:not([data-tone],.stock,.loss,.warning,.danger,.error,.positive),
+ #root .app[data-farmi-palette] .farmi-page :is(
+   .invoice-summary-row,.summary-line,.purchase-detail-counts,.cash-closing-date,
+   .cash-closing-line,.cash-closing-subtotal,.accounting-balance-line
+ ) >span,
+ #root .app[data-farmi-palette] .farmi-page :is(
+   .cash-count-card,.cash-closing-section-head,.social-notice
+ ) p,
+ #root .app[data-farmi-palette] .farmi-page .designer-canvas-title label,
+ #root .app[data-farmi-palette] .farmi-page .sales-document-page .field-label {
+   color:var(--farmi-ui-caption)!important
+ }
+ #root .app[data-farmi-palette] .farmi-page :is(.purchase-invoice-summary,.purchase-detail-counts) strong,
+ #root .app[data-farmi-palette] .farmi-page .purchase-detail-heading h3,
+ #root .app[data-farmi-palette] .farmi-page .goal-setting-label{
+   color:var(--farmi-ui-ink)!important
+ }
+ #root .app[data-farmi-palette] .farmi-page .invoice-fiscal-note{
+   color:var(--farmi-ux-pending-ink)!important;background:var(--farmi-ux-pending-bg)!important
+ }
+ #root .app[data-farmi-palette] .farmi-page .cash-closing-status {
+   color:var(--farmi-ux-success-ink)!important;background:var(--farmi-ux-success-bg)!important
+ }
+ #root .app[data-farmi-palette] .farmi-page :is(.ai-view-tabs,.accounting-tabs) button:not(.active):not([aria-selected=true]):not([aria-current=page]){
+   color:var(--farmi-ui-caption)!important
+ }
+ #root .app[data-farmi-palette="professional"] .farmi-page .grand>strong{
+   color:var(--farmi-skin-accent)!important
+ }
+ #root .app[data-farmi-palette] .farmi-page :is(.cart-empty,.muted) a{
+   color:var(--farmi-ui-secondary-ink)!important;text-decoration:underline
+ }
+ /* Keep the clickable region distinct from the heading: unlike wrapping the
+    heading in a label this cannot open a list when its text is clicked. */
+ #root .app[data-farmi-palette] .farmi-page .farmi-column-trigger{
+   min-width:24px!important;min-height:24px!important;flex-basis:auto!important
+ }
+ #root .app[data-farmi-palette] .sales-expiry-ticker-action{
+   width:24px!important;height:24px!important;min-width:24px!important;min-height:24px!important
+ }
+ @media(max-width:760px){
+   #root .app[data-farmi-palette] .farmi-page .farmi-column-trigger{
+     min-width:32px!important;min-height:32px!important
+   }
+ }
+}
+@media screen {
+ #root .app[data-farmi-palette] .customer-search-results [role="option"][data-keyboard-active="true"]{
+   background:var(--farmi-ux-selected)!important;color:var(--farmi-ui-ink)!important;
+   outline:2px solid var(--farmi-ux-focus);outline-offset:-2px
+ }
+}
+@media screen {
+ #root .app[data-farmi-palette] .customer-search-results{
+   background:var(--farmi-ui-paper)!important;color:var(--farmi-ui-ink)!important;border-color:var(--farmi-ui-line)!important
+ }
+ #root .app[data-farmi-palette] .customer-search-results [role="option"],
+ #root .app[data-farmi-palette] .customer-search-results :is([role="option"],.customer-create-option) strong{color:var(--farmi-ui-ink)!important}
+ #root .app[data-farmi-palette] .customer-search-results :is([role="option"],.customer-create-option) small,
+ #root .app[data-farmi-palette] .customer-search-results :is(.helper,.customer-search-empty){color:var(--farmi-ui-caption)!important}
+ #root .app[data-farmi-palette] .customer-search-results .customer-search-hint{background:var(--farmi-pro-soft)!important;border-color:var(--farmi-ui-line)!important}
+ #root .app[data-farmi-palette] .customer-search-results button b{color:var(--farmi-ui-secondary-ink)!important}
+}
