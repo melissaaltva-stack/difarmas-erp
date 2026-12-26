@@ -1937,7 +1937,8 @@ test('document designer previews edited fields and restores design mode',async({
  await designer.getByRole('textbox',{name:'Texto',exact:true}).fill('Factura personalizada');
  await designer.getByRole('button',{name:'Vista previa',exact:true}).click();
  await expect(frame.locator('body')).toContainText('Factura personalizada');
- await expect(frame.locator('tbody tr')).toHaveCount(2);
+ // The current default thermal format is a receipt, not a table.
+ await expect(frame.locator('.fl-ticket-lines .fl-ticket-line')).toHaveCount(2);
  await designer.getByRole('button',{name:'Volver al diseño',exact:true}).click();
  const initialWidth=(await editingFrame.boundingBox()).width;
  await designer.getByLabel('Zoom').selectOption('125');
@@ -1949,6 +1950,7 @@ test('document designer previews edited fields and restores design mode',async({
  await designer.getByRole('button',{name:'Vista previa',exact:true}).click();
  const preview=designer.locator('iframe[title="Vista previa de impresión"]');
  await expect(frame.locator('.receipt')).toContainText('Factura personalizada');
+ await expect(frame.locator('tbody tr')).toHaveCount(2);
  await expect.poll(()=>preview.evaluate(el=>{
   const viewport=el.parentElement;
   return el.getBoundingClientRect().width<=viewport.clientWidth;
@@ -6793,6 +6795,62 @@ test('professional design audit - POS customer search follows the same keyboard 
  await expect(lookup).toHaveAttribute('aria-expanded','false');await expect(lookup).toBeFocused();
  await lookup.fill('Cliente prueba');await lookup.press('ArrowDown');await lookup.press('Escape');
  await expect(lookup).toHaveAttribute('aria-expanded','false');await expect(lookup).toHaveValue('Cliente prueba');
+ expect(backend.commits()).toBe(0);
+});
+
+test('Farmi sales document dates display and select without clipping on desktop and mobile',async({page},testInfo)=>{
+ test.setTimeout(90000);
+ const cdp=await page.context().newCDPSession(page);
+ const backend=await setup(page,{fixture:empty});backend.release();await page.goto('/');
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ for(const [child,heading] of [['Facturación estándar','Facturación estándar'],['Pedidos','Pedidos guardados'],['Cotizaciones','Cotizaciones']]){
+  await page.setViewportSize({width:1440,height:900});
+  await visualNavigate(page,'Facturación',child,heading,false);
+  const date=page.locator('.invoice-field-date input[type=date]:visible'),due=page.locator('.invoice-field-max-date input[type=date]:visible');
+  if(!await date.isVisible())await page.getByRole('button',{name:/^(Nueva cotización|Nuevo pedido)$/}).click();
+  await expect(date).toBeVisible();await expect(due).toBeVisible();
+  if(child==='Facturación estándar'){await date.fill('2026-12-26');}else await expect(date).toHaveJSProperty('readOnly',true);
+  await due.fill('2099-12-26');
+  for(const width of [1440,1280,1201,1024,768,390,320]){
+   await page.setViewportSize({width,height:900});
+   await expect(date).toBeVisible();await expect(due).toBeVisible();
+   await due.scrollIntoViewIfNeeded();
+   for(const field of [date,due]){
+    const dimensions=await field.evaluate(el=>({overflow:el.scrollWidth-el.clientWidth,height:el.getBoundingClientRect().height}));
+    expect(dimensions.overflow,child+' at '+width+'px: the date text and calendar icon must fit').toBeLessThanOrEqual(0);
+    expect(dimensions.height).toBeGreaterThanOrEqual(width<=760?44:32);
+   }
+   await page.locator('.invoice-top-fields-row:visible').screenshot({path:testInfo.outputPath(child+'-'+width+'-fields.png')});
+   const box=await due.boundingBox();
+   // Exercise the actual native picker icon instead of an arbitrary coordinate.
+   const {root}=await cdp.send('DOM.getDocument');
+   const inputId=await due.getAttribute('id');
+   const {nodeId}=await cdp.send('DOM.querySelector',{nodeId:root.nodeId,selector:'[id="'+inputId+'"]'});
+   const {node}=await cdp.send('DOM.describeNode',{nodeId,depth:10,pierce:true});
+   const findPicker=n=>n.attributes?.includes('-webkit-calendar-picker-indicator')?n:[...(n.shadowRoots??[]),...(n.children??[])].map(findPicker).find(Boolean);
+   const picker=findPicker(node);expect(picker).toBeTruthy();
+   const {model:{border}}=await cdp.send('DOM.getBoxModel',{backendNodeId:picker.backendNodeId});
+   const pickerX=(border[0]+border[2])/2-box.x,pickerY=(border[1]+border[5])/2-box.y;
+   expect(pickerX,child+' actual calendar indicator must be in the click area').toBeGreaterThanOrEqual(box.width-32);
+   await due.click({position:{x:pickerX,y:pickerY}});
+   const calendar=page.locator('.farmi-calendar-popup:popover-open');await expect(calendar).toBeVisible();
+   await expect(calendar.locator('.farmi-calendar-selected-text')).toHaveText('26 de diciembre de 2099');
+   if(child!=='Cotizaciones'&&width===1440){
+    const min=await due.getAttribute('min');expect(min).toBe(await date.inputValue());
+    const [year,month,day]=min.split('-');
+    await calendar.getByLabel('Año',{exact:true}).selectOption(year);
+    await calendar.getByLabel('Mes',{exact:true}).selectOption(String(Number(month)-1));
+    await expect(calendar.getByRole('button',{name:day+'/'+month+'/'+year,exact:true})).toBeEnabled();
+    for(const button of await calendar.locator('button[data-date]:not([data-date=""])').all()){const key=await button.getAttribute('data-date');if(key<min)await expect(button).toBeDisabled();}
+    await calendar.getByLabel('Año',{exact:true}).selectOption('2099');await calendar.getByLabel('Mes',{exact:true}).selectOption('11');
+   }
+   await calendar.screenshot({path:testInfo.outputPath(child+'-'+width+'-calendar.png')});
+   const popup=await calendar.boundingBox();expect(popup.x).toBeGreaterThanOrEqual(0);expect(popup.x+popup.width).toBeLessThanOrEqual(width);expect(popup.y).toBeGreaterThanOrEqual(0);expect(popup.y+popup.height).toBeLessThanOrEqual(900);
+   await calendar.getByRole('button',{name:'27/12/2099',exact:true}).click();
+   await expect(due).toHaveValue('2099-12-27');await expect(due).toBeFocused();
+   await due.fill('2099-12-26');
+  }
+ }
  expect(backend.commits()).toBe(0);
 });
 

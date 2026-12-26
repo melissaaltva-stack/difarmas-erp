@@ -17,6 +17,14 @@
  #root .app .sales-document-page :is(.invoice-top-fields-row,.invoice-bottom-fields-row) {display:grid!important;gap:8px!important;align-items:end!important;width:100%!important;min-width:0!important}
  #root .app .sales-document-page .invoice-field {min-width:0;max-width:none;gap:4px!important;text-align:left}
  #root .app .sales-document-page .invoice-layout .invoice-field :is(input,select):not([type=checkbox]):not([type=radio]) {height:32px!important;min-height:32px!important;max-width:none!important;width:100%!important;box-sizing:border-box!important;text-align:left}
+ /* Match the visible native picker to Farmi's rightmost 32px opening target,
+    while keeping the native date segments editable (keyboard and validation). */
+ .farmi-calendar-enabled #root .app .sales-document-page .invoice-field input[type="date"]:not(:disabled,[readonly],[data-native-date]){
+  position:relative!important;padding-right:34px!important;
+ }
+ .farmi-calendar-enabled #root .app .sales-document-page .invoice-field input[type="date"]:not(:disabled,[readonly],[data-native-date])::-webkit-calendar-picker-indicator{
+  position:absolute;right:8px;top:50%;transform:translateY(-50%);width:16px;height:16px;margin:0;padding:0;
+ }
  #root .app .sales-document-page .invoice-field .field-label {margin:0!important;text-align:left!important;font-size:12px!important}
  /* Customer and payment share the same label baseline and responsive shared control height. */
  #root .app .sales-document-page .invoice-layout>.card:first-child .invoice-customer-field .customer-search-row {--customer-control-height:var(--farmi-page-control-height,36px);gap:8px!important;grid-template-columns:minmax(0,1fr) var(--customer-control-height) 190px!important;align-items:end!important}
@@ -53,8 +61,10 @@
  #root .app .sales-document-page .invoice-cart .invoice-actions button {height:36px!important;min-height:36px!important;padding:6px 10px!important;gap:6px!important;font-size:12px!important}
  #root .app .sales-document-page .invoice-notes-card {margin:0!important}
  #root .app .sales-document-page .invoice-notes-card textarea {width:100%!important;min-height:56px;max-width:none!important;resize:vertical}
+ /* Reserve enough room for all localized date segments and the native picker
+    indicator; the shared 14–16px medium font no longer fits the old 135px tracks. */
  @media(min-width:1201px){
- #root .app .sales-document-page .invoice-top-fields-row {grid-template-columns:185px 160px 135px 135px!important}
+ #root .app .sales-document-page .invoice-top-fields-row {grid-template-columns:minmax(150px,185px) minmax(130px,160px) repeat(2,minmax(170px,184px))!important}
  #root .app .sales-document-page .invoice-bottom-fields-row {grid-template-columns:minmax(125px,150px) minmax(0,1.5fr) minmax(100px,150px) minmax(110px,150px) minmax(125px,185px)!important}
  }
  @media(min-width:651px) and (max-width:1200px){
