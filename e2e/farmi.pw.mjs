@@ -4308,9 +4308,20 @@ test('Summary indicators share Customers card styling across primary modules',as
   await visualNavigate(page,parent,child,title,false);
   const card=page.locator('.farmi-page .farmi-module-panel:not([data-workspace-inactive="true"]) '+selector).filter({visible:true}).first();
   await expect(card).toBeVisible();
-  await expect(card).toHaveCSS('min-height','64px');
-  await expect(card).toHaveCSS('padding-top','10px');
-  await expect(card.locator('strong').first()).toHaveCSS('font-size','14px');
+  // The approved Dashboard intentionally has a larger editorial hierarchy.
+  // Ordinary operational summaries retain the previous strict compact contract.
+  if(parent==='Dashboard'){
+   await expect(card).toHaveCSS('min-height','112px');
+   await expect(card).toHaveCSS('padding-top','14px');
+   const figureSize=await card.locator('strong').first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+   expect(figureSize).toBeCloseTo(21.12,1);
+   const hierarchy=await card.evaluate(el=>({label:el.querySelector('.metric-top span').getBoundingClientRect().bottom,figure:el.querySelector('strong').getBoundingClientRect().top}));
+   expect(hierarchy.figure).toBeGreaterThanOrEqual(hierarchy.label);
+  }else{
+   await expect(card).toHaveCSS('min-height','64px');
+   await expect(card).toHaveCSS('padding-top','10px');
+   await expect(card.locator('strong').first()).toHaveCSS('font-size','14px');
+  }
   await expect(card.locator('strong').first()).toHaveCSS('text-align','left');
   const metrics=await card.evaluate(el=>({width:el.getBoundingClientRect().width,scrollWidth:el.scrollWidth,height:el.getBoundingClientRect().height}));
   expect(metrics.height).toBeGreaterThanOrEqual(64);
