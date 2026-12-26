@@ -31,6 +31,8 @@ jobs:
           VITE_FARMI_CLOUD_WORKSPACES: 'true'
       - name: Farmi design responsive verification
         run: npm run test:browser -- --grep 'Farmi design responsive shared controls|Farmi approved palettes select'
+      - name: Date calendar controls and native value regression
+        run: npm run test:browser -- --grep 'Farmi (calendar preserves|dynamic calendar)'
       - name: Professional design audit regression and alternate light theme
         run: npm run test:browser -- --grep 'professional design audit -|visual system desktop-minimal|visual system mobile-minimal|secondary windows mobile-minimal'
       - name: POS customer registration, notification layering and optional descriptions

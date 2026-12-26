@@ -6753,3 +6753,117 @@ test('professional design audit - POS customer search follows the same keyboard 
  await expect(lookup).toHaveAttribute('aria-expanded','false');await expect(lookup).toHaveValue('Cliente prueba');
  expect(backend.commits()).toBe(0);
 });
+
+test('Farmi dynamic calendar jumps months and years with keyboard and mobile, respecting native min and selection',async({page})=>{
+ test.setTimeout(90000);
+ const backend=await setup(page,{fixture:empty});backend.release();await page.goto('/');
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',false);
+ const date=page.locator('#standard-invoice-date'),due=page.locator('#standard-invoice-max-date');
+ await date.fill('2026-12-12');await due.fill('2026-12-31');await due.press('Alt+ArrowDown');
+ const calendar=page.locator('.farmi-calendar-popup:popover-open');
+ await expect(calendar).toBeVisible();
+ await expect(calendar.getByRole('button',{name:'31/12/2026',exact:true})).toBeFocused();
+ await page.keyboard.press('ArrowRight');
+ await expect(calendar.getByRole('button',{name:'01/01/2027',exact:true})).toBeFocused();
+ await expect(calendar.getByLabel('Mes',{exact:true})).toHaveValue('0');
+ await page.keyboard.press('PageDown');
+ await expect(calendar.getByRole('button',{name:'01/02/2027',exact:true})).toBeFocused();
+ await page.keyboard.press('Shift+PageDown');
+ await expect(calendar.getByRole('button',{name:'01/02/2028',exact:true})).toBeFocused();
+ await expect(due).toHaveValue('2026-12-31');
+ await calendar.getByRole('button',{name:'Años',exact:true}).click();
+ await expect(calendar.getByRole('button',{name:'2028',exact:true})).toBeVisible();
+ await calendar.getByRole('button',{name:'Década siguiente',exact:true}).click();
+ await expect(calendar.getByRole('button',{name:'2035',exact:true})).toBeVisible();
+ await calendar.getByRole('button',{name:'Década anterior',exact:true}).click();
+ await calendar.getByRole('button',{name:'2028',exact:true}).click();
+ await expect(calendar.getByRole('button',{name:'Febrero',exact:true})).toBeVisible();
+ await calendar.getByRole('button',{name:'Febrero',exact:true}).click();
+ await expect(calendar.getByRole('button',{name:'29/02/2028',exact:true})).toBeEnabled();
+ await calendar.getByRole('button',{name:'29/02/2028',exact:true}).click();
+ await expect(due).toHaveValue('2028-02-29');await expect(calendar).toHaveCount(0);await expect(due).toBeFocused();
+ await due.press('F4');await page.keyboard.press('Home');
+ await expect(calendar.getByRole('button',{name:'28/02/2028',exact:true})).toBeFocused();
+ await page.keyboard.press('End');
+ await expect(calendar.getByRole('button',{name:'05/03/2028',exact:true})).toBeFocused();
+ await page.keyboard.press('Escape');await expect(due).toHaveValue('2028-02-29');
+ for(const width of [390,320]){
+  await page.setViewportSize({width,height:844});await due.scrollIntoViewIfNeeded();await due.press('F4');
+  await expect(calendar).toBeVisible();
+  const box=await calendar.boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(width);expect(box.y).toBeGreaterThanOrEqual(0);expect(box.y+box.height).toBeLessThanOrEqual(844);
+  const cell=await calendar.getByRole('button',{name:'29/02/2028',exact:true}).boundingBox();expect(cell.width).toBeGreaterThanOrEqual(34);expect(cell.height).toBeGreaterThanOrEqual(38);
+  await calendar.getByRole('button',{name:'Meses',exact:true}).click();await calendar.getByRole('button',{name:'Marzo',exact:true}).click();
+  await expect(due).toHaveValue('2028-02-29');await calendar.getByRole('button',{name:'Cerrar calendario',exact:true}).click();
+  await expect(calendar).toHaveCount(0);await expect(due).toBeFocused();
+ }
+ expect(backend.commits()).toBe(0);
+});
+
+test('Farmi dynamic calendar uses each approved palette, handles constrained fields and restores focus',async({page},testInfo)=>{
+ test.setTimeout(90000);
+ const backend=await setup(page);backend.release();await page.goto('/');
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Configuración',null,'Configuración',false);
+ await page.getByRole('navigation',{name:'Secciones de configuración',exact:true}).getByRole('button',{name:'Apariencia',exact:true}).click();
+ const selectTheme=page.getByRole('combobox',{name:'Tema',exact:true});
+ for(const [theme,palette,bg] of [['light','petroleum','rgb(255, 255, 255)'],['minimal','minimal','rgb(255, 255, 255)'],['dark','professional','rgb(25, 42, 44)']]){
+  await selectTheme.selectOption(theme);await expect(page.locator('.app')).toHaveAttribute('data-farmi-palette',palette);
+  await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',false);
+  const date=page.locator('#standard-invoice-date');await date.fill('2026-12-25');
+  await date.press('F4');const popup=page.locator('.farmi-calendar-popup:popover-open');
+  await expect(popup).toHaveCSS('background-color',bg);
+  await expect(popup.getByRole('button',{name:'25/12/2026',exact:true})).toHaveAttribute('aria-pressed','true');
+  await popup.screenshot({path:testInfo.outputPath('calendar-'+palette+'.png')});
+  await popup.getByRole('button',{name:'Años',exact:true}).click();
+  await expect(popup.getByRole('button',{name:'2026',exact:true})).toBeVisible();
+  await popup.screenshot({path:testInfo.outputPath('calendar-'+palette+'-years.png')});
+  await popup.getByRole('button',{name:'2026',exact:true}).click();
+  await popup.screenshot({path:testInfo.outputPath('calendar-'+palette+'-months.png')});
+  await page.keyboard.press('Escape');await expect(date).toBeFocused();
+  await visualNavigate(page,'Configuración',null,'Configuración',false);
+  await page.getByRole('navigation',{name:'Secciones de configuración',exact:true}).getByRole('button',{name:'Apariencia',exact:true}).click();
+ }
+ await page.evaluate(()=>{
+  const input=document.createElement('input');input.id='audit-date-step';input.type='date';input.min='2026-12-12';input.max='2026-12-31';input.step='7';input.required=true;input.value='2026-12-12';
+  window.__calendarEvents={input:0,change:0};input.addEventListener('input',()=>window.__calendarEvents.input++);input.addEventListener('change',()=>window.__calendarEvents.change++);
+  document.querySelector('.farmi-module-panel:not([data-workspace-inactive="true"]) .content').prepend(input);
+ });
+ const constrained=page.locator('#audit-date-step');await constrained.press('F4');
+ const popup=page.locator('.farmi-calendar-popup:popover-open');await expect(popup.getByRole('button',{name:'Limpiar',exact:true})).toBeDisabled();
+ await expect(popup.getByRole('button',{name:'13/12/2026',exact:true})).toBeDisabled();
+ await page.keyboard.press('ArrowRight');await expect(popup.getByRole('button',{name:'19/12/2026',exact:true})).toBeFocused();
+ await page.keyboard.press('Enter');await expect(constrained).toHaveValue('2026-12-19');await expect(constrained).toBeFocused();
+ expect(await page.evaluate(()=>window.__calendarEvents)).toEqual({input:1,change:1});
+ expect(backend.commits()).toBe(0);
+});
+
+test.describe('Farmi calendar touch interaction',()=>{
+ test.use({hasTouch:true,isMobile:true,viewport:{width:390,height:844}});
+ test('Farmi dynamic calendar opens from a touch anywhere in a date field and picks a month',async({page})=>{
+  const backend=await setup(page,{fixture:empty});backend.release();await page.goto('/');
+  await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+  await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',true);
+  const date=page.locator('#standard-invoice-date');await date.fill('2026-12-25');await date.tap();
+  const calendar=page.locator('.farmi-calendar-popup:popover-open');await expect(calendar).toBeVisible();
+  await calendar.getByRole('button',{name:'Meses',exact:true}).tap();
+  await calendar.getByRole('button',{name:'Febrero',exact:true}).tap();
+  await calendar.getByRole('button',{name:'14/02/2026',exact:true}).tap();
+  await expect(calendar).toHaveCount(0);await expect(date).toHaveValue('2026-02-14');
+  expect(backend.commits()).toBe(0);
+ });
+});
+
+test('Farmi dynamic calendar stays inside a native registration dialog without saving the form',async({page})=>{
+ const backend=await setup(page);backend.release();await page.goto('/');
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Recursos Humanos',null,'Recursos Humanos',false);
+ await page.getByRole('button',{name:'Nuevo colaborador',exact:true}).click();
+ const dialog=page.locator('.hr-employee-modal');await expect(dialog).toBeVisible();
+ const hireDate=dialog.getByLabel('Fecha de ingreso',{exact:true});await hireDate.fill('2026-12-25');await hireDate.press('F4');
+ const calendar=page.locator('.farmi-calendar-popup:popover-open');await expect(calendar).toBeVisible();
+ await calendar.getByRole('button',{name:'26/12/2026',exact:true}).click();
+ await expect(hireDate).toHaveValue('2026-12-26');await expect(hireDate).toBeFocused();await expect(dialog).toBeVisible();
+ await dialog.getByRole('button',{name:'Cerrar',exact:true}).click();
+ expect(backend.commits()).toBe(0);
+});

@@ -29,3 +29,19 @@ export function calendarMonthAllowed(value:CalendarMonth,min:string,max:string){
  const first=calendarDateKey(value.year,value.month,1),last=calendarDateKey(value.year,value.month+1,0);
  return Boolean(first&&last&&(!calendarMonth(min)||last>=min)&&(!calendarMonth(max)||first<=max));
 }
+
+/** ISO date arithmetic in UTC keeps calendar navigation independent of timezone. */
+export function shiftCalendarDay(value:string,amount:number):string{
+ const month=calendarMonth(value);if(!month||!Number.isInteger(amount))return '';
+ return calendarDateKey(month.year,month.month,Number(value.slice(-2))+amount);
+}
+export function calendarDayInMonth(value:string,month:CalendarMonth):string{
+ if(!calendarMonth(value)||month.year<1||month.year>9999||month.month<0||month.month>11)return '';
+ const last=Number(calendarDateKey(month.year,month.month+1,0).slice(-2));
+ return calendarDateKey(month.year,month.month,Math.min(Number(value.slice(-2)),last));
+}
+export function calendarYearPage(year:number):number[]{
+ const start=Math.floor(Math.max(1,Math.min(9999,Math.trunc(year)))/10)*10;
+ const lo=Math.max(1,start),hi=Math.min(9999,start+9);
+ return Array.from({length:hi-lo+1},(_,i)=>lo+i);
+}
