@@ -1,5 +1,9 @@
 import {DashboardQuickActions,type NavigationCommand} from './NavigationSearch';
-import {useState} from 'react';
+import {useMemo,useState} from 'react';
+import {FarmiSelect} from './FarmiFields';
+import {FarmiButton} from './FarmiButton';
+import {DashboardMetric,DashboardTrend,DashboardPayments} from './DashboardVisuals';
+import {dashboardPeriod,buildDashboardSeries,groupDashboardSeries,type DashboardPeriodChoice} from '../services/dashboardPeriod';
 import {usePersonalPreferences} from './PersonalPreferences';
 import './Dashboard.css';
 import {dashboardWorkDays} from '../services/systemPreferences';
@@ -7,22 +11,15 @@ import {calculateBreakEven} from '../services/breakEven';
 import {SalesContinuityOverview} from './SalesContinuityOverview';
 import {SummaryIndicatorIcon} from './SummaryIndicatorIcon';
 import { businessDateKey, salesEvents, summarizeSales, inventoryValuation, taxAdjustmentWarnings } from '../services/reportingService';
-import { AlertTriangle, CalendarDays, DollarSign, CalendarClock, CalendarX, Package, ShoppingCart, TrendingUp, Wallet } from 'lucide-react';
-import type { Product, SaleRecord, Expense, InventoryLot, SaleAdjustmentRecord } from '../domain/types';
-import { localDateKey } from '../utils/dates';
+import { AlertTriangle, CalendarDays, DollarSign, CalendarClock, CalendarX, Package, ShoppingCart, TrendingUp, Wallet, Truck, ArrowUpRight, ArrowDownLeft, Plus, RotateCcw } from 'lucide-react';
+import type { Product, SaleRecord, Expense, InventoryLot, SaleAdjustmentRecord, PurchaseRecord } from '../domain/types';
 
 const money = (value: number) => new Intl.NumberFormat('es-HN', { style: 'currency', currency: 'HNL', maximumFractionDigits: 2 }).format(value);
-const calendarDays = (count: number, end = new Date()) => Array.from({ length: count }, (_, index) => {
-  const day = new Date(end.getFullYear(), end.getMonth(), end.getDate() - (count - index - 1));
-  return { key: localDateKey(day), label: day.toLocaleDateString('es-HN', { weekday: 'short' }).replace('.', '').slice(0, 3) };
-});
-
-export function Dashboard({ quickActions=[], historicalAccess=false, products, sales, saleAdjustments, expenses, monthlyGoal, fixedExpenses, estimatedMargin, configuredWorkDays, lots, fefoProductIds }: { quickActions?:NavigationCommand[]; historicalAccess?:boolean; products: Product[]; sales: SaleRecord[]; saleAdjustments: SaleAdjustmentRecord[]; expenses: Expense[]; monthlyGoal: number; fixedExpenses: number; estimatedMargin?:number; configuredWorkDays?:number; lots: InventoryLot[]; fefoProductIds: number[] }) {
+export function Dashboard({ quickActions=[], historicalAccess=false, products, sales, saleAdjustments, purchases, expenses, monthlyGoal, fixedExpenses, estimatedMargin, configuredWorkDays, lots, fefoProductIds }: { quickActions?:NavigationCommand[]; historicalAccess?:boolean; products: Product[]; sales: SaleRecord[]; saleAdjustments: SaleAdjustmentRecord[]; purchases?:PurchaseRecord[]; expenses: Expense[]; monthlyGoal: number; fixedExpenses: number; estimatedMargin?:number; configuredWorkDays?:number; lots: InventoryLot[]; fefoProductIds: number[] }) {
   const {dashboard:blocks,chartDays}=usePersonalPreferences();
   const now = new Date();
   const monthKey = businessDateKey(now).slice(0,7);
   const events=salesEvents(sales,saleAdjustments);
-  const monthSales = sales.filter(s => businessDateKey(s.date).slice(0,7)===monthKey);
   const monthExpenses = expenses.filter(e => businessDateKey(e.date).slice(0,7)===monthKey);
   const monthTotals=summarizeSales(events.filter(e=>businessDateKey(e.date).slice(0,7)===monthKey));
   const salesTotal=monthTotals.revenue;
@@ -36,6 +33,8 @@ export function Dashboard({ quickActions=[], historicalAccess=false, products, s
   const lowStock = products.filter(product => product.stock <= product.minStock);
   const todayKey = businessDateKey(now);
   const salesToday=summarizeSales(events.filter(e=>businessDateKey(e.date)===todayKey)).revenue;
+  const yesterdayKey=dashboardPeriod(todayKey,'1').previousTo;
+  const salesYesterday=summarizeSales(events.filter(e=>businessDateKey(e.date)===yesterdayKey)).revenue;
   const goal = monthlyGoal;
   const workDays = dashboardWorkDays(configuredWorkDays);
   const dailyGoal = goal / workDays;
@@ -45,22 +44,21 @@ export function Dashboard({ quickActions=[], historicalAccess=false, products, s
   const equilibriumLabel=(equilibrium.source==='actual'?'Margen real ':'Margen estimado ')+(equilibrium.margin*100).toLocaleString('es-HN',{maximumFractionDigits:2})+'%';
   const goalRemaining = Math.max(0, goal - salesTotal);
 
-  const days = calendarDays(chartDays, new Date(todayKey+'T12:00:00'));
-  const salesByDay = new Map<string, number>();
-  for (const sale of events) {
-    const key = businessDateKey(sale.date);
-    if (days.some(day => day.key === key)) salesByDay.set(key, (salesByDay.get(key) ?? 0) + sale.revenue);
-  }
-  const chartValues = days.map(day => salesByDay.get(day.key) ?? 0);
-  const peak = Math.max(0, ...chartValues);
-  const floor = Math.min(0, ...chartValues);
-  const range = peak - floor || 1;
-  const [selectedDay, setSelectedDay] = useState<string | null>(null);
-  const selectedIndex = days.findIndex(day => day.key === selectedDay);
-  const selected = selectedIndex < 0 ? days.length - 1 : selectedIndex;
+  const [periodChoice,setPeriodChoice]=useState<DashboardPeriodChoice|null>(null);
+  const [chartMode,setChartMode]=useState<'line'|'bars'>('line');
+  const [grouping,setGrouping]=useState<'day'|'week'>('day');
+  const [showAllRecent,setShowAllRecent]=useState(false);
+  const [recentPage,setRecentPage]=useState(0);
+  const choice=periodChoice??String(chartDays) as DashboardPeriodChoice;
+  const period=useMemo(()=>dashboardPeriod(todayKey,choice),[todayKey,choice]);
+  const dashboard=useMemo(()=>buildDashboardSeries(period,sales,saleAdjustments,purchases??[],expenses),[period,sales,saleAdjustments,purchases,expenses]);
+  const points=useMemo(()=>groupDashboardSeries(dashboard.days,grouping==='week'?7:1),[dashboard.days,grouping]);
   const formatDay = (key: string) => new Date(key+'T12:00:00').toLocaleDateString('es-HN', {day:'numeric', month:'long'});
-  const recentSales = [...sales].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 7);
-
+  const selected=dashboard.current,previous=dashboard.previous,hasPurchases=purchases!==undefined;
+  const maxRecentPage=Math.max(0,Math.ceil(dashboard.recent.length/20)-1);
+  const safePage=Math.min(recentPage,maxRecentPage);
+  const showRecent=showAllRecent?dashboard.recent.slice(safePage*20,(safePage+1)*20):dashboard.recent.slice(0,5);
+  const newSale=quickActions.find(a=>a.id==='ventas');
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const activeFefoIds = new Set(fefoProductIds);
   const activeLotsByProduct = new Map<number, InventoryLot[]>();
@@ -89,83 +87,25 @@ export function Dashboard({ quickActions=[], historicalAccess=false, products, s
     { title:'Stock bajo', count:lowStock.length, Icon:Package, tone:'warning' },
     { title:'Vencen en 120 días o menos', count:expiringSoon.length, Icon:CalendarClock, tone:'warning' },
   ];
-  return <div className="content dashboard-content">
-    <section hidden={!blocks.progress} className="dashboard-progress account-overview">
-      <div>
-        <span className="account-date"><CalendarDays size={15} aria-hidden="true"/> DIFARMÁS · {formatDay(todayKey)} de {todayKey.slice(0,4)}</span>
-        <h2>Resumen de esta cuenta</h2>
-      </div>
-      <div className="account-progress">
-        <div><h3>Avance de meta mensual</h3><strong>{goal > 0 ? progress.toFixed(1)+'%' : 'Sin meta'}</strong></div>
-        {goal > 0 && <div className="account-track" role="progressbar" aria-label="Avance de meta mensual" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
-          <div style={{width:progress+'%'}}/>
-        </div>}
-        {goal>0&&<small>{money(salesTotal)} de {money(goal)}</small>}
-      </div>
-    </section>
-
-    <DashboardQuickActions commands={quickActions}/>
+  return <div className="content dashboard-content modular-dashboard">
+    <div className="modular-dashboard-heading"><div><h2>Dashboard</h2><span>{period.from===period.to?formatDay(period.to):formatDay(period.from)+' – '+formatDay(period.to)} · {todayKey.slice(0,4)} · Comparación con el periodo anterior</span></div><div className="modular-dashboard-actions"><label className="dashboard-period-control"><CalendarDays size={17} aria-hidden="true"/><FarmiSelect aria-label="Periodo del Dashboard" value={choice} onChange={e=>{setPeriodChoice(e.target.value as DashboardPeriodChoice);setShowAllRecent(false);setRecentPage(0);}}><option value="1">Hoy</option><option value="7">Últimos 7 días</option><option value="14">Últimos 14 días</option><option value="30">Últimos 30 días</option><option value="month">Este mes</option><option value="60">Últimos 60 días</option></FarmiSelect></label>{newSale&&<FarmiButton variant="primary" type="button" onClick={newSale.onSelect}><Plus size={17} aria-hidden="true"/>Nueva venta</FarmiButton>}</div></div>
     {taxWarnings>0&&<p role="status" className="settings-notice">{taxWarnings} devolución(es) vinculadas a facturas con ISV requieren conciliación fiscal; el ajuste registrado no desglosa el impuesto.</p>}
     <section hidden={!blocks.indicators} className="grid metrics dashboard-kpis" aria-label="Indicadores principales">
-      <article className="card metric">
-        <div className="metric-top"><span>Ventas netas del día</span><ShoppingCart size={19} aria-hidden="true" /></div>
-        <strong>{money(salesToday)}</strong>
-        <small>{sales.filter(sale => businessDateKey(sale.date) === todayKey).length} operaciones hoy</small>
-      </article>
-      <article className="card metric">
-        <div className="metric-top"><span>Ventas netas del mes</span><TrendingUp size={19} aria-hidden="true" /></div>
-        <strong>{money(salesTotal)}</strong>
-        <small>{monthSales.length} operaciones este mes</small>
-      </article>
-      <article className="card metric">
-        <div className="metric-top"><span>Utilidad bruta</span><DollarSign size={19} aria-hidden="true" /></div>
-        <strong>{money(grossProfit)}</strong>
-        <small>Margen bruto {monthTotals.margin===null?'No disponible':(monthTotals.margin*100).toFixed(1)+'%'}</small>
-      </article>
-      <article className="card metric">
-        <div className="metric-top"><span>Resultado neto</span><Wallet size={19} aria-hidden="true" /></div>
-        <strong className={netResult < 0 ? "loss" : undefined}>{money(netResult)}</strong>
-        <small>Después de gastos del mes</small>
-      </article>
+      <DashboardMetric title="Ventas netas" icon={ShoppingCart} value={selected.revenue} previous={previous.revenue} series={dashboard.days.map(d=>d.revenue)} note={`${selected.saleCount} ventas · sin ISV`} tone="sale"/>
+      {hasPurchases?<DashboardMetric title="Compras recibidas" icon={Truck} value={selected.purchases} previous={previous.purchases} series={dashboard.days.map(d=>d.purchases)} note={`${selected.purchaseCount} compras en el periodo`} tone="buy"/>:<DashboardMetric title="Ventas netas del día" icon={TrendingUp} value={salesToday} previous={salesYesterday} series={dashboard.days.map(d=>d.revenue)} note="Ventas de hoy · sin ISV" tone="buy"/>}
+      <DashboardMetric title="Utilidad bruta" icon={TrendingUp} value={selected.profit} previous={previous.profit} series={dashboard.days.map(d=>d.profit)} note={`Margen bruto ${selected.margin===null?'No disponible':(selected.margin*100).toFixed(1)+'%'}`} tone="profit"/>
+      <DashboardMetric title="Resultado neto" icon={Wallet} value={selected.net} previous={previous.net} series={dashboard.days.map(d=>d.net)} note="Después de gastos del periodo" tone="net"/>
     </section>
-
-    <section hidden={!blocks.trend&&!blocks.stock} className={"dashboard-grid"+(blocks.trend&&blocks.stock?"":" personal-dashboard-single")}>
-      <article hidden={!blocks.trend} className="card weekly-sales">
-        <div className="weekly-heading">
-          <div><h3>Tendencia diaria de ventas</h3><span>Ventas netas de los últimos {chartDays} días</span></div>
-          <div className="weekly-amount" aria-live="polite">
-            <span>{formatDay(days[selected].key)}</span>
-            <strong className={chartValues[selected]<0 ? 'loss' : undefined}>{money(chartValues[selected])}</strong>
-          </div>
-        </div>
-        <div className="weekly-plot" style={{gridTemplateColumns:'repeat('+chartDays+',minmax(0,1fr))'}} role="group" aria-label="Consultar ventas por día">
-          <div className="weekly-baseline" style={{bottom:Math.abs(floor)/range*100+'%'}}/>
-          {days.map(({key, label}, index) => {
-            const value = chartValues[index];
-            const positive = value >= 0;
-            return <button type="button" key={key} aria-pressed={index===selected} title={formatDay(key)+': '+money(value)}
-              aria-label={formatDay(key)+': '+money(value)} onClick={()=>setSelectedDay(key)}>
-              <span className={positive ? 'weekly-bar' : 'weekly-bar negative'} style={{
-                bottom:(Math.min(value,0)-floor)/range*100+'%',height:Math.abs(value)/range*100+'%'
-              }}/>
-              <span className="weekly-day">{index===days.length-1?'Hoy':chartDays===14?key.slice(8):label}</span>
-            </button>;
-          })}
-          {peak===floor&&<span className="weekly-empty">Sin ventas netas en los últimos {chartDays} días</span>}
-        </div>
-      </article>
-      <article hidden={!blocks.stock} className="card stock-overview">
-        <div className="card-title"><h3>Alertas operativas</h3><AlertTriangle size={18} aria-hidden="true"/></div>
-        {alerts.map(({title,count,Icon,tone})=>
-          <div key={title} className="alert stock-line" data-tone={count ? tone : 'neutral'}>
-            <Icon size={16} aria-hidden="true"/><strong>{title}</strong><span>{count}</span>
-          </div>
-        )}
-        <div className="stock-value"><span>Inventario al costo · {products.length} {products.length===1 ? 'producto' : 'productos'}</span><strong>{money(inventoryValue)}</strong></div>
-        {unreconciled>0&&<small>Subtotal verificado. Se excluyen {unreconciled} producto(s) con lotes sin conciliar.</small>}
-      </article>
+    <section hidden={!blocks.trend} className="dashboard-grid modular-dashboard-charts">
+      <DashboardTrend points={points} showPurchases={hasPurchases} mode={chartMode} onMode={setChartMode} grouping={grouping} onGrouping={setGrouping}/>
+      <DashboardPayments sales={dashboard.selectedSales}/>
     </section>
-
+    <section hidden={!blocks.recent} className="card dashboard-movements"><div className="card-title"><h3>Movimientos recientes</h3>{dashboard.recent.length>5&&<button className="dashboard-text-link" type="button" onClick={()=>{setRecentPage(0);setShowAllRecent(v=>!v);}}>{showAllRecent?'Ver menos':'Ver todos'}</button>}</div>
+      {showRecent.length===0?<div className="cart-empty">Sin movimientos registrados en el periodo.</div>:<div className="dashboard-movement-wrap"><table className="farmi-table farmi-table--list dashboard-movement-table" data-farmi-list="true" aria-label="Movimientos recientes"><thead><tr><th>Movimiento</th><th>Cliente / Proveedor</th><th>Fecha</th><th>Método de pago</th><th>Importe</th><th>Utilidad</th></tr></thead><tbody>{showRecent.map(m=>{const Icon=m.kind==='Compra'?ArrowDownLeft:m.kind==='Venta'?ArrowUpRight:RotateCcw;return <tr key={m.id}><td><div className="dashboard-movement-type" data-movement={m.kind==='Compra'?'buy':m.kind==='Venta'?'sale':'adjustment'}><span className="dashboard-movement-icon"><Icon size={17} aria-hidden="true"/></span><div><strong>{m.kind}</strong><small>{m.document}{m.detail?' · '+m.detail:''}</small></div></div></td><td data-label="Cliente / Proveedor">{m.party}</td><td data-label="Fecha"><time dateTime={m.date}>{new Date(businessDateKey(m.date)+'T12:00:00').toLocaleDateString('es-HN',{day:'2-digit',month:'short',year:'numeric'})}</time></td><td data-label="Método de pago">{m.method}</td><td data-label="Importe"><strong className={m.amount<0?'loss':undefined}>{money(m.amount)}</strong></td><td data-label="Utilidad">{m.profit===undefined?'—':money(m.profit)}</td></tr>})}</tbody></table></div>}
+      {showAllRecent&&maxRecentPage>0&&<div className="dashboard-recent-pager"><FarmiButton type="button" disabled={safePage===0} onClick={()=>setRecentPage(safePage-1)}>Anterior</FarmiButton><span>{safePage+1} de {maxRecentPage+1}</span><FarmiButton type="button" disabled={safePage>=maxRecentPage} onClick={()=>setRecentPage(safePage+1)}>Siguiente</FarmiButton></div>}
+    </section>
+    <section hidden={!blocks.progress} className="dashboard-progress account-overview"><div><span className="account-date"><CalendarDays size={15} aria-hidden="true"/> DIFARMÁS · {formatDay(todayKey)} de {todayKey.slice(0,4)}</span><h2>Resumen de esta cuenta</h2><small>Ventas netas del día: {money(salesToday)} · Ventas netas del mes: {money(salesTotal)}</small></div><div className="account-progress"><div><h3>Avance de meta mensual</h3><strong>{goal>0?progress.toFixed(1)+'%':'Sin meta'}</strong></div>{goal>0&&<div className="account-track" role="progressbar" aria-label="Avance de meta mensual" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><div style={{width:progress+'%'}}/></div>}{goal>0&&<small>{money(salesTotal)} de {money(goal)}</small>}</div></section>
+    <DashboardQuickActions commands={quickActions}/>
     <section hidden={!blocks.goals} className="dashboard-goals" aria-label="Metas y punto de equilibrio">
       <div className="grid metrics">
         <article className="card metric"><SummaryIndicatorIcon label="Meta mensual"/><span>Meta mensual</span><strong>{money(goal)}</strong><small>{goal>0 ? 'Faltan '+money(goalRemaining) : 'Sin meta configurada'}</small></article>
@@ -175,19 +115,12 @@ export function Dashboard({ quickActions=[], historicalAccess=false, products, s
       </div>
     </section>
 
-    <section hidden={!blocks.recent&&!blocks.finance} className={"dashboard-grid"+(blocks.recent&&blocks.finance?"":" personal-dashboard-single")}>
-      <article hidden={!blocks.recent} className="card">
-        <div className="card-title"><h3>Últimas ventas</h3><ShoppingCart size={18} aria-hidden="true"/></div>
-        {recentSales.length === 0
-          ? <div className="cart-empty">Aún no hay ventas registradas.</div>
-          : <div className="recent-operations">
-            <div><span>Fecha y tipo</span><span>Venta</span><span>Utilidad</span></div>
-            {recentSales.map(sale => <div key={sale.id}>
-              <span><time dateTime={sale.date}>{new Date(sale.date).toLocaleString('es-HN',{timeZone:'America/Tegucigalpa',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}</time> · {sale.type}</span>
-              <strong>{money(sale.total)}</strong>
-              <strong className={sale.profit<0 ? 'loss' : undefined}>{money(sale.profit)}</strong>
-            </div>)}
-          </div>}
+    <section hidden={!blocks.stock&&!blocks.finance} className={"dashboard-grid"+(blocks.stock&&blocks.finance?"":" personal-dashboard-single")}>
+      <article hidden={!blocks.stock} className="card stock-overview">
+        <div className="card-title"><h3>Alertas operativas</h3><AlertTriangle size={18} aria-hidden="true"/></div>
+        {alerts.map(({title,count,Icon,tone})=><div key={title} className="alert stock-line" data-tone={count ? tone : 'neutral'}><Icon size={16} aria-hidden="true"/><strong>{title}</strong><span>{count}</span></div>)}
+        <div className="stock-value"><span>Inventario al costo · {products.length} {products.length===1 ? 'producto' : 'productos'}</span><strong>{money(inventoryValue)}</strong></div>
+        {unreconciled>0&&<small>Subtotal verificado. Se excluyen {unreconciled} producto(s) con lotes sin conciliar.</small>}
       </article>
       <article hidden={!blocks.finance} className="card">
         <div className="card-title"><div><h3>Resumen financiero del mes</h3><p data-farmi-description="">Movimientos registrados en el mes actual</p></div><DollarSign size={19} aria-hidden="true" /></div>

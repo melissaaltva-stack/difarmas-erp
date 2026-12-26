@@ -5198,6 +5198,7 @@ test('Weekly dashboard keeps returns below zero and shows the chosen day without
   saleAdjustments:[{id:22,saleId:12,date,invoiceNumber:'F-12',type:'Devolución parcial',reason:'Prueba',items:[],amount:23,netAmount:20,paymentMethod:'Efectivo'}]};
  const backend=await setup(page,{fixture});backend.release();
  await page.goto('/');
+ await page.getByRole('combobox',{name:'Tipo de gráfico'}).selectOption('bars');
  const plot=page.getByRole('group',{name:'Consultar ventas por día'});
  const days=plot.getByRole('button');
  await expect(days).toHaveCount(7);
@@ -7575,3 +7576,28 @@ for(const mode of [{name:'lateral claro',layout:'sidebar',width:1440,palette:'pe
   expect(backend.commits()).toBe(0);
  });
 }
+
+
+test('Farmi Modular Dashboard period, trend, issued payment amounts and recent movements use real records without writes',async({page},testInfo)=>{
+ const today=new Date().toISOString();const yesterday=new Date(Date.now()-86400000).toISOString();const older=new Date(Date.now()-8*86400000).toISOString();
+ const fixture={...empty,sales:[{id:91,invoiceNumber:'DASH-SALE1',date:today,total:115,taxTotal:15,cost:50,profit:50,payment:'Mixto',payments:[{method:'Efectivo',kind:'cash',amount:55,received:60},{method:'Transferencia',kind:'other',amount:60,received:60}],type:'minorista',customer:'Cliente prueba'},{id:92,invoiceNumber:'DASH-SALE2',date:yesterday,total:50,cost:25,profit:25,payment:'Crédito',type:'minorista'},{id:93,date:older,total:80,cost:40,profit:40,payment:'Efectivo',type:'minorista'}],purchases:[{id:51,invoiceNumber:'DASH-COMPRA1',supplier:'Proveedor prueba',date:today,total:40,paymentMethod:'Transferencia'}],expenses:[{id:1,date:today,description:'Prueba',amount:10,category:'Otro'}]};
+ const backend=await setup(page,{fixture});backend.release();await page.setViewportSize({width:1440,height:900});await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const panel=page.locator('.modular-dashboard');const metrics=panel.locator('.dashboard-kpis > .metric');await expect(metrics).toHaveCount(4);await expect(metrics.nth(0).locator('strong')).toContainText('150.00');await expect(metrics.nth(1).locator('strong')).toContainText('40.00');await expect(metrics.nth(2).locator('strong')).toContainText('75.00');await expect(metrics.nth(3).locator('strong')).toContainText('65.00');
+ await expect(panel.locator('.dashboard-line-svg')).toBeVisible();await expect(panel.getByRole('region',{name:'Métodos de pago'})).toBeVisible();await expect(panel.getByRole('button',{name:/Efectivo:.*55.00/})).toBeVisible();await expect(panel.getByRole('button',{name:/Transferencia:.*60.00/})).toBeVisible();await expect(panel.getByRole('button',{name:/Crédito:.*50.00/})).toBeVisible();
+ await panel.getByRole('button',{name:/Transferencia:.*60.00/}).click();await expect(panel.locator('.dashboard-ring-label strong')).toContainText('60.00');
+ await expect(panel.getByRole('table',{name:'Movimientos recientes'})).toContainText('DASH-COMPRA1');await expect(panel.getByRole('table',{name:'Movimientos recientes'})).toContainText('DASH-SALE1');
+ await panel.getByRole('combobox',{name:'Periodo del Dashboard'}).selectOption('30');await expect(metrics.nth(0).locator('strong')).toContainText('230.00');await panel.getByRole('combobox',{name:'Agrupar gráfico'}).selectOption('week');await expect(panel.getByRole('group',{name:'Consultar ventas por día'}).getByRole('button')).toHaveCount(5);
+ await panel.getByRole('combobox',{name:'Periodo del Dashboard'}).selectOption('1');await expect(metrics.nth(0).locator('strong')).toContainText('100.00');await expect(metrics.nth(3).locator('strong')).toContainText('40.00');await expect(panel.getByRole('table',{name:'Movimientos recientes'})).not.toContainText('DASH-SALE2');
+ await panel.getByRole('combobox',{name:'Periodo del Dashboard'}).selectOption('7');await panel.getByRole('combobox',{name:'Agrupar gráfico'}).selectOption('day');
+ for(const width of [1440,1024,768,390,320]){await page.setViewportSize({width,height:900});await expect(panel).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+4);if(process.env.FARMI_VISUAL_EVIDENCE==='true'&&[1440,390].includes(width))await page.screenshot({path:testInfo.outputPath(`dashboard-${width}.png`),fullPage:true,animations:'disabled'});}
+ await page.setViewportSize({width:1440,height:900});await page.getByRole('switch',{name:'Activar modo nocturno'}).click();await expect(page.locator('.app')).toHaveAttribute('data-farmi-palette','professional');
+ const dark=await auditDesignAccessibility(page,'Dashboard Modular oscuro');expect(dark.lowContrast).toEqual([]);
+ if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('dashboard-dark.png'),fullPage:true,animations:'disabled'});
+ expect(backend.commits()).toBe(0);
+});
+
+test('Farmi Modular Dashboard respects purchase permissions on cards, chart and movements',async({page})=>{
+ const fixture={...empty,purchases:[{id:78,date:new Date().toISOString(),supplier:'Proveedor restringido',invoiceNumber:'NO-LEAK-PURCHASE',total:999,paymentMethod:'Efectivo'}]};
+ const backend=await setup(page,{fixture,readOnly:true});backend.release();await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const panel=page.locator('.modular-dashboard');await expect(panel.getByText('Compras recibidas',{exact:true})).toHaveCount(0);await expect(panel.getByRole('heading',{name:'Evolución de ventas',exact:true})).toBeVisible();await expect(panel.getByText('NO-LEAK-PURCHASE',{exact:true})).toHaveCount(0);await expect(panel.getByText('Ventas netas del día',{exact:true})).toHaveCount(1);expect(backend.commits()).toBe(0);
+});
