@@ -1,26 +1,10 @@
-/* Monochromatic module identity: all shades are derived from the one active
-   Farmi accent, never from a new hue. No transaction/print/status colors change.
-   Meaningful labels and icons remain the primary identifiers. */
+/* All navigation modules use the same monochromatic highlight within the
+   chosen Farmi theme. No permanent module-specific colors or motion. */
 @media screen {
- #root .app[data-farmi-palette] [data-module-tone]{
-  --module-strength:18%;
-  --module-sidebar-badge:color-mix(in srgb,var(--farmi-skin-accent) var(--module-strength),var(--farmi-pro-nav));
-  --module-surface-badge:color-mix(in srgb,var(--farmi-skin-accent) var(--module-strength),var(--farmi-ui-paper));
-  --module-group-bg:color-mix(in srgb,var(--module-sidebar-badge) 48%,var(--farmi-pro-nav));
-  --module-ink:var(--farmi-ui-secondary-ink);
+ #root .app[data-farmi-palette]{
+  --module-hover-bg:var(--farmi-pro-nav-hover);
+  --module-hover-ink:var(--farmi-skin-nav-selected);
  }
- #root .app[data-farmi-palette] [data-module-tone="system"]{--module-strength:7%;}
- #root .app[data-farmi-palette] [data-module-tone="overview"]{--module-strength:12%;}
- #root .app[data-farmi-palette] [data-module-tone="notices"]{--module-strength:16%;}
- #root .app[data-farmi-palette] [data-module-tone="customers"]{--module-strength:21%;}
- #root .app[data-farmi-palette] [data-module-tone="analytics"]{--module-strength:25%;}
- #root .app[data-farmi-palette] [data-module-tone="documents"]{--module-strength:29%;}
- #root .app[data-farmi-palette] [data-module-tone="channels"]{--module-strength:33%;}
- #root .app[data-farmi-palette] [data-module-tone="pos"]{--module-strength:37%;}
- #root .app[data-farmi-palette] [data-module-tone="assistance"]{--module-strength:41%;}
- #root .app[data-farmi-palette] [data-module-tone="inventory"]{--module-strength:45%;}
- #root .app[data-farmi-palette] [data-module-tone="finance"]{--module-strength:49%;}
- #root .app[data-farmi-palette] [data-module-tone="purchases"]{--module-strength:53%;}
  /* Uniform resting state. The selected module stays identifiable by its
     existing bold label and a neutral rail, not by a permanent color fill. */
  #root .app.app[data-farmi-palette] .sidebar :is(.nav[data-module-tone],.nav-group[data-module-tone]>.nav,.nav-group[data-module-tone] .nav-submenu button){
@@ -76,17 +60,23 @@
   box-shadow:inset 0 -3px var(--farmi-skin-nav-muted)!important;
  }
 }
-/* On mouse/trackpad only, use a different strength of the same Farmi color.
-   No geometry, scale, font size, borders or motion changes on hover. */
+/* One and the same hover color for all modules, including submodules and tabs.
+   Nothing changes in size, shape or position. */
 @media screen and (hover:hover) and (pointer:fine){
  #root .app.app[data-farmi-palette] .sidebar :is(.nav[data-module-tone],.nav-group[data-module-tone]>.nav,.nav-group[data-module-tone] .nav-submenu button):hover{
-  background:var(--module-group-bg)!important;color:var(--module-ink)!important;
+  background:var(--module-hover-bg)!important;color:var(--module-hover-ink)!important;
  }
  #root .app.app[data-farmi-palette] .farmi-workspace-tab[data-module-tone]:hover{
-  background:color-mix(in srgb,var(--module-surface-badge) 48%,var(--farmi-ui-paper))!important;
+  background:var(--module-hover-bg)!important;
+ }
+ #root .app.app[data-farmi-palette] .farmi-workspace-tab[data-module-tone]:hover .farmi-workspace-select{
+  color:var(--module-hover-ink)!important;
+ }
+ #root .app.app[data-farmi-palette] :is(.farmi-quick-actions,.farmi-nav-search-results) button[data-module-tone]:hover{
+  background:var(--module-hover-bg)!important;color:var(--module-hover-ink)!important;
  }
  #root .app.app[data-farmi-palette] :is(.farmi-quick-actions,.farmi-nav-search-results) button[data-module-tone]:hover .farmi-command-icon{
-  background:var(--module-surface-badge)!important;color:var(--module-ink)!important;
+  background:var(--module-hover-bg)!important;color:var(--module-hover-ink)!important;
  }
 }
 @media screen {
