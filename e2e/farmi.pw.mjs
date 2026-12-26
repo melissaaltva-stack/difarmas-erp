@@ -7175,6 +7175,11 @@ test('Modular-inspired Farmi visual language preserves the three approved palett
  await expect(app).toHaveAttribute('data-farmi-palette','petroleum');
  await page.getByRole('button',{name:'Dashboard',exact:true}).click();
  await expect(app.locator('.topbar-title h1')).toHaveCSS('font-family',/DM Sans/);
+ // The refreshed workspace must never restyle the original Farmi brand.
+ await expect(app.locator('.brand-wordmark')).toHaveCSS('font-family',/^Inter, system-ui/);
+ await expect(app.locator('.brand-wordmark')).toHaveCSS('letter-spacing','-1.6px');
+ await expect(app.locator('.brand-caption')).toHaveCSS('font-family',/^Inter, system-ui/);
+ await expect(app.locator('.brand-wordmark')).toHaveCSS('font-synthesis','none');
  await expect(app.locator('.dashboard-kpis .metric').first()).toHaveCSS('border-top-left-radius','14px');
  await expect(app.locator('.sidebar')).toHaveCSS('background-color','rgb(16, 47, 42)');
  await expect(app.locator('.sidebar .nav.active')).toHaveCSS('border-top-left-radius','10px');
