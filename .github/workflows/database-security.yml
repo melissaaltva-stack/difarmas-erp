@@ -44,6 +44,7 @@ jobs:
               {
                 echo 'begin;'
                 cat supabase/operations/testing_unified_invoice_sequence.sql supabase/tests/testing_unified_invoice_sequence.sql supabase/operations/testing_pos_isv.sql supabase/tests/testing_pos_isv.sql supabase/tests/testing_pos_isv_rpc.sql
+                cat supabase/operations/testing_customer_price_levels.sql supabase/tests/testing_customer_price_levels.sql supabase/tests/testing_pos_isv.sql supabase/tests/testing_customer_price_levels_rpc.sql
                 echo 'rollback;'
               } | docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 -d postgres -f -
               bash supabase/tests/concurrent_operations.sh "${{ job.services.postgres.id }}" unified

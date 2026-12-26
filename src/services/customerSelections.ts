@@ -19,6 +19,32 @@ export function catalogPriceLevels(products:Product[]):string[]{
 export function additionalCatalogPrice(product:Product,level:string):number|null {
  if(builtInPriceLevels.includes(level))return null;
  const matches=(product.additionalPrices??[]).filter(option=>normalizePriceLevel(option.name)===normalizePriceLevel(level));
- if(matches.length!==1||!Number.isFinite(matches[0].price)||matches[0].price<=0)return null;
+ if(matches.length!==1||!Number.isFinite(matches[0].price)||matches[0].price<=0||((matches[0].units??1)!==1)|| (matches[0].taxRate!==undefined&&matches[0].taxRate!==(product.taxEnabled?product.taxRate??15:0)))return null;
  return matches[0].price;
+}
+
+/** Enable in Testing only after the matching server validator is installed and checked. */
+export const additionalPricingEnabled=()=>import.meta.env.VITE_FARMI_ADDITIONAL_PRICING==='1';
+export function catalogPriceForLevel(product:Product,level:string,units=1,unitName?:string,allowAdditional=additionalPricingEnabled()):number|null{
+ if(!Number.isInteger(units)||units<1)return null;
+ const presentation=units===1?undefined:(product.unitPresentations??[]).filter(option=>option.name===unitName&&option.unitsPerPresentation===units);
+ if(units>1&&(!product.unitInventoryEnabled||presentation?.length!==1))return null;
+ let price:number|null;
+ if(level===RETAIL_LEVEL||level===WHOLESALE_LEVEL){
+  const base=level===WHOLESALE_LEVEL?product.wholesale:product.retail;
+  const configured=level===WHOLESALE_LEVEL?presentation?.[0].wholesalePrice:presentation?.[0].retailPrice;
+  price=units===1?base:configured??null;
+ }else{
+  if(!allowAdditional)return null;
+  const unit=additionalCatalogPrice(product,level);
+  price=unit===null?null:unit*units;
+ }
+ return price!==null&&Number.isFinite(price)&&price>0?price:null;
+}
+export const isAdditionalPriceLevel=(level:string)=>!builtInPriceLevels.includes(level);
+
+export function customerPriceLevelMatches(customer:Pick<import('../domain/types').Customer,'priceList'>|undefined|null,level:string):boolean{
+ if(customer?.priceList)return normalizePriceLevel(customer.priceList)===normalizePriceLevel(level);
+ // Without a client assigned to an extra level, it cannot remain active by accident.
+ return !isAdditionalPriceLevel(level);
 }

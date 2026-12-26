@@ -1,3 +1,4 @@
+import {catalogPriceForLevel,isAdditionalPriceLevel,normalizePriceLevel} from './customerSelections';
 import type {CartItem,OrderRecord,Product} from '../domain/types';
 
 const norm=(s?:string)=>String(s??'').trim().toLocaleLowerCase('es-HN');
@@ -14,6 +15,9 @@ export function prepareOrderBatch(selected:readonly OrderRecord[],products:reado
  const orders=[...selected].sort((a,b)=>a.id-b.id);
  const first=orders[0],identity=orderCustomerIdentity(first.customer,first.customerRtn);
  if(orders.some(o=>orderCustomerIdentity(o.customer,o.customerRtn)!==identity))return fail('Selecciona pedidos del mismo cliente y RTN.');
+ const declaredLevels=orders.map(order=>order.printDetails?.priceList??'');
+ const additionalLevel=declaredLevels.find(level=>level&&isAdditionalPriceLevel(level));
+ if(additionalLevel&&declaredLevels.some(level=>!level||normalizePriceLevel(level)!==normalizePriceLevel(additionalLevel)))return fail('Los pedidos tienen niveles de precio diferentes. Factúralos por separado.');
  const catalog=new Map(products.map(p=>[p.id,p]));
  type Group={item:CartItem;product:Product;qty:number;mult:number;unit:string;netPrice:number;tax:number;retail:number;wholesale:number};
  const groups=new Map<number,Group>();
@@ -40,13 +44,14 @@ export function prepareOrderBatch(selected:readonly OrderRecord[],products:reado
  const valid=(g:Group,p:number)=>Number.isFinite(p)&&p>0&&g.netPrice<=p+0.000001;
  const list=[...groups.values()];
  const wholesale=list.every(g=>valid(g,g.wholesale))&&list.every(g=>close(g.netPrice,g.wholesale));
- if(!list.every(g=>valid(g,wholesale?g.wholesale:g.retail)))return fail('Algún precio acordado supera el precio vigente de la lista. Revisa las condiciones antes de facturar.');
+ const selectedPrice=(g:Group)=>additionalLevel?catalogPriceForLevel(g.product,additionalLevel,g.mult,g.unit)??NaN:wholesale?g.wholesale:g.retail;
+ if(!list.every(g=>valid(g,selectedPrice(g))))return fail('Algún precio acordado supera el precio vigente de la lista. Revisa las condiciones antes de facturar.');
  const cart:CartItem[]=[],adjustments:Record<number,BatchLineAdjustment>={};
  for(const g of list){
-  const price=wholesale?g.wholesale:g.retail,discountPercent=Math.max(0,Math.min(100,(1-g.netPrice/price)*100));
+  const price=selectedPrice(g),discountPercent=Math.max(0,Math.min(100,(1-g.netPrice/price)*100));
   const {originalUnitPrice,effectiveDiscountPercent,...clean}=g.item;
   cart.push({...clean,...g.product,qty:g.qty,price,cost:g.product.cost*g.mult,baseUnitsPerSale:g.mult,saleUnit:g.unit,priceIncludesTax:false,promotionApplied:false,cartLineId:'batch:'+g.product.id});
   adjustments[g.product.id]={unit:g.unit,taxPercent:g.tax,discountPercent};
  }
- return {ok:true,batch:{ids:orders.map(o=>o.id),numbers:orders.map(o=>o.number),customer:first.customer??'',rtn:first.customerRtn??'',cart,adjustments,priceList:wholesale?'Precio de venta mayoreo':'Precio de venta 1',total:orders.reduce((sum,o)=>sum+o.total,0)}};
+ return {ok:true,batch:{ids:orders.map(o=>o.id),numbers:orders.map(o=>o.number),customer:first.customer??'',rtn:first.customerRtn??'',cart,adjustments,priceList:additionalLevel??(wholesale?'Precio de venta mayoreo':'Precio de venta 1'),total:orders.reduce((sum,o)=>sum+o.total,0)}};
 }

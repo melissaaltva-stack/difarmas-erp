@@ -19,3 +19,27 @@ describe('customer directory selections',()=>{
   expect(localSellerChoices(users)).toEqual([{id:'a',name:'Ana'},{id:'b',name:'Ana'}]);
  });
 });
+
+import {catalogPriceForLevel,RETAIL_LEVEL} from './customerSelections';
+describe('configured sales levels',()=>{
+ it('uses the catalog price only while additional level capability is enabled',()=>{
+  const p={...product('Especial',25),retail:20,wholesale:15};
+  expect(catalogPriceForLevel(p,'Especial',1,undefined,false)).toBeNull();
+  expect(catalogPriceForLevel(p,'Especial',1,undefined,true)).toBe(25);
+  expect(catalogPriceForLevel(p,RETAIL_LEVEL,1,undefined,false)).toBe(20);
+ });
+ it('requires an existing exact presentation and rejects missing and ambiguous levels',()=>{
+  const p={...product('Especial',25),retail:20,unitInventoryEnabled:true,unitPresentations:[{id:'box',name:'Caja',unitsPerPresentation:3,retailPrice:59,wholesalePrice:42}]};
+  expect(catalogPriceForLevel(p,'Especial',3,'Caja',true)).toBe(75);
+  expect(catalogPriceForLevel(p,'Especial',2,'Caja',true)).toBeNull();
+  expect(catalogPriceForLevel(p,'Otra',1,undefined,true)).toBeNull();
+  expect(catalogPriceForLevel({...p,additionalPrices:[...p.additionalPrices!,{id:'dup',name:' especial ',price:24,marginPercent:0}]},'Especial',1,undefined,true)).toBeNull();
+ });
+});
+import {customerPriceLevelMatches} from './customerSelections';
+it('rejects a stale special price when client changes or becomes unregistered',()=>{
+ expect(customerPriceLevelMatches({priceList:'Especial'},' especial ')).toBe(true);
+ expect(customerPriceLevelMatches({priceList:'Mayorista'},'Especial')).toBe(false);
+ expect(customerPriceLevelMatches(undefined,'Especial')).toBe(false);
+ expect(customerPriceLevelMatches(undefined,RETAIL_LEVEL)).toBe(true);
+});

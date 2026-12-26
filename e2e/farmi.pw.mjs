@@ -1162,7 +1162,8 @@ async function expectSharedPageLayout(page,title){
    return {left:box.left-main.left,right:main.right-box.right,padding:getComputedStyle(node).paddingInline};
   })};
  });
- const gutter=(await page.evaluate(()=>innerWidth))<=760?10:16;
+ // The restored original design uses the 12px shared tablet/mobile gutter.
+ const gutter=(await page.evaluate(()=>innerWidth))<=1024?12:16;
  expect(layout.gutter,title+' shared page gutter').toBe(gutter);
  expect(layout.pages.length,title+' page content').toBeGreaterThan(0);
  for(const bounds of layout.pages){
@@ -1195,9 +1196,10 @@ async function expectVisualControlContract(page,title){
   const root=document.querySelector('.farmi-page');
   if(!panel||!root)return {checked:0,issues:[]};
   const probe=document.createElement('div');
-  probe.style.cssText='height:var(--farmi-page-control-height);font-size:var(--farmi-ui-font);border-radius:var(--farmi-control-radius);background:var(--farmi-ui-field)';
+  // Entry fields intentionally use 16px on mobile to prevent automatic focus zoom.
+  probe.style.cssText='height:var(--farmi-page-control-height);font-size:var(--farmi-entry-font,var(--farmi-ui-font));border-radius:var(--farmi-control-radius);background:var(--farmi-ui-field)';
   root.append(probe);
-  const style=getComputedStyle(probe),expected={height:parseFloat(style.height),font:style.fontSize,radius:style.borderTopLeftRadius,bg:style.backgroundColor};probe.remove();
+  const style=getComputedStyle(probe),expected={height:parseFloat(style.height),font:innerWidth<=760?'16px':style.fontSize,radius:style.borderTopLeftRadius,bg:style.backgroundColor};probe.remove();
   const issues=[];let checked=0;
   const visible=n=>n.getBoundingClientRect().width>0&&n.getBoundingClientRect().height>0&&getComputedStyle(n).visibility!=='hidden';
   for(const wrapper of panel.querySelectorAll('.farmi-operational-search')){
@@ -5386,7 +5388,11 @@ test('Farmi directory UX: shared search, keyboard, supplier form and draft safet
  await search.fill('nunez maria');await expect(customers.locator('.directory-search-toolbar .count')).toHaveText('1 de 2 clientes');
  await search.fill(customer.documentNumber);await expect(customers.getByText(customer.name,{exact:true})).toBeVisible();
  await search.press('Escape');await expect(search).toHaveValue('');
- await customers.getByRole('combobox',{name:'Filtrar clientes por estado'}).selectOption('Inactivo');
+ const stateFilter=customers.getByRole('combobox',{name:'Filtrar clientes por estado'});
+ const stateCaption=await customers.locator('.farmi-default-filter-label').filter({hasText:/^Estado$/}).boundingBox();
+ expect(stateCaption).not.toBeNull();await page.mouse.click(stateCaption.x+stateCaption.width/2,stateCaption.y+stateCaption.height/2);
+ await expect(stateFilter).not.toBeFocused();await expect(stateFilter).toHaveValue('Todos');
+ await stateFilter.selectOption('Inactivo');
  await search.fill('maria');await expect(customers.getByText('No se encontraron clientes')).toBeVisible();
  await customers.getByRole('button',{name:'Limpiar filtros',exact:true}).click();await expect(search).toHaveValue('');
  await expect(customers.locator('.directory-search-toolbar .count')).toHaveText('2 de 2 clientes');
@@ -5403,9 +5409,13 @@ test('Farmi directory UX: shared search, keyboard, supplier form and draft safet
  const vendorSearch=suppliers.getByRole('textbox',{name:'Buscar proveedores',exact:true});
  await page.keyboard.press('F2');await expect(vendorSearch).toBeFocused();
  await vendorSearch.fill('jose nunez');await expect(suppliers.locator('.directory-search-toolbar .count')).toHaveText('1 de 2 proveedores');
- const vendorRow=suppliers.getByRole('row',{name:'Ver información de '+supplier.name,exact:true});
+ const vendorRow=suppliers.getByRole('row',{name:'Ver información de '+supplier.name+'. Doble clic para editar.',exact:true});
  await vendorRow.focus();await page.keyboard.press('Enter');
  await page.getByRole('dialog',{name:supplier.name,exact:true}).getByRole('button',{name:'Cerrar',exact:true}).click();
+ // The row still opens details by keyboard; double-click opens the edit form directly.
+ await vendorRow.dblclick();
+ await expect(page.getByRole('dialog',{name:'Editar proveedor',exact:true})).toBeVisible();
+ await page.getByRole('dialog',{name:'Editar proveedor',exact:true}).getByRole('button',{name:'Cancelar',exact:true}).click();
  await suppliers.getByRole('button',{name:'Limpiar búsqueda de proveedores',exact:true}).click();
  await expect(vendorSearch).toBeFocused();await expect(vendorSearch).toHaveValue('');
  await suppliers.getByRole('button',{name:'Nuevo proveedor',exact:true}).click();
@@ -5808,6 +5818,8 @@ test('Farmi phase 7 column filters support keyboard, accent tolerant search and 
  const menu=page.getByRole('dialog',{name:'Filtro de Producto',exact:true});
  const search=menu.getByRole('textbox',{name:'Buscar valores de Producto',exact:true});
  const rows=page.locator('.inventory-products-table tbody tr');
+ await page.locator('.inventory-products-table thead .farmi-column-heading > span[title="Producto"]').click();
+ await expect(trigger).toHaveAttribute('aria-expanded','false');await expect(menu).toHaveCount(0);
  await trigger.focus();await page.keyboard.press('Enter');
  await expect(search).toBeFocused();await expect(trigger).toHaveAttribute('aria-expanded','true');
  await search.fill('folico acido');await expect(menu.getByRole('checkbox',{name:/Ácido fólico/i})).toBeVisible();
@@ -6206,14 +6218,19 @@ test('shared pager navigates long lists, returns to results and keeps filters be
  for(const width of [1366,768,360,320]){
   await page.setViewportSize({width,height:800});
   await expect(top).toContainText('Página 1 de 5');
-  await bottom.getByRole('button',{name:'Siguiente',exact:true}).click();
+  const next=bottom.getByRole('button',{name:'Siguiente',exact:true});
+  await next.scrollIntoViewIfNeeded();
+  const headerGeometry=()=>list.locator('thead th:visible').evaluateAll(cells=>cells.map(cell=>({text:cell.textContent,x:cell.getBoundingClientRect().x,width:cell.getBoundingClientRect().width})));
+  const original=await headerGeometry(),scroll=await page.evaluate(()=>window.scrollY);
+  await next.click();
   await expect(top).toContainText('26–50 de 103');
-  await expect(top).toBeInViewport();
-  await expect(top).toBeFocused();
+  await expect(next).toBeFocused();
+  await expect(top.getByRole('button',{name:'Ir a página 2'})).toHaveAttribute('aria-current','page');
+  expect(Math.abs(await page.evaluate(()=>window.scrollY)-scroll)).toBeLessThanOrEqual(2);
+  const after=await headerGeometry();expect(after.map(c=>c.text)).toEqual(original.map(c=>c.text));
+  for(let i=0;i<after.length;i++){expect(Math.abs(after[i].width-original[i].width)).toBeLessThanOrEqual(2);expect(Math.abs(after[i].x-original[i].x)).toBeLessThanOrEqual(2);}
   expect(await top.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
-  const arrows=await top.getByRole('button').evaluateAll(buttons=>buttons.map(b=>b.getBoundingClientRect().top));
-  expect(arrows).toHaveLength(4);
-  expect(Math.max(...arrows)-Math.min(...arrows)).toBeLessThanOrEqual(1);
+  expect(await top.getByRole('button').count()).toBe(7);
   await page.screenshot({path:test.info().outputPath('pagina-'+width+'.png')});
   await top.getByRole('button',{name:'Última página'}).click();
   await expect(bottom).toContainText('101–103 de 103');
@@ -6420,4 +6437,27 @@ test('Farmi cash denominations count bills and coins without changing expected c
  await close.getByLabel('Cantidad de billetes de L 1',{exact:true}).fill('1.5');
  await expect(close.getByRole('button',{name:'Confirmar cierre de caja'})).toBeDisabled();
  expect(backend.commits()).toBe(0);
+});
+
+test('Testing additional customer price level applies catalog price and saves the level',async({page})=>{
+ test.skip(process.env.VITE_FARMI_ADDITIONAL_PRICING!=='1','Requires the isolated additional pricing build');
+ const special={...product,taxEnabled:true,taxRate:15,additionalPrices:[{id:'special-a',name:'Especial',price:25,marginPercent:60}]};
+ const missing={...product,id:2,code:'AUDIT-NO-LEVEL',name:'Artículo sin nivel adicional',additionalPrices:[]};
+ const customer={id:90,code:'CLI-090',name:'Cliente nivel especial',phone:'00000000',creditLimit:0,active:true,notes:'',priceList:'Especial'};
+ const backend=await setup(page,{fixture:{...empty,products:[special,missing],customers:[customer]},persistFixture:true});backend.release();
+ await openPos(page);
+ const lookup=page.getByRole('combobox',{name:'Cliente',exact:true});
+ await lookup.fill(customer.name);
+ await page.getByRole('option',{name:/Cliente nivel especial/}).click();
+ const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
+ await search.fill(missing.code);await search.press('Enter');
+ await expect(page.getByRole('button',{name:'Quitar '+missing.name,exact:true})).toHaveCount(0);
+ await search.fill(special.code);await search.press('Enter');
+ await page.getByRole('button',{name:'Cobrar',exact:true}).click();
+ await page.getByRole('spinbutton',{name:'Monto entregado por el cliente',exact:true}).fill('28.75');
+ await page.getByRole('button',{name:'Confirmar cobro',exact:true}).click();
+ await expect.poll(()=>backend.patches.flatMap(p=>p.sales??[]).filter(s=>s.customer===customer.name).length).toBe(1);
+ const saved=backend.patches.flatMap(p=>p.sales??[]).find(s=>s.customer===customer.name);
+ expect(saved.priceList).toBe('Especial');expect(saved.items[0].baseUnitPrice).toBe(25);
+ expect(saved.taxTotal).toBe(3.75);expect(saved.total).toBe(28.75);
 });

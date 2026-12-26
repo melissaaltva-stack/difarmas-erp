@@ -1,3 +1,4 @@
+import {additionalPricingEnabled,catalogPriceForLevel,catalogPriceLevels,isAdditionalPriceLevel,RETAIL_LEVEL} from '../services/customerSelections';
 import {FarmiInput,FarmiSelect} from './FarmiFields';
 import {FarmiButton} from './FarmiButton';
 import {resolveDocumentCustomer} from '../services/customerDocumentCode';
@@ -99,10 +100,12 @@ const printQuote=(quote:QuoteRecord|null=selected)=>{
   },
  }).catch(()=>alert('No se pudo abrir la impresión de la cotización.'));
 };
-const paymentMethods=settings.paymentMethods?.filter(m=>m.active)??[{id:'cash',name:'Efectivo',kind:'cash' as const,active:true,requiresReference:false},{id:'transfer',name:'Transferencia',kind:'other' as const,active:true,requiresReference:true},{id:'credit',name:'Crédito',kind:'credit' as const,active:true,requiresReference:false}];const priceForQuote=(p:Product,list=priceList)=>Math.max(0,Number(list==='Precio de venta mayoreo'?p.wholesale:p.retail)||0);const activeCustomers=customers.filter(c=>c.active);const chosenClient=activeCustomers.find(c=>String(c.id)===client);const quoteMoney=quoteFinancials(lines,Number(discount)||0,products,settings.billingInfo?.isvRate??15);const {subtotal,lineDiscountTotal,quoteDiscount,taxTotal:quoteTaxTotal,total:quoteTotal}=quoteMoney;const normalizedTerm=term.trim().toLocaleLowerCase('es');const results=products.filter(p=>!p.archivedAt&&[p.name,p.code,p.category,p.laboratory,p.presentation,productLocationLabel(p),...(p.activeIngredients??[])].filter(Boolean).join(' ').toLocaleLowerCase('es').includes(normalizedTerm)).slice(0,8);
-const add=(p:Product)=>{setLines(old=>old.some(l=>l.id===p.id)?old.map(l=>l.id===p.id?{...l,qty:l.qty+1}:l):[...old,{id:p.id,name:p.name,code:p.code,qty:1,price:priceForQuote(p,priceList),discountPercent:0}]);setTerm("");};
+const paymentMethods=settings.paymentMethods?.filter(m=>m.active)??[{id:'cash',name:'Efectivo',kind:'cash' as const,active:true,requiresReference:false},{id:'transfer',name:'Transferencia',kind:'other' as const,active:true,requiresReference:true},{id:'credit',name:'Crédito',kind:'credit' as const,active:true,requiresReference:false}];const priceForQuote=(p:Product,list=priceList)=>catalogPriceForLevel(p,list)??NaN;const activeCustomers=customers.filter(c=>c.active);const chosenClient=activeCustomers.find(c=>String(c.id)===client);const quoteMoney=quoteFinancials(lines,Number(discount)||0,products,settings.billingInfo?.isvRate??15);const {subtotal,lineDiscountTotal,quoteDiscount,taxTotal:quoteTaxTotal,total:quoteTotal}=quoteMoney;const normalizedTerm=term.trim().toLocaleLowerCase('es');const results=products.filter(p=>!p.archivedAt&&[p.name,p.code,p.category,p.laboratory,p.presentation,productLocationLabel(p),...(p.activeIngredients??[])].filter(Boolean).join(' ').toLocaleLowerCase('es').includes(normalizedTerm)).slice(0,8);
+const changePriceList=(level:string)=>{if(isAdditionalPriceLevel(level)&&!additionalPricingEnabled()){setSaveError('Este nivel de precio adicional todavía no está habilitado.');return false;}const repriced=lines.map(line=>{const p=products.find(item=>item.id===line.id);return {line,price:p?priceForQuote(p,level):NaN};});if(repriced.some(row=>!Number.isFinite(row.price))){setSaveError('Un producto del detalle no tiene precio válido en este nivel.');return false;}if(level!==priceList){setPriceList(level);setLines(repriced.map(({line,price})=>({...line,price})));}return true;};
+const add=(p:Product)=>{const price=priceForQuote(p);if(!Number.isFinite(price)){setSaveError('No hay un precio válido para este producto en el nivel seleccionado.');return;}setLines(old=>old.some(l=>l.id===p.id)?old.map(l=>l.id===p.id?{...l,qty:l.qty+1}:l):[...old,{id:p.id,name:p.name,code:p.code,qty:1,price,discountPercent:0}]);setTerm("");};
 const startEdit=(q:QuoteRecord)=>{storeActiveDraft();const matchedCustomer=resolveDocumentCustomer(customers,q.client);const data:QuoteDraftData={...createQuoteDraftData(),editingId:q.id,client:String(matchedCustomer?.id??''),customerSearch:matchedCustomer?.name??q.client,valid:q.valid,discount:String(q.discount),notes:q.notes??'',includeNotes:true,seller:q.seller??'General',payment:q.payment??'Efectivo',priceList:q.priceList??matchedCustomer?.priceList??'Precio de venta 1',lines:q.lines.map(line=>({...line}))};const id='quote-edit-'+q.id+'-'+Date.now();setDraftTabs(current=>[...current,{id,title:q.number,data}]);setActiveDraftTabId(id);applyDraftData(data);setSelected(null);setShowList(false);setCreating(true)}; const save=async()=>{
 if(saving)return;
+if(editingId===null&&isAdditionalPriceLevel(priceList)&&lines.some(line=>{const p=products.find(x=>x.id===line.id);const expected=p&&catalogPriceForLevel(p,priceList);return !expected||Math.abs(line.price-expected)>0.000001;})){setSaveError('Revisa los precios del nivel adicional antes de guardar la cotización.');return;}
 if(!lines.length){setSaveError('Agrega al menos un producto antes de guardar.');return;}
 const previous=editingId===null?undefined:quotes.find(x=>x.id===editingId);
 if(editingId!==null&&!previous){setSaveError('No encontramos la cotización original en los datos cargados. Recarga el sistema y vuelve a intentarlo.');return;}
@@ -305,18 +308,16 @@ return <div className="content standard-invoice quotes-page sales-document-page"
     <div className="invoice-field invoice-customer-field">
      <CustomerSearchInput id="quote-customer-search" label="Cliente" customers={customers} query={customerSearch} open={customerPickerOpen} onOpenChange={setCustomerPickerOpen}
       onQueryChange={value=>{setCustomerSearch(value);setClient('');}}
-      onSelect={selectedCustomer=>{setClient(String(selectedCustomer?.id??''));setCustomerSearch(selectedCustomer?.name??'');const nextList=selectedCustomer?.priceList??'Precio de venta 1';setPriceList(nextList);setLines(current=>current.map(line=>{const product=products.find(item=>item.id===line.id);return product?{...line,price:priceForQuote(product,nextList)}:line;}));}}
+      onSelect={selectedCustomer=>{if(!changePriceList(selectedCustomer?.priceList??RETAIL_LEVEL))return;setClient(String(selectedCustomer?.id??''));setCustomerSearch(selectedCustomer?.name??'');}}
       onRegisterNew={()=>setNewCustomerOpen(true)} placeholder="Buscar cliente por nombre, código o RTN">
       <div className="invoice-payment-inline"><label className="field-label" htmlFor="quote-payment">Forma de pago</label><FarmiSelect id="quote-payment" value={payment} onChange={e=>setPayment(e.target.value)}>{paymentMethods.map(method=><option key={method.id} value={method.name}>{method.name}</option>)}</FarmiSelect></div>
      </CustomerSearchInput>
-     {newCustomerOpen&&<RegisterCustomerModal products={products} users={settings.users} customers={customers} onClose={()=>setNewCustomerOpen(false)} onSave={customerRecord=>{onCreateCustomer(customerRecord);setClient(String(customerRecord.id));setCustomerSearch(customerRecord.name);setCustomerPickerOpen(false);const nextList=customerRecord.priceList??'Precio de venta 1';setPriceList(nextList);setLines(current=>current.map(line=>{const product=products.find(item=>item.id===line.id);return product?{...line,price:priceForQuote(product,nextList)}:line;}));setNewCustomerOpen(false);}}/>}
+     {newCustomerOpen&&<RegisterCustomerModal products={products} users={settings.users} customers={customers} onClose={()=>setNewCustomerOpen(false)} onSave={customerRecord=>{onCreateCustomer(customerRecord);setClient(String(customerRecord.id));setCustomerSearch(customerRecord.name);setCustomerPickerOpen(false);changePriceList(customerRecord.priceList??RETAIL_LEVEL);setNewCustomerOpen(false);}}/>}
     </div>
     <div className="invoice-bottom-fields-row">
      <div className="invoice-field invoice-field-price">
       <label className="field-label" htmlFor="quote-price-list">Precio de venta</label>
-      <FarmiSelect id="quote-price-list" value={priceList} onChange={e=>{const nextList=e.target.value;setPriceList(nextList);setLines(current=>current.map(line=>{const product=products.find(item=>item.id===line.id);return product?{...line,price:priceForQuote(product,nextList)}:line;}));}}>
-       <option>Precio de venta 1</option><option>Precio de venta mayoreo</option>
-      </FarmiSelect>
+      <FarmiSelect id="quote-price-list" value={priceList} onChange={e=>changePriceList(e.target.value)}>{(!catalogPriceLevels(products).includes(priceList)?[priceList,...catalogPriceLevels(products)]:catalogPriceLevels(products)).map(level=><option key={level} value={level} disabled={isAdditionalPriceLevel(level)&&!additionalPricingEnabled()}>{level}</option>)}</FarmiSelect>
      </div>
      <div className="invoice-field invoice-field-address">
       <label className="field-label" htmlFor="quote-address">Dirección</label>
@@ -335,7 +336,7 @@ return <div className="content standard-invoice quotes-page sales-document-page"
    </div>
   </section>
   <DocumentProductSearch value={term} onChange={setTerm}>
-   {results.map(p=><DocumentProductResult key={p.id} product={p} price={money(priceForQuote(p,priceList))} onAdd={()=>add(p)}/>)}
+   {results.map(p=><DocumentProductResult key={p.id} product={p} price={Number.isFinite(priceForQuote(p,priceList))?money(priceForQuote(p,priceList)):'Sin precio'} disabled={!Number.isFinite(priceForQuote(p,priceList))} onAdd={()=>add(p)}/>)}
    {!results.length&&<p className="muted">No se encontraron productos disponibles.</p>}
   </DocumentProductSearch>
  </div>

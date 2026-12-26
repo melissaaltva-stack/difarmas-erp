@@ -1,3 +1,4 @@
+import {additionalPricingEnabled,catalogPriceForLevel,catalogPriceLevels,isAdditionalPriceLevel,customerPriceLevelMatches,RETAIL_LEVEL} from '../services/customerSelections';
 import {FarmiInput,FarmiSelect} from './FarmiFields';
 import {FarmiButton} from './FarmiButton';
 import {useOrderBatchSelection,OrderBatchCheckbox,OrderBatchToolbar} from './OrderBatchSelection';
@@ -35,7 +36,7 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
  const [notice,setNotice]=useState('');
  const [newCustomer,setNewCustomer]=useState(false);
  const [seller,setSeller]=useState(initialPrintDetails?.seller??'General');
- const [priceList,setPriceList]=useState<NonNullable<OrderDraft['priceList']>>(initialPriceList??'Precio de venta 1');
+ const [priceList,setPriceList]=useState<NonNullable<OrderDraft['priceList']>>(initialPriceList??initialPrintDetails?.priceList??RETAIL_LEVEL);
  const [payment,setPayment]=useState(initialPrintDetails?.payment??'Efectivo');
  const [notes,setNotes]=useState(initialPrintDetails?.notes??'');
  const [includeNotes,setIncludeNotes]=useState(initialPrintDetails?.includeNotes??true);
@@ -44,8 +45,10 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
  useEffect(()=>{onDraftChange?.(items,customer,customerRtn,priceList,customerCode);},[items,customer,customerRtn,priceList,customerCode]);
  const results=useMemo(()=>products.filter(product=>!product.archivedAt&&product.stock>0&&[product.code,product.name,product.laboratory,product.category,product.presentation,productLocationLabel(product),...(product.activeIngredients??[])].join(' ').toLocaleLowerCase('es').includes(query.trim().toLocaleLowerCase('es'))).slice(0,8),[products,query]);
  const {subtotal,taxTotal,total}=orderAmounts(items);
- const applyCustomerPriceList=(selected?:Customer|null)=>{if(orderNumber)return;const level=selected?.priceList||'Precio de venta 1';if(level!=='Precio de venta 1'&&level!=='Precio de venta mayoreo'){setNotice('El nivel de precio adicional aún no está habilitado para pedidos. Selecciona un nivel autorizado.');return;}if(level===priceList)return;setPriceList(level);setItems(current=>current.map(item=>{const product=products.find(p=>p.id===item.id);if(!product)return item;const units=item.baseUnitsPerSale??1;const option=product.unitPresentations?.find(o=>o.name===item.saleUnit&&o.unitsPerPresentation===units);const base=level==='Precio de venta mayoreo'?product.wholesale:product.retail;const configured=level==='Precio de venta mayoreo'?option?.wholesalePrice:option?.retailPrice;return {...item,price:units>1&&configured&&configured>0?configured:base*units,promotionApplied:false};}));};
- const addProduct=(product:Product)=>{setItems(current=>{const found=current.find(item=>item.id===product.id&&item.saleUnit===undefined);if(found)return current.map(item=>item===found?{...item,qty:item.qty+1}:item);return [...current,{...product,qty:1,price:priceList==='Precio de venta mayoreo'?product.wholesale:product.retail}];});setQuery('');};
+ const priceForOrder=(product:Product,level=priceList,units=1,unitName?:string)=>catalogPriceForLevel(product,level,units,unitName);
+ const changePriceList=(level:string)=>{if(isAdditionalPriceLevel(level)&&!additionalPricingEnabled()){setNotice('Este nivel de precio adicional aún no está habilitado para pedidos.');return false;}const repriced=items.map(item=>{const product=products.find(p=>p.id===item.id);return {item,price:product?priceForOrder(product,level,item.baseUnitsPerSale??1,item.saleUnit):null};});if(repriced.some(row=>row.price===null)){setNotice('Un producto del detalle no tiene precio válido en este nivel. Retira la línea antes de cambiar.');return false;}if(level!==priceList){setPriceList(level);setItems(repriced.map(({item,price})=>({...item,price:price!,promotionApplied:false})));}return true;};
+ const applyCustomerPriceList=(selected?:Customer|null)=>orderNumber?true:changePriceList(selected?.priceList||RETAIL_LEVEL);
+ const addProduct=(product:Product)=>{const price=priceForOrder(product);if(price===null){setNotice('No hay un precio válido para '+product.name+' en este nivel.');return;}setItems(current=>{const found=current.find(item=>item.id===product.id&&item.saleUnit===undefined);if(found)return current.map(item=>item===found?{...item,qty:item.qty+1}:item);return [...current,{...product,qty:1,price}];});setQuery('');};
  const updateLine=(index:number,patch:Partial<CartItem>)=>setItems(current=>current.map((item,i)=>i===index?{...item,...patch}:item));
  const selectedCustomer=resolveDocumentCustomer(customers,customer,customerRtn,customerCode);
  const originalCustomer=customer.trim()===initialCustomer.trim()&&customerRtn.trim()===initialRtn.trim();
@@ -54,11 +57,13 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
   customerAddress:selectedCustomer?.address,
  };
  const printDetails:OrderPrintDetails={
-  date:invoiceDate,due:maxDate,payment,seller,notes,includeNotes,
+  priceList,date:invoiceDate,due:maxDate,payment,seller,notes,includeNotes,
   customerPhone:contact.customerPhone??'',customerAddress:contact.customerAddress??'',
  };
  const saveAndMaybePrint=async(print:boolean)=>{
   if(savingOrderRef.current||!items.length)return;
+  if(!orderNumber){const typed=resolveDocumentCustomer(customers.filter(c=>c.active!==false),customerSearch);if(typed&&!customer.trim()){setNotice('Selecciona el cliente de la lista antes de guardar el pedido.');return;}if(isAdditionalPriceLevel(priceList)&&!typed&&!customerPriceLevelMatches(undefined,priceList)){setNotice('Selecciona un cliente con este nivel antes de guardar el pedido.');return;}}
+  if(!orderNumber&&isAdditionalPriceLevel(priceList)&&items.some(item=>{const p=products.find(x=>x.id===item.id);const expected=p&&priceForOrder(p,priceList,item.baseUnitsPerSale??1,item.saleUnit);return !expected||Math.abs(item.price-expected)>0.000001;})){setNotice('Revisa los precios del nivel adicional antes de guardar el pedido.');return;}
   savingOrderRef.current=true;setSavingOrder(true);setNotice('');
   try{if(!await onSave(items,customer,customerRtn.trim(),total,printDetails,print))setNotice('No se confirmó el pedido. Revisa existencias, sincronización e historial antes de repetir.');}
   catch{setNotice('No se confirmó el pedido. Revisa el historial antes de repetir.');}
@@ -77,13 +82,13 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
     <div className="invoice-field invoice-customer-field">
      <CustomerSearchInput id="order-customer" label="Cliente" customers={customers} query={customerSearch} open={customerPickerOpen} onOpenChange={setCustomerPickerOpen}
       onQueryChange={value=>{setCustomerCode('');setCustomerSearch(value);setCustomer('');setCustomerRtn('');}}
-      onSelect={selectedCustomer=>{setCustomerCode(selectedCustomer?.code??'');setCustomer(selectedCustomer?.name??'');setCustomerSearch(selectedCustomer?.name??'Consumidor Final');setCustomerRtn(selectedCustomer?.rtn??'');applyCustomerPriceList(selectedCustomer);}}
+      onSelect={selectedCustomer=>{if(!applyCustomerPriceList(selectedCustomer))return;setCustomerCode(selectedCustomer?.code??'');setCustomer(selectedCustomer?.name??'');setCustomerSearch(selectedCustomer?.name??'Consumidor Final');setCustomerRtn(selectedCustomer?.rtn??'');}}
       onRegisterNew={()=>setNewCustomer(true)} includeConsumerFinal placeholder="Buscar cliente por nombre, código o RTN">
       <div className="invoice-payment-inline"><label className="field-label">Forma de pago</label><FarmiSelect value={payment} onChange={e=>setPayment(e.target.value)}><option>Efectivo</option><option>Transferencia</option><option>Crédito</option></FarmiSelect></div>
      </CustomerSearchInput>
     </div>
     <div className="invoice-bottom-fields-row">
-     <div className="invoice-field invoice-field-price"><label className="field-label">Precio de venta</label><FarmiSelect value={priceList} onChange={e=>setPriceList(e.target.value as NonNullable<OrderDraft['priceList']>)}><option>Precio de venta 1</option><option>Precio de venta mayoreo</option></FarmiSelect></div>
+     <div className="invoice-field invoice-field-price"><label className="field-label">Precio de venta</label><FarmiSelect value={priceList} onChange={e=>changePriceList(e.target.value)}>{(!catalogPriceLevels(products).includes(priceList)?[priceList,...catalogPriceLevels(products)]:catalogPriceLevels(products)).map(level=><option key={level} value={level} disabled={isAdditionalPriceLevel(level)&&!additionalPricingEnabled()}>{level}</option>)}</FarmiSelect></div>
      <div className="invoice-field invoice-field-address"><label className="field-label">Dirección</label><FarmiInput value={printDetails.customerAddress??''} readOnly placeholder="Dirección del cliente"/></div>
      <div className="invoice-field invoice-field-phone"><label className="field-label">Teléfono</label><FarmiInput value={printDetails.customerPhone??''} readOnly placeholder="Teléfono del cliente"/></div>
      <CustomerCodeField id={customerCodeId} value={customerCode}/><div className="invoice-field invoice-field-rtn"><label className="field-label">RTN</label><FarmiInput value={customerRtn} onChange={e=>{setCustomerRtn(e.target.value);setCustomerCode(resolveDocumentCustomer(customers,customer,e.target.value,customerCode)?.code??'');}} placeholder="RTN del cliente"/></div>
@@ -91,7 +96,7 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
     {newCustomer&&<RegisterCustomerModal products={products} users={settings.users} customers={customers} onClose={()=>setNewCustomer(false)} onSave={customerRecord=>{onCreateCustomer(customerRecord);setCustomerCode(customerRecord.code??'');setCustomer(customerRecord.name);setCustomerSearch(customerRecord.name);setCustomerPickerOpen(false);setCustomerRtn(customerRecord.rtn??'');applyCustomerPriceList(customerRecord);setNewCustomer(false);}}/>}
    </section>
    <DocumentProductSearch value={query} onChange={setQuery}>
-    {results.map(product=><DocumentProductResult key={product.id} product={product} price={money(priceList==='Precio de venta mayoreo'?product.wholesale:product.retail)} disabled={product.stock<=0} onAdd={()=>addProduct(product)}/>)}
+    {results.map(product=><DocumentProductResult key={product.id} product={product} price={priceForOrder(product)===null?'Sin precio':money(priceForOrder(product)!)} disabled={product.stock<=0||priceForOrder(product)===null} onAdd={()=>addProduct(product)}/>)}
     {!results.length&&<p className="muted">No se encontraron productos disponibles.</p>}
    </DocumentProductSearch>
   </div>

@@ -19,7 +19,7 @@ import {CustomerCommercialDetail} from './CommercialCRM';
 import type {SaleRecord,SaleAdjustmentRecord} from '../domain/types';
 
 import { supabase } from '../services/supabaseClient';
-import { catalogPriceLevels, builtInPriceLevels, localSellerChoices, type SellerChoice } from '../services/customerSelections';
+import { catalogPriceLevels, builtInPriceLevels, additionalPricingEnabled, localSellerChoices, type SellerChoice } from '../services/customerSelections';
 
 const NO_USERS:UserAccess[]=[];
 const NO_PRODUCTS:Product[]=[];
@@ -142,7 +142,7 @@ function CustomerEditorFields({form,setForm,customers,editing,products=NO_PRODUC
         <section className="customer-form-section customer-additional-section">
           <h3><Receipt size={17}/> Información adicional</h3>
           <label className="customer-form-field"><span>Vendedor asignado</span><FarmiSelect value={previousSeller} onChange={e=>{const seller=choices.find(item=>item.id===e.target.value);setForm(f=>({...f,assignedSellerId:seller?.id??'',assignedSeller:seller?.name??''}));}}><option value="">Sin asignar</option>{previousSeller&&!hasSeller&&<option value={previousSeller}>{form.assignedSeller} (asignación anterior)</option>}{choices.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</FarmiSelect>{warning&&<small>{warning}</small>}</label>
-          <label className="customer-form-field"><span>Lista de precios</span><FarmiSelect value={form.priceList} onChange={e=>setForm(f=>({...f,priceList:e.target.value}))}>{!priceLevels.includes(form.priceList)&&<option value={form.priceList}>{form.priceList} (anterior)</option>}{priceLevels.map(level=><option key={level} value={level} disabled={!builtInPriceLevels.includes(level)&&level!==form.priceList}>{level}{!builtInPriceLevels.includes(level)?' (pendiente habilitación en ventas)':''}</option>)}</FarmiSelect></label>
+          <label className="customer-form-field"><span>Lista de precios</span><FarmiSelect value={form.priceList} onChange={e=>setForm(f=>({...f,priceList:e.target.value}))}>{!priceLevels.includes(form.priceList)&&<option value={form.priceList}>{form.priceList} (anterior)</option>}{priceLevels.map(level=><option key={level} value={level} disabled={!builtInPriceLevels.includes(level)&&!additionalPricingEnabled()&&level!==form.priceList}>{level}{!builtInPriceLevels.includes(level)&&!additionalPricingEnabled()?' (pendiente habilitación en ventas)':''}</option>)}</FarmiSelect></label>
           <p data-farmi-description="" className="customer-additional-hint">Los términos y el límite se conservarán en la ficha del cliente.</p>
         </section>
       </aside>

@@ -437,6 +437,9 @@
   #root .app .orders-pending-shortcut-icon>svg {width:16px!important;height:16px!important}
   @media (max-width:760px) {
    #root .app {--farmi-entry-font:16px;}
+   /* Keep touch targets stationary. Legacy hover translation can oscillate
+      at a button edge, making the action impossible to click. */
+   #root .app button.farmi-button[data-farmi-button]{transform:none!important;}
    #root .app .farmi-section-navigation {overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin;}
    #root .app .farmi-section-navigation>button {flex-shrink:0}
    #root .app :is(.farmi-default-filters,.farmi-filter-search-row) {flex-wrap:wrap;}
