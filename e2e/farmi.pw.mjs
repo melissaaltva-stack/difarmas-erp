@@ -7702,3 +7702,69 @@ test('Farmi modules share exactly one hover color, without movement, in every pa
  if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('modulos-reposo-mobile.png'),animations:'disabled'});
  expect(backend.commits()).toBe(0);
 });
+
+test('perfil de usuario en cabecera cambia de cuenta con autenticación nueva',async({page})=>{
+ const backend=await setup(page);backend.release();const logoutScopes=[];
+ const other={id:'22222222-2222-4222-8222-222222222222',aud:'authenticated',role:'authenticated',email:'ventas@farmi.invalid',app_metadata:{farmi_active:true,farmi_role:'Solo lectura',farmi_permissions:['dashboard']},user_metadata:{full_name:'Usuario de ventas'},created_at:'2026-01-01T00:00:00Z'};
+ const jwt=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:other.id,aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600,app_metadata:other.app_metadata})+'.test';
+ await page.route('**/auth/v1/logout?*',async route=>{logoutScopes.push(new URL(route.request().url()).searchParams.get('scope'));await route.fulfill({status:204,headers:{'access-control-allow-origin':'*'},body:''});});
+ await page.route('**/auth/v1/token?grant_type=password',async route=>{
+  const body=route.request().postDataJSON();
+  expect(body.email).toBe(other.email);expect(body.password).toBe('fixture-password');
+  await route.fulfill({status:200,headers:{'access-control-allow-origin':'*'},json:{access_token:jwt,refresh_token:'fixture-other-refresh',token_type:'bearer',expires_in:3600,user:other}});
+ });
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const trigger=page.getByRole('button',{name:'Usuario conectado',exact:true});
+ await trigger.click();const profile=page.getByRole('dialog',{name:'Mi perfil'});
+ await expect(profile).toBeVisible();await expect(profile.getByText('audit@farmi.invalid',{exact:true}).first()).toBeVisible();await expect(profile.getByText('Administrador',{exact:true})).toBeVisible();
+ await page.keyboard.press('Escape');await expect(profile).not.toBeVisible();await expect(trigger).toBeFocused();
+ await trigger.press('Enter');await expect(profile).toBeVisible();
+ await page.setViewportSize({width:320,height:700});await expect(profile.getByRole('button',{name:'Cambiar de usuario'})).toBeVisible();
+ const bounds=await profile.boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(321);
+ await profile.getByRole('button',{name:'Cambiar de usuario'}).click();
+ await expect(page.getByRole('heading',{name:'Iniciar sesión',exact:true})).toBeVisible();
+ await expect.poll(()=>logoutScopes).toEqual(['local']);
+ await expect(page.locator('#erp-email')).toHaveValue('');await expect(page.locator('#erp-password')).toHaveValue('');
+ await page.locator('#erp-email').fill(other.email);await page.locator('#erp-password').fill('fixture-password');
+ await page.getByRole('button',{name:'Entrar a FARMI',exact:true}).click();
+ await expect(trigger).toBeVisible();await expect(trigger).toContainText('Usuario de ventas');
+ await trigger.click();await expect(profile.getByText('Solo lectura',{exact:true})).toBeVisible();
+ await expect(profile.getByText(other.email,{exact:true})).toBeVisible();await expect(profile.getByText('audit@farmi.invalid',{exact:true})).toHaveCount(0);
+ await profile.getByRole('button',{name:'Cambiar de usuario'}).click();
+ await expect(page.getByRole('heading',{name:'Iniciar sesión',exact:true})).toBeVisible();
+ await expect(page.locator('#erp-email')).toHaveValue('');await expect(page.locator('#erp-password')).toHaveValue('');
+ await expect.poll(()=>logoutScopes).toEqual(['local','local']);expect(backend.commits()).toBe(0);
+});
+
+test('perfil protege el cambio de cuenta aunque falle la revocación remota',async({page})=>{
+ const backend=await setup(page);backend.release();
+ await page.route('**/auth/v1/logout?*',route=>route.fulfill({status:503,headers:{'access-control-allow-origin':'*'},json:{message:'Error de conexión simulado'}}));
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Usuario conectado',exact:true}).click();
+ const profile=page.getByRole('dialog',{name:'Mi perfil'});
+ await profile.getByRole('button',{name:'Cambiar de usuario'}).click();
+ await expect(page.getByRole('heading',{name:'Iniciar sesión',exact:true})).toBeVisible();
+ await expect(page.getByText('Sesión cerrada en este dispositivo. No se pudo confirmar la revocación en el servidor.',{exact:false})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Entrar a FARMI',exact:true})).toBeEnabled();
+ await expect(page.locator('#erp-password')).toHaveValue('');
+ await expect(page.locator('.topbar')).toHaveCount(0);
+});
+
+test('perfil espera guardado de pedidos y conserva acceso en modo oscuro',async({page},testInfo)=>{
+ const backend=await setup(page,{workspaceDelay:100,workspaceWriteDelay:3000});backend.release();
+ await page.setViewportSize({width:1440,height:900});await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await page.getByRole('switch',{name:'Activar modo nocturno'}).click();
+ await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
+ const title=page.getByRole('textbox',{name:'Nombre de la pestaña del pedido',exact:true}).first();await expect(title).toBeVisible();
+ await title.fill('Borrador antes de cambiar de cuenta');
+ await expect.poll(()=>backend.workspaceWrites.some(w=>w.scope==='order_drafts'&&w.body.payload.drafts[0].tabTitle==='Borrador antes de cambiar de cuenta')).toBeTruthy();
+ await page.getByRole('button',{name:'Usuario conectado',exact:true}).click();
+ const profile=page.getByRole('dialog',{name:'Mi perfil'}),change=profile.getByRole('button',{name:'Cambiar de usuario'});
+ await expect(change).toBeDisabled();await expect(profile).toContainText('Espera a que terminen');
+ await expect.poll(()=>backend.workspaceSaved.some(w=>w.scope==='order_drafts'&&w.body.payload.drafts[0].tabTitle==='Borrador antes de cambiar de cuenta')).toBeTruthy();
+ await expect(change).toBeEnabled();
+ if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('perfil-oscuro.png'),animations:'disabled'});
+ await profile.getByRole('button',{name:'Cerrar perfil',exact:true}).click();
+ await expect(profile).not.toBeVisible();await expect(title).toHaveValue('Borrador antes de cambiar de cuenta');
+ expect(backend.commits()).toBe(0);
+});

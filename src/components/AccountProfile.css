@@ -1,0 +1,37 @@
+@media screen {
+ #root .app .topbar button.farmi-account-trigger{
+  appearance:none;background:transparent;border:1px solid transparent;border-radius:var(--farmi-control-radius,8px);
+  min-height:36px;cursor:pointer;text-align:left;box-shadow:none;min-width:0;
+ }
+ #root .app .topbar button.farmi-account-trigger:hover,
+ #root .app .topbar button.farmi-account-trigger[aria-expanded=true]{background:var(--farmi-ui-secondary-bg);border-color:var(--farmi-ui-line);}
+ #root .app .topbar button.farmi-account-trigger:focus-visible{outline:2px solid var(--farmi-ux-focus);outline-offset:2px;}
+ #root .app .farmi-account-chevron{flex:0 0 14px;color:var(--farmi-ui-caption);}
+ #root .app dialog.farmi-account-profile{
+  box-sizing:border-box;position:fixed;inset:0;margin:auto;padding:0;width:min(380px,calc(100vw - 24px));
+  max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);height:fit-content;overflow:auto;
+  border:1px solid var(--farmi-ui-line);border-radius:14px;background:var(--farmi-ui-paper);color:var(--farmi-ui-ink);
+  box-shadow:0 16px 48px #0004;
+ }
+ #root .app dialog.farmi-account-profile::backdrop{background:#152e2959;}
+ #root .app .farmi-account-panel{display:grid;gap:14px;padding:16px;}
+ #root .app .farmi-account-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+ #root .app .farmi-account-heading h2{margin:0;font-size:18px!important;font-weight:700;}
+ #root .app .farmi-account-identity{display:flex;gap:12px;align-items:center;min-width:0;padding:12px;border:1px solid var(--farmi-ui-line);border-radius:10px;background:var(--farmi-pro-soft);}
+ #root .app .farmi-profile-avatar{flex:0 0 42px;width:42px;height:42px;display:grid;place-items:center;border-radius:50%;background:var(--farmi-ui-secondary-bg);color:var(--farmi-ui-secondary-ink);font-weight:700;}
+ #root .app .farmi-account-identity>div{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere;}
+ #root .app .farmi-account-identity strong{font-size:14px!important;}
+ #root .app .farmi-account-identity small,#root .app .farmi-profile-details dt,#root .app .farmi-account-hint{color:var(--farmi-ui-caption);font-size:12px!important;}
+ #root .app .farmi-profile-details{margin:0;display:grid;gap:12px;}
+ #root .app .farmi-profile-details>div{display:flex;align-items:center;gap:10px;min-width:0;}
+ #root .app .farmi-profile-details>div>svg{flex:0 0 18px;color:var(--farmi-ui-caption);}
+ #root .app .farmi-profile-details>div>span{min-width:0;}
+ #root .app .farmi-profile-details dd{margin:3px 0 0;font-weight:600;overflow-wrap:anywhere;}
+ #root .app .farmi-account-hint,#root .app .farmi-account-error{margin:0;line-height:1.45;}
+ #root .app .farmi-account-error{font-weight:600;}
+ #root .app .farmi-account-panel>button{width:100%;justify-content:center;}
+ @media(max-width:560px){
+  #root .app .topbar button.farmi-account-trigger{min-height:44px;padding-inline:3px;}
+  #root .app .farmi-account-chevron{flex-basis:12px;width:12px;}
+ }
+}

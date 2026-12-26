@@ -5,7 +5,7 @@ import './AuthGate.css';
 import { requireSupabase, supabase, supabaseConfigured } from '../services/supabaseClient';
 
 type Props = {
-  children: (user: User, signOut: () => Promise<void>) => ReactNode;
+  children: (user: User, signOut: (scope?:'local') => Promise<void>) => ReactNode;
 };
 
 function getSignInErrorMessage(error: unknown): string {
@@ -155,7 +155,7 @@ export function AuthGate({ children }: Props) {
   }, [demoMode]);
 
   const enterDemo = () => { try { window.localStorage.setItem('farmi_demo_session', 'active'); } catch {} setError(''); setNotice(''); setDemoMode(true); };
-  const exitDemo = async () => { try { window.localStorage.removeItem('farmi_demo_session'); } catch {} setDemoMode(false); };
+  const exitDemo = async () => { try { window.localStorage.removeItem('farmi_demo_session'); } catch {} setEmail('');setPassword('');setDemoMode(false); };
   const demoUser = { id: 'farmi-demo-local', email: 'demo@farmi.local', app_metadata: { farmi_demo: true, farmi_active: true, farmi_role: 'Supervisor', farmi_permissions: ['dashboard','facturacion_estandar','ventas','pedidos','redes_sociales','inventario','clientes','compras','finanzas','contabilidad','cuentas_cobrar','cuentas_pagar','reportes','asistente_ia','proveedores','rrhh','configuracion'] }, user_metadata: {}, aud: 'authenticated', created_at: new Date(0).toISOString() } as unknown as User;
 
   const handleBackgroundUpload = (event: ChangeEvent<HTMLInputElement>) => {
@@ -200,6 +200,7 @@ export function AuthGate({ children }: Props) {
 
   const signIn = async (event: FormEvent) => {
     event.preventDefault();
+    if(busy)return;
     setBusy(true);
     setError('');
     try {
@@ -211,6 +212,7 @@ export function AuthGate({ children }: Props) {
         password,
       });
       if (signInError) throw signInError;
+      setPassword('');
     } catch (caught) {
       setError(`No se pudo iniciar sesión: ${getSignInErrorMessage(caught)}`);
     } finally {
@@ -246,11 +248,23 @@ export function AuthGate({ children }: Props) {
     finally{setBusy(false);}
   };
 
-  const signOut = async () => {
+  const signOut = async (scope?:'local') => {
     const client = requireSupabase();
-    const { error: signOutError } = await client.auth.signOut();
-    if (signOutError) throw signOutError;
-    setUser(null);
+    // Local sign-out emits SIGNED_OUT before server revocation finishes.
+    // Clear credentials first and prevent a second login during that interval.
+    setEmail('');setPassword('');setError('');setNotice('');setBusy(true);
+    try {
+      const { error: signOutError } = await client.auth.signOut(scope ? {scope} : undefined);
+      if (signOutError) {
+        if(scope!=='local')throw signOutError;
+        const {data,error:sessionError}=await client.auth.getSession();
+        if(sessionError||data.session)throw signOutError;
+        setNotice('Sesión cerrada en este dispositivo. No se pudo confirmar la revocación en el servidor. Puedes iniciar sesión de nuevo.');
+      }
+      setUser(null);
+    } finally {
+      setBusy(false);
+    }
   };
 
   if (!supabaseConfigured && !demoMode) {
