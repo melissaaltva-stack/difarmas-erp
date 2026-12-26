@@ -7191,7 +7191,9 @@ test('Modular-inspired Farmi visual language preserves the three approved palett
  const wordLabels=await app.locator('.inventory-products-table thead .farmi-column-heading>span').evaluateAll(nodes=>nodes.filter(n=>!n.textContent.trim().includes(' ')).map(n=>({text:n.textContent.trim(),height:n.getBoundingClientRect().height,lineHeight:parseFloat(getComputedStyle(n).lineHeight)})));
  expect(wordLabels.length).toBeGreaterThan(3);
  for(const label of wordLabels)expect(label.height,label.text+' is not broken between letters').toBeLessThanOrEqual(label.lineHeight+1);
- expect(await page.evaluate(async()=>{await document.fonts.ready;return document.fonts.check('700 22px "DM Sans"')&&document.fonts.check('400 14px "Farmi Inter"')})).toBe(true);
+ // The updated UI uses real medium and semibold faces. The original regular
+ // font is retained, but may no longer load automatically on this screen.
+ expect(await page.evaluate(async()=>{await Promise.all([document.fonts.load('400 14px "Farmi Inter"'),document.fonts.load('500 14px "Farmi Inter"'),document.fonts.load('600 14px "Farmi Inter"'),document.fonts.load('700 22px "DM Sans"')]);return ['400 14px "Farmi Inter"','500 14px "Farmi Inter"','600 14px "Farmi Inter"','700 22px "DM Sans"'].every(spec=>document.fonts.check(spec))})).toBe(true);
  await page.screenshot({path:testInfo.outputPath('inventory-modular-style.jpg'),type:'jpeg'});
  await page.getByRole('button',{name:'Nuevo producto',exact:true}).click();
  await expect(app.locator('.product-edit-modal')).toBeVisible();
