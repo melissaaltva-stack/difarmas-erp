@@ -6978,6 +6978,55 @@ test('invoice WhatsApp native file share handles cancellation without claiming d
  expect(calls[0].text).not.toContain(sale.invoiceNumber);expect(backend.commits()).toBe(0);
 });
 
+test('Document Enter advances from empty search to payment or focuses save without committing',async({page})=>{
+ test.setTimeout(90000);
+ const customer={id:90,code:'CLI-090',name:'Cliente de prueba',phone:'00000000',creditLimit:0,active:true,notes:''};
+ const supplier={id:11,name:'Proveedor A',contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true};
+ const backend=await setup(page,{fixture:{...empty,customers:[customer],suppliers:[supplier]}});backend.release();await openPos(page);
+ for(const [child,heading,primary] of [['Facturación estándar','Facturación estándar','Imprimir factura'],['Cotizaciones','Cotizaciones','Guardar cotización'],['Pedidos','Pedidos guardados','Guardar pedido']]){
+  await visualNavigate(page,'Facturación',child,heading,false);
+  const search=page.getByRole('textbox',{name:'Buscar producto',exact:true});
+  if(!await search.isVisible())await page.getByRole('button',{name:/^(Nueva cotización|Nuevo pedido)$/}).click();
+  const editor=page.locator('.sales-document-page:visible');
+  await editor.getByRole('combobox',{name:'Cliente',exact:true}).fill(customer.name);
+  await editor.getByRole('option',{name:/Cliente de prueba/}).click();
+  const action=editor.getByRole('button',{name:primary,exact:true});
+  await search.focus();await search.press('Enter');await expect(search).toBeFocused();
+  await search.fill(product.code);await search.press('Enter');await expect(search).toHaveValue(product.code);
+  await editor.locator('.invoice-product-add:visible').click();
+  await expect(search).toBeFocused();await expect(search).toHaveValue('');await expect(action).toBeEnabled();
+  if(child==='Facturación estándar')await search.press('Enter');
+  else {await page.keyboard.down('Enter');await expect(action).toBeFocused();await page.keyboard.down('Enter');await page.keyboard.up('Enter');}
+  if(child==='Facturación estándar'){
+   const payment=page.getByRole('dialog',{name:'Cobro y emisión de factura'});
+   await expect(payment).toBeVisible();
+   const amount=payment.getByRole('spinbutton',{name:'Monto recibido',exact:true});
+   await expect(amount).toBeFocused();await amount.press('Enter');await expect(payment).toBeVisible();
+   expect(backend.commits()).toBe(0);
+   await payment.getByRole('button',{name:'Cerrar ventana de cobro',exact:true}).click();
+  }else await expect(action).toBeFocused();
+  expect(backend.commits()).toBe(0);
+ }
+ await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
+ const type=page.getByRole('combobox',{name:'Tipo de documento'});
+ await type.selectOption('solicitud');
+ const search=page.getByRole('textbox',{name:'Buscar producto para compra'});
+ await search.fill(product.code);
+ await page.getByRole('button',{name:'Agregar '+product.name+' a la compra'}).click();
+ await expect(search).toHaveValue('');await expect(search).toBeFocused();
+ const request=page.getByRole('button',{name:'Guardar solicitud de cotización',exact:true});
+ await expect(request).toBeEnabled();await search.press('Enter');await expect(request).toBeFocused();
+ await type.selectOption('orden');
+ await page.getByRole('combobox',{name:'Buscar proveedor'}).fill('Proveedor A');
+ await page.getByRole('option',{name:'Proveedor A'}).click();
+ const order=page.getByRole('button',{name:'Guardar orden de compra',exact:true});
+ await expect(order).toBeEnabled();await search.press('Enter');await expect(order).toBeFocused();
+ await type.selectOption('directa');
+ const receipt=page.getByRole('button',{name:'Recibir mercancía',exact:true});
+ await expect(receipt).toBeEnabled();await search.focus();await page.keyboard.down('Enter');await expect(receipt).toBeFocused();await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+ expect(backend.commits()).toBe(0);
+});
+
 test('Farmi Enter confirms the selected dialog action, protects fields and respects opt-out',async({page})=>{
  test.setTimeout(90000);
  const backend=await setup(page,{fixture:structuredClone(empty),persistFixture:true});backend.release();await openPos(page);
@@ -7087,4 +7136,33 @@ test('expiry ticker Enter transfers focus to product search and never repeats a 
   await expect(documentSearch).toHaveValue('AUDIT-001');await expect(documentSearch).toBeFocused();
  }
  expect(backend.commits()).toBe(0);
+});
+
+test('POS Enter advances from an empty product search to payment without confirming a sale',async({page})=>{
+ test.setTimeout(90000);
+ const backend=await setup(page,{fixture:structuredClone(empty)});backend.release();await openPos(page);
+ const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
+ const checkoutDialog=page.getByRole('dialog',{name:'Cobro y emisión de factura'});
+ const cobrar=page.getByRole('button',{name:'Cobrar',exact:true});
+ await search.press('Enter');await expect(checkoutDialog).not.toBeVisible();await expect(cobrar).toBeDisabled();
+ // Scanning adds exactly one line; a held key never advances to checkout.
+ await search.fill('AUDIT-001');await page.keyboard.down('Enter');await expect(search).toHaveValue('');
+ await page.keyboard.down('Enter');await page.keyboard.up('Enter');await expect(checkoutDialog).not.toBeVisible();await expect(cobrar).toBeEnabled();
+ await expect(search).toBeFocused();await search.press('Enter');
+ await expect(checkoutDialog).toBeVisible();await expect(checkoutDialog.getByRole('spinbutton',{name:'Monto entregado por el cliente'})).toBeFocused();
+ expect(backend.commits()).toBe(0);
+ await checkoutDialog.getByRole('button',{name:'Cerrar ventana de cobro',exact:true}).click();await expect(checkoutDialog).not.toBeVisible();await expect(search).toBeFocused();
+ // A mouse selection returns focus to the empty search for a deliberate Enter.
+ await search.fill('AUDIT-001');await page.locator('.pos-result-row').getByRole('button').filter({hasText:product.name}).click();
+ await expect(search).toHaveValue('');await expect(search).toBeFocused();
+ await page.keyboard.press('Enter');await expect(checkoutDialog).toBeVisible();expect(backend.commits()).toBe(0);
+ await checkoutDialog.getByRole('button',{name:'Cerrar ventana de cobro',exact:true}).click();
+ // An invalid typed query is never treated as a checkout instruction.
+ await search.fill('NO-EXISTE');await search.press('Enter');await expect(checkoutDialog).not.toBeVisible();await expect(search).toHaveValue('NO-EXISTE');
+ await visualNavigate(page,'Configuración',null,'Configuración',false);
+ await page.getByRole('navigation',{name:'Secciones de configuración',exact:true}).getByRole('button',{name:'Apariencia',exact:true}).click();
+ await page.getByRole('checkbox',{name:'Habilitar atajos de teclado',exact:true}).uncheck();
+ await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);
+ await search.fill('');await search.press('Enter');await expect(checkoutDialog).not.toBeVisible();
+ await search.fill('AUDIT-001');await search.press('Enter');await expect(search).toHaveValue('');await expect(checkoutDialog).not.toBeVisible();expect(backend.commits()).toBe(0);
 });

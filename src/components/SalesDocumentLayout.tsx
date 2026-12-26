@@ -3,20 +3,28 @@ import {FarmiButton} from './FarmiButton';
 import {OperationalSearch} from './OperationalSearch';
 import {productLocationLabel} from '../services/productLocations';
 import {spanishTextProps} from '../services/spanishAccents';
-import {useId,useRef,useState,type ReactNode} from 'react';
+import {useId,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {Plus,ChevronDown,Trash2} from 'lucide-react';
 import type {Product} from '../domain/types';
 import {SalesPriorityMark,SalesExpiryReminder,SalesExpiryTicker} from './SalesPriority';
 
-export function DocumentProductSearch({value,onChange,children}:{value:string;onChange:(value:string)=>void;children:ReactNode}){
+export function DocumentProductSearch({value,onChange,onEmptyEnter,children}:{value:string;onChange:(value:string)=>void;onEmptyEnter?:()=>void;children:ReactNode}){
  const productSearchRef=useRef<HTMLInputElement>(null);
+ const selectedResult=useRef(false);
+ useLayoutEffect(()=>{
+  if(selectedResult.current&&!value.trim()){
+   const search=productSearchRef.current,active=document.activeElement;
+   if(active===document.body||search?.closest('.invoice-products-card')?.contains(active))search?.focus({preventScroll:true});
+  }
+  selectedResult.current=false;
+ },[value]);
  const focusSearch=()=>productSearchRef.current?.focus({preventScroll:true});
  const searchExpiryProduct=(term:string)=>{onChange(term);focusSearch();};
  return <section className="card invoice-products-card">
   <div className="section-heading"><div><h3>Detalle de productos</h3></div></div>
-  <div className="sales-expiry-search-row"><OperationalSearch inputRef={productSearchRef} className="invoice-search" label="Buscar producto" clearLabel="Limpiar búsqueda de productos" value={value} onChange={onChange} placeholder="Buscar producto o escanear código"/><SalesExpiryReminder onSearch={searchExpiryProduct}/></div>
+  <div className="sales-expiry-search-row"><OperationalSearch inputRef={productSearchRef} className="invoice-search" label="Buscar producto" clearLabel="Limpiar búsqueda de productos" value={value} onChange={next=>{selectedResult.current=false;onChange(next);}} onEmptyEnter={onEmptyEnter} placeholder="Buscar producto o escanear código"/><SalesExpiryReminder onSearch={searchExpiryProduct}/></div>
   <SalesExpiryTicker onSearch={searchExpiryProduct} focusSearch={focusSearch}/>
-  {value.trim()&&<div className="invoice-product-results">{children}</div>}
+  {value.trim()&&<div className="invoice-product-results" onClickCapture={event=>{if(event.target instanceof Element&&event.target.closest('button.invoice-product-add:not(:disabled)'))selectedResult.current=true;}}>{children}</div>}
  </section>;
 }
 export function DocumentProductResult({product,price,onAdd,disabled=false,children,extra,lotManaged=false}:{lotManaged?:boolean;product:Product;price:string;onAdd:()=>void;disabled?:boolean;children?:ReactNode;extra?:ReactNode}){

@@ -24,6 +24,7 @@ import { dateKey, localDateKey } from '../utils/dates';
 const money=(value:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL',maximumFractionDigits:2}).format(value);
 const orderDate=(value:string)=>{const date=new Date(value);return Number.isNaN(date.getTime())?'—':date.toLocaleString('es-HN');};
 function OrderEditor({settings,products,customers,initialItems,initialCustomer='',initialRtn='',initialCode,initialDate,initialPrintDetails,initialPriceList,orderNumber='',saveLabel='Guardar pedido',onSave,onCancel,onDraftChange,onCreateCustomer}:{settings:ErpSettings;products:Product[];customers:Customer[];initialItems:CartItem[];initialCustomer?:string;initialRtn?:string;initialCode?:string;initialDate?:string;initialPrintDetails?:OrderPrintDetails;initialPriceList?:OrderDraft['priceList'];orderNumber?:string;saveLabel?:string;onSave:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails,print:boolean)=>Promise<boolean>;onCancel?:()=>void;onDraftChange?:(items:CartItem[],customer:string,rtn:string,priceList:NonNullable<OrderDraft['priceList']>,customerCode:string)=>void;onCreateCustomer:(customer:Customer)=>void}){
+ const primaryActionRef=useRef<HTMLButtonElement>(null);
  const customerCodeId=useId();
  const fieldId=(name:string)=>customerCodeId+"-order-"+name;
  const [items,setItems]=useState<CartItem[]>(()=>initialItems.map(item=>({...item})));
@@ -96,7 +97,7 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
     </div></div>
     {newCustomer&&<RegisterCustomerModal products={products} users={settings.users} customers={customers} onClose={()=>setNewCustomer(false)} onSave={customerRecord=>{onCreateCustomer(customerRecord);setCustomerCode(customerRecord.code??'');setCustomer(customerRecord.name);setCustomerSearch(customerRecord.name);setCustomerPickerOpen(false);setCustomerRtn(customerRecord.rtn??'');applyCustomerPriceList(customerRecord);setNewCustomer(false);}}/>}
    </section>
-   <DocumentProductSearch value={query} onChange={setQuery}>
+   <DocumentProductSearch value={query} onChange={setQuery} onEmptyEnter={()=>{const target=primaryActionRef.current;if(target&&!target.disabled)target.focus();}}>
     {results.map(product=><DocumentProductResult key={product.id} product={product} price={priceForOrder(product)===null?'Sin precio':money(priceForOrder(product)!)} disabled={product.stock<=0||priceForOrder(product)===null} onAdd={()=>addProduct(product)}/>)}
     {!results.length&&<p className="muted">No se encontraron productos disponibles.</p>}
    </DocumentProductSearch>
@@ -109,7 +110,7 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
     <FarmiButton variant="secondary" type="button" className="secondary" onClick={()=>{if(items.length&&window.confirm('¿Vaciar todos los productos del detalle?'))setItems([]);else if(!items.length)setItems([]);}}><Eraser size={15}/>Vaciar detalle</FarmiButton>
     {onCancel&&<FarmiButton variant="secondary" type="button" className="secondary" onClick={onCancel}><X size={15}/>Cancelar</FarmiButton>}
     <FarmiButton variant="secondary" type="button" className="secondary" disabled={!items.length||savingOrder} onClick={()=>void saveAndMaybePrint(true)}><Printer size={15}/>Imprimir pedido</FarmiButton>
-    <FarmiButton variant="primary" type="button" className="primary" disabled={!items.length||savingOrder} onClick={()=>void saveAndMaybePrint(false)}><Save size={15}/>{saveLabel}</FarmiButton>
+    <FarmiButton ref={primaryActionRef} variant="primary" type="button" className="primary" disabled={!items.length||savingOrder} onClick={()=>void saveAndMaybePrint(false)}><Save size={15}/>{saveLabel}</FarmiButton>
    </DocumentActions>
    {notice&&<p className="helper" role="status">{notice}</p>}
   </section>

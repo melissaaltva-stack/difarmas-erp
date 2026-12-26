@@ -46,6 +46,7 @@ type QuoteDraftTab={id:string;title:string;data:QuoteDraftData};
 const createQuoteDraftData=():QuoteDraftData=>({editingId:null,client:'',customerSearch:'',valid:new Date(Date.now()+15*86400000).toISOString().slice(0,10),discount:'0',notes:'',term:'',lines:[],seller:'General',payment:'Efectivo',priceList:'Precio de venta 1',deliveryTime:'1 - 3 días',includeNotes:true,expandedQuoteProductDetails:{}});
 export function Quotes({customers,products,settings,quotes,setQuotes,saveQuote,onCreateCustomer,onInvoice,remoteReady}:{customers:Customer[];products:Product[];settings:ErpSettings;quotes:QuoteRecord[];setQuotes:Dispatch<SetStateAction<QuoteRecord[]>>;onCreateCustomer:(customer:Customer)=>void;onInvoice:(quote:QuoteRecord)=>void;saveQuote:(draft:Omit<QuoteRecord,'id'|'number'>,editingId:number|null)=>Promise<QuoteRecord>;remoteReady:boolean}){
 const [creating,setCreating]=useState(false);const [showList,setShowList]=useState(false);const [selected,setSelected]=useState<QuoteRecord|null>(null);const [editingId,setEditingId]=useState<number|null>(null);const [saving,setSaving]=useState(false);const [saveError,setSaveError]=useState('');const [search,setSearch]=useState('');const [quoteStatus,setQuoteStatus]=useState<'Todos'|'Vigentes'|'Vencidas'>('Todos');const [dateFrom,setDateFrom]=useState('');const [dateTo,setDateTo]=useState('');const [client,setClient]=useState('');const [customerSearch,setCustomerSearch]=useState('');const [customerPickerOpen,setCustomerPickerOpen]=useState(false);const [valid,setValid]=useState(()=>new Date(Date.now()+15*86400000).toISOString().slice(0,10));const [discount,setDiscount]=useState('0');const [notes,setNotes]=useState('');const [term,setTerm]=useState('');const [lines,setLines]=useState<QuoteLine[]>([]);const [seller,setSeller]=useState("General");const [payment,setPayment]=useState("Efectivo");const [priceList,setPriceList]=useState("Precio de venta 1");const [deliveryTime,setDeliveryTime]=useState("1 - 3 días");const [includeNotes,setIncludeNotes]=useState(true);const [newCustomerOpen,setNewCustomerOpen]=useState(false);const [expandedQuoteProductDetails,setExpandedQuoteProductDetails]=useState<Record<number,boolean>>({});const [draftTabs,setDraftTabs]=useState<QuoteDraftTab[]>([]);const [activeDraftTabId,setActiveDraftTabId]=useState('');
+const primaryActionRef=useRef<HTMLButtonElement>(null);
 const initialDraftOpened=useRef(false);
 useEffect(()=>{
  if(!remoteReady||initialDraftOpened.current)return;
@@ -335,7 +336,7 @@ return <div className="content standard-invoice quotes-page sales-document-page"
     </div>
    </div>
   </section>
-  <DocumentProductSearch value={term} onChange={setTerm}>
+  <DocumentProductSearch value={term} onChange={setTerm} onEmptyEnter={()=>{const target=primaryActionRef.current;if(target&&!target.disabled)target.focus();}}>
    {results.map(p=><DocumentProductResult key={p.id} product={p} price={Number.isFinite(priceForQuote(p,priceList))?money(priceForQuote(p,priceList)):'Sin precio'} disabled={!Number.isFinite(priceForQuote(p,priceList))} onAdd={()=>add(p)}/>)}
    {!results.length&&<p className="muted">No se encontraron productos disponibles.</p>}
   </DocumentProductSearch>
@@ -359,7 +360,7 @@ return <div className="content standard-invoice quotes-page sales-document-page"
    <FarmiButton variant="secondary" type="button" className="secondary" onClick={()=>{if(lines.length&&window.confirm('¿Vaciar todos los productos del detalle de la cotización?')){setLines([]);setDiscount('0');setSaveError('');}}} disabled={!lines.length}><Eraser size={15}/>Vaciar detalle</FarmiButton>
    <FarmiButton variant="secondary" type="button" className="secondary" disabled={saving} onClick={()=>{if((lines.length||editingId!==null)&&!window.confirm('¿Cancelar y descartar los cambios actuales de la cotización?'))return;closeDraftTab(activeDraftTabId);}}><X size={15}/>Cancelar</FarmiButton>
    <FarmiButton variant="secondary" type="button" className="secondary" onClick={()=>{const customerName=customers.find(item=>String(item.id)===client)?.name??(editingId!==null?quotes.find(item=>item.id===editingId)?.client:'')??'';const draft:QuoteRecord={id:editingId??0,number:quoteNumber||'Borrador',client:customerName,date:new Date().toISOString().slice(0,10),valid,discount:quoteDiscount,lines:lines.map(line=>({...line})),notes:includeNotes?notes:'',seller,payment,priceList};printQuote(draft);}} disabled={!lines.length}><Printer size={15}/>Imprimir cotización</FarmiButton>
-   <FarmiButton variant="primary" type="button" className="primary" disabled={!remoteReady||saving||(!client&&editingId===null)||!lines.length} onClick={save}>
+   <FarmiButton ref={primaryActionRef} variant="primary" type="button" className="primary" disabled={!remoteReady||saving||(!client&&editingId===null)||!lines.length} onClick={save}>
     <Save size={15}/> {saving?"Guardando...":editingId!==null?"Guardar cambios":"Guardar cotización"}
    </FarmiButton>
   </DocumentActions>

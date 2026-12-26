@@ -32,7 +32,7 @@ jobs:
       - name: Farmi design responsive verification
         run: npm run test:browser -- --grep 'Farmi design responsive shared controls|Farmi approved palettes select'
       - name: Keyboard action confirmation and protection
-        run: npm run test:browser -- --grep 'Farmi Enter|Farmi atajos opcionales|expiry ticker Enter transfers|urgent expiry ticker scrolls'
+        run: npm run test:browser -- --grep 'Farmi Enter|POS Enter advances|Document Enter advances|Farmi atajos opcionales|expiry ticker Enter transfers|urgent expiry ticker scrolls'
       - name: Date calendar controls and native value regression
         run: npm run test:browser -- --grep 'Farmi (calendar preserves|dynamic calendar)'
       - name: POS returns compact window verification
