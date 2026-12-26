@@ -6541,3 +6541,52 @@ for(const kind of ['standard','quote','order']){
   expect(backend.commits()).toBe(1);
  });
 }
+
+test('Farmi approved palettes select, persist and restore the alternate light skin',async({page})=>{
+ const backend=await setup(page);backend.release();await page.setViewportSize({width:1440,height:900});await openPos(page);
+ const app=page.locator('.app');
+ await expect(app).toHaveAttribute('data-farmi-palette','petroleum');
+ await expect(app.locator('.sidebar')).toHaveCSS('background-color','rgb(16, 47, 42)');
+ await page.getByRole('button',{name:'Configuración',exact:true}).click();
+ const appearance=page.getByRole('navigation',{name:'Secciones de configuración',exact:true}).getByRole('button',{name:'Apariencia',exact:true});
+ await appearance.click();
+ const select=page.getByRole('combobox',{name:'Tema',exact:true});
+ await expect(select).toHaveValue('light');
+ await select.selectOption('minimal');
+ await expect(app).toHaveAttribute('data-farmi-palette','minimal');
+ await expect(app.locator('.sidebar')).toHaveCSS('background-color','rgb(255, 255, 255)');
+ await expect(app.locator('.sidebar .nav').first()).toHaveCSS('color','rgb(52, 79, 85)');
+ await select.selectOption('dark');
+ await expect(app).toHaveAttribute('data-farmi-palette','professional');
+ await expect(app).toHaveAttribute('data-theme','dark');
+ await expect(app.locator('.sidebar')).toHaveCSS('background-color','rgb(11, 24, 26)');
+ await page.getByRole('switch',{name:'Desactivar modo nocturno'}).click();
+ await expect(select).toHaveValue('minimal');
+ await expect(app).toHaveAttribute('data-farmi-palette','minimal');
+ await page.reload();await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await expect(app).toHaveAttribute('data-farmi-palette','minimal');
+ await page.getByRole('button',{name:'Dashboard',exact:true}).click();
+ await expect(page.locator('.dashboard-content .account-overview')).toHaveCSS('background-color','rgb(255, 255, 255)');
+ await page.screenshot({path:test.info().outputPath('B-dashboard.png')});
+ await page.getByRole('switch',{name:'Activar modo nocturno'}).click();
+ await expect(page.locator('.dashboard-content .account-overview')).toHaveCSS('background-color','rgb(33, 59, 56)');
+ await page.screenshot({path:test.info().outputPath('C-dashboard.png')});
+ await page.getByRole('button',{name:'Configuración',exact:true}).click();await appearance.click();await select.selectOption('light');
+ await expect(app).toHaveAttribute('data-farmi-palette','petroleum');
+ await page.getByRole('button',{name:'Dashboard',exact:true}).click();
+ await expect(page.locator('.dashboard-content .account-overview')).toHaveCSS('background-color','rgb(24, 77, 64)');
+ const metrics=await page.locator('.dashboard-kpis .metric').first().evaluate(el=>{
+  const label=el.querySelector('.metric-top span').getBoundingClientRect(),figure=el.querySelector('strong').getBoundingClientRect(),icon=el.querySelector('.metric-top svg').getBoundingClientRect();
+  return {labelBottom:label.bottom,figureTop:figure.top,iconLeft:icon.left,labelRight:label.right,size:parseFloat(getComputedStyle(el.querySelector('strong')).fontSize)};
+ });
+ expect(metrics.figureTop).toBeGreaterThanOrEqual(metrics.labelBottom);
+ expect(metrics.size).toBeGreaterThanOrEqual(22);
+ await page.screenshot({path:test.info().outputPath('A-dashboard.png')});
+ await page.setViewportSize({width:390,height:844});
+ await expect(app.locator('.dashboard-content')).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
+ await page.getByRole('button',{name:'Abrir menú',exact:true}).click();
+ await expect(app.locator('.sidebar')).toBeVisible();
+ await expect(app.locator('.sidebar')).toHaveCSS('background-color','rgb(16, 47, 42)');
+ expect(backend.commits()).toBe(0);
+});

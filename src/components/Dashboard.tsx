@@ -100,6 +100,7 @@ export function Dashboard({ quickActions=[], historicalAccess=false, products, s
         {goal > 0 && <div className="account-track" role="progressbar" aria-label="Avance de meta mensual" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
           <div style={{width:progress+'%'}}/>
         </div>}
+        {goal>0&&<small>{money(salesTotal)} de {money(goal)}</small>}
       </div>
     </section>
 

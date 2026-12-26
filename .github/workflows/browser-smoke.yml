@@ -30,7 +30,7 @@ jobs:
           VITE_FARMI_SHARED_INVENTORY: 'true'
           VITE_FARMI_CLOUD_WORKSPACES: 'true'
       - name: Farmi design responsive verification
-        run: npm run test:browser -- --grep 'Farmi design responsive shared controls'
+        run: npm run test:browser -- --grep 'Farmi design responsive shared controls|Farmi approved palettes select'
       - name: POS customer registration, notification layering and optional descriptions
         run: npm run test:browser -- --grep 'POS customer registration keeps notifications|Farmi appearance optional descriptions'
       - name: Revalidate integrated procurement cases (#81)

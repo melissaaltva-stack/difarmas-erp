@@ -16,6 +16,17 @@ describe('personal workspace settings',()=>{
   expect(readPreferences('b',storage).showDescriptions).toBe(false);
   expect(parseExport(makeExport(shown,'sidebar','light')).preferences.showDescriptions).toBe(true);
  });
+ it('defaults to petroleum; validates and exports the alternate light palette per account',()=>{
+  expect(normalizePreferences(null).lightPalette).toBe('petroleum');
+  expect(normalizePreferences({lightPalette:'invalid'}).lightPalette).toBe('petroleum');
+  expect(normalizePreferences({lightPalette:'minimal'}).lightPalette).toBe('minimal');
+  const map=new Map<string,string>();const storage={getItem:(k:string)=>map.get(k)??null,setItem:(k:string,v:string)=>{map.set(k,v);}};
+  const alternate={...defaults,lightPalette:'minimal' as const};
+  expect(writePreferences('a',alternate,storage)).toBe(true);
+  expect(readPreferences('a',storage).lightPalette).toBe('minimal');
+  expect(readPreferences('b',storage).lightPalette).toBe('petroleum');
+  expect(parseExport(makeExport(alternate,'sidebar','dark')).preferences.lightPalette).toBe('minimal');
+ });
  it('deduplicates menu ids',()=>{expect(normalizePreferences({menuOrder:['ventas','ventas','inventario',4,'<bad>']}).menuOrder).toEqual(['ventas','inventario']);});
  it('only reorders already-authorized navigation',()=>{const original=[['dashboard','Home'],['ventas','POS'],['inventario','Stock']] as const;expect(sortPersonalMenu(original,['not_authorized','inventario']).map(x=>x[0])).toEqual(['inventario','dashboard','ventas']);expect(original[0][0]).toBe('dashboard');});
  it('keeps at least one visible dashboard block',()=>{expect(normalizePreferences({dashboard:Object.fromEntries(Object.keys(defaults.dashboard).map(k=>[k,false]))}).dashboard.indicators).toBe(true);});
