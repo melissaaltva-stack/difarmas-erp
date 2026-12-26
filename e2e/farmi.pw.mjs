@@ -1708,7 +1708,7 @@ for(const mode of [{name:'desktop',width:1440,height:900,dark:false},{name:'mobi
     const rect=s=>el.querySelector(s).getBoundingClientRect().toJSON();
     return {search:rect('.customer-search-control'),add:rect('.register-customer-icon'),payment:rect('.invoice-payment-inline select'),customerLabel:rect('.customer-search-picker .field-label'),paymentLabel:rect('.invoice-payment-inline .field-label')};
    });
-   for(const field of ['search','add','payment'])expect(customerGeometry[field].height,title+' '+field+' height').toBeCloseTo(34,0);
+   for(const field of ['search','add','payment'])expect(customerGeometry[field].height,title+' '+field+' height').toBeCloseTo(mode.width>650?36:44,0);
    expect(Math.abs(customerGeometry.search.top-customerGeometry.add.top),title+' search/add top').toBeLessThanOrEqual(1);
    if(mode.width>650){
     expect(Math.abs(customerGeometry.search.top-customerGeometry.payment.top),title+' search/payment top').toBeLessThanOrEqual(1);
@@ -3203,7 +3203,7 @@ test('POS invoice history requests bounded pages and filters from the server',as
  await dialog.getByRole('textbox',{name:'Buscar documento'}).fill('PAGE-001');
  for(const position of ['superior','inferior'])await expect(dialog.getByRole('navigation',{name:'Paginación '+position,exact:true}).getByText('1–1 de 1',{exact:true})).toBeVisible();
  await dialog.getByRole('button',{name:'Ver detalle',exact:true}).click();
- await expect(dialog.getByText('PAGE-001',{exact:true})).toBeVisible();
+ await expect(dialog.locator('strong:visible').filter({hasText:/^PAGE-001$/})).toBeVisible();
  expect(backend.historyReads.map(x=>x.p_page)).toContain(3);expect(backend.commits()).toBe(0);
 });
 
@@ -6366,6 +6366,13 @@ test('direct purchase retains typed lot and recalculates selected supplier terms
  await page.getByPlaceholder('N.º de factura',{exact:true}).fill('AUDIT-LOTE-PROVEEDOR-1');
  await page.getByPlaceholder('Buscar producto para agregar...').fill(product.code);
  await page.getByRole('button',{name:'Agregar '+product.name+' a la compra'}).click();
+ const alignment=await page.locator('#purchase-detail .purchase-row-expiry').evaluate(el=>{
+  const rects=[...el.querySelectorAll('.purchase-lot-field input,.purchase-expiry-label input,.purchase-cost-label input,.purchase-isv-label select')].map(x=>x.getBoundingClientRect());
+  return rects.map(r=>({center:r.top+r.height/2,left:r.left,right:r.right}));
+ });
+ expect(alignment).toHaveLength(4);
+ expect(Math.max(...alignment.map(r=>r.center))-Math.min(...alignment.map(r=>r.center))).toBeLessThanOrEqual(2);
+ for(let i=1;i<alignment.length;i++)expect(alignment[i].left).toBeGreaterThanOrEqual(alignment[i-1].right);
  await page.getByLabel('Número de lote de '+product.name,{exact:true}).fill('LOTE-NOFEFO');
  await page.getByLabel('Fecha de vencimiento de '+product.name,{exact:true}).fill('2099-12-31');
  await page.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
@@ -6492,3 +6499,45 @@ test('Farmi customer registration lists active sellers and configured catalog le
  expect(saved.assignedSeller).toBe(sellers[0].name);expect(saved.priceList).toBe(enabled?'Especial':'Precio de venta mayoreo');
  expect(requests.some(r=>r.action==='list-sellers')).toBe(true);
 });
+
+
+for(const kind of ['standard','quote','order']){
+ test('Testing additional customer price level persists in '+kind,async({page})=>{
+  test.skip(process.env.VITE_FARMI_ADDITIONAL_PRICING!=='1','Requires the isolated additional pricing build');
+  const special={...product,taxEnabled:true,taxRate:15,priceIncludesTax:false,additionalPrices:[{id:'special-a',name:'Especial',price:25,marginPercent:60}]};
+  const customer={id:90,code:'CLI-090',name:'Cliente nivel especial',phone:'00000000',creditLimit:0,active:true,notes:'',priceList:'Especial'};
+  const fixture=structuredClone({...empty,settings:printSettings,products:[special],customers:[customer]});
+  const backend=await setup(page,{fixture,persistFixture:true});backend.release();
+  await openPos(page);
+  const route=kind==='standard'?['Facturación estándar','Facturación estándar']:kind==='quote'?['Cotizaciones','Cotizaciones']:['Pedidos','Pedidos guardados'];
+  await visualNavigate(page,'Facturación',...route,false);
+  const editor=page.locator('.sales-document-page:visible');
+  await editor.getByRole('combobox',{name:'Cliente',exact:true}).fill(customer.name);
+  await editor.getByRole('option',{name:/Cliente nivel especial/}).click();
+  await editor.getByRole('textbox',{name:'Buscar producto',exact:true}).fill(special.code);
+  await editor.locator('.invoice-product-add:visible').click();
+  if(kind==='standard'){
+   await editor.getByRole('button',{name:'Imprimir factura',exact:true}).click();
+   const dialog=page.getByRole('dialog',{name:'Cobro y emisión de factura'});
+   await dialog.getByRole('combobox',{name:/Forma de pago/}).selectOption('Efectivo');
+   await dialog.getByRole('spinbutton',{name:'Monto recibido',exact:true}).fill('28.75');
+   await dialog.getByRole('button',{name:'Confirmar cobro',exact:true}).click();
+   await expect.poll(()=>fixture.sales.length).toBe(1);
+   expect(fixture.sales[0]).toMatchObject({customer:customer.name,priceList:'Especial',taxTotal:3.75,total:28.75});
+   expect(fixture.sales[0].items[0].baseUnitPrice).toBe(25);
+  }else if(kind==='quote'){
+   await editor.getByRole('button',{name:'Guardar cotización',exact:true}).click();
+   await expect.poll(()=>fixture.quotes.length).toBe(1);
+   expect(fixture.quotes[0]).toMatchObject({client:customer.name,priceList:'Especial',lines:[{price:25,qty:1}]});
+   expect(fixture.products[0].stock).toBe(5);
+  }else{
+   await editor.getByRole('button',{name:'Guardar pedido',exact:true}).click();
+   await expect.poll(()=>fixture.orders.length).toBe(1);
+   expect(fixture.orders[0]).toMatchObject({customer:customer.name,printDetails:{priceList:'Especial'},items:[{price:25,qty:1}],total:28.75});
+   expect(fixture.products[0].stock).toBe(4);
+  }
+  await page.reload();
+  await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+  expect(backend.commits()).toBe(1);
+ });
+}

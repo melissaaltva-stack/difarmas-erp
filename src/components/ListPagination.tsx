@@ -89,7 +89,7 @@ export function ListPagination({
     // Reserve the existing table region height for a short final page only,
     // avoiding a jump when the bottom pager is near the viewport edge.
     if(!unknownTotal&&target===lastPage&&total%pageSize!==0&&!body.matches('table')){
-     body.style.minHeight=body.getBoundingClientRect().height+'px';
+     body.style.setProperty('min-height',body.getBoundingClientRect().height+'px','important');
     }else body.style.removeProperty('min-height');
    }
   }

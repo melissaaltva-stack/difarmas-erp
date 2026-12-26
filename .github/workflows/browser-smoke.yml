@@ -50,11 +50,13 @@ jobs:
         run: npm run test:browser -- --grep 'inventory loss registration'
         env:
           VERCEL: '1'
+      - name: Revalidate sales geometry, history, inventory pagination and purchase alignment
+        run: npm run test:browser -- --grep 'three sales documents share identical geometry|POS invoice history requests bounded pages|inventory pagination uses the document scroll|direct purchase retains typed lot'
       - run: npm run test:browser
         env:
           VERCEL: '1'
       - name: Additional price level in isolated synthetic browser build
-        if: github.ref == 'refs/heads/feat/qa-farmi-81-revalidation'
+        if: always() && github.ref == 'refs/heads/feat/qa-farmi-81-revalidation'
         run: |
           npm run build
           npm run test:browser -- --grep 'Testing additional customer price level|Farmi customer registration lists active sellers'
