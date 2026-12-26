@@ -7633,3 +7633,33 @@ test('Pedidos and Cotizaciones have their own document histories while preservin
  await history.getByRole('button',{name:'Reimprimir cotización',exact:true}).click();await expect.poll(()=>page.evaluate(()=>window.__auditPrints)).toBe(1);expect(await page.locator('iframe[data-print-called="yes"]').last().contentFrame().locator('main.receipt').evaluate(el=>el.outerHTML)).toBe(html);
  await history.getByRole('button',{name:'Volver al historial',exact:true}).click();await history.getByRole('button',{name:'Cerrar historial',exact:true}).click();await expect(quoteTitle).toHaveValue('Borrador cotización preservado');expect(backend.commits()).toBe(0);expect(backend.historyReads).toHaveLength(0);
 });
+
+test('all four document history windows can switch among authorized document types and preview quotes without leaving the module',async({page})=>{
+ const date=new Date().toISOString(),day=date.slice(0,10);
+ const pos={id:1001,date,type:'minorista',invoiceNumber:'SELECT-POS-1001',customer:'Cliente prueba',payment:'Efectivo',total:20,cost:10,profit:10,posReceipt:{format:'ticket'},items:[]};
+ const standard={...pos,id:1002,type:'factura_estandar',invoiceNumber:'SELECT-EST-1002'};
+ const order={id:1003,number:'SELECT-PED-1003',date,updatedAt:date,status:'Facturado',total:20,customer:'Cliente prueba',items:[{...product,qty:1,price:20}]};
+ const quote={id:1004,number:'SELECT-COT-1004',client:'Cliente prueba',date:day,valid:'2099-12-31',discount:0,notes:'',lines:[{id:product.id,code:product.code,name:product.name,qty:1,price:20}]};
+ const records=[pos.invoiceNumber,standard.invoiceNumber,order.number,quote.number];
+ const backend=await setup(page,{fixture:{...empty,sales:[pos,standard],orders:[order],quotes:[quote]}});backend.release();await page.setViewportSize({width:1440,height:900});await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ for(const [parent,child,heading,initial] of [['Ventas / POS',null,'Ventas / POS','all'],['Facturación','Facturación estándar','Facturación estándar','all'],['Facturación','Pedidos','Pedidos guardados','order'],['Facturación','Cotizaciones','Cotizaciones','quote']]){
+  await visualNavigate(page,parent,child,heading,false);await page.getByRole('button',{name:/Historial de documentos/}).click();
+  const dialog=page.getByRole('dialog',{name:'Historial de documentos',exact:true});const selector=dialog.getByLabel('Tipo de documento');await expect(selector).toBeEnabled();await expect(selector).toHaveValue(initial);
+  await dialog.getByRole('button',{name:'Todo el historial',exact:true}).click();
+  for(const [value,expected] of [['all',records],['invoice',records.slice(0,2)],['pos',[records[0]]],['standard',[records[1]]],['order',[records[2]]],['quote',[records[3]]]]){
+   await selector.selectOption(value);const rows=dialog.locator('tbody tr[data-history-key]');await expect(rows).toHaveCount(expected.length);
+   for(const record of records)if(expected.includes(record))await expect(rows.filter({hasText:record})).toHaveCount(1);else await expect(rows.filter({hasText:record})).toHaveCount(0);
+  }
+  await dialog.getByRole('button',{name:'Ver detalle',exact:true}).click();await expect(dialog.locator('iframe[title="Vista previa de impresión"]').contentFrame().locator('main.receipt')).toContainText(quote.number);await expect(dialog.getByRole('button',{name:'Reimprimir cotización',exact:true})).toBeVisible();await dialog.getByRole('button',{name:'Volver al historial',exact:true}).click();await expect(selector).toHaveValue('quote');
+  await selector.click();const options=page.locator('.farmi-dropdown-popup').getByRole('listbox',{name:'Tipo de documento'});await expect(options).toBeVisible();await options.getByRole('option',{name:'Todos',exact:true}).click();await expect(selector).toHaveValue('all');await expect(dialog.locator('tbody tr[data-history-key]')).toHaveCount(4);
+  if(initial==='quote'){await page.setViewportSize({width:390,height:844});await selector.selectOption('order');await expect(dialog.locator('tbody tr[data-history-key]')).toHaveCount(1);await expect(dialog).toContainText(order.number);await page.setViewportSize({width:1440,height:900});}
+  await dialog.getByRole('button',{name:'Cerrar historial',exact:true}).click();
+  await expect(page.locator('.topbar h1')).toHaveText(heading);
+ }
+ expect(backend.commits()).toBe(0);expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
+});
+
+test('document type switching does not expose quotations to a role without access',async({page})=>{
+ const date=new Date().toISOString();const quote={id:91,number:'RESTRICTED-COT-91',client:'Cliente privado',date:date.slice(0,10),valid:'2099-12-31',discount:0,notes:'',lines:[]};
+ const backend=await setup(page,{readOnly:true,fixture:{...empty,quotes:[quote]}});backend.release();await openPos(page);await page.getByRole('button',{name:/Historial de documentos/}).click();const dialog=page.getByRole('dialog',{name:'Historial de documentos',exact:true});const selector=dialog.getByLabel('Tipo de documento');await expect(selector).toBeEnabled();await expect(selector.locator('option[value="quote"]')).toHaveCount(0);await selector.selectOption('all');await dialog.getByRole('button',{name:'Todo el historial',exact:true}).click();await expect(dialog).not.toContainText(quote.number);expect(backend.commits()).toBe(0);
+});

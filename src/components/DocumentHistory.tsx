@@ -9,27 +9,40 @@ import {FarmiFilterBar,FarmiFilterField} from './FarmiFilters';
 import {OrderPrintDialog} from './OrderPrintDialog';
 import {IssuedDocumentSheet} from './IssuedDocumentSheet';
 import {DocumentPaperPreview} from './DocumentPaperPreview';
-import {useState,useRef,useEffect,useMemo} from 'react';
+import {useState,useRef,useEffect,useMemo,useCallback} from 'react';
 import {ReceiptText,ShoppingBag,ClipboardList,ChevronRight,Printer,Search,X,FolderOpen,Check,RotateCcw,CircleMinus,Eye,FileText} from 'lucide-react';
 import type {SaleRecord,OrderRecord,ErpSettings,Product,Customer,QuoteRecord} from '../domain/types';
-import {type PosHistoryReader,type PosHistoryPage} from '../services/posHistoryPage';
+import {createPosHistoryReader,type PosHistoryReader,type PosHistoryPage} from '../services/posHistoryPage';
 import {recoveryRevision,sharedInventoryEnabled} from '../services/remoteErpState';
 import {localDateKey} from '../utils/dates';
-import {buildDocumentHistory,buildQuoteHistory,invoiceHistoryRow,type HistoryFilter,type DocumentHistoryRow,type QuoteHistoryRow} from '../services/documentHistory';
+import {buildAuthorizedHistory,historyFilterOptions,invoiceHistoryRow,type HistoryAccess,type HistoryFilter,type DocumentHistoryRow,type QuoteHistoryRow} from '../services/documentHistory';
 import {posReceiptData,standardData,standardInvoiceLayout,layoutFor,printInvoiceDocument,printDocument,savedOrderPrintData,type LayoutData} from '../services/printLayout';
 import {fiscalRegistryEnabled} from '../services/fiscalRegistryClient';
 import {prepareFiscalInvoicePrint} from '../services/fiscalPrintPreparation';
 import {publishFloatingFeedback} from '../services/floatingAlerts';
+import {useDocumentHistorySources} from './DocumentHistoryContext';
+import {quoteFinancials,quoteDocumentData} from '../services/quoteDocument';
 
 const money=(n:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'}).format(n);
 type Format='ticket'|'carta';
 const PAGE_SIZE=25;
 type HistoryRow=DocumentHistoryRow|QuoteHistoryRow;
 const EMPTY_SALES:SaleRecord[]=[],EMPTY_ORDERS:OrderRecord[]=[],EMPTY_QUOTES:QuoteRecord[]=[];
-export function DocumentHistory({historicalAccess=false,sales=EMPTY_SALES,orders=EMPTY_ORDERS,settings,products,customers,onClose,userId='',remote=false,reader,onAdjust,scope,quotes=EMPTY_QUOTES,quoteTotal,quoteDocument}:{historicalAccess?:boolean;reader?:PosHistoryReader;userId?:string;remote?:boolean;sales?:SaleRecord[];orders?:OrderRecord[];settings:ErpSettings;products:Product[];customers:Customer[];onClose:()=>void;onAdjust?:(saleId:number,type:"Anulación"|"Devolución parcial")=>void;scope?:'order'|'quote';quotes?:QuoteRecord[];quoteTotal?:(q:QuoteRecord)=>number;quoteDocument?:(q:QuoteRecord)=>LayoutData}){
+export function DocumentHistory({historicalAccess=false,sales:localSales=EMPTY_SALES,orders:localOrders=EMPTY_ORDERS,settings,products,customers,onClose,userId:localUserId='',remote:localRemote=false,reader:externalReader,onAdjust,scope,quotes:localQuotes=EMPTY_QUOTES,quoteTotal:customQuoteTotal,quoteDocument:customQuoteDocument}:{historicalAccess?:boolean;reader?:PosHistoryReader;userId?:string;remote?:boolean;sales?:SaleRecord[];orders?:OrderRecord[];settings:ErpSettings;products:Product[];customers:Customer[];onClose:()=>void;onAdjust?:(saleId:number,type:"Anulación"|"Devolución parcial")=>void;scope?:'order'|'quote';quotes?:QuoteRecord[];quoteTotal?:(q:QuoteRecord)=>number;quoteDocument?:(q:QuoteRecord)=>LayoutData}){
+ const sources=useDocumentHistorySources();
+ const sales=sources?.sales??localSales,orders=sources?.orders??localOrders,quotes=sources?.quotes??localQuotes,userId=sources?.userId??localUserId,remote=sources?.remote??localRemote;
+ // The current workspace supplies only authorized records. Independent mounts
+ // retain their original scope and cannot claim access to other modules.
+ const access=useMemo<HistoryAccess>(()=>sources?.access??{pos:!scope,standard:!scope,order:scope!=='quote',quote:scope==='quote'},[sources?.access,scope]);
+ const filterOptions=useMemo(()=>historyFilterOptions(access),[access]);
+ const fallbackReader=useMemo(()=>createPosHistoryReader(),[userId,remote]);
+ const reader=externalReader??(sources&&access.pos?fallbackReader:undefined);
+ const quoteTotal=useCallback((q:QuoteRecord)=>customQuoteTotal?customQuoteTotal(q):quoteFinancials(q.lines,q.discount,products,settings.billingInfo?.isvRate??15).total,[customQuoteTotal,products,settings.billingInfo?.isvRate]);
+ const quoteDocument=useCallback((q:QuoteRecord)=>customQuoteDocument?customQuoteDocument(q):quoteDocumentData(q,settings,products,customers),[customQuoteDocument,settings,products,customers]);
  const [origin,setOrigin]=useState<'current'|'historical'>('current');
  const showHistorical=!scope&&historicalAccess&&origin==='historical';
- const [filter,setFilter]=useState<HistoryFilter>(scope==='order'?'order':'all');
+ const [requestedFilter,setFilter]=useState<HistoryFilter>(scope??'all');
+ const filter=filterOptions.some(option=>option.value===requestedFilter)?requestedFilter:'all';
  const [from,setFrom]=useState(()=>localDateKey().slice(0,7)+'-01'),[to,setTo]=useState(()=>localDateKey());
  const [search,setSearch]=useState(''),[page,setPage]=useState(1);
  const [selectedKey,setSelectedKey]=useState<string|null>(null);
@@ -42,7 +55,7 @@ export function DocumentHistory({historicalAccess=false,sales=EMPTY_SALES,orders
  const [legacy,setLegacy]=useState(false),[result,setResult]=useState<{key:string;data:PosHistoryPage}|null>(null),[readError,setReadError]=useState<{key:string;message:string}|null>(null),[retry,setRetry]=useState(0);
  // POS-only keeps the existing bounded server reader; the combined list uses the
  // full operational snapshot already authorized and loaded by the ERP.
- const server=!scope&&filter==='pos'&&Boolean(revision)&&!!reader&&!legacy;
+ const server=access.pos&&filter==='pos'&&Boolean(revision)&&!!reader&&!legacy;
  const key=JSON.stringify([revision,from,to,search,page,retry]);
  const previousSearch=useRef(search);
  useEffect(()=>{
@@ -56,7 +69,7 @@ export function DocumentHistory({historicalAccess=false,sales=EMPTY_SALES,orders
   if(timer===null)request();
   return()=>{cancelled=true;if(timer!==null)window.clearTimeout(timer);};
  },[server,revision,from,to,search,page,key,reader,showHistorical]);
- const filtered=useMemo<HistoryRow[]>(()=>server?[]:scope==='quote'?(quoteTotal?buildQuoteHistory(quotes,quoteTotal,from,to,search):[]):buildDocumentHistory(scope==='order'?[]:sales,orders,scope==='order'?'order':filter,from,to,search),[server,sales,orders,filter,from,to,search,scope,quotes,quoteTotal]);
+ const filtered=useMemo<HistoryRow[]>(()=>server?[]:buildAuthorizedHistory(sales,orders,quotes,access,filter,from,to,search,quoteTotal),[server,sales,orders,quotes,access,filter,from,to,search,quoteTotal]);
  const ready=result?.key===key?result.data:null;
  const pageError=server&&readError?.key===key?readError.message:'';
  const loading=!showHistorical&&server&&!ready&&!pageError;
@@ -130,7 +143,7 @@ export function DocumentHistory({historicalAccess=false,sales=EMPTY_SALES,orders
    {!selected&&error&&<p className="form-error" role="alert">{error}</p>}
    {!scope&&historicalAccess&&<label>Origen de los documentos<FarmiSelect aria-label="Origen de los documentos" value={origin} onChange={e=>{setOrigin(e.target.value as 'current'|'historical');setSelectedKey(null);setPage(1);setError('');}}><option value="current">Registrados en Farmi</option><option value="historical">Ventas anteriores a Farmi</option></FarmiSelect></label>}
    {showHistorical?<HistoricalSales compact/>:<>
-    <FarmiFilterBar label="Filtros del historial de documentos" className="sales-history-filters"><FarmiFilterField label="Tipo de documento" icon="type"><FarmiSelect value={scope??filter} disabled={!!scope} onChange={e=>{setFilter(e.target.value as HistoryFilter);setPage(1);setSelectedKey(null);}}>{scope==='quote'?<option value="quote">Cotizaciones</option>:scope==='order'?<option value="order">Pedidos</option>:<><option value="all">Todos</option><option value="invoice">Facturas</option><option value="order">Pedidos</option><option value="pos">Facturas POS</option><option value="standard">Facturas estándar</option></>}</FarmiSelect></FarmiFilterField>
+    <FarmiFilterBar label="Filtros del historial de documentos" className="sales-history-filters"><FarmiFilterField label="Tipo de documento" icon="type"><FarmiSelect aria-label="Tipo de documento" value={filter} disabled={printing||!!orderPrint} onChange={e=>{const next=e.target.value as HistoryFilter;if(!filterOptions.some(o=>o.value===next))return;setFilter(next);setPage(1);setSelectedKey(null);setError('');}}>{filterOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</FarmiSelect></FarmiFilterField>
     <FarmiFilterField label="Desde" icon="date"><FarmiInput type="date" value={from} max={to||undefined} onChange={e=>{setFrom(e.target.value);setPage(1);}}/></FarmiFilterField><FarmiFilterField label="Hasta" icon="date"><FarmiInput type="date" value={to} min={from||undefined} onChange={e=>{setTo(e.target.value);setPage(1);}}/></FarmiFilterField><div className="invoice-history-filter-actions"><FarmiButton variant="secondary" className="secondary" type="button" onClick={()=>reset('today')}>Hoy</FarmiButton><FarmiButton variant="secondary" className="secondary" type="button" onClick={()=>reset('month')}>Este mes</FarmiButton><FarmiButton variant="secondary" className="secondary" type="button" onClick={()=>reset('all')}>Todo el historial</FarmiButton></div></FarmiFilterBar>
     <div className="farmi-filter-search-row"><div className="invoice-search"><Search size={17}/><FarmiInput aria-label="Buscar documento" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} placeholder="Buscar por número, cliente o producto"/></div></div>
     <ListPagination {...pagination} position="top" className="invoice-history-pagination"/>

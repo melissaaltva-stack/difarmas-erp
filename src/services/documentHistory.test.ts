@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {buildDocumentHistory,buildQuoteHistory} from './documentHistory';
+import {buildDocumentHistory,buildQuoteHistory,buildAuthorizedHistory,historyFilterOptions} from './documentHistory';
 import type {SaleRecord,OrderRecord,CartItem} from '../domain/types';
 const pos:SaleRecord={id:1,date:'2026-12-10T12:00:00Z',type:'minorista',invoiceNumber:'POS-001',customer:'Clínica Norte',payment:'Efectivo',total:100,cost:50,profit:50,items:[]};
 const standard:SaleRecord={...pos,id:2,date:'2026-12-11T12:00:00Z',type:'factura_estandar',invoiceNumber:'EST-002'};
@@ -16,4 +16,16 @@ it('filters quotations by their saved dates, number, customer and accent-insensi
  const rows=buildQuoteHistory([quote,other],q=>q.lines.reduce((n,l)=>n+l.price*l.qty,0),'','','','2026-12-26');
  expect(rows.map(r=>[r.key,r.status,r.total])).toEqual([['quote:2','Vigente',0],['quote:1','Vencida',20]]);
  expect(buildQuoteHistory([quote,other],()=>20,'2026-12-10','2026-12-10','acido folico','2026-12-26').map(r=>r.number)).toEqual(['COT-001']);
+});
+
+it('combines all authorized types and rejects a forged unauthorized filter',()=>{
+ const quote={id:1,number:'COT-001',client:'Cliente Norte',date:'2026-12-13',valid:'2099-12-31',discount:0,lines:[],notes:''};
+ const all={pos:true,standard:true,order:true,quote:true};
+ expect(buildAuthorizedHistory([pos,standard],[order],[quote],all,'all','','','',()=>20).map(r=>r.key)).toEqual(['quote:1','order:1','invoice:2','invoice:1']);
+ expect(buildAuthorizedHistory([pos,standard],[order],[quote],all,'quote','','','',()=>20).map(r=>r.key)).toEqual(['quote:1']);
+ const restricted={pos:false,standard:true,order:false,quote:false};
+ expect(historyFilterOptions(restricted).map(r=>r.value)).toEqual(['all','invoice','standard']);
+ expect(buildAuthorizedHistory([pos,standard],[order],[quote],restricted,'all','','','',()=>20).map(r=>r.key)).toEqual(['invoice:2']);
+ expect(buildAuthorizedHistory([pos,standard],[order],[quote],restricted,'pos','','','',()=>20)).toEqual([]);
+ expect(buildAuthorizedHistory([pos,standard],[order],[quote],restricted,'quote','','','',()=>20)).toEqual([]);
 });

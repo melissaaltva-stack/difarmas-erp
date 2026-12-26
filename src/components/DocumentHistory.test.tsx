@@ -1,3 +1,4 @@
+import {DocumentHistoryProvider} from './DocumentHistoryContext';
 import {describe,it,expect} from 'vitest';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {DocumentHistory} from './DocumentHistory';
@@ -23,4 +24,17 @@ it('keeps a module history scoped to its own saved documents',()=>{
  const quote={id:1,number:'COT-TEST-01',client:'Cliente Cotizado',date:base.date.slice(0,10),valid:'2099-12-31',discount:0,lines:[],notes:''};
  const quoteHtml=renderToStaticMarkup(<DocumentHistory {...common} scope="quote" quotes={[quote]} quoteTotal={()=>99} quoteDocument={()=>({title:'Cotización',fiscal:false,rows:[],values:{total:'L 99.00'}})}/>);
  expect(quoteHtml).toContain('COT-TEST-01');expect(quoteHtml).toContain('Cliente Cotizado');expect(quoteHtml).not.toContain('POS-TEST-01');expect(quoteHtml).not.toContain('PED-TEST-01');
+});
+
+it('every history entry keeps its initial type but exposes all permitted document filters',()=>{
+ const quote={id:1,number:'COT-SELECT',client:'Cliente Cotizado',date:base.date.slice(0,10),valid:'2099-12-31',discount:0,lines:[],notes:''};
+ const sources={access:{pos:true,standard:true,order:true,quote:true},sales:[base],orders:[order],quotes:[quote],userId:'test',remote:false};
+ for(const scope of ['order','quote'] as const){
+  const html=renderToStaticMarkup(<DocumentHistoryProvider value={sources}><DocumentHistory scope={scope} settings={settings} products={[]} customers={[]} onClose={()=>{}}/></DocumentHistoryProvider>);
+  expect(html).toContain('<option value="all">Todos</option>');expect(html).toContain('<option value="pos">Facturas POS</option>');expect(html).toContain('<option value="standard">Facturas estándar</option>');expect(html).toContain('value="quote"');expect(html).toContain('value="order"');
+  expect(html.match(/<select[^>]+>/)?.[0]).not.toContain('disabled');
+  expect(html).toContain(scope==='order'?'PED-TEST-01':'COT-SELECT');expect(html).not.toContain('POS-TEST-01');
+ }
+ const restricted=renderToStaticMarkup(<DocumentHistoryProvider value={{...sources,access:{pos:true,standard:false,order:true,quote:false}}}><DocumentHistory scope="order" settings={settings} products={[]} customers={[]} onClose={()=>{}}/></DocumentHistoryProvider>);
+ expect(restricted).not.toContain('value="quote"');expect(restricted).not.toContain('value="standard"');expect(restricted).not.toContain('COT-SELECT');
 });
