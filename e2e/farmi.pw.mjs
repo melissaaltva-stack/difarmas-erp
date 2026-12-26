@@ -7768,3 +7768,34 @@ test('perfil espera guardado de pedidos y conserva acceso en modo oscuro',async(
  await expect(profile).not.toBeVisible();await expect(title).toHaveValue('Borrador antes de cambiar de cuenta');
  expect(backend.commits()).toBe(0);
 });
+
+test('Pedidos y Cotizaciones: nombres de pestaña integrados, editables con lápiz y Enter',async({page},testInfo)=>{
+ const backend=await setup(page,{workspaceDelay:100});backend.release();
+ await page.setViewportSize({width:1440,height:900});await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const cases=[['Pedidos','Pedidos guardados','Nombre de la pestaña del pedido','Cliente mayorista','Segundo pedido'],['Cotizaciones','Cotizaciones','Nombre de la pestaña de cotización','Cliente contado','Otra cotización']];
+ for(const [module,heading,fieldLabel,name,second] of cases){
+  await visualNavigate(page,'Facturación',module,heading,false);
+  const rail=page.getByRole('tablist',{name:module==='Pedidos'?'Pedidos abiertos':'Pestañas de cotizaciones'});let title=rail.getByRole('textbox',{name:fieldLabel,exact:true}).first();
+  await expect(title).toBeVisible();
+  const label=title.locator('..'),pencil=label.locator('.farmi-tab-rename-icon');
+  await expect(pencil).toBeVisible();await pencil.click();await expect(title).toBeFocused();
+  await title.fill(name);await title.press('Enter');await expect(title).not.toBeFocused();await expect(title).toHaveValue(name);
+  const styles=await title.evaluate(el=>{const cs=getComputedStyle(el),r=el.getBoundingClientRect(),tab=el.closest('.orders-tab');return {width:r.width,align:cs.textAlign,bg:cs.backgroundColor,borderWidth:cs.borderTopWidth,shadow:cs.boxShadow,tabWidth:tab.getBoundingClientRect().width,caption:el.title};});
+  expect(styles.align).toBe('left');expect(styles.bg).toBe('rgba(0, 0, 0, 0)');expect(styles.borderWidth).toBe('0px');expect(styles.shadow).toBe('none');expect(styles.width).toBeGreaterThanOrEqual(130);expect(styles.caption).toContain(name);
+  await rail.getByRole('button',{name:'Nuevo',exact:true}).click();const next=rail.locator('.orders-tab.active').getByRole('textbox',{name:fieldLabel,exact:true});await next.fill(second);await next.press('Enter');
+  title=rail.getByTitle(name,{exact:true});await expect(title).toHaveValue(name);await expect(rail.getByTitle(second,{exact:true})).toHaveValue(second);
+  await title.click();await expect(title).toBeFocused();await expect(title.locator('../..')).toBeVisible();
+  await title.press('Enter');await expect(title).not.toBeFocused();
+  if(process.env.FARMI_VISUAL_EVIDENCE==='true')await rail.screenshot({path:testInfo.outputPath(module+'-claro.png')});
+  await page.getByRole('switch',{name:'Activar modo nocturno'}).click();
+  await expect(title).toHaveValue(name);
+  const darkStyles=await title.evaluate(el=>{const cs=getComputedStyle(el);return {bg:cs.backgroundColor,fg:cs.color};});
+  expect(darkStyles.bg).toBe('rgba(0, 0, 0, 0)');expect(darkStyles.fg).not.toBe(darkStyles.bg);
+  await page.setViewportSize({width:320,height:720});await expect(title).toBeVisible();await expect(rail).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(324);
+  await title.click();await expect(title).toBeFocused();await title.press('Enter');
+  if(process.env.FARMI_VISUAL_EVIDENCE==='true')await rail.screenshot({path:testInfo.outputPath(module+'-oscuro-mobile.png')});
+  await page.setViewportSize({width:1440,height:900});await page.getByRole('switch',{name:'Desactivar modo nocturno'}).click();
+ }
+ expect(backend.commits()).toBe(0);
+});

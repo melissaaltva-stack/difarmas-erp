@@ -784,3 +784,57 @@
  #root .app .pager-controls button.farmi-button.pager-segment[data-farmi-button]{padding-inline:8px!important;min-width:var(--farmi-page-control-height,36px);}
  @container(max-width:380px){#root .app .pager-controls .pager-position{order:9;flex-basis:100%;}}
 }
+
+/* Document tab titles: native editable text integrated into the tab surface.
+   Exclude the normal form-field chrome only here; preserve keyboard focus. */
+@layer farmi-design-system {
+ @media screen {
+  #root .app.app[data-farmi-palette] .sales-document-page .orders-tabs-bar .orders-tab{
+   flex:0 0 224px!important;min-width:224px!important;max-width:224px!important;
+   transform:none!important;transition-property:border-color,box-shadow!important;
+  }
+  #root .app.app[data-farmi-palette] .sales-document-page .orders-tabs-bar .orders-tab-select{
+   min-width:0;gap:7px;padding:0 2px!important;cursor:text;
+  }
+  #root .app.app[data-farmi-palette] .sales-document-page .orders-tab .farmi-tab-name{
+   display:flex!important;flex:1 1 auto;min-width:0;align-items:center;gap:4px;
+   padding:0!important;margin:0!important;cursor:text;
+   border:0!important;border-bottom:1px solid transparent!important;
+   color:var(--farmi-ui-ink)!important;
+  }
+  #root .app.app[data-farmi-palette] .sales-document-page .orders-tab .farmi-tab-name:focus-within{
+   border-bottom-color:var(--farmi-ux-focus)!important;
+  }
+  #root .app.app[data-farmi-palette] .sales-document-page .orders-tabs-bar .orders-tab .orders-tab-title-input,
+  #root .app.app[data-farmi-palette] .sales-document-page .orders-tabs-bar .orders-tab .orders-tab-title-input:focus{
+   appearance:none!important;min-width:0!important;width:100%!important;max-width:none!important;
+   flex:1 1 auto!important;display:block!important;height:28px!important;min-height:28px!important;
+   padding:3px 0!important;border:0!important;border-radius:0!important;
+   background:transparent!important;box-shadow:none!important;outline:none!important;
+   text-align:left!important;color:var(--farmi-ui-ink)!important;
+   -webkit-text-fill-color:var(--farmi-ui-ink)!important;caret-color:var(--farmi-ux-focus)!important;
+   font-size:13px!important;font-weight:600!important;line-height:1.35!important;
+   text-overflow:ellipsis!important;
+  }
+  #root .app.app[data-farmi-palette] .sales-document-page .orders-tabs-bar .orders-tab.active .orders-tab-title-input{
+   font-weight:700!important;
+  }
+  #root .app.app[data-farmi-palette] .sales-document-page .orders-tabs-bar .orders-tab .orders-tab-title-input::placeholder{
+   color:var(--farmi-ui-caption)!important;-webkit-text-fill-color:var(--farmi-ui-caption)!important;opacity:1!important;
+  }
+  #root .app.app[data-farmi-palette] .sales-document-page .orders-tabs-bar .orders-tab .orders-tab-title-input:focus{
+   text-overflow:clip!important;
+  }
+  #root .app.app[data-farmi-palette] .sales-document-page .orders-tab .farmi-tab-rename-icon{
+   display:grid;flex:0 0 17px;width:17px;height:24px;place-items:center;color:var(--farmi-ui-caption);
+  }
+  #root .app.app[data-farmi-palette] .sales-document-page .orders-tab .farmi-tab-name:focus-within .farmi-tab-rename-icon{
+   color:var(--farmi-ux-focus);
+  }
+ }
+ @media screen and (max-width:650px){
+  #root .app.app[data-farmi-palette] .sales-document-page .orders-tabs-bar .orders-tab{
+   flex-basis:206px!important;min-width:206px!important;max-width:206px!important;
+  }
+ }
+}
