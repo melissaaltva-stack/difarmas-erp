@@ -7340,3 +7340,57 @@ test('issued documents open the compact Modular receipt preview with stored tota
  await expect(history.getByRole('button',{name:'Anular',exact:true})).toHaveCount(0);
  expect(backend.commits()).toBe(0);
 });
+
+test('physical 80mm ticket matches the stacked receipt preview for POS and standard invoices and orders',async({page})=>{
+ const now=new Date().toISOString(),sale={id:901,date:now,type:'minorista',invoiceNumber:'POS-THERMAL-901',customer:'Cliente de prueba',seller:'Vendedor de prueba',payment:'Mixto',total:110.4,cost:40,profit:56,discountTotal:4,taxTotal:14.4,posPricingVersion:1,posReceipt:{format:'ticket',received:120.4,change:10},payments:[{method:'Efectivo',kind:'cash',amount:50,received:60},{method:'Tarjeta',kind:'other',amount:60.4,received:60.4}],items:[{productId:1,productName:'Artículo de prueba de nombre largo',qty:2,unit:'Unidad',unitPrice:48,baseUnitPrice:50,discountPercent:4,taxPercent:15,taxAmount:14.4,lineTotal:110.4,revenue:96}]};
+ const standard={...sale,id:902,type:'factura_estandar',invoiceNumber:'EST-THERMAL-902'};
+ const order={id:903,number:'PED-THERMAL-903',date:now,updatedAt:now,status:'Pendiente',total:100,customer:'Cliente de pedido',items:[{...product,qty:2,price:50,saleUnit:'Unidad'}]};
+ const backend=await setup(page,{fixture:{...empty,sales:[sale,standard],orders:[order]}});backend.release();await openPos(page);
+ await page.getByRole('button',{name:/Historial de documentos/}).click();
+ const history=page.getByRole('dialog',{name:'Historial de documentos',exact:true});
+ let firstHtml='',firstHeight=0;
+ for(const [index,record] of [sale,standard,order].entries()){
+  await history.locator('tbody tr').filter({hasText:record.invoiceNumber??record.number}).getByRole('button',{name:'Ver detalle',exact:true}).click();
+  if(index<2){
+   await history.getByLabel('Formato de reimpresión de factura').selectOption('ticket');
+   await history.getByRole('button',{name:'Reimprimir factura',exact:true}).click();
+  }else{
+   await history.getByRole('button',{name:'Reimprimir pedido',exact:true}).click();
+   const orderPrint=page.getByRole('dialog',{name:'Imprimir pedido'});
+   await orderPrint.getByLabel('Formato de impresión').selectOption('order-ticket');
+   await orderPrint.getByRole('button',{name:'Imprimir',exact:true}).click();
+   await expect(orderPrint).toBeHidden();
+  }
+  await expect.poll(()=>page.evaluate(()=>window.__auditPrints)).toBe(index+1);
+  const frame=page.locator('iframe[data-print-called="yes"]').last();
+  const receipt=frame.contentFrame().locator('.receipt');
+  await expect(receipt.locator('.fl-ticket-lines .fl-ticket-name')).toBeVisible();
+  await expect(receipt.locator('.fl-ticket-line-pair')).toContainText(/2\s*×\s*L\s*50\.00/);
+  await expect(receipt.locator('[data-layout-id="total"]')).toContainText(index<2?'110.40':'100.00');
+  if(index<2){
+   await expect(receipt.locator('[data-layout-id="tax"]')).toContainText('14.40');
+   await expect(receipt.locator('[data-layout-id="discount"]')).toContainText('4.00');
+   await expect(receipt.locator('[data-layout-id="payment"]')).toContainText('Efectivo');
+   await expect(receipt.locator('[data-layout-id="payment"]')).toContainText('60.40');
+   await expect(receipt.locator('.fl-disclaimer')).toContainText('SAR');
+  }
+  const geometry=await receipt.evaluate(el=>({width:el.getBoundingClientRect().width,scroll:el.scrollWidth,client:el.clientWidth,height:el.getBoundingClientRect().height}));
+  expect(geometry.width).toBeLessThan(80*96/25.4+1);
+  expect(geometry.scroll).toBeLessThanOrEqual(geometry.client+1);
+  if(index===0){firstHtml=await frame.getAttribute('srcdoc');firstHeight=geometry.height;}
+  await history.getByRole('button',{name:'Volver al historial',exact:true}).click();
+ }
+ expect(backend.commits()).toBe(0);
+ // Generate the PDF only after all UI assertions: opening a second native
+ // Chromium page can change focus/visibility of the mock print frame.
+ const printPage=await page.context().newPage();
+ try{
+  await printPage.setViewportSize({width:Math.ceil(80*96/25.4),height:Math.ceil(firstHeight+6)});
+  await printPage.setContent(firstHtml,{waitUntil:'load'});
+  const height=Math.ceil(firstHeight*25.4/96+3);
+  const pdf=await printPage.pdf({width:'80mm',height:height+'mm',printBackground:true,preferCSSPageSize:false});
+  const {PDFDocument}=await import('pdf-lib');const parsed=await PDFDocument.load(pdf);
+  expect(parsed.getPageCount()).toBe(1);expect(parsed.getPage(0).getWidth()).toBeCloseTo(80*72/25.4,0);
+  if(process.env.FARMI_VISUAL_EVIDENCE==='true')await (await import('node:fs/promises')).writeFile(test.info().outputPath('ticket-termico.pdf'),pdf);
+ }finally{await printPage.close();}
+});

@@ -6,7 +6,7 @@ import {salePaymentLabel} from './mixedPaymentService';
 import {printThermalReceipt,printLetterInvoice,prepareThermalPrinter,type QzPrintTiming} from './thermalPrinter';
 import {thermalBrowserPageHtml} from './thermalPage';
 import {createInternalFiscalSnapshot,type InternalFiscalSnapshot} from './fiscalAuthorizationRegistry';
-export type LayoutData={posTaxBreakdown?:boolean;values:Record<string,string>;rows:Record<string,string>[];logo?:string;fiscal:boolean;title:string;internalAccountNote?:boolean;historicalFiscal?:Readonly<{cai:string;issuerRtn:string;series:string;rangeStart:string;rangeEnd:string;expiry:string;businessDay:string}>};
+export type LayoutData={posTaxBreakdown?:boolean;ticketValues?:Partial<Record<'subtotal'|'discount'|'tax',string>>;ticketPayments?:Array<{method:string;amount:string}>;values:Record<string,string>;rows:Record<string,string>[];logo?:string;fiscal:boolean;title:string;internalAccountNote?:boolean;historicalFiscal?:Readonly<{cai:string;issuerRtn:string;series:string;rangeStart:string;rangeEnd:string;expiry:string;businessDay:string}>};
 const clamp=(v:unknown,min:number,max:number,fallback:number)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):fallback;
 const string=(v:unknown,max=500)=>typeof v==='string'?v.slice(0,max):'';
 const esc=(v:unknown)=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]??ch));
@@ -41,7 +41,7 @@ export function layoutFor(settings:ErpSettings,key:PrintDesignKey):DocumentLayou
  if(key in templateTitles)content('title',templateTitles[key as keyof typeof templateTitles]);
  if(f){show('logo',f.showLogo);content('title',f.title);content('subtitle',f.subtitle);content('footer',f.footer);if('showSignatures'in f)show('signatures',f.showSignatures);}
  if(invoice||quote)fields.splice(2,0,field('businessSubtitle','',{align:style.headerAlign,size:style.fontSizePt}));
- if(pos){const p=settings.invoicePrintFormats?.[key==='pos-ticket'?'ticket':'carta']??invoiceDefaults[key==='pos-ticket'?'ticket':'carta'];['customer','customerRtn','customerPhone','customerAddress'].forEach(k=>show(k,p.showCustomer));['payment','terms','received','change'].forEach(k=>show(k,p.showPaymentDetails));show('subtotal',false);show('discount',false);show('tax',false);}
+ if(pos){const p=settings.invoicePrintFormats?.[key==='pos-ticket'?'ticket':'carta']??invoiceDefaults[key==='pos-ticket'?'ticket':'carta'];['customer','customerRtn','customerPhone','customerAddress'].forEach(k=>show(k,p.showCustomer));['payment','terms','received','change'].forEach(k=>show(k,p.showPaymentDetails));show('subtotal',paper==='ticket');show('discount',paper==='ticket');show('tax',paper==='ticket');}
  if(quote){const q=settings.quotePrintFormat??quoteDefaults;['rtn','address','contact'].forEach(k=>show(k,q.showBusinessData));['customer','seller','due','payment','customerRtn','customerPhone','customerAddress'].forEach(k=>show(k,q.showClientData));show('notes',q.showNotes);show('discount',q.showDiscount);show('received',false);show('change',false);}
  if(order){
   content('title','PEDIDO DE VENTA');
@@ -52,6 +52,9 @@ export function layoutFor(settings:ErpSettings,key:PrintDesignKey):DocumentLayou
  if(purchase)fields.splice(fields.findIndex(f=>f.binding==='date')+1,0,field('reference','Factura del proveedor: '));
  if(!pos&&!order){show('received',false);show('change',false);}
  if(template?.showTaxLines===false)show('tax',false);
+ if(paper==='ticket'){
+  for(const entry of fields)if(['number','date','customer','customerRtn','customerPhone','customerAddress','seller','due'].includes(entry.binding))entry.align=style.headerAlign;
+ }
  if(isAccountNote(key)){
   const selectedFields=new Set(['logo','business','rtn','address','contact','title','subtitle','number','date','customer','total','notes','signatures','footer']);
   const noteFields=fields.filter(f=>selectedFields.has(f.binding));
@@ -67,11 +70,12 @@ export function layoutFor(settings:ErpSettings,key:PrintDesignKey):DocumentLayou
  if(showPrices){visibleColumns.add('price');visibleColumns.add('total');}
  if(invoice){visibleColumns.add('unit');visibleColumns.add('discount');visibleColumns.add('lab');}
  if(codeFirst){visibleColumns.add('code');visibleColumns.add('unit');}
+ if(paper==='ticket'){visibleColumns.add('unit');if(pos){visibleColumns.add('discount');visibleColumns.add('tax');}}
  if((invoice||purchase||quote)&&template?.showTaxLines!==false)visibleColumns.add('tax');
  if(quote&&settings.quotePrintFormat?.showProductCodes!==false)visibleColumns.add('code');
  if(quote&&settings.quotePrintFormat?.showDiscount!==false)visibleColumns.add('discount');
  const base:DocumentLayout={
-  fields,paper,font:style.font,orientation:'portrait',logoWidth:30,
+  fields,paper,ticketStyle:'receipt',font:style.font,orientation:'portrait',logoWidth:30,
   margin:designMargins(margins,paper==='ticket'?12:25),
   columnOrder:orderTicket?['qty','name','price','total','code','unit','discount','tax','lab']:codeFirst?['code','name','qty','unit','price','discount','tax','total','lab']:undefined,
   columns:Object.fromEntries(columns.map(column=>[column,{
@@ -89,7 +93,7 @@ export function normalizeLayout(raw:DocumentLayout|undefined,base:DocumentLayout
  const paper=key==='pos-ticket'||key==='order-ticket'?'ticket':key==='pos-letter'?'carta':key==='standard'?(raw.paper==='carta'?'carta':'ticket'):['ticket','carta','A4','A5'].includes(raw.paper)?raw.paper:base.paper;
  const storedColumns=Array.isArray(raw.columnOrder)?raw.columnOrder.filter(key=>columns.includes(key)):[];
  const columnOrder=[...new Set([...storedColumns,...columns])];
- return {fields,paper,columnOrder,margin:clamp(raw.margin,0,paper==='ticket'?12:25,base.margin),font:raw.font==='Georgia'||raw.font==='Verdana'?raw.font:'Arial',orientation:paper!=='ticket'&&raw.orientation==='landscape'?'landscape':'portrait',logoWidth:clamp(raw.logoWidth,8,65,30),logoHeight:clamp(raw.logoHeight,8,60,25),logoDataUrl:logoImageSource(raw.logoDataUrl),columns:Object.fromEntries(columns.map(k=>{const c=raw.columns?.[k],b=base.columns[k];return [k,{label:typeof c?.label==='string'?string(c.label,50):b.label,width:clamp(c?.width,5,100,b.width),visible:isRequiredColumn(k,key)||(c?.visible??b.visible),align:align(c?.align??b.align)}]}))};
+ return {fields,paper,ticketStyle:raw.ticketStyle==='table'?'table':'receipt',columnOrder,margin:clamp(raw.margin,0,paper==='ticket'?12:25,base.margin),font:raw.font==='Georgia'||raw.font==='Verdana'?raw.font:'Arial',orientation:paper!=='ticket'&&raw.orientation==='landscape'?'landscape':'portrait',logoWidth:clamp(raw.logoWidth,8,65,30),logoHeight:clamp(raw.logoHeight,8,60,25),logoDataUrl:logoImageSource(raw.logoDataUrl),columns:Object.fromEntries(columns.map(k=>{const c=raw.columns?.[k],b=base.columns[k];return [k,{label:typeof c?.label==='string'?string(c.label,50):b.label,width:clamp(c?.width,5,100,b.width),visible:isRequiredColumn(k,key)||(c?.visible??b.visible),align:align(c?.align??b.align)}]}))};
 }
 export function saveLayout(settings:ErpSettings,key:PrintDesignKey,layout:DocumentLayout):ErpSettings{
  const cleaned=normalizeLayout(layout,layoutFor(settings,key),key);
@@ -101,6 +105,18 @@ export function saveLayout(settings:ErpSettings,key:PrintDesignKey,layout:Docume
 // Reuse the same formatter for every amount in a printable document.
 const moneyFormatter=new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'});
 const money=(v:number)=>moneyFormatter.format(v);
+const knownMoney=(value:unknown):value is number=>typeof value==='number'&&Number.isFinite(value);
+const cents=(v:number)=>Math.round(v*100);
+export function savedSaleReceiptAmounts(sale:SaleRecord){
+ const discount=knownMoney(sale.discountTotal)?sale.discountTotal:undefined;
+ const tax=knownMoney(sale.taxTotal)?sale.taxTotal:undefined;
+ const subtotal=discount!==undefined&&tax!==undefined&&knownMoney(sale.total)?(cents(sale.total)+cents(discount)-cents(tax))/100:undefined;
+ return {subtotal,discount,tax};
+}
+function ticketAmounts(sale:SaleRecord):LayoutData['ticketValues']{
+ const saved=savedSaleReceiptAmounts(sale);
+ return {subtotal:saved.subtotal===undefined?'':money(saved.subtotal),discount:saved.discount===undefined?'':money(saved.discount),tax:saved.tax===undefined?'':money(saved.tax)};
+}
 export function businessValues(settings:ErpSettings){return {business:settings.businessName||'DIFARMÁS',businessSubtitle:settings.businessSubtitle,rtn:settings.rtn,address:settings.address,contact:[settings.phone,settings.email].filter(Boolean).join(' · '),legend:settings.billingInfo?.fiscalLegend??''};}
 export function printDate(value:string){
  const date=new Date(/^\d{4}-\d{2}-\d{2}$/.test(value)?value+'T12:00:00':value);
@@ -116,7 +132,7 @@ export function standardData(invoice:SaleRecord,settings:ErpSettings,products:re
   if(requested.has(product.id)&&!codes.has(product.id))codes.set(product.id,product.code??'');
   if(codes.size===requested.size)break;
  }
- return {title:'Factura '+(invoice.invoiceNumber??''),fiscal:true,logo:settings.logoDataUrl,values:{...businessValues(settings),number:invoice.invoiceNumber??'—',date:printDate(invoice.invoiceDate||invoice.date),customer:invoice.customer||'Consumidor Final',customerRtn:invoice.customerRtn??'',customerPhone:invoice.customerPhone??'',customerAddress:invoice.customerAddress??'',seller:invoice.seller??'General',due:invoice.terms==='Crédito'?printDate(invoice.maxDate??invoice.dueDate??''):'',subtotal:money(invoice.total+(invoice.discountTotal??0)-(invoice.taxTotal??0)),discount:money(invoice.discountTotal??0),tax:money(invoice.taxTotal??0),total:money(invoice.total),payment:salePaymentLabel(invoice),received:invoice.payments?.length?money(invoice.payments.reduce((sum,p)=>sum+p.received,0)):'',change:invoice.payments?.length?money(Math.max(0,invoice.payments.reduce((sum,p)=>sum+p.received-p.amount,0))):'',terms:invoice.terms??'',notes:invoice.notes??''},rows:items.map(i=>({name:i.productName,code:codes.get(i.productId)??'',lab:i.laboratory,qty:String(i.qty),unit:i.unit??'Unidad',price:money(i.baseUnitPrice??i.unitPrice),discount:(i.discountPercent??0)+'%',tax:(i.taxPercent??0)+'%',total:money(i.lineTotal??i.revenue)}))};
+ return {title:'Factura '+(invoice.invoiceNumber??''),ticketValues:ticketAmounts(invoice),ticketPayments:invoice.payments?.filter(p=>knownMoney(p.amount)).map(p=>({method:p.method,amount:money(p.amount)})),fiscal:true,logo:settings.logoDataUrl,values:{...businessValues(settings),number:invoice.invoiceNumber??'—',date:printDate(invoice.invoiceDate||invoice.date),customer:invoice.customer||'Consumidor Final',customerRtn:invoice.customerRtn??'',customerPhone:invoice.customerPhone??'',customerAddress:invoice.customerAddress??'',seller:invoice.seller??'General',due:invoice.terms==='Crédito'?printDate(invoice.maxDate??invoice.dueDate??''):'',subtotal:money(invoice.total+(invoice.discountTotal??0)-(invoice.taxTotal??0)),discount:money(invoice.discountTotal??0),tax:money(invoice.taxTotal??0),total:money(invoice.total),payment:salePaymentLabel(invoice),received:invoice.payments?.length?money(invoice.payments.reduce((sum,p)=>sum+p.received,0)):'',change:invoice.payments?.length?money(Math.max(0,invoice.payments.reduce((sum,p)=>sum+p.received-p.amount,0))):'',terms:invoice.terms??'',notes:invoice.notes??''},rows:items.map(i=>({name:i.productName,code:codes.get(i.productId)??'',lab:i.laboratory,qty:String(i.qty),unit:i.unit??'Unidad',price:money(i.baseUnitPrice??i.unitPrice),discount:(i.discountPercent??0)+'%',tax:(i.taxPercent??0)+'%',ticketDiscount:knownMoney(i.discountPercent)?i.discountPercent+'%':'',ticketTax:knownMoney(i.taxPercent)?i.taxPercent+'%':'',total:money(i.lineTotal??i.revenue)}))};
 }
 export function posReceiptData(invoice:SaleRecord,settings:ErpSettings,products:readonly Product[]=[]):LayoutData{
  const data=standardData(invoice,settings,products),receipt=invoice.posReceipt;
@@ -178,6 +194,7 @@ export function savedOrderPrintData(order:OrderRecord,settings:ErpSettings,custo
 export function orderData(order:OrderPrintInput,settings:ErpSettings):LayoutData{
  return {
   title:'Pedido '+order.number,
+  ticketValues:knownMoney(order.subtotal)&&knownMoney(order.taxTotal)&&cents(order.subtotal+order.taxTotal)===cents(order.total)?{subtotal:money(order.subtotal),tax:money(order.taxTotal)}:{subtotal:'',tax:''},
   fiscal:false,
   logo:settings.logoDataUrl,
   values:{
@@ -219,11 +236,25 @@ const totalsBindings=new Set(['subtotal','discount','tax','total']);
 function renderLayoutBody(layout:DocumentLayout,data:LayoutData,selectedId?:string):string{
  const cols=(layout.columnOrder??columns).filter(key=>layout.columns[key]?.visible).map(key=>[key,layout.columns[key]] as const);
  const totalColumnWidth=cols.reduce((sum,[,column])=>sum+column.width,0);
+ const stacked=layout.paper==='ticket'&&layout.ticketStyle!=='table';
+ const ticketLine=(row:Record<string,string>)=>{
+  const visible=(key:string)=>cols.some(([k])=>k===key);
+  const value=(key:string)=>esc(row[key]??'');
+  const quantity=visible('qty')?value('qty'):'',price=visible('price')?value('price'):'',total=visible('total')?value('total'):'';
+  const primary=quantity&&price?quantity+' × '+price:quantity?(esc(layout.columns.qty.label)+' '+quantity):price;
+  const meta=cols.filter(([key])=>!['name','unit','qty','price','total'].includes(key)).map(([key,column])=>{
+   const v=key==='discount'&&row.ticketDiscount!==undefined?row.ticketDiscount:key==='tax'&&row.ticketTax!==undefined?row.ticketTax:row[key];
+   return v&&!(key==='discount'&&v==='0%')?esc(column.label)+': '+esc(v):'';
+  }).filter(Boolean).join(' · ');
+  return '<div class="fl-ticket-line"><div class="fl-ticket-name">'+value('name')+(visible('unit')&&row.unit?' <span>· '+value('unit')+'</span>':'')+'</div>'+
+   (primary||total?'<div class="fl-ticket-line-pair"><span>'+primary+'</span><strong class="fl-ticket-amount">'+total+'</strong></div>':'')+
+   (meta?'<div class="fl-ticket-meta">'+meta+'</div>':'')+'</div>';
+ };
  const table='<table class="fl-table"><colgroup>'+cols.map(([,c])=>'<col style="width:'+(c.width/totalColumnWidth*100)+'%">').join('')+'</colgroup><thead><tr>'+cols.map(([,c])=>'<th style="text-align:'+c.align+'">'+esc(c.label)+'</th>').join('')+'</tr></thead><tbody>'+data.rows.map(r=>'<tr>'+cols.map(([k,c])=>'<td style="text-align:'+c.align+'">'+esc(r[k]??'')+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
  const renderedFields=layout.fields.filter(f=>f.visible).map(f=>{
   const binding=f.binding;
   let value='';
-  if(binding==='items')value=table;
+  if(binding==='items')value=stacked?'<div class="fl-ticket-lines">'+data.rows.map(ticketLine).join('')+'</div>':table;
   else if(binding==='logo'){
    const logo=logoImageSource(layout.logoDataUrl)??logoImageSource(data.logo);
    if(logo)value='<img alt="Logotipo" style="width:'+layout.logoWidth+'mm;max-width:100%;max-height:'+(layout.logoHeight??25)+'mm;object-fit:contain" src="'+esc(logo)+'">';
@@ -231,7 +262,10 @@ function renderLayoutBody(layout:DocumentLayout,data:LayoutData,selectedId?:stri
   else if(binding==='line')value='<hr>';
   else if(binding==='signatures')value='<span>______________________'+(f.text?'<br>'+esc(f.text):'')+'</span>';
   else if(editableTextBindings.has(binding))value=esc(f.text);
-  else value=esc(data.values[binding]??'');
+  else if(stacked&&binding==='payment'&&data.ticketPayments?.length){
+   value=data.ticketPayments.map(payment=>'<div class="fl-ticket-pair"><span>'+esc(payment.method)+'</span><strong>'+esc(payment.amount)+'</strong></div>').join('');
+  }
+  else value=esc(stacked&&data.ticketValues&&Object.prototype.hasOwnProperty.call(data.ticketValues,binding)?data.ticketValues[binding as keyof typeof data.ticketValues]??'':data.values[binding]??'');
   return {field:f,value:value.trim()?value:''};
  });
 
@@ -265,9 +299,11 @@ function renderLayoutBody(layout:DocumentLayout,data:LayoutData,selectedId?:stri
   contents+='<div class="'+rowClass+'">'+entries.map(({field:f,value})=>{
    const binding=f.binding;
    const label=!value||binding==='items'||binding==='logo'||binding==='line'?'':esc(f.label);
-   const classes='fl-field'+(binding==='items'?' fl-items':'')+(selectedId===f.id?' fl-selected':'');
+   const classes='fl-field'+(binding==='items'?' fl-items':'')+(stacked&&binding==='total'?' fl-ticket-total':'')+(selectedId===f.id?' fl-selected':'');
    const style='width:'+f.width+'%;font-size:'+f.size+'pt;text-align:'+f.align+';font-weight:'+(f.bold?700:400)+';padding-bottom:'+(value?f.space:0)+'mm';
-   return '<div data-layout-id="'+esc(f.id)+'" class="'+classes+'" style="'+style+'">'+label+value+'</div>';
+   const pair=stacked&&value&&['subtotal','discount','tax','total','received','change','balanceBefore','balanceAfter'].includes(binding);
+   const body=pair?'<div class="fl-ticket-pair"><span>'+label+'</span><strong>'+value+'</strong></div>':label+value;
+   return '<div data-layout-id="'+esc(f.id)+'" class="'+classes+'" style="'+style+'">'+body+'</div>';
   }).join('')+'</div>';
  }
  if(summaryOpen)contents+='</div>';
@@ -277,7 +313,8 @@ function renderLayoutBody(layout:DocumentLayout,data:LayoutData,selectedId?:stri
  return '<main class="receipt fl-paper">'+contents+history+disclaimer+'</main>';
 }
 function layoutCss(layout:DocumentLayout){
- return '.fl-paper{box-sizing:border-box;background:#fff;color:#111;font-family:'+layout.font+',sans-serif;line-height:1.3;overflow-wrap:anywhere}.fl-row{display:flex;break-inside:avoid;page-break-inside:avoid}.fl-row-single{display:block}.fl-row-table{break-inside:auto;page-break-inside:auto}.fl-summary,.fl-disclaimer{break-inside:avoid;page-break-inside:avoid}.fl-field{box-sizing:border-box;min-width:0;max-width:100%;white-space:pre-wrap;break-inside:avoid;page-break-inside:avoid}.fl-items{break-inside:auto;page-break-inside:auto}.fl-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:inherit}.fl-table th,.fl-table td{border-bottom:1px solid #aaa;padding:1mm .5mm;vertical-align:top;overflow-wrap:anywhere;font-size:inherit;white-space:normal}.fl-table td{white-space:pre-line}.fl-table thead{display:table-header-group}.fl-table tr{break-inside:avoid}.fl-disclaimer{width:100%;font-size:7pt;text-align:center;margin-top:3mm;border-top:1px dashed #555;padding-top:2mm}.fl-field hr{border:0;border-top:1px solid #777}';
+ const receipt=layout.paper==='ticket'&&layout.ticketStyle!=='table'?'.fl-ticket-lines{border-top:1px dashed #555;border-bottom:1px dashed #555;padding:1.5mm 0}.fl-ticket-line{break-inside:avoid;page-break-inside:avoid;text-align:left;padding:1mm 0;white-space:normal;overflow-wrap:anywhere}.fl-ticket-name{font-weight:700;white-space:pre-line;line-height:1.3}.fl-ticket-name span{font-weight:400}.fl-ticket-line-pair,.fl-ticket-pair{display:flex;align-items:flex-start;justify-content:space-between;gap:1mm;text-align:left;line-height:1.4;min-width:0}.fl-ticket-line-pair>span,.fl-ticket-pair>span{min-width:0;overflow-wrap:anywhere}.fl-ticket-amount,.fl-ticket-pair>strong{font-weight:700;text-align:right;max-width:58%;min-width:0;overflow-wrap:anywhere}.fl-ticket-meta{font-size:.92em;line-height:1.3}.fl-summary .fl-ticket-total{border-top:1px solid #555;padding-top:1mm}':'';
+ return '.fl-paper{box-sizing:border-box;background:#fff;color:#111;font-family:'+layout.font+',sans-serif;line-height:1.3;overflow-wrap:anywhere}.fl-row{display:flex;break-inside:avoid;page-break-inside:avoid}.fl-row-single{display:block}.fl-row-table{break-inside:auto;page-break-inside:auto}.fl-summary,.fl-disclaimer{break-inside:avoid;page-break-inside:avoid}.fl-field{box-sizing:border-box;min-width:0;max-width:100%;white-space:pre-wrap;break-inside:avoid;page-break-inside:avoid}.fl-items{break-inside:auto;page-break-inside:auto}.fl-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:inherit}.fl-table th,.fl-table td{border-bottom:1px solid #aaa;padding:1mm .5mm;vertical-align:top;overflow-wrap:anywhere;font-size:inherit;white-space:normal}.fl-table td{white-space:pre-line}.fl-table thead{display:table-header-group}.fl-table tr{break-inside:avoid}.fl-disclaimer{width:100%;font-size:7pt;text-align:center;margin-top:3mm;border-top:1px dashed #555;padding-top:2mm}.fl-field hr{border:0;border-top:1px solid #777}'+receipt;
 }
 export function paperDimensions(layout: DocumentLayout) {
  const sizes = {ticket:[80,200], carta:[215.9,279.4], A4:[210,297], A5:[148,210]};
@@ -301,6 +338,19 @@ export function renderLayoutHtml(layout:DocumentLayout,data:LayoutData,selectedI
   layout={...layout,fields};
  }
  const ticket=layout.paper==='ticket';
+ if(ticket&&layout.ticketStyle!=='table'&&data.fiscal&&data.ticketValues){
+  // A receipt follows the consultation amounts. Only fields known in the
+  // historical record are added; never infer missing taxes from the catalog.
+  const fields=layout.fields.map(f=>({...f}));
+  const totals=[['subtotal','Subtotal: '],['discount','Descuento: '],['tax','ISV: ']] as const;
+  for(const [binding,label] of totals){
+   if(!data.ticketValues[binding])continue;
+   const existing=fields.find(f=>f.binding===binding);
+   if(existing){existing.visible=true;if(!existing.label.trim())existing.label=label;}
+   else {const index=fields.findIndex(f=>f.binding==='total');fields.splice(index<0?fields.length:index,0,field(binding,label,{id:'ticket-'+binding,align:'right'}));}
+  }
+  layout={...layout,fields};
+ }
  const {width,height}=paperDimensions(layout);
  const contentWidth=Number((width-2*layout.margin).toFixed(3));
  const page=ticket?'@page{size:80mm 200mm;margin:0}':'@page{size:'+(layout.paper==='carta'?'letter':layout.paper)+' '+layout.orientation+';margin:'+layout.margin+'mm}';

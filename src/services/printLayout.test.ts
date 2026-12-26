@@ -49,7 +49,7 @@ describe('Editable print layout',()=>{
  });
  it('keeps the saved column order and fills in missing columns for older formats',()=>{
   const layout=layoutFor(settings,'standard');
-  const saved=saveLayout(settings,'standard',{...layout,columnOrder:['name','qty','name','unknown']});
+  const saved=saveLayout(settings,'standard',{...layout,ticketStyle:'table',columnOrder:['name','qty','name','unknown']});
   const stored=layoutFor(saved,'standard');
   expect(stored.columnOrder?.slice(0,3)).toEqual(['name','qty','code']);
   expect(renderLayoutHtml(stored,exampleData(settings,'standard'))).toMatch(/<thead>.*Descripción.*Cant\./);
@@ -222,6 +222,45 @@ it('prints persisted POS ISV on ticket and carta, even with a custom previously 
   expect(html).toContain('3.00');
   expect(html).toContain('23.00');
   expect(custom.fields.some(f=>f.binding==='tax')).toBe(false);
-  expect(renderLayoutHtml(original,posReceiptData({...sale,posPricingVersion:undefined},settings))).not.toContain('ISV: ');
+  const legacy=renderLayoutHtml(original,posReceiptData({...sale,posPricingVersion:undefined},settings));
+  if(key==='pos-ticket')expect(legacy).toContain('ISV: ');else expect(legacy).not.toContain('ISV: ');
  }
+});
+
+describe('Modular-style physical ticket',()=>{
+ const sale:SaleRecord={id:301,date:'2026-12-26T15:00:00Z',type:'minorista',invoiceNumber:'TICKET-REAL-301',customer:'Cliente de prueba',payment:'Mixto',total:110.4,cost:40,profit:56,discountTotal:4,taxTotal:14.4,posPricingVersion:1,posReceipt:{format:'ticket',received:120.4,change:10},payments:[{method:'Efectivo',kind:'cash',amount:50,received:60},{method:'Tarjeta',kind:'other',amount:60.4,received:60.4}],items:[{productId:1,productName:'Artículo de prueba',category:'',laboratory:'',qty:2,unit:'Unidad',unitCost:20,unitPrice:48,baseUnitPrice:50,revenue:96,cost:40,profit:56,discountPercent:4,taxPercent:15,taxAmount:14.4,lineTotal:110.4}]};
+ it('renders an 80 mm receipt with a product heading, quantity × price, aligned saved amounts and mixed payments',()=>{
+  const layout=layoutFor(settings,'pos-ticket');
+  const html=renderLayoutHtml(layout,posReceiptData(sale,settings));
+  expect(html).toContain('@page{size:80mm 200mm;margin:0}');
+  expect(html).toContain('class="fl-ticket-lines"');
+  expect(html).toContain('class="fl-ticket-name"');
+  expect(html).toContain('Artículo de prueba');
+  expect(html).toContain('Desc. %: 4%');expect(html).toContain('ISV %: 15%');
+  expect(html).toMatch(/2\s*×\s*L[^<]*50\.00/);
+  expect(html).toContain('class="fl-ticket-amount"');
+  expect(html).toContain('110.40');expect(html).toContain('14.40');expect(html).toContain('4.00');
+  expect(html).toMatch(/class="fl-ticket-pair"[^>]*><span>Efectivo<\/span><strong>L[^<]*50\.00/);
+  expect(html).toMatch(/class="fl-ticket-pair"[^>]*><span>Tarjeta<\/span><strong>L[^<]*60\.40/);
+  expect(html).toContain('No constituye una factura fiscal');
+ });
+ it('does not show a fabricated zero tax or a fabricated payment amount on a legacy ticket',()=>{
+  const html=renderLayoutHtml(layoutFor(settings,'pos-ticket'),posReceiptData({...sale,posPricingVersion:undefined,taxTotal:undefined,discountTotal:undefined,payments:undefined,payment:'Crédito'},settings));
+  expect(html).not.toMatch(/data-layout-id="tax"/);
+  expect(html).not.toMatch(/data-layout-id="discount"/);
+  expect(html).toContain('Crédito');expect(html).toContain('TICKET-REAL-301');
+ });
+ it('preserves the configured field/column visibility and optional classic table setting per format',()=>{
+  const layout=layoutFor(settings,'pos-ticket');
+  layout.columns.price.visible=false;
+  layout.fields.find(f=>f.binding==='business')!.align='left';
+  const saved=saveLayout(settings,'pos-ticket',layout);
+  const html=renderLayoutHtml(layoutFor(saved,'pos-ticket'),posReceiptData(sale,saved));
+  expect(html).not.toMatch(/2\s*×\s*L[^<]*50\.00/);
+  expect(layoutFor(saved,'pos-ticket').fields.find(f=>f.binding==='business')?.align).toBe('left');
+  const classic=saveLayout(saved,'pos-ticket',{...layoutFor(saved,'pos-ticket'),ticketStyle:'table'});
+  expect(renderLayoutHtml(layoutFor(classic,'pos-ticket'),posReceiptData(sale,classic))).toContain('<table class="fl-table">');
+  expect(layoutFor(classic,'standard').ticketStyle).toBe('receipt');
+  expect(renderLayoutHtml(layoutFor(classic,'pos-letter'),posReceiptData(sale,classic))).toContain('<table class="fl-table">');
+ });
 });

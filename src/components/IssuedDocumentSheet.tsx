@@ -1,7 +1,7 @@
 import type {ReactNode} from 'react';
-import type {ErpSettings,SaleRecord} from '../domain/types';
+import type {ErpSettings} from '../domain/types';
 import type {DocumentHistoryRow} from '../services/documentHistory';
-import {orderAmounts} from '../services/printLayout';
+import {orderAmounts,savedSaleReceiptAmounts} from '../services/printLayout';
 
 const money=(n:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'}).format(n);
 const known=(value:unknown):value is number=>typeof value==='number'&&Number.isFinite(value);
@@ -9,15 +9,6 @@ const cents=(value:number)=>Math.round(value*100);
 function amount(label:string,value:number,key:string){
  return <div className="issued-document-pair" data-total={key}><span>{label}</span><strong>{money(value)}</strong></div>;
 }
-function saleBreakdown(s:SaleRecord){
- // Older documents may not contain the original tax/discount values. Do not
- // reconstruct them from today's catalog, nor announce a missing ISV as zero.
- const discount=known(s.discountTotal)?s.discountTotal:undefined;
- const tax=known(s.taxTotal)?s.taxTotal:undefined;
- const subtotal=discount!==undefined&&tax!==undefined&&known(s.total)?(cents(s.total)+cents(discount)-cents(tax))/100:undefined;
- return {subtotal,discount,tax};
-}
-
 export function IssuedDocumentSheet({row,settings,associatedInvoice}:{row:DocumentHistoryRow;settings:ErpSettings;associatedInvoice?:string}){
  const invoice=row.kind==='invoice'?row.sale:undefined,order=row.kind==='order'?row.order:undefined;
  const receipt=invoice?.posReceipt,details=order?.printDetails;
@@ -26,7 +17,7 @@ export function IssuedDocumentSheet({row,settings,associatedInvoice}:{row:Docume
  const lines=invoice?(invoice.items??[]).map(i=>({name:i.productName,qty:i.qty,unit:i.unit||'Unidad',price:i.baseUnitPrice??i.unitPrice,discount:i.discountPercent,tax:i.taxPercent,amount:i.lineTotal??i.revenue})):
  (order?.items??[]).map(i=>({name:i.name,qty:i.qty,unit:i.saleUnit||i.baseUnitName||i.presentation||'Unidad',price:i.price,discount:i.effectiveDiscountPercent,tax:i.taxEnabled?Number(i.taxRate??15):undefined,amount:i.price*i.qty}));
  const orderTotals=order?orderAmounts(order.items):undefined;
- const breakdown=invoice?saleBreakdown(invoice):orderTotals&&known(order?.total)&&cents(orderTotals.total)===cents(order.total)?{subtotal:orderTotals.subtotal,tax:orderTotals.taxTotal,discount:undefined}:null;
+ const breakdown=invoice?savedSaleReceiptAmounts(invoice):orderTotals&&known(order?.total)&&cents(orderTotals.total)===cents(order.total)?{subtotal:orderTotals.subtotal,tax:orderTotals.taxTotal,discount:undefined}:null;
  const notes=invoice?.notes??(details?.includeNotes?details.notes:undefined);
  const showBreakdown=breakdown&&(breakdown.subtotal!==undefined||breakdown.tax!==undefined||breakdown.discount!==undefined);
  const savedPayments=invoice?.payments?.filter(p=>known(p.amount))??[];
