@@ -1,5 +1,5 @@
-import type {SaleRecord,OrderRecord} from '../domain/types';
-import {dateKey} from '../utils/dates';
+import type {SaleRecord,OrderRecord,QuoteRecord} from '../domain/types';
+import {dateKey,localDateKey} from '../utils/dates';
 import {salePaymentLabel} from './mixedPaymentService';
 export type HistoryFilter='all'|'invoice'|'order'|'pos'|'standard';
 type Common={key:string;number:string;date:string;customer:string;rtn:string;payment:string;total:number;status:string;source:string};
@@ -26,4 +26,12 @@ export function buildDocumentHistory(sales:readonly SaleRecord[],orders:readonly
   const items=r.kind==='invoice'?(r.sale.items??[]).map(i=>i.productName):r.order.items.map(i=>i.name);
   return !query||normalize([r.number,r.customer,r.rtn,...items].join(' ')).includes(query);
  }).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date)||a.key.localeCompare(b.key));
+}
+
+/** Quotation totals are calculated by the same quote renderer used for printing.
+ * Saved quotations are not invoices, and never enter the sales-history reader. */
+export type QuoteHistoryRow=Common&{kind:'quote';quote:QuoteRecord};
+export function buildQuoteHistory(quotes:readonly QuoteRecord[],totalFor:(q:QuoteRecord)=>number,from:string,to:string,search:string,today=localDateKey()):QuoteHistoryRow[]{
+ const query=normalize(search);
+ return quotes.filter(q=>{const date=dateKey(q.date);return (!from||date>=from)&&(!to||date<=to)&&(!query||normalize([q.number,q.client,...q.lines.flatMap(line=>[line.name,line.code])].join(' ')).includes(query));}).map(q=>({kind:'quote' as const,key:'quote:'+q.id,quote:q,number:q.number,date:q.date,customer:q.client,rtn:'',payment:q.payment??'—',total:totalFor(q),status:q.valid&&dateKey(q.valid)<today?'Vencida':'Vigente',source:'Cotización'})).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date)||a.key.localeCompare(b.key));
 }

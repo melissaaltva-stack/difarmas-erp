@@ -7601,3 +7601,35 @@ test('Farmi Modular Dashboard respects purchase permissions on cards, chart and 
  const backend=await setup(page,{fixture,readOnly:true});backend.release();await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  const panel=page.locator('.modular-dashboard');await expect(panel.getByText('Compras recibidas',{exact:true})).toHaveCount(0);await expect(panel.getByRole('heading',{name:'Evolución de ventas',exact:true})).toBeVisible();await expect(panel.getByText('NO-LEAK-PURCHASE',{exact:true})).toHaveCount(0);await expect(panel.getByText('Ventas netas del día',{exact:true})).toHaveCount(1);expect(backend.commits()).toBe(0);
 });
+
+test('Pedidos and Cotizaciones have their own document histories while preserving drafts and exact reprint previews',async({page},testInfo)=>{
+ const date=new Date().toISOString(),day=date.slice(0,10);
+ const order={id:401,number:'HIST-PED-401',date,updatedAt:date,status:'Pendiente',total:40,customer:'Cliente de pedido',items:[{...product,qty:2,price:20}]};
+ const facturado={...order,id:402,number:'HIST-PED-402',status:'Facturado',invoiceId:451};
+ const quote={id:403,number:'HIST-COT-403',client:'Cliente cotizado',date:day,valid:'2099-12-31',discount:0,notes:'Observación de prueba',payment:'Efectivo',lines:[{id:product.id,code:product.code,name:product.name,qty:2,price:20}]};
+ const expired={...quote,id:404,number:'HIST-COT-404',valid:'2020-01-01'};
+ const sale={id:451,invoiceNumber:'HIST-FAC-451',date,type:'factura_estandar',payment:'Efectivo',total:40,cost:20,profit:20,items:[]};
+ const backend=await setup(page,{fixture:{...empty,orders:[order,facturado],quotes:[quote,expired],sales:[sale],settings:{...printSettings,documentLayouts:{quote:printFormatFixture('COTIZACIÓN CONFIGURADA','carta')}}}});backend.release();
+ await page.setViewportSize({width:1440,height:900});await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
+ const orderTitle=page.getByRole('textbox',{name:'Nombre de la pestaña del pedido',exact:true}).first();await orderTitle.fill('Borrador pedido preservado');
+ const trigger=page.locator('.orders-page').getByRole('button',{name:/Historial de documentos/});await trigger.click();
+ const history=page.getByRole('dialog',{name:'Historial de documentos',exact:true});await expect(history).toBeVisible();
+ await history.getByRole('button',{name:'Todo el historial',exact:true}).click();await expect(history.getByRole('table',{name:'Documentos registrados'})).toContainText(order.number);
+ await expect(history.locator('tbody tr').filter({hasText:facturado.number})).toContainText('Facturado');await expect(history).not.toContainText(sale.invoiceNumber);await expect(history).not.toContainText(quote.number);
+ await history.getByRole('textbox',{name:'Buscar documento'}).fill(facturado.number);await expect(history.locator('tbody tr')).toHaveCount(1);
+ await history.getByRole('button',{name:'Ver detalle',exact:true}).click();await expect(history.getByRole('region',{name:'Documento emitido'})).toContainText(facturado.number);
+ await history.getByRole('button',{name:'Reimprimir pedido',exact:true}).click();const print=page.getByRole('dialog',{name:'Imprimir pedido',exact:true});await print.getByLabel('Formato de impresión').selectOption('order-ticket');await expect(print.locator('iframe[title="Vista previa de impresión"]')).toHaveAttribute('data-paper','ticket');await print.getByRole('button',{name:'Cancelar',exact:true}).click();
+ await history.getByRole('button',{name:'Volver al historial',exact:true}).click();await history.getByRole('button',{name:'Cerrar historial',exact:true}).click();await expect(orderTitle).toHaveValue('Borrador pedido preservado');await expect(trigger).toBeFocused();
+ await visualNavigate(page,'Facturación','Cotizaciones','Cotizaciones',false);
+ const quoteTitle=page.getByRole('textbox',{name:'Nombre de la pestaña de cotización',exact:true}).first();await quoteTitle.fill('Borrador cotización preservado');
+ await page.locator('.quotes-page').getByRole('button',{name:/Historial de documentos/}).click();await expect(history).toBeVisible();await history.getByRole('button',{name:'Todo el historial',exact:true}).click();
+ await expect(history.locator('tbody tr').filter({hasText:quote.number})).toContainText('Vigente');await expect(history.locator('tbody tr').filter({hasText:expired.number})).toContainText('Vencida');await expect(history).not.toContainText(order.number);await expect(history).not.toContainText(sale.invoiceNumber);
+ await history.getByRole('textbox',{name:'Buscar documento'}).fill(quote.number);await expect(history.locator('tbody tr')).toHaveCount(1);
+ await history.getByRole('button',{name:'Ver detalle',exact:true}).click();const frame=history.locator('iframe[title="Vista previa de impresión"]');await expect(frame).toHaveAttribute('data-paper','carta');const receipt=frame.contentFrame().locator('main.receipt');await expect(receipt).toContainText(quote.number);await expect(receipt).toContainText('COTIZACIÓN CONFIGURADA');await expect(receipt).toContainText('40.00');
+ const html=await receipt.evaluate(el=>el.outerHTML);expect(await page.evaluate(()=>window.__auditPrints)).toBe(0);
+ await page.setViewportSize({width:390,height:844});expect(await history.evaluate(e=>e.scrollWidth<=e.clientWidth+2)).toBeTruthy();
+ if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('historial-cotizacion-movil.png'),animations:'disabled'});
+ await history.getByRole('button',{name:'Reimprimir cotización',exact:true}).click();await expect.poll(()=>page.evaluate(()=>window.__auditPrints)).toBe(1);expect(await page.locator('iframe[data-print-called="yes"]').last().contentFrame().locator('main.receipt').evaluate(el=>el.outerHTML)).toBe(html);
+ await history.getByRole('button',{name:'Volver al historial',exact:true}).click();await history.getByRole('button',{name:'Cerrar historial',exact:true}).click();await expect(quoteTitle).toHaveValue('Borrador cotización preservado');expect(backend.commits()).toBe(0);expect(backend.historyReads).toHaveLength(0);
+});

@@ -10,13 +10,13 @@ import {OrderPrintDialog} from './OrderPrintDialog';
 import {IssuedDocumentSheet} from './IssuedDocumentSheet';
 import {DocumentPaperPreview} from './DocumentPaperPreview';
 import {useState,useRef,useEffect,useMemo} from 'react';
-import {ReceiptText,ShoppingBag,ClipboardList,ChevronRight,Printer,Search,X,FolderOpen,Check,RotateCcw,CircleMinus,Eye} from 'lucide-react';
-import type {SaleRecord,OrderRecord,ErpSettings,Product,Customer} from '../domain/types';
+import {ReceiptText,ShoppingBag,ClipboardList,ChevronRight,Printer,Search,X,FolderOpen,Check,RotateCcw,CircleMinus,Eye,FileText} from 'lucide-react';
+import type {SaleRecord,OrderRecord,ErpSettings,Product,Customer,QuoteRecord} from '../domain/types';
 import {type PosHistoryReader,type PosHistoryPage} from '../services/posHistoryPage';
 import {recoveryRevision,sharedInventoryEnabled} from '../services/remoteErpState';
 import {localDateKey} from '../utils/dates';
-import {buildDocumentHistory,invoiceHistoryRow,type HistoryFilter,type DocumentHistoryRow} from '../services/documentHistory';
-import {posReceiptData,standardData,standardInvoiceLayout,layoutFor,printInvoiceDocument,savedOrderPrintData,type LayoutData} from '../services/printLayout';
+import {buildDocumentHistory,buildQuoteHistory,invoiceHistoryRow,type HistoryFilter,type DocumentHistoryRow,type QuoteHistoryRow} from '../services/documentHistory';
+import {posReceiptData,standardData,standardInvoiceLayout,layoutFor,printInvoiceDocument,printDocument,savedOrderPrintData,type LayoutData} from '../services/printLayout';
 import {fiscalRegistryEnabled} from '../services/fiscalRegistryClient';
 import {prepareFiscalInvoicePrint} from '../services/fiscalPrintPreparation';
 import {publishFloatingFeedback} from '../services/floatingAlerts';
@@ -24,10 +24,12 @@ import {publishFloatingFeedback} from '../services/floatingAlerts';
 const money=(n:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'}).format(n);
 type Format='ticket'|'carta';
 const PAGE_SIZE=25;
-export function DocumentHistory({historicalAccess=false,sales,orders,settings,products,customers,onClose,userId,remote,reader,onAdjust}:{historicalAccess?:boolean;reader:PosHistoryReader;userId:string;remote:boolean;sales:SaleRecord[];orders:OrderRecord[];settings:ErpSettings;products:Product[];customers:Customer[];onClose:()=>void;onAdjust?:(saleId:number,type:"Anulación"|"Devolución parcial")=>void}){
+type HistoryRow=DocumentHistoryRow|QuoteHistoryRow;
+const EMPTY_SALES:SaleRecord[]=[],EMPTY_ORDERS:OrderRecord[]=[],EMPTY_QUOTES:QuoteRecord[]=[];
+export function DocumentHistory({historicalAccess=false,sales=EMPTY_SALES,orders=EMPTY_ORDERS,settings,products,customers,onClose,userId='',remote=false,reader,onAdjust,scope,quotes=EMPTY_QUOTES,quoteTotal,quoteDocument}:{historicalAccess?:boolean;reader?:PosHistoryReader;userId?:string;remote?:boolean;sales?:SaleRecord[];orders?:OrderRecord[];settings:ErpSettings;products:Product[];customers:Customer[];onClose:()=>void;onAdjust?:(saleId:number,type:"Anulación"|"Devolución parcial")=>void;scope?:'order'|'quote';quotes?:QuoteRecord[];quoteTotal?:(q:QuoteRecord)=>number;quoteDocument?:(q:QuoteRecord)=>LayoutData}){
  const [origin,setOrigin]=useState<'current'|'historical'>('current');
- const showHistorical=historicalAccess&&origin==='historical';
- const [filter,setFilter]=useState<HistoryFilter>('all');
+ const showHistorical=!scope&&historicalAccess&&origin==='historical';
+ const [filter,setFilter]=useState<HistoryFilter>(scope==='order'?'order':'all');
  const [from,setFrom]=useState(()=>localDateKey().slice(0,7)+'-01'),[to,setTo]=useState(()=>localDateKey());
  const [search,setSearch]=useState(''),[page,setPage]=useState(1);
  const [selectedKey,setSelectedKey]=useState<string|null>(null);
@@ -40,11 +42,11 @@ export function DocumentHistory({historicalAccess=false,sales,orders,settings,pr
  const [legacy,setLegacy]=useState(false),[result,setResult]=useState<{key:string;data:PosHistoryPage}|null>(null),[readError,setReadError]=useState<{key:string;message:string}|null>(null),[retry,setRetry]=useState(0);
  // POS-only keeps the existing bounded server reader; the combined list uses the
  // full operational snapshot already authorized and loaded by the ERP.
- const server=filter==='pos'&&Boolean(revision)&&!legacy;
+ const server=!scope&&filter==='pos'&&Boolean(revision)&&!!reader&&!legacy;
  const key=JSON.stringify([revision,from,to,search,page,retry]);
  const previousSearch=useRef(search);
  useEffect(()=>{
-  if(!server||!revision||showHistorical)return;
+  if(!server||!revision||!reader||showHistorical)return;
   let cancelled=false;
   const typed=search!==previousSearch.current;previousSearch.current=search;
   const request=()=>{void reader.read(revision,from,to,search,page).then(data=>{
@@ -54,18 +56,18 @@ export function DocumentHistory({historicalAccess=false,sales,orders,settings,pr
   if(timer===null)request();
   return()=>{cancelled=true;if(timer!==null)window.clearTimeout(timer);};
  },[server,revision,from,to,search,page,key,reader,showHistorical]);
- const filtered=useMemo(()=>server?[]:buildDocumentHistory(sales,orders,filter,from,to,search),[server,sales,orders,filter,from,to,search]);
+ const filtered=useMemo<HistoryRow[]>(()=>server?[]:scope==='quote'?(quoteTotal?buildQuoteHistory(quotes,quoteTotal,from,to,search):[]):buildDocumentHistory(scope==='order'?[]:sales,orders,scope==='order'?'order':filter,from,to,search),[server,sales,orders,filter,from,to,search,scope,quotes,quoteTotal]);
  const ready=result?.key===key?result.data:null;
  const pageError=server&&readError?.key===key?readError.message:'';
  const loading=!showHistorical&&server&&!ready&&!pageError;
- const preview=server&&revision&&!ready&&!pageError?reader.peek(revision,from,to,search,page):null;
+ const preview=server&&revision&&reader&&!ready&&!pageError?reader.peek(revision,from,to,search,page):null;
  const display=ready??preview;
  const total=server?(display?.total??0):filtered.length;
  const pageCount=Math.max(1,Math.ceil(total/PAGE_SIZE)),currentPage=server?(display?.page??page):Math.min(page,pageCount);
  const visible=server?(display?.rows??[]).map(invoiceHistoryRow):filtered.slice((currentPage-1)*PAGE_SIZE,currentPage*PAGE_SIZE);
  const selected=loading||showHistorical?undefined:visible.find(r=>r.key===selectedKey);
  const standardPaper:Format=standardInvoiceLayout(settings).paper==='carta'?'carta':'ticket';
- const select=(row:DocumentHistoryRow)=>{
+ const select=(row:HistoryRow)=>{
   const initial=row.kind==='invoice'?(row.standard?standardPaper:row.sale.posReceipt?.format??''):'';
   setSelectedKey(row.key);setFormat(initial);setShowPaper(initial==='carta');setError('');
  };
@@ -84,13 +86,17 @@ export function DocumentHistory({historicalAccess=false,sales,orders,settings,pr
  },[paperRequest]);
  const prepared=paperRequest&&paperResult?.request===paperRequest?paperResult:null;
  const paperLayout=useMemo(()=>paperRequest?paperRequest.standard?standardInvoiceLayout(paperRequest.settings,paperRequest.format):layoutFor(paperRequest.settings,paperRequest.format==='ticket'?'pos-ticket':'pos-letter'):null,[paperRequest]);
+ const quoteLayout=useMemo(()=>selected?.kind==='quote'?layoutFor(settings,'quote'):null,[selected?.kind,settings]);
+ const quotePreview=useMemo(()=>selected?.kind==='quote'&&quoteDocument?quoteDocument(selected.quote):null,[selected,quoteDocument]);
+ const previewLayout=paperLayout??quoteLayout;
  const paperPending=!!paperRequest&&!prepared?.data;
  const changeFormat=(next:Format|'')=>{setFormat(next);setShowPaper(!!next);setError('');};
 
- const reprint=async(row:DocumentHistoryRow,chosen?:Format|'',base=false)=>{
+ const reprint=async(row:HistoryRow,chosen?:Format|'',base=false)=>{
   if(busy.current)return;
   setError('');
   if(row.kind==='order'){setOrderPrint(savedOrderPrintData(row.order,settings,customers));return;}
+  if(row.kind==='quote'){if(!quoteDocument)return;if(selected?.key!==row.key){select(row);return;}busy.current=true;setPrinting(true);try{await printDocument(settings,'quote',quoteDocument(row.quote));publishFloatingFeedback('info','Impresión enviada','Cotización preparada para impresión.');}catch(cause){setError(cause instanceof Error?cause.message:'No se pudo imprimir la cotización.');}finally{busy.current=false;setPrinting(false);}return;}
   if(!chosen&&!base){select(row);return;}
   busy.current=true;setPrinting(true);
   try{
@@ -107,6 +113,7 @@ export function DocumentHistory({historicalAccess=false,sales,orders,settings,pr
  const previewHeading=useRef<HTMLHeadingElement>(null);
  const historyList=useRef<HTMLElement>(null);
  const listFocus=useRef<string|null>(null);
+ useEffect(()=>{if(scope)historyList.current?.querySelector<HTMLButtonElement>('[aria-label="Cerrar historial"]')?.focus({preventScroll:true});},[scope]);
  const returnToList=()=>{listFocus.current=selected?.key??null;setSelectedKey(null);setError('');};
  useEffect(()=>{
   if(selected){previewHeading.current?.focus({preventScroll:true});}
@@ -118,12 +125,12 @@ export function DocumentHistory({historicalAccess=false,sales,orders,settings,pr
  const canAdjust=selected?.kind==='invoice'&&!!onAdjust&&sales.some(s=>s.id===selected.sale.id&&Boolean(s.items?.length));
  const linkedInvoice=selected?.kind==='order'&&selected.order.status==='Facturado'&&selected.order.invoiceId!==undefined?(sales.find(s=>s.id===selected.order.invoiceId)?.invoiceNumber??'V-'+selected.order.invoiceId):undefined;
  return <><div className="invoice-history-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!printing&&!orderPrint){if(selected)returnToList();else onClose();}}}>
-  <section ref={historyList} className="card invoice-history invoice-history-modal pos-invoice-history-modal unified-document-history is-list" aria-busy={loading} role={selected?undefined:'dialog'} aria-modal={selected?undefined:true} aria-label="Historial de documentos" aria-hidden={selected?true:undefined} inert={!!selected}>
+  <section ref={historyList} className="card invoice-history invoice-history-modal pos-invoice-history-modal unified-document-history is-list" aria-busy={loading} role={selected?undefined:'dialog'} aria-modal={selected?undefined:true} aria-label="Historial de documentos" aria-hidden={selected?true:undefined} inert={!!selected} onKeyDown={e=>{if(e.key==='Escape'&&!selected&&!printing&&!orderPrint&&!e.defaultPrevented){e.stopPropagation();e.preventDefault();onClose();}}}>
    <div className="invoice-history-heading"><div><h3>Historial de documentos</h3><span>{showHistorical?'Consulta histórica':loading?(preview?'Actualizando…':'Consultando…'):total+' registros'}</span></div><FarmiButton variant="secondary" size="icon" className="icon-button" type="button" aria-label="Cerrar historial" disabled={printing||!!orderPrint} onClick={onClose}><X size={18}/></FarmiButton></div>
    {!selected&&error&&<p className="form-error" role="alert">{error}</p>}
-   {historicalAccess&&<label>Origen de los documentos<FarmiSelect aria-label="Origen de los documentos" value={origin} onChange={e=>{setOrigin(e.target.value as 'current'|'historical');setSelectedKey(null);setPage(1);setError('');}}><option value="current">Registrados en Farmi</option><option value="historical">Ventas anteriores a Farmi</option></FarmiSelect></label>}
+   {!scope&&historicalAccess&&<label>Origen de los documentos<FarmiSelect aria-label="Origen de los documentos" value={origin} onChange={e=>{setOrigin(e.target.value as 'current'|'historical');setSelectedKey(null);setPage(1);setError('');}}><option value="current">Registrados en Farmi</option><option value="historical">Ventas anteriores a Farmi</option></FarmiSelect></label>}
    {showHistorical?<HistoricalSales compact/>:<>
-    <FarmiFilterBar label="Filtros del historial de documentos" className="sales-history-filters"><FarmiFilterField label="Tipo de documento" icon="type"><FarmiSelect value={filter} onChange={e=>{setFilter(e.target.value as HistoryFilter);setPage(1);setSelectedKey(null);}}><option value="all">Todos</option><option value="invoice">Facturas</option><option value="order">Pedidos</option><option value="pos">Facturas POS</option><option value="standard">Facturas estándar</option></FarmiSelect></FarmiFilterField>
+    <FarmiFilterBar label="Filtros del historial de documentos" className="sales-history-filters"><FarmiFilterField label="Tipo de documento" icon="type"><FarmiSelect value={scope??filter} disabled={!!scope} onChange={e=>{setFilter(e.target.value as HistoryFilter);setPage(1);setSelectedKey(null);}}>{scope==='quote'?<option value="quote">Cotizaciones</option>:scope==='order'?<option value="order">Pedidos</option>:<><option value="all">Todos</option><option value="invoice">Facturas</option><option value="order">Pedidos</option><option value="pos">Facturas POS</option><option value="standard">Facturas estándar</option></>}</FarmiSelect></FarmiFilterField>
     <FarmiFilterField label="Desde" icon="date"><FarmiInput type="date" value={from} max={to||undefined} onChange={e=>{setFrom(e.target.value);setPage(1);}}/></FarmiFilterField><FarmiFilterField label="Hasta" icon="date"><FarmiInput type="date" value={to} min={from||undefined} onChange={e=>{setTo(e.target.value);setPage(1);}}/></FarmiFilterField><div className="invoice-history-filter-actions"><FarmiButton variant="secondary" className="secondary" type="button" onClick={()=>reset('today')}>Hoy</FarmiButton><FarmiButton variant="secondary" className="secondary" type="button" onClick={()=>reset('month')}>Este mes</FarmiButton><FarmiButton variant="secondary" className="secondary" type="button" onClick={()=>reset('all')}>Todo el historial</FarmiButton></div></FarmiFilterBar>
     <div className="farmi-filter-search-row"><div className="invoice-search"><Search size={17}/><FarmiInput aria-label="Buscar documento" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} placeholder="Buscar por número, cliente o producto"/></div></div>
     <ListPagination {...pagination} position="top" className="invoice-history-pagination"/>
@@ -132,17 +139,17 @@ export function DocumentHistory({historicalAccess=false,sales,orders,settings,pr
       <colgroup><col style={{width:'23%'}}/><col style={{width:'18%'}}/><col style={{width:'13%'}}/><col style={{width:'14%'}}/><col style={{width:'10%'}}/><col style={{width:'12%'}}/><col style={{width:'10%'}}/></colgroup>
       <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Movimiento</th><th role="columnheader" scope="col">Cliente</th><th role="columnheader" scope="col">Fecha</th><th role="columnheader" scope="col">Método</th><th role="columnheader" scope="col">Estado</th><th role="columnheader" scope="col" className="sales-history-amount">Monto</th><th role="columnheader" scope="col">Acciones</th></tr></thead>
       <tbody role="rowgroup">{visible.map(r=>{
-       const Icon=r.kind==='order'?ClipboardList:r.standard?ReceiptText:ShoppingBag;
+       const Icon=r.kind==='order'?ClipboardList:r.kind==='quote'?FileText:r.standard?ReceiptText:ShoppingBag;
        return <tr role="row" key={r.key} className="sales-history-row" data-history-key={r.key} data-interactive={!printing&&!loading} onClick={e=>{
         // Keep the action buttons independent; clicking a record only opens its details.
         if(printing||loading||!(e.target instanceof Element)||e.target.closest('button,a,input,select')||window.getSelection()?.toString())return;
         select(r);
        }}>
-        <td role="cell" className="sales-history-document" data-label="Movimiento"><div className="sales-history-movement"><span className="sales-history-icon" data-source={r.kind==='order'?'order':r.standard?'standard':'pos'}><Icon size={19} aria-hidden="true"/></span><span><strong>{r.source}</strong><small>{r.number}</small></span></div></td>
+        <td role="cell" className="sales-history-document" data-label="Movimiento"><div className="sales-history-movement"><span className="sales-history-icon" data-source={r.kind==='order'?'order':r.kind==='quote'?'quote':r.standard?'standard':'pos'}><Icon size={19} aria-hidden="true"/></span><span><strong>{r.source}</strong><small>{r.number}</small></span></div></td>
         <td role="cell" className="sales-history-customer" data-label="Cliente">{r.customer}</td>
-        <td role="cell" className="sales-history-date" data-label="Fecha"><time dateTime={r.date}>{new Date(r.date).toLocaleDateString('es-HN')}<small>{new Date(r.date).toLocaleTimeString('es-HN',{hour:'numeric',minute:'2-digit'})}</small></time></td>
+        <td role="cell" className="sales-history-date" data-label="Fecha"><time dateTime={r.date}>{new Date(r.date.length===10?r.date+'T12:00:00':r.date).toLocaleDateString('es-HN')}{r.date.length>10&&<small>{new Date(r.date).toLocaleTimeString('es-HN',{hour:'numeric',minute:'2-digit'})}</small>}</time></td>
         <td role="cell" className="sales-history-payment" data-label="Método">{r.payment}</td>
-        <td role="cell" className="sales-history-status" data-label="Estado"><span className={'pill '+(r.status==='Pendiente'?'warning':'success')}>{r.status}</span></td>
+        <td role="cell" className="sales-history-status" data-label="Estado"><span className={'pill '+(['Pendiente','Vencida'].includes(r.status)?'warning':'success')}>{r.status}</span></td>
         <td role="cell" className="sales-history-amount" data-label="Monto"><strong>{money(r.total)}</strong></td>
         <td role="cell" className="sales-history-tools"><div className="invoice-history-actions"><FarmiButton variant="secondary" size="icon" className="icon-btn" type="button" title="Reimprimir" aria-label="Reimprimir" disabled={printing||loading} onClick={()=>void reprint(r,r.kind==='invoice'?(r.standard?standardPaper:r.sale.posReceipt?.format):undefined)}><Printer size={16}/></FarmiButton><FarmiButton variant="secondary" size="icon" className="icon-btn" type="button" title="Ver detalle" aria-label="Ver detalle" disabled={printing||loading} onClick={()=>select(r)}><ChevronRight size={18}/></FarmiButton></div></td>
        </tr>;
@@ -152,17 +159,17 @@ export function DocumentHistory({historicalAccess=false,sales,orders,settings,pr
     <ListPagination {...pagination} position="bottom" className="invoice-history-pagination"/></>}
   </section>
   {selected&&<div className="issued-document-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!printing&&!orderPrint)returnToList();}}>
-    <section className={"card issued-document-preview"+(paperLayout&&paperLayout.paper!=='ticket'?" is-paper-wide":"")} role="dialog" aria-modal="true" aria-label="Historial de documentos" onKeyDown={e=>{if(e.key==='Escape'&&!e.defaultPrevented&&!printing&&!orderPrint&&!(e.target instanceof Element&&e.target.closest('dialog[open]'))){e.stopPropagation();e.preventDefault();returnToList();}}}>
-     <header className="issued-document-header"><h3 ref={previewHeading} tabIndex={-1}>{selected.kind==='order'?'Pedido':paperLayout?.paper==='carta'||selected.standard?'Factura':'Ticket'} {selected.number}</h3><FarmiButton variant="secondary" size="icon" className="icon-button" type="button" aria-label="Cerrar historial" disabled={printing||!!orderPrint} onClick={onClose}><X size={18}/></FarmiButton></header>
+    <section className={"card issued-document-preview"+(previewLayout&&previewLayout.paper!=='ticket'?" is-paper-wide":"")} role="dialog" aria-modal="true" aria-label="Historial de documentos" onKeyDown={e=>{if(e.key==='Escape'&&!e.defaultPrevented&&!printing&&!orderPrint&&!(e.target instanceof Element&&e.target.closest('dialog[open]'))){e.stopPropagation();e.preventDefault();returnToList();}}}>
+     <header className="issued-document-header"><h3 ref={previewHeading} tabIndex={-1}>{selected.kind==='order'?'Pedido':selected.kind==='quote'?'Cotización':paperLayout?.paper==='carta'||selected.standard?'Factura':'Ticket'} {selected.number}</h3><FarmiButton variant="secondary" size="icon" className="icon-button" type="button" aria-label="Cerrar historial" disabled={printing||!!orderPrint} onClick={onClose}><X size={18}/></FarmiButton></header>
      <div className="issued-document-body" role="region" aria-label="Documento emitido" tabIndex={0}>
-      {paperRequest&&paperLayout?<>{prepared?.data?<DocumentPaperPreview layout={paperLayout} data={prepared.data}/>:prepared?.error?<div className="document-paper-error"><p className="form-error" role="alert">{prepared.error}</p><FarmiButton variant="secondary" type="button" onClick={()=>setPaperRetry(value=>value+1)}>Reintentar vista previa</FarmiButton></div>:<p role="status" className="document-paper-loading">Preparando formato de impresión…</p>}</>:<IssuedDocumentSheet row={selected} settings={settings} associatedInvoice={linkedInvoice}/>}
+      {paperRequest&&paperLayout?<>{prepared?.data?<DocumentPaperPreview layout={paperLayout} data={prepared.data}/>:prepared?.error?<div className="document-paper-error"><p className="form-error" role="alert">{prepared.error}</p><FarmiButton variant="secondary" type="button" onClick={()=>setPaperRetry(value=>value+1)}>Reintentar vista previa</FarmiButton></div>:<p role="status" className="document-paper-loading">Preparando formato de impresión…</p>}</>:selected.kind==='quote'?(quoteLayout&&quotePreview?<><DocumentPaperPreview layout={quoteLayout} data={quotePreview}/><p className="issued-document-note">Cotización comercial; importes calculados con los datos guardados y la configuración actual.</p></>:<p role="alert">No se pudo preparar la cotización.</p>):<IssuedDocumentSheet row={selected} settings={settings} associatedInvoice={linkedInvoice}/>}
       {error&&<p className="form-error" role="alert">{error}</p>}
      </div>
      <footer className="issued-document-footer">
       {selected.kind==='invoice'&&<div className="issued-document-format-row"><label className="issued-document-format">Formato de impresión<FarmiSelect aria-label="Formato de reimpresión de factura" value={format} onChange={e=>changeFormat(e.target.value as Format|'')} disabled={printing}><option value="">Seleccionar formato</option><option value="ticket">Ticket (80 mm)</option><option value="carta">Tamaño carta</option></FarmiSelect></label>{format&&<FarmiButton variant="secondary" type="button" aria-pressed={showPaper} disabled={printing} onClick={()=>setShowPaper(value=>!value)}><Eye size={15}/>{showPaper?'Detalle original':'Vista de impresión'}</FarmiButton>}</div>}
       <div className="issued-document-actions">
        {canAdjust&&selected.kind==='invoice'&&<><FarmiButton variant="secondary" type="button" disabled={printing} onClick={()=>onAdjust?.(selected.sale.id,'Anulación')}><CircleMinus size={16}/>Anular</FarmiButton><FarmiButton variant="secondary" type="button" disabled={printing} onClick={()=>onAdjust?.(selected.sale.id,'Devolución parcial')}><RotateCcw size={16}/>Devolver</FarmiButton></>}
-       <FarmiButton variant="secondary" type="button" disabled={printing||(selected.kind==='invoice'&&(!format||paperPending))} onClick={()=>void reprint(selected,format)}><Printer size={16}/> Reimprimir {selected.kind==='order'?'pedido':'factura'}</FarmiButton>
+       <FarmiButton variant="secondary" type="button" disabled={printing||(selected.kind==='invoice'&&(!format||paperPending))} onClick={()=>void reprint(selected,format)}><Printer size={16}/> Reimprimir {selected.kind==='order'?'pedido':selected.kind==='quote'?'cotización':'factura'}</FarmiButton>
       </div>
       {selected.kind==='invoice'&&<div className="issued-document-actions issued-document-share"><InvoiceEmail key={selected.key} sale={selected.sale} customers={customers} settings={settings} userId={userId} remote={remote} disabled={printing}/><InvoiceWhatsApp key={selected.key+'-whatsapp'} sale={selected.sale} customers={customers} settings={settings} disabled={printing}/>{selected.standard&&<FarmiButton variant="secondary" type="button" disabled={printing} onClick={()=>void reprint(selected,undefined,true)}><Printer size={14}/> Imprimir con plantilla base</FarmiButton>}</div>}
       <div className="issued-document-bottom"><FarmiButton variant="primary" type="button" aria-label="Volver al historial" disabled={printing||!!orderPrint} onClick={returnToList}><Check size={16}/> Listo</FarmiButton></div>

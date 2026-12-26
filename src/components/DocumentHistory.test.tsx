@@ -15,3 +15,12 @@ describe('sales history presentation',()=>{
   expect(html).toContain('>Efectivo</td>');expect(html).toContain('>Pendiente</span>');expect(html).toContain('aria-label="Reimprimir"');expect(html).toContain('aria-label="Ver detalle"');
  });
 });
+
+it('keeps a module history scoped to its own saved documents',()=>{
+ const common={settings,products:[],customers:[],sales:[base],orders:[order],onClose:()=>{}};
+ const orderHtml=renderToStaticMarkup(<DocumentHistory {...common} scope="order"/>);
+ expect(orderHtml).toContain('PED-TEST-01');expect(orderHtml).not.toContain('POS-TEST-01');
+ const quote={id:1,number:'COT-TEST-01',client:'Cliente Cotizado',date:base.date.slice(0,10),valid:'2099-12-31',discount:0,lines:[],notes:''};
+ const quoteHtml=renderToStaticMarkup(<DocumentHistory {...common} scope="quote" quotes={[quote]} quoteTotal={()=>99} quoteDocument={()=>({title:'Cotización',fiscal:false,rows:[],values:{total:'L 99.00'}})}/>);
+ expect(quoteHtml).toContain('COT-TEST-01');expect(quoteHtml).toContain('Cliente Cotizado');expect(quoteHtml).not.toContain('POS-TEST-01');expect(quoteHtml).not.toContain('PED-TEST-01');
+});

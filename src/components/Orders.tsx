@@ -14,13 +14,14 @@ import {draftKey,tabTitleKey,type OrderDraft,type useOrderWorkspace} from '../ho
 import {WorkspaceStatus} from './WorkspaceStatus';
 import type {SetStateAction} from 'react';
 import {ListPagination,useListPagination} from './ListPagination';
-import { useEffect, useMemo, useState, useRef } from 'react';
+import { useEffect, useMemo, useState, useRef, lazy, Suspense } from 'react';
 import { FileText, Pencil, Trash2, Search, Plus, Save, X, ClipboardList, Printer, Eraser, Eye } from 'lucide-react';
 import { RegisterCustomerModal } from './Customers';
 import { CustomerSearchInput } from './CustomerSearchInput';
 import type { CartItem, Customer, ErpSettings, OrderPrintDetails, OrderRecord, Product } from '../domain/types';
 import { dateKey, localDateKey } from '../utils/dates';
 
+const DocumentHistory=lazy(()=>import('./DocumentHistory').then(m=>({default:m.DocumentHistory})));
 const money=(value:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL',maximumFractionDigits:2}).format(value);
 const orderDate=(value:string)=>{const date=new Date(value);return Number.isNaN(date.getTime())?'—':date.toLocaleString('es-HN');};
 function OrderEditor({settings,products,customers,initialItems,initialCustomer='',initialRtn='',initialCode,initialDate,initialPrintDetails,initialPriceList,orderNumber='',saveLabel='Guardar pedido',onSave,onCancel,onDraftChange,onCreateCustomer}:{settings:ErpSettings;products:Product[];customers:Customer[];initialItems:CartItem[];initialCustomer?:string;initialRtn?:string;initialCode?:string;initialDate?:string;initialPrintDetails?:OrderPrintDetails;initialPriceList?:OrderDraft['priceList'];orderNumber?:string;saveLabel?:string;onSave:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails,print:boolean)=>Promise<boolean>;onCancel?:()=>void;onDraftChange?:(items:CartItem[],customer:string,rtn:string,priceList:NonNullable<OrderDraft['priceList']>,customerCode:string)=>void;onCreateCustomer:(customer:Customer)=>void}){
@@ -129,6 +130,8 @@ export function Orders(props:OrdersProps){
 function OrdersEditor({settings,orders,onDelete,onInvoice,onInvoiceBatch,userId,products,customers,onSaveOrder,onSaveWebOrder,onUpdateOrder,onCreateCustomer,remoteReady,workspace}:OrdersProps){
  const [notice,setNotice]=useState('');
  const [pendingModalOpen,setPendingModalOpen]=useState(false);
+ const [showHistory,setShowHistory]=useState(false);
+ const historyTrigger=useRef<HTMLButtonElement>(null);
  const [pendingSearch,setPendingSearch]=useState('');
  const [viewingPendingOrder,setViewingPendingOrder]=useState<OrderRecord|null>(null);
  const [savedPrintData,setSavedPrintData]=useState<LayoutData|null>(null);
@@ -184,7 +187,8 @@ function OrdersEditor({settings,orders,onDelete,onInvoice,onInvoiceBatch,userId,
   if(activeTab===tabId)setActiveTab(fresh?'new:'+fresh.id:nextTab);
  };
  return <div className="content standard-invoice orders-page sales-document-page">
-  <div className="page-intro inventory-tabs-bar standard-invoice-shortcuts sales-document-shortcuts orders-heading"><button type="button" className="orders-pending-shortcut inventory-tab" onClick={()=>setPendingModalOpen(true)} aria-haspopup="dialog" aria-expanded={pendingModalOpen}><span className="orders-pending-shortcut-icon"><ClipboardList size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Pedidos pendientes</strong><small>Consultar pedidos por facturar</small></span><span className="orders-pending-shortcut-count">{pending.length}</span></button></div>
+  <div className="page-intro inventory-tabs-bar standard-invoice-shortcuts sales-document-shortcuts orders-heading"><button type="button" className="orders-pending-shortcut inventory-tab" onClick={()=>setPendingModalOpen(true)} aria-haspopup="dialog" aria-expanded={pendingModalOpen}><span className="orders-pending-shortcut-icon"><ClipboardList size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Pedidos pendientes</strong><small>Consultar pedidos por facturar</small></span><span className="orders-pending-shortcut-count">{pending.length}</span></button><button ref={historyTrigger} type="button" className="orders-pending-shortcut inventory-tab" aria-haspopup="dialog" aria-expanded={showHistory} onClick={()=>setShowHistory(true)}><span className="orders-pending-shortcut-icon"><FileText size={18}/></span><span className="orders-pending-shortcut-copy"><strong>Historial de documentos</strong><small>Consultar pedidos registrados</small></span></button></div>
+  {showHistory&&<Suspense fallback={<span role="status" className="muted">Cargando historial…</span>}><DocumentHistory scope="order" settings={settings} products={products} customers={customers} orders={orders} onClose={()=>{setShowHistory(false);requestAnimationFrame(()=>historyTrigger.current?.focus());}}/></Suspense>}
   <section className="card orders-workspace sales-document-workspace">
    <div className="orders-tabs-bar" role="tablist" aria-label="Pedidos abiertos">
     {newDrafts.map(draft=><div className={'orders-tab'+(activeTab==='new:'+draft.id?' active':'')} key={draft.id} role="tab" aria-selected={activeTab==='new:'+draft.id}><div className="orders-tab-select" onClick={()=>setActiveTab('new:'+draft.id)}><span className="orders-tab-dot"/><FarmiInput type="text" className="orders-tab-title-input" aria-label="Nombre de la pestaña del pedido" value={draft.tabTitle??''} placeholder="Pedido" onMouseDown={event=>event.stopPropagation()} onClick={event=>event.stopPropagation()} onFocus={()=>setActiveTab('new:'+draft.id)} onChange={event=>setNewDrafts(current=>current.map(item=>item.id===draft.id?{...item,tabTitle:event.target.value}:item))}/></div><button type="button" className="orders-tab-close" aria-label="Cerrar borrador" onClick={()=>closeTab('new:'+draft.id)}><X size={13}/></button></div>)}
