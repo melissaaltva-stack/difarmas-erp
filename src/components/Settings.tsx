@@ -3,6 +3,8 @@ import {BranchDirectoryButton} from './BranchDirectory';
 import {branchDirectoryEnabled} from '../services/branchDirectory';
 import {FarmiButton} from './FarmiButton';
 import {SectionNavigation} from './SectionNavigation';
+import {ModuleSettings,InventoryCatalogSettings} from './ModuleSettings';
+import type {ModuleSettingLink} from '../services/moduleSettings';
 import {OperationalSearch} from './OperationalSearch';
 import {FarmiFilterBar,FarmiFilterField} from './FarmiFilters';
 import {directoryMatches} from '../services/directorySearch';
@@ -16,7 +18,7 @@ import { logoFileAccept, readCompanyLogo } from '../services/companyLogo';
 import { useEffect, useState } from 'react';
 import { DocumentDesigner } from './DocumentDesigner';
 import { FileText, ShieldCheck, Building2, Warehouse, MapPin, Save, Plus, Trash2, Users, Info, KeyRound, Mail, RefreshCw, UserPlus, Eye, EyeOff, CheckCircle2, Ban, Printer, Coins } from 'lucide-react';
-import type { CurrencyConfig, Customer, DocumentTemplate, ErpSettings, Module, OrderRecord, PaymentMethodConfig, UserAccess } from '../domain/types';
+import type { CurrencyConfig, Customer, DocumentTemplate, ErpSettings, Module, OrderRecord, PaymentMethodConfig, PrintDesignKey, UserAccess } from '../domain/types';
 import { requireSupabase } from '../services/supabaseClient';
 import { getThermalPrinters } from '../services/thermalPrinter';
 import { BackupSettings } from './BackupSettings';
@@ -24,7 +26,7 @@ import { FiscalMonitor } from './FiscalMonitor';
 import { FiscalAuthorizationHistory } from './FiscalAuthorizationHistory';
 import { fiscalConfigurationStatus, inspectFiscalCandidate } from '../services/fiscalService';
 import { getCentralInvoiceNumber, sharedInventoryEnabled } from '../services/remoteErpState';
-import { DatabaseBackup } from 'lucide-react';
+import { DatabaseBackup, Settings2 } from 'lucide-react';
 
 const modules:{id:Module;label:string}[]=[
   {id:'dashboard',label:'Panel de control'},{id:'contabilidad',label:'Contabilidad'},{id:'facturacion_estandar',label:'Facturación estándar'},{id:'ventas',label:'Ventas / POS'},{id:'redes_sociales',label:'Redes sociales / Ventas'},{id:'inventario',label:'Inventario'},
@@ -40,7 +42,7 @@ const rolePermissions:Record<UserAccess['role'],Module[]> = {
   'Solo lectura':['dashboard','contabilidad','ventas','redes_sociales','clientes','cotizaciones','inventario','compras','finanzas','cuentas_cobrar','cuentas_pagar','reportes','asistente_ia','proveedores']
 };
 const roleOptions:UserAccess['role'][]=['Administrador','Supervisor','Ventas','Compras','Finanzas','RRHH','Solo lectura'];
-type SettingsTab='empresa'|'documentos'|'usuarios'|'sistema'|'monedas'|'locations'|'backups'|'preferences'|'appearance';
+type SettingsTab='modules'|'empresa'|'documentos'|'usuarios'|'sistema'|'monedas'|'locations'|'backups'|'preferences'|'appearance';
 type ManagedUser = {id:string;email:string;username?:string;name:string;role:UserAccess['role'];permissions:Module[];active:boolean;createdAt:string;lastSignInAt:string|null;emailConfirmed:boolean;isAdmin:boolean};
 type AdminApiResult = {isAdmin?:boolean;canBootstrap?:boolean;users?:ManagedUser[];user?:ManagedUser;message?:string;error?:string};
 function formatFiscalSeries(value:string):string {
@@ -54,20 +56,26 @@ function normalizeFiscalRange(value:string|undefined):string {
   return digits.length>8?digits.slice(-8):digits;
 }
 
-export function Settings({settings,setSettings,saveDocumentSettings,userEmail,userId,orders,customers,canManageBackups=false,canEditPreferences=false,goalSettings,menuLayout='sidebar',onMenuLayoutChange}:{menuLayout?:MenuLayout;onMenuLayoutChange?:(value:MenuLayout)=>void;canEditPreferences?:boolean;goalSettings?:ReactNode;canManageBackups?:boolean;settings:ErpSettings;setSettings:(s:ErpSettings)=>void;saveDocumentSettings:(s:ErpSettings,notice?:{title:string;description:string})=>Promise<boolean>;userEmail:string;userId:string;orders:OrderRecord[];customers:Customer[]}) {
-  const [tab,setTab]=useState<SettingsTab>('documentos');
+export function Settings({settings,setSettings,saveDocumentSettings,userEmail,userId,orders,customers,canManageBackups=false,canEditPreferences=false,goalSettings,canAccessModule=()=>true,menuLayout='sidebar',onMenuLayoutChange}:{canAccessModule?:(module:Module)=>boolean;menuLayout?:MenuLayout;onMenuLayoutChange?:(value:MenuLayout)=>void;canEditPreferences?:boolean;goalSettings?:ReactNode;canManageBackups?:boolean;settings:ErpSettings;setSettings:(s:ErpSettings)=>void;saveDocumentSettings:(s:ErpSettings,notice?:{title:string;description:string})=>Promise<boolean>;userEmail:string;userId:string;orders:OrderRecord[];customers:Customer[]}) {
+  const [tab,setTab]=useState<SettingsTab>('modules');
   const [selected,setSelected]=useState<DocumentTemplate['id']|'cotizacion'>('factura');
   const [notice,setNotice]=useState('');
   const [documentState,setDocumentState]=useState({dirty:false,busy:false});
+  const [moduleDirty,setModuleDirty]=useState(false);
+  const [selectedModule,setSelectedModule]=useState<Module>('dashboard');
+  const [initialFormat,setInitialFormat]=useState<PrintDesignKey>('standard');
   const selectTab=(next:SettingsTab)=>{
-    if(next===tab)return;
+    if(next===tab)return false;
+    if(tab==='modules'&&moduleDirty&&!window.confirm('¿Descartar los ajustes del módulo sin guardar?'))return false;
     if(tab==='documentos'){
       if(documentState.busy){setNotice('Espera a que termine la operación del formato.');return;}
       if(documentState.dirty&&!window.confirm('¿Descartar los cambios sin guardar del formato?'))return;
       setDocumentState({dirty:false,busy:false});setNotice('');
     }
-    setTab(next);
+    if(tab==='modules')setModuleDirty(false);
+    setTab(next);return true;
   };
+  const openModuleSetting=(link:ModuleSettingLink)=>{if(selectTab(link.target)&&link.format)setInitialFormat(link.format);};
   const [createNotice,setCreateNotice]=useState<{error:boolean;text:string}|null>(null);
   const [newEmail,setNewEmail]=useState('');
   const [newUsername,setNewUsername]=useState('');
@@ -293,6 +301,7 @@ export function Settings({settings,setSettings,saveDocumentSettings,userEmail,us
   const userMatches=(user:ManagedUser)=>directoryMatches([user.name,user.username,user.email],managedQuery)&&(!managedRole||user.role===managedRole)&&(managedStatus==='all'||user.active===(managedStatus==='active'));
   const visibleManagedUsers=managedUsers.filter(user=>userMatches(user)||user.id===managedUserEdit||user.id===managedPasswordEdit);
   const settingsSections:{id:SettingsTab;label:string;icon:ReactNode}[]=[
+    {id:'modules',label:'Módulos',icon:<Settings2 size={17}/>},
     {id:'documentos',label:'Formatos de documentos',icon:<FileText size={17}/>},
     {id:'empresa',label:'Datos de empresa',icon:<Building2 size={17}/>},
     {id:'usuarios',label:'Usuarios y permisos',icon:<Users size={17}/>},
@@ -304,9 +313,10 @@ export function Settings({settings,setSettings,saveDocumentSettings,userEmail,us
   if(canManageBackups)settingsSections.push({id:'backups',label:'Copias de seguridad',icon:<DatabaseBackup size={17}/>});
   return <div className="content settings-page">
 
-    <SectionNavigation<SettingsTab> label="Secciones de configuración" className="settings-tabs" active={tab} onSelect={selectTab} items={settingsSections}/>
+    <SectionNavigation<SettingsTab> label="Secciones de configuración" className="settings-tabs" active={tab} onSelect={next=>{if(selectTab(next)&&next==='documentos')setInitialFormat('standard');}} items={settingsSections}/>
     {notice&&<div className="settings-notice" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Cerrar aviso">×</button></div>}
-    {tab==='documentos'&&<DocumentDesigner key={userId} settings={settings} orders={orders} customers={customers} onDraftStateChange={setDocumentState} onSave={async next=>{
+    {tab==='modules'&&<ModuleSettings selectedModule={selectedModule} onSelectModule={setSelectedModule} available={canAccessModule} availableTargets={settingsSections.filter(s=>s.id!=='modules').map(s=>s.id as Exclude<SettingsTab,'modules'>)} onOpen={openModuleSetting} onDirtyChange={setModuleDirty} extra={(id,onDirty)=>id==='inventario'?<InventoryCatalogSettings settings={settings} canEdit={canEditPreferences} onSave={saveDocumentSettings} onDirty={onDirty}/>:id==='dashboard'?<><SystemPreferences scope="dashboard" settings={settings} canEdit={canEditPreferences} onSave={saveDocumentSettings} onDirty={onDirty}/>{goalSettings}</>:id==='notificaciones'?<SystemPreferences scope="alerts" settings={settings} canEdit={canEditPreferences} onSave={saveDocumentSettings} onDirty={onDirty}/>:null}/>}
+    {tab==='documentos'&&<DocumentDesigner key={userId+'-'+initialFormat} initialKey={initialFormat} settings={settings} orders={orders} customers={customers} onDraftStateChange={setDocumentState} onSave={async next=>{
       setNotice('');
       const saved=await saveDocumentSettings(next,{title:'Formato guardado',description:'El formato de documento se guardó correctamente.'});
       if(!saved)setNotice('No se confirmó el guardado del formato. Revisa la sincronización.');

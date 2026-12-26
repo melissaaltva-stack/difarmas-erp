@@ -11,9 +11,9 @@ const printFormatFixture=(title,paper='A5')=>({
  paper,margin:paper==='ticket'?4:13,font:'Georgia',orientation:'landscape',logoWidth:30,columns:{},
 });
 const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
-async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,hrRecords={},socialLeads=[],fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,workspaceLoseAckOnce=false,companyAccountingFixture=false,persistFixture=false,writeLatencyMs=0,writeBandwidthBytesPerMs=0,posHistoryDelay=0,saleLoseAck=false,exhaustInvoiceRange=false,routeScope=page,abandonSaleResponse=false}={}){
+async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,moduleSettingsLimited=false,hrRecords={},socialLeads=[],fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,workspaceLoseAckOnce=false,companyAccountingFixture=false,persistFixture=false,writeLatencyMs=0,writeBandwidthBytesPerMs=0,posHistoryDelay=0,saleLoseAck=false,exhaustInvoiceRange=false,routeScope=page,abandonSaleResponse=false}={}){
  let commits=0;let lostWorkspaceAck=false;let lostSaleCommitted=false;const recoveryReads=[];const patches=[];const writeMetrics=[];const invoiceNumberRequests=[];const imageReads=[];const historyReads=[];const workspaceReads=[],workspaceWrites=[],workspaceSaved=[];const workspaceRows=new Map();let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
- const user={id:'11111111-1111-4111-8111-111111111111',aud:'authenticated',role:'authenticated',email:'audit@farmi.invalid',app_metadata:{farmi_active:true,farmi_role:hr?'RRHH':readOnly?'Solo lectura':'Administrador',farmi_permissions:hr?['rrhh']:['dashboard','ventas','inventario','facturacion_estandar']},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
+ const user={id:'11111111-1111-4111-8111-111111111111',aud:'authenticated',role:'authenticated',email:'audit@farmi.invalid',app_metadata:{farmi_active:true,farmi_role:hr?'RRHH':readOnly?'Solo lectura':moduleSettingsLimited?'Supervisor':'Administrador',farmi_permissions:hr?['rrhh']:moduleSettingsLimited?['dashboard','inventario','configuracion']:['dashboard','ventas','inventario','facturacion_estandar']},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
  const token=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:user.id,aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600,app_metadata:user.app_metadata})+'.test';
  const session={access_token:token,refresh_token:'test-refresh-token',token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user};
  await routeScope.addInitScript(({demo,session})=>{
@@ -1922,6 +1922,7 @@ test('document designer previews edited fields and restores design mode',async({
  const backend=await setup(page);backend.release();
  await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
  await visualNavigate(page,...visualRoutes[16],false);
+ await page.getByRole('navigation',{name:'Secciones de configuración'}).getByRole('button',{name:'Formatos de documentos',exact:true}).click();
  const designer=page.locator('.full-designer');
  await expect(designer).toBeVisible();
  await designer.getByRole('button',{name:'Vista previa',exact:true}).click();
@@ -2420,6 +2421,7 @@ test('the saved order format is used to print drafts and reprint pending orders'
  await page.goto('/');
  await expect(page.locator('.topbar')).toBeVisible();
  await visualNavigate(page,'Configuración',null,'Configuración',false);
+ await page.getByRole('navigation',{name:'Secciones de configuración'}).getByRole('button',{name:'Formatos de documentos',exact:true}).click();
  const designer=page.locator('.full-designer');
  await designer.getByRole('button',{name:'Pedido de venta · formato habitual',exact:true}).click();
  await designer.getByRole('textbox',{name:'Texto',exact:true}).fill('Pedido personalizado');
@@ -5645,6 +5647,7 @@ test('Farmi settings UX preserves unsaved formats and filters registered account
  await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Configuración',exact:true}).click();
  const nav=page.getByRole('navigation',{name:'Secciones de configuración'});
+ await nav.getByRole('button',{name:'Formatos de documentos',exact:true}).click();
  const designer=page.locator('.full-designer');
  await designer.getByRole('button',{name:'+ Agregar a la hoja',exact:true}).click();
  await expect(designer.getByRole('status').filter({hasText:'Cambios sin guardar'})).toBeVisible();
@@ -7918,4 +7921,77 @@ test('Nueva compra permite reabrir y buscar proveedores sin perder selección ni
  const geometry=await options.evaluate(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,visible:document.elementFromPoint(r.left+8,r.top+8)?.closest('[role=listbox]')===el};});
  expect(geometry.left).toBeGreaterThanOrEqual(0);expect(geometry.right).toBeLessThanOrEqual(390);expect(geometry.top).toBeGreaterThanOrEqual(0);expect(geometry.bottom).toBeLessThanOrEqual(844);expect(geometry.visible).toBe(true);if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('proveedor-mobile.png'),animations:'disabled'});
  await field.fill('medica internacional');await field.press('Enter');await expect(field).toHaveValue(vendors[11].name);await expect(terms).toHaveValue('Crédito a 7 días');expect(backend.commits()).toBe(0);
+});
+
+test('Configuración por módulo: preferencias independientes, catálogos y formatos reales',async({page},testInfo)=>{
+ const items=Array.from({length:57},(_,i)=>({...product,id:10000+i,code:'MOD-'+i,name:'Producto módulo '+i}));
+ const backend=await setup(page,{fixture:{...empty,products:items,monthlyGoal:6000,settings:{...printSettings,dashboardWorkDays:20}},persistFixture:true});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const daily=page.locator('.metric').filter({hasText:'Meta diaria'}).locator('strong');await expect(daily).toContainText(/300[.,]00/);
+ await visualNavigate(page,'Configuración',null,'Configuración',false);
+ const hub=page.locator('.farmi-module-settings');
+ await expect(hub).toBeVisible();
+ const list=hub.getByRole('navigation',{name:'Módulos configurables'});
+ await expect(list.getByRole('button',{name:'Configurar Inventario',exact:true})).toBeVisible();
+ const dashboard=hub.getByLabel('Días laborales del mes',{exact:true});await expect(dashboard).toHaveValue('20');
+ await dashboard.fill('24');await hub.getByRole('button',{name:'Guardar preferencias',exact:true}).click();
+ await expect.poll(()=>backend.patches.some(p=>p.settings?.dashboardWorkDays===24)).toBe(true);
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Dashboard',null,'Panel de control',false);await expect(daily).toContainText(/250[.,]00/);await visualNavigate(page,'Configuración',null,'Configuración',false);
+ await hub.getByRole('searchbox',{name:'Buscar módulo de configuración'}).fill('inventario');
+ await list.getByRole('button',{name:'Configurar Inventario',exact:true}).click();
+ const appearance=hub.locator('.farmi-module-settings-card').first();
+ await appearance.getByRole('combobox',{name:'Densidad de tablas',exact:true}).selectOption('comfortable');
+ await appearance.getByRole('combobox',{name:'Registros por página',exact:true}).selectOption('50');
+ await appearance.getByRole('combobox',{name:'Mostrar descripciones',exact:true}).selectOption('true');
+ await appearance.getByRole('button',{name:'Guardar ajustes del módulo',exact:true}).click();
+ await expect(appearance.getByRole('status')).toHaveText('Ajustes personalizados');
+ const writesAfterDashboard=backend.commits();
+ const catalog=hub.locator('.farmi-module-settings-card').nth(1);
+ await catalog.getByRole('button',{name:'Agregar categorías',exact:true}).click();
+ await catalog.getByLabel('Nuevo registro',{exact:true}).fill('Categoría ficticia Odoo');
+ await catalog.getByRole('button',{name:'Aplicar',exact:true}).click();
+ await expect(catalog.getByText('Categoría ficticia Odoo',{exact:true})).toBeVisible();
+ expect(backend.commits()).toBe(writesAfterDashboard);
+ await catalog.getByRole('button',{name:'Guardar catálogos',exact:true}).click();
+ await expect.poll(()=>backend.patches.some(p=>p.settings?.productCatalogs?.categories?.includes('Categoría ficticia Odoo'))).toBe(true);
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const app=page.locator('.app');
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ await expect(app).toHaveAttribute('data-table-density','comfortable');await expect(app).toHaveAttribute('data-show-descriptions','true');
+ await expect(page.locator('.inventory-products-table tbody tr')).toHaveCount(50);
+ await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);
+ await expect(app).toHaveAttribute('data-table-density','standard');await expect(app).toHaveAttribute('data-show-descriptions','false');
+ await visualNavigate(page,'Configuración',null,'Configuración',false);
+ await hub.getByRole('searchbox',{name:'Buscar módulo de configuración'}).fill('cotizaciones');
+ await list.getByRole('button',{name:'Configurar Cotizaciones',exact:true}).click();
+ await hub.getByRole('button',{name:/Formato de cotización/}).click();
+ const designer=page.locator('.full-designer');await expect(designer).toBeVisible();
+ await expect(designer.getByRole('button',{name:'Cotización',exact:true})).toHaveAttribute('aria-pressed','true');
+ await page.getByRole('navigation',{name:'Secciones de configuración'}).getByRole('button',{name:'Módulos',exact:true}).click();
+ await expect(hub.locator('.farmi-module-settings-heading h2')).toHaveText('Cotizaciones');
+ await page.setViewportSize({width:390,height:844});
+ await expect(hub).toBeVisible();
+ expect(await hub.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+ if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('modulos-movil.png'),animations:'disabled'});
+ await page.setViewportSize({width:1440,height:900});await hub.getByRole('searchbox',{name:'Buscar módulo de configuración'}).fill('inventario');await list.getByRole('button',{name:'Configurar Inventario',exact:true}).click();
+ if(process.env.FARMI_VISUAL_EVIDENCE==='true'){await hub.getByRole('searchbox',{name:'Buscar módulo de configuración'}).fill('');await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:testInfo.outputPath('modulos-desktop.png'),animations:'disabled'});}
+ await page.reload();await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ await expect(app).toHaveAttribute('data-table-density','comfortable');await expect(page.locator('.inventory-products-table tbody tr')).toHaveCount(50);
+});
+
+test('Configuración por módulo respeta permisos y limita catálogos a administración',async({page})=>{
+ const backend=await setup(page,{moduleSettingsLimited:true});backend.release();await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Configuración',null,'Configuración',false);
+ const hub=page.locator('.farmi-module-settings'),nav=hub.getByRole('navigation',{name:'Módulos configurables'});
+ await expect(nav.getByRole('button',{name:'Configurar Ventas / POS',exact:true})).toHaveCount(0);
+ await expect(nav.getByRole('button',{name:'Configurar Compras',exact:true})).toHaveCount(0);
+ await nav.getByRole('button',{name:'Configurar Inventario',exact:true}).click();
+ await expect(hub.getByRole('button',{name:'Agregar categorías',exact:true})).toBeDisabled();
+ await hub.getByRole('combobox',{name:'Densidad de tablas',exact:true}).selectOption('compact');
+ await hub.getByRole('button',{name:'Guardar ajustes del módulo',exact:true}).click();
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ await expect(page.locator('.app')).toHaveAttribute('data-table-density','compact');
+ expect(backend.commits()).toBe(0);
 });

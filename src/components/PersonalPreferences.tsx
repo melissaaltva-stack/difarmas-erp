@@ -4,13 +4,14 @@ import {FarmiSelect,FarmiInput} from './FarmiFields';
 import {FarmiButton} from './FarmiButton';
 import {createContext,useContext,useRef,useState,type ChangeEvent} from 'react';
 import {ArrowUp,ArrowDown,RotateCcw,Download,Upload,Star,LayoutDashboard,SlidersHorizontal} from 'lucide-react';
-import {DASHBOARD_BLOCKS,defaults,makeExport,parseExport,sortPersonalMenu,type PersonalPreferences} from '../services/personalPreferences';
+import {DASHBOARD_BLOCKS,defaults,makeExport,parseExport,sortPersonalMenu,preferencesForModule,type PersonalPreferences} from '../services/personalPreferences';
 import {moduleShortcuts} from '../services/keyboardShortcuts';
 import type {MenuLayout} from '../services/menuLayout';
-type Model={preferences:PersonalPreferences;update:(next:PersonalPreferences)=>void;navItems:readonly (readonly [string,string])[];theme:'light'|'dark';setTheme:(theme:'light'|'dark')=>void;menuLayout:MenuLayout;setMenuLayout:(layout:MenuLayout)=>void};
+type Model={preferences:PersonalPreferences;activeModule?:string;update:(next:PersonalPreferences)=>void;navItems:readonly (readonly [string,string])[];theme:'light'|'dark';setTheme:(theme:'light'|'dark')=>void;menuLayout:MenuLayout;setMenuLayout:(layout:MenuLayout)=>void};
 const Context=createContext<Model|null>(null);
 export const PersonalPreferencesProvider=Context.Provider;
-export const usePersonalPreferences=()=>useContext(Context)?.preferences??defaults;
+export const usePersonalPreferenceModel=()=>useContext(Context);
+export const usePersonalPreferences=()=>{const model=useContext(Context);return model?preferencesForModule(model.preferences,model.activeModule??''):defaults;};
 export function PersonalPreferencesEditor(){
  const model=useContext(Context);const file=useRef<HTMLInputElement>(null);const [error,setError]=useState('');
  if(!model)return null;

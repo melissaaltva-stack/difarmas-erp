@@ -32,8 +32,8 @@ export function writeDocumentDesign(settings:ErpSettings,key:PrintDesignKey,d:Dr
  return {...next,templates:settings.templates.map(t=>t.id===key?{...t,...common,name:d.name||t.name,paperSize:d.paperSize==='carta'?'A4':d.paperSize,showTaxLines:d.showTaxLines,showSignatures:d.showSignatures,customFields:d.customFields}:t)};
 }
 const allBindings=Object.keys(fieldLabels);
-export function DocumentDesigner({settings,orders,customers,onSave,onDraftStateChange}:{onDraftStateChange?:(state:{dirty:boolean;busy:boolean})=>void;settings:ErpSettings;orders:readonly OrderRecord[];customers:readonly Customer[];onSave:(settings:ErpSettings)=>Promise<boolean>}){
- const [key,setKey]=useState<PrintDesignKey>('standard'),[layout,setLayout]=useState(()=>layoutFor(settings,'standard')),[dirty,setDirty]=useState(false),[selected,setSelected]=useState('title'),[preview,setPreview]=useState(false),[newBinding,setNewBinding]=useState('custom'),[drag,setDrag]=useState<string|null>(null),[zoom,setZoom]=useState(0);
+export function DocumentDesigner({settings,orders,customers,onSave,onDraftStateChange,initialKey='standard'}:{initialKey?:PrintDesignKey;onDraftStateChange?:(state:{dirty:boolean;busy:boolean})=>void;settings:ErpSettings;orders:readonly OrderRecord[];customers:readonly Customer[];onSave:(settings:ErpSettings)=>Promise<boolean>}){
+ const [key,setKey]=useState<PrintDesignKey>(initialKey),[layout,setLayout]=useState(()=>layoutFor(settings,initialKey)),[dirty,setDirty]=useState(false),[selected,setSelected]=useState('title'),[preview,setPreview]=useState(false),[newBinding,setNewBinding]=useState('custom'),[drag,setDrag]=useState<string|null>(null),[zoom,setZoom]=useState(0);
  const [logoLoading,setLogoLoading]=useState(false);
  const [logoError,setLogoError]=useState('');
  const [saving,setSaving]=useState(false);
