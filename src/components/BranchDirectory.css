@@ -1,0 +1,28 @@
+@media screen {
+ #root .app .topbar button.farmi-branch-trigger {display:flex;align-items:center;gap:6px;min-height:36px;padding:5px 8px;background:transparent;border:1px solid transparent;color:var(--farmi-ui-ink);box-shadow:none;flex-shrink:0;border-radius:var(--farmi-control-radius,8px);}
+ #root .app .topbar button.farmi-branch-trigger:hover,#root .app .topbar button.farmi-branch-trigger[aria-expanded=true]{background:var(--farmi-ui-secondary-bg);border-color:var(--farmi-ui-line);}
+ #root .app .topbar .farmi-branch-trigger span{max-width:105px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;}
+ #root .app dialog.farmi-branches-dialog{box-sizing:border-box;position:fixed;inset:0;margin:auto;padding:0;width:min(600px,calc(100vw - 24px));max-height:calc(100dvh - 24px);height:fit-content;overflow:auto;border:1px solid var(--farmi-ui-line);border-radius:14px;background:var(--farmi-ui-paper);color:var(--farmi-ui-ink);text-align:left;box-shadow:0 16px 48px #0004;}
+ #root .app dialog.farmi-branches-dialog::backdrop{background:#152e2959;}
+ #root .app .farmi-branches-panel{padding:18px;display:grid;gap:14px;}
+ #root .app .farmi-branches-heading,#root .app .farmi-branches-list-head{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+ #root .app .farmi-branches-heading h2{font-size:18px!important;margin:0;font-weight:700;}
+ #root .app .farmi-branches-heading p,#root .app .farmi-branches-note,#root .app .farmi-branch-row small,#root .app .farmi-branches-overview small{margin:3px 0 0;color:var(--farmi-ui-caption);font-size:12px!important;line-height:1.45;}
+ #root .app .farmi-branches-overview{display:grid;grid-template-columns:1fr auto;gap:16px;border:1px solid var(--farmi-ui-line);border-radius:10px;padding:12px;background:var(--farmi-pro-soft);}
+ #root .app .farmi-branches-overview>div{display:grid;gap:3px;min-width:0;}
+ #root .app .farmi-branches-overview strong{font-size:17px!important;overflow-wrap:anywhere;}
+ #root .app .farmi-branches-list-head h3,#root .app .farmi-branch-form h3{font-size:14px!important;margin:0;font-weight:700;}
+ #root .app .farmi-branches-list{display:grid;gap:7px;}
+ #root .app .farmi-branch-row{display:grid;grid-template-columns:36px minmax(0,1fr) auto 44px;align-items:center;gap:9px;padding:9px;border:1px solid var(--farmi-ui-line);border-radius:8px;}
+ #root .app .farmi-branch-icon{width:36px;height:36px;display:grid;place-items:center;background:var(--farmi-ui-secondary-bg);color:var(--farmi-ui-secondary-ink);border-radius:7px;}
+ #root .app .farmi-branch-copy,#root .app .farmi-branch-state{display:grid;min-width:0;gap:1px;overflow-wrap:anywhere;}
+ #root .app .farmi-branch-copy{text-align:left;}
+ #root .app .farmi-branch-state{text-align:right;}
+ #root .app .farmi-branch-state strong{font-size:12px!important;}
+ #root .app .farmi-branches-error{font-weight:600;margin:0;line-height:1.4;}
+ #root .app .farmi-branch-form{display:grid;gap:11px;}
+ #root .app .farmi-branch-form label{display:grid;gap:5px;font-weight:600;}
+ #root .app .farmi-branch-form-actions{display:flex;gap:8px;justify-content:flex-end;}
+ @media(max-width:940px){#root .app .topbar .farmi-branch-trigger span,#root .app .topbar .farmi-branch-trigger svg:last-child{display:none;}}
+ @media(max-width:480px){#root .app .farmi-branches-panel{padding:12px;}#root .app .farmi-branch-row{grid-template-columns:30px minmax(0,1fr) auto 44px;gap:6px;padding:7px;}#root .app .farmi-branch-icon{width:30px;height:30px;}#root .app .farmi-branch-state strong{font-size:11px!important;}}
+}

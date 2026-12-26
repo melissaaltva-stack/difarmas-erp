@@ -82,6 +82,14 @@ jobs:
         shell: bash
         run: bash supabase/tests/concurrent_operations.sh "${{ job.services.postgres.id }}"
 
+      - name: Verify central branch directory in disposable database
+        shell: bash
+        run: |
+          set -euo pipefail
+          cid="${{ job.services.postgres.id }}"
+          docker exec -i "$cid" psql -U postgres -v ON_ERROR_STOP=1 -d postgres < supabase/experimental/branch_directory.sql
+          docker exec -i "$cid" psql -U postgres -v ON_ERROR_STOP=1 -d postgres < supabase/tests/branch_directory.sql
+
       - name: Verify manual store publication in disposable database
         shell: bash
         run: |

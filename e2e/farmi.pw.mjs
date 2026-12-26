@@ -7835,3 +7835,55 @@ test('Farmi conserva los colores originales de las letras del logotipo en los tr
  await expect(logo).toBeVisible();await expect(logo).toHaveCSS('color','rgb(255, 255, 255)');
  expect(backend.commits()).toBe(0);
 });
+
+test('directorio central de sucursales prepara nuevas sedes sin habilitar operaciones',async({page},testInfo)=>{
+ const backend=await setup(page);backend.release();
+ const principal={id:'11111111-1111-4111-8111-111111111111',name:'DIFARMÁS',code:'PRINCIPAL',location:'',status:'operational',units:15};
+ let branches=[principal],writes=0;
+ await page.route(/\/rest\/v1\/rpc\/farmi_branch_directory_(read|save)$/,async route=>{
+  if(route.request().url().endsWith('_read'))return route.fulfill({json:{canManage:true,branches}});
+  const b=route.request().postDataJSON();writes++;
+  if(branches.some(row=>row.id!==b.p_id&&row.code===b.p_code))return route.fulfill({status:409,json:{code:'23505',message:'duplicate'}});
+  const saved={id:b.p_id??'22222222-2222-4222-8222-222222222222',name:b.p_name,code:b.p_code,location:b.p_location,status:'pending',units:0};
+  branches=[...branches.filter(row=>row.id!==saved.id),saved];return route.fulfill({json:saved});
+ });
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const trigger=page.getByRole('button',{name:'Gestionar sucursales',exact:true});await trigger.click();
+ const directory=page.getByRole('dialog',{name:'Sucursales'});await expect(directory.locator('.farmi-branch-row').getByText('DIFARMÁS',{exact:true})).toBeVisible();
+ await expect(directory.getByText('15 unidades',{exact:true})).toBeVisible();
+ await directory.getByRole('button',{name:'Nueva sucursal'}).click();
+ await directory.getByLabel('Nombre de la sucursal').fill('Norte');await directory.getByLabel('Código único').fill('n-01');await directory.getByLabel('Ubicación').fill('Centro');
+ await directory.getByRole('button',{name:'Crear sucursal'}).click();
+ await expect(directory.getByText('Norte',{exact:true})).toBeVisible();await expect(directory.getByText('0 unidades',{exact:true})).toBeVisible();
+ await expect(directory.getByText('En preparación',{exact:true})).toBeVisible();await expect(directory.getByRole('button',{name:'Cambiar a Norte'})).toHaveCount(0);
+ await directory.getByRole('button',{name:'Editar Norte'}).click();await directory.getByLabel('Nombre de la sucursal').fill('Norte 2');await directory.getByRole('button',{name:'Guardar cambios'}).click();
+ await expect(directory.getByText('Norte 2',{exact:true})).toBeVisible();
+ await directory.getByRole('button',{name:'Nueva sucursal'}).click();
+ await directory.getByLabel('Nombre de la sucursal').fill('Otra');await directory.getByLabel('Código único').fill('n-01');
+ await directory.getByRole('button',{name:'Crear sucursal'}).click();await expect(directory.getByRole('alert')).toContainText('Ya existe');
+ await directory.getByRole('button',{name:'Cancelar'}).click();
+ await page.setViewportSize({width:390,height:844});const box=await directory.boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(391);
+ if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('sucursales-mobile.png'),animations:'disabled'});
+ await directory.getByRole('button',{name:'Cerrar sucursales'}).click();await expect(trigger).toBeFocused();
+ await trigger.click();await expect(directory.getByText('Norte 2',{exact:true})).toBeVisible();expect(writes).toBe(3);expect(backend.commits()).toBe(0);
+});
+
+test('directorio de sucursales no expone sedes pendientes ni edición a usuarios sin permiso',async({page})=>{
+ const backend=await setup(page,{readOnly:true});backend.release();
+ const principal={id:'11111111-1111-4111-8111-111111111111',name:'DIFARMÁS',code:'PRINCIPAL',location:'',status:'operational'};
+ let deny=false,writes=0;
+ await page.route(/\/rest\/v1\/rpc\/farmi_branch_directory_(read|save)$/,route=>{
+  if(route.request().url().endsWith('_save')){writes++;return route.fulfill({status:403,json:{code:'42501'}});}
+  return deny?route.fulfill({status:403,json:{code:'42501'}}):route.fulfill({json:{canManage:false,branches:[principal]}});
+ });
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const trigger=page.getByRole('button',{name:'Ver sucursales',exact:true});await trigger.click();
+ const directory=page.getByRole('dialog',{name:'Sucursales'});
+ await expect(directory.locator('.farmi-branch-row').getByText('DIFARMÁS',{exact:true})).toBeVisible();
+ await expect(directory.getByRole('button',{name:'Nueva sucursal'})).toHaveCount(0);
+ await expect(directory.getByRole('button',{name:'Editar DIFARMÁS'})).toHaveCount(0);
+ await expect(directory.getByText(/unidades/)).toHaveCount(0);
+ await directory.getByRole('button',{name:'Cerrar sucursales'}).click();deny=true;await trigger.click();
+ await expect(directory.getByRole('alert')).toContainText('No se pudo consultar');
+ await expect(directory.locator('.farmi-branch-row')).toHaveCount(0);expect(writes).toBe(0);expect(backend.commits()).toBe(0);
+});
