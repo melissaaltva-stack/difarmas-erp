@@ -7,18 +7,33 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/farmi-icon.svg" />
     <title>Farmi · DIFARMÁS</title>
-    <style>
-      .farmi-loading-indicator { animation: farmi-loading-rotate .9s linear infinite; }
-      @keyframes farmi-loading-rotate { to { transform: rotate(360deg); } }
-      @media (prefers-reduced-motion: reduce) { .farmi-loading-indicator { animation: none; } }
-    </style>
+    <script>
+      // Last visual theme only; never read an account token before authentication.
+      try {
+        const saved = localStorage.getItem('farmi-startup-theme') || localStorage.getItem('farmi-theme');
+        document.documentElement.dataset.startupTheme = saved === 'dark' || saved !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      } catch {
+        document.documentElement.dataset.startupTheme = 'light';
+      }
+    </script>
+    <link rel="stylesheet" href="/farmi-startup.css" />
   </head>
   <body>
-    <div id="root" style="min-height:100vh;display:grid;place-items:center;padding:24px;font-family:system-ui,sans-serif;color:#17252a;background:#f4f7f7;text-align:center">
-      <div role="status" aria-label="Iniciando el sistema" aria-busy="true">
-        <svg class="farmi-loading-indicator" aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-9-9"/></svg>
-      </div>
-      <noscript>Farmi requiere JavaScript para funcionar.</noscript>
+    <div id="root">
+      <main class="farmi-startup" data-startup-stage="boot">
+        <div class="farmi-startup-panel">
+          <div class="farmi-startup-brand" aria-label="Farmi">
+            <div class="farmi-startup-wordmark" aria-hidden="true">Farmi<span>.</span></div>
+            <span class="farmi-startup-caption">SISTEMA DE GESTIÓN</span>
+          </div>
+          <div class="farmi-startup-status" role="status" aria-label="Iniciando el sistema" aria-busy="true">
+            <div class="farmi-startup-track" aria-hidden="true"><span></span></div>
+            <strong class="farmi-startup-title">Iniciando Farmi</strong>
+            <p class="farmi-startup-description">Cargando la aplicación.</p>
+            <noscript><span class="farmi-startup-noscript">Farmi requiere JavaScript para funcionar.</span></noscript>
+          </div>
+        </div>
+      </main>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

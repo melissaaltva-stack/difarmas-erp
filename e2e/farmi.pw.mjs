@@ -11,11 +11,12 @@ const printFormatFixture=(title,paper='A5')=>({
  paper,margin:paper==='ticket'?4:13,font:'Georgia',orientation:'landscape',logoWidth:30,columns:{},
 });
 const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
-async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,moduleSettingsLimited=false,hrRecords={},socialLeads=[],fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,workspaceLoseAckOnce=false,companyAccountingFixture=false,persistFixture=false,writeLatencyMs=0,writeBandwidthBytesPerMs=0,posHistoryDelay=0,saleLoseAck=false,exhaustInvoiceRange=false,routeScope=page,abandonSaleResponse=false}={}){
+async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,moduleSettingsLimited=false,hrRecords={},socialLeads=[],fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,workspaceLoseAckOnce=false,companyAccountingFixture=false,persistFixture=false,writeLatencyMs=0,writeBandwidthBytesPerMs=0,posHistoryDelay=0,saleLoseAck=false,exhaustInvoiceRange=false,routeScope=page,abandonSaleResponse=false,initialReadDelay=0,initialReadFailure=false,authRefreshDelay=0}={}){
  let commits=0;let lostWorkspaceAck=false;let lostSaleCommitted=false;const recoveryReads=[];const patches=[];const writeMetrics=[];const invoiceNumberRequests=[];const imageReads=[];const historyReads=[];const workspaceReads=[],workspaceWrites=[],workspaceSaved=[];const workspaceRows=new Map();let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
  const user={id:'11111111-1111-4111-8111-111111111111',aud:'authenticated',role:'authenticated',email:'audit@farmi.invalid',app_metadata:{farmi_active:true,farmi_role:hr?'RRHH':readOnly?'Solo lectura':moduleSettingsLimited?'Supervisor':'Administrador',farmi_permissions:hr?['rrhh']:moduleSettingsLimited?['dashboard','inventario','configuracion']:['dashboard','ventas','inventario','facturacion_estandar']},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
  const token=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:user.id,aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600,app_metadata:user.app_metadata})+'.test';
  const session={access_token:token,refresh_token:'test-refresh-token',token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user};
+ const storedSession=authRefreshDelay?{...session,expires_at:Math.floor(Date.now()/1000)-10}:session;
  await routeScope.addInitScript(({demo,session})=>{
   window.__auditPrints=0;window.print=()=>{window.__auditPrints++};
   const descriptor=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,'contentWindow');
@@ -32,7 +33,7 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,moduleS
    if(demo)localStorage.setItem('farmi_demo_session','active');
    else localStorage.setItem('sb-farmi-e2e-auth-token',JSON.stringify(session));
   }
- },{demo,session});
+ },{demo,session:storedSession});
  await routeScope.route('**/*',async route=>{
   const url=new URL(route.request().url());
   if(url.hostname==='127.0.0.1')return route.continue();
@@ -41,6 +42,7 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,moduleS
   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors,body:''});
   const json=(value,status=200)=>route.fulfill({status,headers:cors,json:value});
   if(url.pathname==='/auth/v1/user')return json(user);
+  if(url.pathname==='/auth/v1/token'&&authRefreshDelay){await new Promise(r=>setTimeout(r,authRefreshDelay));return json(session);}
   if(hr&&['/rest/v1/hr_employees','/rest/v1/hr_attendance','/rest/v1/hr_leave_requests'].includes(url.pathname)){
    if(route.request().method()==='GET')return json(hrRecords[url.pathname.split('/').at(-1)]??[]);
    commits++;patches.push(route.request().postDataJSON());await gate;
@@ -73,6 +75,8 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,moduleS
    return json({scope:'company-accounting',from:body.p_from,to:body.p_to,code:body.p_code,offset:body.p_offset,workspaces:2,issues:[],accounts:[{code:'1101',name:'Caja prueba',type:'Activo',nature:'Deudora',active:true,openingDebit:5,openingCredit:0,debit:20,credit:0,closingDebit:25,closingCredit:0}],rows:[{ownerId:'fixture',ownerLabel:'Cuenta prueba',entryId:'ASI-EMPRESA',date:body.p_from,description:'Movimiento consolidado',reference:'REF',code:'1101',lineDescription:'',debit:20,credit:0,ordinal:1,runningDebit:25,runningCredit:0}],totals:{debit:20,credit:20,opening_debit:5,opening_credit:0,closing_debit:25,closing_credit:0,income:20,costs:0,expenses:0,result:20,entries:1},lineCount:101});
   }
   if(['/rest/v1/rpc/farmi_shared_inventory_read','/rest/v1/rpc/farmi_shared_inventory_read_compact'].includes(url.pathname)){
+   if(initialReadDelay)await new Promise(r=>setTimeout(r,initialReadDelay));
+   if(initialReadFailure)return json({code:'42501',message:'Lectura de prueba denegada'},403);
    if(lostSaleCommitted)recoveryReads.push(url.pathname);
    return json({state:fixture,inventory_revision:lostSaleCommitted?'audit-rev-2':'audit-rev-1',personal_revision:lostSaleCommitted?'2026-12-01T16:00:00Z':null});
   }
@@ -8087,3 +8091,50 @@ for(const mode of [{width:1440,height:900},{width:390,height:844}]){
   expect(issues).toEqual([]);
  });
 }
+
+
+test('Farmi startup branded first paint, session and data without artificial progress',async({page})=>{
+ const backend=await setup(page,{authRefreshDelay:1800,initialReadDelay:1800});
+ await page.addInitScript(()=>{localStorage.setItem('farmi-startup-theme','dark');localStorage.setItem('farmi-theme:11111111-1111-4111-8111-111111111111','dark');});
+ let resume;const waitForScript=new Promise(r=>resume=r);
+ await page.route('**/assets/*.js',async route=>{await waitForScript;await route.fallback();});
+ const nav=page.goto('/',{waitUntil:'commit'});
+ try{
+  await nav;
+  const startup=page.locator('.farmi-startup');
+  await expect(startup).toHaveAttribute('data-startup-stage','boot');
+  await expect(startup.getByRole('status',{name:'Iniciando el sistema'})).toBeVisible();
+  await expect(startup.locator('.farmi-startup-wordmark')).toHaveText('Farmi.');
+  await expect(startup.locator('.farmi-startup-track')).toBeVisible();
+  await expect(startup).not.toContainText(/\d+%/);
+  const bg=await startup.evaluate(el=>getComputedStyle(el).backgroundColor);
+  expect(bg).toBe('rgb(15, 25, 27)');
+ } finally {resume();}
+ const startup=page.locator('.farmi-startup');
+ await expect(startup).toHaveAttribute('data-startup-stage','session');
+ await expect(startup.getByRole('status',{name:'Comprobando sesión segura'})).toBeVisible();
+ await expect(startup).toHaveAttribute('data-startup-stage','data');
+ await expect(startup.getByRole('status',{name:'Cargando datos seguros'})).toBeVisible();
+ await expect(page.locator('.app')).toHaveCount(0);
+ await expect(startup).not.toContainText(/\d+%/);
+ await page.screenshot({path:test.info().outputPath('inicio-oscuro.jpg')});
+ backend.release();
+ await expect(page.locator('.topbar')).toBeVisible();
+ await expect(startup).toHaveCount(0);
+});
+test('Farmi startup mobile reduced motion and initial read failure recover',async({page})=>{
+ await page.setViewportSize({width:390,height:844});await page.emulateMedia({reducedMotion:'reduce'});
+ const backend=await setup(page,{initialReadDelay:1400,initialReadFailure:true});
+ await page.addInitScript(()=>localStorage.setItem('farmi-startup-theme','light'));
+ await page.goto('/',{waitUntil:'domcontentloaded'});
+ const startup=page.locator('.farmi-startup');
+ await expect(startup).toHaveAttribute('data-startup-stage','data');
+ await expect(startup.locator('.farmi-startup-track>span')).toHaveCSS('animation-name','none');
+ const bounds=await startup.boundingBox();expect(bounds.width).toBe(390);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
+ await page.screenshot({path:test.info().outputPath('inicio-claro-movil.jpg')});
+ backend.release();
+ await expect(page.getByText('Error de sincronización',{exact:true}).first()).toBeVisible();
+ await expect(startup).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Reconectar'})).toBeVisible();
+});
