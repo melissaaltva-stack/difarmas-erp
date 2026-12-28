@@ -8254,6 +8254,16 @@ test('Inventory sections are sidebar disclosure entries and preserve one workspa
   await expect(option).toHaveAttribute('aria-current','page');
   await expect(items.locator('[aria-current="page"]')).toHaveCount(1);
   await expect(page.locator('.inventory-page .inventory-tabs-bar')).toHaveCount(0);
+  const actions=page.locator('.inventory-page');
+  await expect(actions.getByRole('button',{name:'Nuevo producto',exact:true})).toHaveCount(label==='Productos'?1:0);
+  await expect(actions.getByRole('button',{name:/^Imprimir etiquetas/})).toHaveCount(label==='Productos'?1:0);
+  if(label==='Productos'){
+   for(const view of ['lots','kardex','products']){
+    await page.locator('#inventory-section-select').selectOption(view);
+    await expect(actions.getByRole('button',{name:'Nuevo producto',exact:true})).toHaveCount(view==='products'?1:0);
+    await expect(actions.getByRole('button',{name:/^Imprimir etiquetas/})).toHaveCount(view==='products'?1:0);
+   }
+  }
   await expect(page.getByRole('button',{name:'Ir a pestaña Inventario',exact:true})).toHaveCount(1);
  }
  await page.locator('.sidebar').getByRole('button',{name:'Ventas / POS',exact:true}).click();

@@ -1446,3 +1446,8 @@ Se corrigieron controles de registro equivalentes de 24/25/30/34 px; misma geome
 
 - Solicitud Melissa: reemplazar «Sección de inventario» por «Productos» en el menú lateral. Se mantiene la misma ruta, icono, estado activo y título de módulo Inventario, permisos y navegación; no se alteran datos ni procesos.
 - RED: prueba del menú no encontró Productos en el build previo. GREEN: 4 Chromium (nueve subsecciones, escritorio/móvil, acciones junto a PDF, búsqueda y prioridades de venta) y 792 unitarias, diseño/build aprobados. CI 4ffb9c5 Browser smoke falló por un selector de encabezado «Impulso de ventas» ambiguo (título superior e interior); se acotó la prueba al contenido, flujo de prioridad aprobado localmente. Exclusivo Testing.
+
+### 28 dic — Acciones exclusivas de la vista Productos
+
+- Melissa precisó que Imprimir etiquetas y Nuevo producto deben aparecer únicamente en Productos, junto a Descargar PDF. Se eliminó la barra residual de otras páginas y de las vistas Lotes/Kardex; se mantienen sus propias acciones, controles y navegación.
+- RED confirmó que Nuevo producto se mostraba al elegir Lotes. GREEN: cuatro Chromium, comprobación de las nueve subsecciones y tres vistas, regreso a Productos con único grupo, selección/etiquetas/registro por diálogo, búsqueda y prioridad; 792 unitarias, diseño/build aprobados. Sin cambios de datos. Exclusivo Testing.
