@@ -1,7 +1,7 @@
 import {FarmiInput,FarmiSelect,FarmiTextarea} from './FarmiFields';
 import {FarmiButton} from './FarmiButton';
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
-import {AlertTriangle,Plus,Search,X,Wallet,PackageMinus,CalendarX,RotateCcw,FlaskConical,ClipboardList,Pill} from 'lucide-react';
+import {AlertTriangle,Search,X,Wallet,PackageMinus,CalendarX,RotateCcw,FlaskConical,ClipboardList,Pill} from 'lucide-react';
 import type {Product,InventoryLot,InventoryMovement,InventoryLossReason} from '../domain/types';
 import {inventoryLossReasons,inventoryLossRows,prepareInventoryLoss,inventoryLossSimulationOnly,findLossProducts,lossProductIssue,type InventoryLossInput} from '../services/inventoryLoss';
 import {FarmiTable} from './FarmiTable';
@@ -91,7 +91,7 @@ export function InventoryLosses({products,lots,fefoIds,movements,reservedIds,tra
   finally{lock.current=false;setBusy(false);}
  };
  return <section className="card inventory-lots-kardex farmi-losses-page" aria-label="Pérdidas y bajas de inventario">
-  <div className="losses-header"><div className="losses-heading"><span className="losses-heading-icon"><AlertTriangle size={18}/></span><h3>Pérdidas y bajas de inventario</h3></div><div className="losses-header-actions">{simulation&&<span className="losses-simulation"><FlaskConical size={14}/> Modo simulación</span>}<FarmiButton variant="primary" className="primary" type="button" disabled={!canRegister||uncertain} onClick={()=>open()}><Plus size={16}/> Registrar pérdida</FarmiButton></div></div>
+  <div className="losses-header"><div className="losses-heading"><span className="losses-heading-icon"><AlertTriangle size={18}/></span><h3>Pérdidas y bajas de inventario</h3></div>{simulation&&<div className="losses-header-actions"><span className="losses-simulation"><FlaskConical size={14}/> Modo simulación</span></div>}</div>
   {simulation&&<p className="losses-safety-note">Vista de Testing: permite simular la baja sin modificar existencias, Kardex ni finanzas. El guardado queda pendiente de validación del servidor.</p>}
   {simulationNotice&&<p role="status" className="invoice-notice">{simulationNotice}</p>}
   {!canRegister&&<p className="helper">Solo un administrador activo con inventario sincronizado puede autorizar una baja.</p>}

@@ -856,16 +856,27 @@ test.describe('operational POS synthetic acceptance',()=>{
 });
 test.describe('inventory loss registration',()=>{
  test.skip(process.env.VITE_FARMI_INVENTORY_LOSSES!=='true','Experimental inventory losses only on isolated synthetic CI');
+ async function openLossFromCatalog(page,query,changeProduct=false){
+  const panel=page.getByRole('region',{name:'Pérdidas y bajas de inventario',exact:true});
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole('button',{name:'Registrar pérdida',exact:true})).toHaveCount(0);
+  const search=panel.getByLabel('Buscar pérdidas',{exact:true});
+  await search.fill(query);
+  await expect(panel.getByRole('region',{name:'Productos del catálogo'}).locator('.pos-result-add')).toHaveCount(1);
+  await search.press('Enter');
+  const dialog=page.getByRole('dialog',{name:'Registrar pérdida',exact:true});
+  await expect(dialog.getByRole('region',{name:'Producto seleccionado'})).toBeVisible();
+  if(changeProduct)await dialog.getByRole('button',{name:'Cambiar',exact:true}).click();
+  return dialog;
+ }
+
  test('loss can be completed without observations and still records reason and reference',async({page})=>{
   test.skip(process.env.VITE_FARMI_LOSSES_SIMULATION==='true','Requires active fixture');
   const target={...product,name:'Baja sin observación',expiry:'2020-01-01'};
   const fixture=structuredClone({...empty,products:[target]});
   const backend=await setup(page,{fixture,persistFixture:true});backend.release();
   await openPos(page);await selectInventoryPage(page);await selectInventoryPage(page,'Pérdidas y bajas');
-  await page.getByRole('button',{name:'Registrar pérdida',exact:true}).click();
-  const dialog=page.getByRole('dialog',{name:'Registrar pérdida',exact:true});
-  await dialog.getByLabel('Buscar producto para baja',{exact:true}).fill(target.code);
-  await dialog.getByLabel('Buscar producto para baja',{exact:true}).press('Enter');
+  const dialog=await openLossFromCatalog(page,target.code);
   await expect(dialog.getByLabel('Observaciones',{exact:true})).not.toHaveAttribute('required','');
   await dialog.getByLabel('Cantidad en unidades base',{exact:true}).fill('1');
   await expect(dialog.getByRole('button',{name:'Revisar baja',exact:true})).toBeEnabled();
@@ -882,8 +893,7 @@ test.describe('inventory loss registration',()=>{
   const fixture=structuredClone({...empty,products:[target]});
   const backend=await setup(page,{fixture,persistFixture:true});backend.release();
   await openPos(page);await selectInventoryPage(page);await selectInventoryPage(page,'Pérdidas y bajas');
-  await page.getByRole('button',{name:'Registrar pérdida',exact:true}).click();
-  const dialog=page.getByRole('dialog',{name:'Registrar pérdida',exact:true});
+  const dialog=await openLossFromCatalog(page,target.code,true);
   const search=dialog.getByLabel('Buscar producto para baja',{exact:true});
   await expect(dialog.getByRole('listbox',{name:'Productos encontrados'})).toHaveCount(0);
   await search.fill(target.code);
@@ -915,8 +925,7 @@ test.describe('inventory loss registration',()=>{
   const fixture=structuredClone({...empty,products:[target],inventoryLots:[lot],fefoProductIds:[target.id],lotKardex:[]});
   const backend=await setup(page,{fixture,persistFixture:true});backend.release();
   await openPos(page);await selectInventoryPage(page);await selectInventoryPage(page,'Pérdidas y bajas');
-  await page.getByRole('button',{name:'Registrar pérdida',exact:true}).click();
-  const dialog=page.getByRole('dialog',{name:'Registrar pérdida',exact:true});
+  const dialog=await openLossFromCatalog(page,target.code,true);
   const search=dialog.getByLabel('Buscar producto para baja',{exact:true});
   await search.fill(target.code);
   await expect(dialog.getByRole('listbox',{name:'Productos encontrados'}).getByRole('option',{name:/Producto para baja/})).toBeVisible();
@@ -959,10 +968,7 @@ test.describe('inventory loss registration',()=>{
   const openLosses=async()=>{await selectInventoryPage(page);await selectInventoryPage(page,'Pérdidas y bajas');};
   try{
    await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();await openLosses();
-   await page.getByRole('button',{name:'Registrar pérdida',exact:true}).click();
-   const dialog=page.getByRole('dialog',{name:'Registrar pérdida',exact:true});
-   await dialog.getByLabel('Buscar producto para baja',{exact:true}).fill(product.code);
-   await dialog.getByLabel('Buscar producto para baja',{exact:true}).press('Enter');
+   const dialog=await openLossFromCatalog(page,product.code);
    await dialog.getByLabel('Lote',{exact:true}).selectOption(lot.id);
    await dialog.getByLabel('Observaciones',{exact:true}).fill('Prueba sintética de vencimiento');
    const quantity=dialog.getByLabel('Cantidad en unidades base',{exact:true}),authorize=dialog.getByRole('button',{name:'Revisar baja',exact:true});
@@ -991,10 +997,7 @@ test.describe('inventory loss registration',()=>{
   const original=structuredClone(fixture);
   const backend=await setup(page,{fixture,deny:true,persistFixture:true});backend.release();
   await openPos(page);await selectInventoryPage(page);await selectInventoryPage(page,'Pérdidas y bajas');
-  await page.getByRole('button',{name:'Registrar pérdida',exact:true}).click();
-  const dialog=page.getByRole('dialog',{name:'Registrar pérdida',exact:true});
-  await dialog.getByLabel('Buscar producto para baja',{exact:true}).fill(product.code);
-   await dialog.getByLabel('Buscar producto para baja',{exact:true}).press('Enter');
+  const dialog=await openLossFromCatalog(page,product.code);
   await dialog.getByLabel('Observaciones',{exact:true}).fill('Rechazo sintético');
   await dialog.getByLabel('Cantidad en unidades base',{exact:true}).fill('1');
   await dialog.getByRole('button',{name:'Revisar baja',exact:true}).click();
@@ -1012,10 +1015,7 @@ test.describe('inventory loss registration',()=>{
   const openLosses=async()=>{await selectInventoryPage(page);await selectInventoryPage(page,'Pérdidas y bajas');};
   await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();await openLosses();
   await expect(page.getByText(/Vista de Testing: permite simular la baja/)).toBeVisible();
-  await page.getByRole('button',{name:'Registrar pérdida',exact:true}).click();
-  const dialog=page.getByRole('dialog',{name:'Registrar pérdida',exact:true});
-  await dialog.getByLabel('Buscar producto para baja',{exact:true}).fill(product.code);
-   await dialog.getByLabel('Buscar producto para baja',{exact:true}).press('Enter');
+  const dialog=await openLossFromCatalog(page,product.code);
   await dialog.getByLabel('Lote',{exact:true}).selectOption(lot.id);
   await dialog.getByLabel('Observaciones',{exact:true}).fill('Simulación CI sin persistencia');
   const quantity=dialog.getByLabel('Cantidad en unidades base',{exact:true}),simulate=dialog.getByRole('button',{name:'Simular baja',exact:true});
@@ -1038,8 +1038,7 @@ test.describe('inventory loss registration',()=>{
   await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
   await selectInventoryPage(page);
   await selectInventoryPage(page,'Pérdidas y bajas');
-  await page.getByRole('button',{name:'Registrar pérdida',exact:true}).click();
-  const dialog=page.getByRole('dialog',{name:'Registrar pérdida',exact:true});
+  const dialog=await openLossFromCatalog(page,target.code,true);
   await expect(dialog.getByText(/Escribe un nombre, código/)).toBeVisible();
   await dialog.getByLabel('Buscar producto para baja',{exact:true}).fill('folico acido');
   await expect(dialog.getByText(/1 productos encontrados/)).toBeVisible();
@@ -1058,6 +1057,8 @@ test.describe('inventory loss registration',()=>{
   const backend=await setup(page,{fixture});backend.release();
   await openPos(page);await selectInventoryPage(page);await selectInventoryPage(page,'Pérdidas y bajas');
   const panel=page.getByRole('region',{name:'Pérdidas y bajas de inventario'});
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole('button',{name:'Registrar pérdida',exact:true})).toHaveCount(0);
   const search=panel.getByLabel('Buscar pérdidas',{exact:true});
   await search.fill('folico acido');
   const catalog=panel.getByRole('region',{name:'Productos del catálogo'});
@@ -1075,6 +1076,8 @@ test.describe('inventory loss registration',()=>{
   await expect(dialog.getByRole('button',{name:/^(Revisar baja|Simular baja)$/})).toBeDisabled();
   await dialog.getByRole('button',{name:'Cancelar',exact:true}).click();
   await search.fill('CI-SEARCH-2500');await expect(catalog.getByRole('button',{name:/Registrar pérdida de Ácido fólico de catálogo/})).toBeVisible();
+  await search.press('Enter');await expect(dialog.getByRole('region',{name:'Producto seleccionado'})).toContainText(target.name);
+  await dialog.getByRole('button',{name:'Cancelar',exact:true}).click();
   await page.setViewportSize({width:390,height:844});
   await expect(catalog.getByRole('button',{name:/Registrar pérdida de Ácido fólico de catálogo/})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(392);
@@ -1134,11 +1137,15 @@ test.describe('inventory loss registration',()=>{
   expect(backend.commits()).toBe(0);
  });
  test('read-only session cannot authorize a loss',async({page})=>{
-  const backend=await setup(page,{readOnly:true,fixture:structuredClone(empty)});backend.release();
+  const backend=await setup(page,{readOnly:true,fixture:structuredClone({...empty,products:[product]})});backend.release();
   await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
   await selectInventoryPage(page);
   await selectInventoryPage(page,'Pérdidas y bajas');
-  await expect(page.getByRole('button',{name:'Registrar pérdida',exact:true})).toBeDisabled();expect(backend.commits()).toBe(0);
+  const panel=page.getByRole('region',{name:'Pérdidas y bajas de inventario',exact:true});await expect(panel).toBeVisible();
+  await expect(panel.getByRole('button',{name:'Registrar pérdida',exact:true})).toHaveCount(0);
+  const search=panel.getByLabel('Buscar pérdidas',{exact:true});await search.fill(product.code);await search.press('Enter');
+  await expect(panel.getByRole('region',{name:'Productos del catálogo'})).toHaveCount(0);
+  await expect(page.getByRole('dialog',{name:'Registrar pérdida',exact:true})).toHaveCount(0);expect(backend.commits()).toBe(0);
  });
 });
 async function enterPurchase(page,{submit=true,expiry='2099-12-31'}={}){
