@@ -1,5 +1,5 @@
 import {DownloadSplit} from './DownloadSplit';
-import {useRef,useState} from 'react';
+import {useRef,useState,type ReactNode} from 'react';
 import { safeSpreadsheetText } from '../services/reportingService';
 import { FileSpreadsheet, FileText } from 'lucide-react';
 
@@ -18,7 +18,7 @@ function downloadBlob(blob: Blob, name: string) {
   document.body.appendChild(link); link.click(); link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-export function ListExportActions<T>({ title, rows, columns,loadRows,total,disabled=false }: { title: string; rows: T[]; columns: ExportColumn<T>[];loadRows?:()=>Promise<T[]>;total?:number;disabled?:boolean }) {
+export function ListExportActions<T>({ title, rows, columns,loadRows,total,disabled=false,children }: { title: string; rows: T[]; columns: ExportColumn<T>[];loadRows?:()=>Promise<T[]>;total?:number;disabled?:boolean;children?:ReactNode }) {
   const busyRef=useRef(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const exportExcel = async () => {
     if(busyRef.current)return;busyRef.current=true;setBusy(true);setError('');
@@ -44,10 +44,11 @@ export function ListExportActions<T>({ title, rows, columns,loadRows,total,disab
     popup.document.close();
     }catch(cause){popup.close();setError(cause instanceof Error?cause.message:'No se pudo exportar el listado.');}finally{busyRef.current=false;setBusy(false);}
   };
-  return <div className="list-export-actions" aria-label={'Exportar ' + title}>
+  return <div className="list-export-actions" aria-label={(children?'Acciones de ':'Exportar ') + title}>
     <DownloadSplit label="Descargar PDF" context={title} primary={exportPdf}
       disabled={disabled||!(total??rows.length)} busy={busy}
       choices={[{label:'PDF',icon:FileText,run:exportPdf},{label:'Excel',icon:FileSpreadsheet,run:exportExcel}]}/>
+    {children}
     {error&&<span role="alert" className="form-error">{error}</span>}
   </div>;
 }

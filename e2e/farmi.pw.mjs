@@ -5228,6 +5228,47 @@ test('Weekly dashboard keeps returns below zero and shows the chosen day without
  expect(backend.commits()).toBe(0);
 });
 
+test('Inventory product actions sit beside PDF download with responsive spacing',async({page})=>{
+ const backend=await setup(page);backend.release();
+ await page.goto('/');
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ const heading=page.locator('.inventory-list-heading');
+ const pdf=heading.locator('.download-split');
+ const labels=heading.getByRole('button',{name:/^Imprimir etiquetas/});
+ const add=heading.getByRole('button',{name:'Nuevo producto',exact:true});
+ await expect(labels).toBeDisabled();
+ await expect(add).toBeVisible();
+ await expect(page.getByRole('button',{name:'Nuevo producto',exact:true})).toHaveCount(1);
+ for(const width of [1440,1280,768,390,320]){
+  await page.setViewportSize({width,height:844});
+  const cards=await Promise.all([pdf.boundingBox(),labels.boundingBox(),add.boundingBox()]);
+  const bounds=await heading.boundingBox();
+  for(const box of cards){
+   expect(box.x).toBeGreaterThanOrEqual(bounds.x-1);
+   expect(box.x+box.width).toBeLessThanOrEqual(bounds.x+bounds.width+1);
+  }
+  if(width>=1280){
+   for(let i=1;i<cards.length;i++){
+    expect(Math.abs(cards[i].y+cards[i].height/2-cards[0].y-cards[0].height/2)).toBeLessThan(3);
+    expect(cards[i].x-(cards[i-1].x+cards[i-1].width)).toBeGreaterThanOrEqual(6);
+   }
+  }
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+2);
+ }
+ await page.setViewportSize({width:1440,height:900});
+ await page.getByRole('checkbox',{name:'Seleccionar '+product.name,exact:true}).check();
+ await expect(labels).toHaveText(/Imprimir etiquetas \(1\)/);
+ await expect(labels).toBeEnabled();
+ await labels.click();
+ await expect(page.locator('.labels-modal')).toBeVisible();
+ await page.keyboard.press('Escape');
+ if(await page.locator('.labels-modal').isVisible())await page.locator('.labels-modal').getByRole('button',{name:'Cerrar ventana',exact:true}).click();
+ await add.click();
+ await expect(page.locator('.product-edit-modal')).toBeVisible();
+ await page.locator('.product-edit-modal').getByRole('button',{name:'Cancelar',exact:true}).click();
+ expect(backend.commits()).toBe(0);
+});
+
 test('Inventory sidebar removes in-page navigation and export actions fit the heading',async({page})=>{
  const backend=await setup(page);backend.release();
  await page.goto('/');
@@ -5237,7 +5278,7 @@ test('Inventory sidebar removes in-page navigation and export actions fit the he
   await expect(page.locator('.inventory-page .inventory-tabs-bar')).toHaveCount(0);
   await expect(page.getByRole('textbox',{name:'Buscar en inventario',exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+2);
-  if(width>=768){
+  if(width>=1280){
    const title=await page.locator('.inventory-list-heading-copy').boundingBox();
    const actions=await page.locator('.inventory-list-heading .list-export-actions').boundingBox();
    expect(actions.x).toBeGreaterThanOrEqual(title.x+title.width);

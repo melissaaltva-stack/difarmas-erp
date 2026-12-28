@@ -196,7 +196,8 @@
  #root .app .inventory-products-card>.inventory-list-heading>.inventory-list-heading-copy p{margin:2px 0 0!important;line-height:1.3;}
  #root .app .farmi-page .inventory-products-card>.inventory-list-heading>.list-export-actions{width:auto!important;flex:0 1 auto;max-width:100%;margin:0 0 0 auto!important;align-self:center;gap:6px!important;}
  #root .app .inventory-products-card>.inventory-movement-pagination[data-pagination-position="top"]{padding:5px 2px!important;margin:0!important;gap:6px!important;}
- @media(max-width:560px){#root .app .inventory-products-card>.inventory-list-heading>.inventory-list-heading-copy{flex-basis:100%;}#root .app .inventory-products-card>.inventory-list-heading>.list-export-actions{flex:0 1 auto;justify-content:flex-end!important;}#root .app .inventory-products-card>.inventory-movement-pagination[data-pagination-position="top"]>div{width:auto;}}
+ @media(max-width:1099px){#root .app .inventory-products-card>.inventory-list-heading>.inventory-list-heading-copy{flex-basis:100%;}}
+ @media(max-width:560px){#root .app .inventory-products-card>.inventory-list-heading>.list-export-actions{flex:0 1 auto;justify-content:flex-end!important;}#root .app .inventory-products-card>.inventory-movement-pagination[data-pagination-position="top"]>div{width:auto;}}
 }
 
 /* Inventory column labels: use shared typography, allow label wrapping and
@@ -212,7 +213,7 @@
 /* Shared section shortcuts for Inventory, Intelligence 360 and sales documents. */
 @media screen {
   #root .app .farmi-page :is(.inventory-page,.intelligence360-page,.sales-document-page) {
-    @media (min-width: 561px) {
+    @media (min-width: 1100px) {
       & .inventory-products-card > .inventory-list-heading.card-title {
         display: grid !important;
         grid-template-columns: minmax(0,1fr) auto;
