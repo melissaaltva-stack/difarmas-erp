@@ -66,11 +66,11 @@ export function DownloadSplit({label,context,primary,choices,disabled,busy}:Prop
   if(typeof next==='number'){event.preventDefault();items[(next+items.length)%items.length].focus();}
  }
  return <div className="download-split no-print" role="group" aria-label={'Descargas de '+context}>
-  <FarmiButton type="button" className="secondary download-main" disabled={blocked}
+  <FarmiButton actionTone="export" type="button" className="secondary download-main" disabled={blocked}
    aria-busy={busy} title={label+' · '+context} onClick={()=>{setOpen(false);primary();}}>
    <Download aria-hidden="true"/>{busy?'Preparando…':label}
   </FarmiButton>
-  <FarmiButton type="button" className="secondary download-toggle" ref={trigger} disabled={blocked}
+  <FarmiButton actionTone="export" type="button" className="secondary download-toggle" ref={trigger} disabled={blocked}
    aria-label="Más formatos de descarga" title="Más formatos de descarga" aria-haspopup="menu"
    aria-expanded={open} aria-controls={open?id:undefined}
    onClick={()=>{last.current=false;setOpen(!open);}}

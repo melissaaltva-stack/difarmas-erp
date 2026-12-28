@@ -396,7 +396,7 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
                 <button type="button" aria-label={`Aumentar cantidad de ${i.name}`} onClick={()=>change(purchaseLineId(i),1)}>+</button>
               </div>
               <div className="purchase-detail-total-cell"><strong className="purchase-detail-line-total">{money(i.unitCost*i.qty+linePurchaseTax(i))}</strong><small>ISV: {money(linePurchaseTax(i))}</small></div>
-              <button type="button" className="purchase-remove-item" aria-label={`Quitar ${i.name} de la compra`} title="Quitar producto" onClick={()=>setCart(cart.filter(item=>purchaseLineId(item)!==purchaseLineId(i)))}><Trash2 size={16}/></button>
+              <button data-farmi-action="danger" type="button" className="purchase-remove-item" aria-label={`Quitar ${i.name} de la compra`} title="Quitar producto" onClick={()=>setCart(cart.filter(item=>purchaseLineId(item)!==purchaseLineId(i)))}><Trash2 size={16}/></button>
             </div>)}
             {isOrder&&manualLines.map(l=><div className="purchase-row purchase-row-expiry purchase-manual-line" key={l.id}>
               <div className="purchase-detail-product"><button type="button" className="purchase-product-edit-link" onClick={()=>setManualDraft({...l})}><strong>{lineDescription(l)}</strong></button><small className="purchase-product-meta">No registrado · {l.unit}</small></div>
@@ -404,7 +404,7 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
               <div><small>{l.estimatedCost===null?'Por cotizar':money(l.estimatedCost)}</small></div><div><small>Por confirmar</small></div>
               <div className="qty purchase-detail-qty"><b>{l.quantity}</b></div>
               <div className="purchase-detail-total-cell"><strong className="purchase-detail-line-total">{l.estimatedCost===null?'Por cotizar':money(l.estimatedCost*l.quantity)}</strong></div>
-              <button type="button" className="purchase-remove-item" aria-label={'Quitar '+l.name+' de la compra'} onClick={()=>setManualLines(current=>current.filter(row=>row.id!==l.id))}><Trash2 size={16}/></button>
+              <button data-farmi-action="danger" type="button" className="purchase-remove-item" aria-label={'Quitar '+l.name+' de la compra'} onClick={()=>setManualLines(current=>current.filter(row=>row.id!==l.id))}><Trash2 size={16}/></button>
             </div>)}
           </div>
         </div>

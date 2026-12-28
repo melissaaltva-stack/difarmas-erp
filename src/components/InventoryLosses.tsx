@@ -140,6 +140,6 @@ export function InventoryLosses({products,lots,fefoIds,movements,reservedIds,tra
     <p className="helper">Se actualizará inventario y Kardex. No se realizará una salida de caja.</p>
     {error&&<p role="alert" className="form-error">{error}</p>}
    </section>
-   <div className="modal-actions"><FarmiButton ref={backRef} variant="secondary" type="button" disabled={busy||uncertain} onClick={()=>setReview(false)}>Volver</FarmiButton><FarmiButton variant="primary" type="button" disabled={busy||uncertain||!canRegister||!plan?.ok} onClick={()=>void save()}>{busy?'Confirmando…':'Confirmar baja'}</FarmiButton></div></>}</section></div>}
+   <div className="modal-actions"><FarmiButton ref={backRef} variant="secondary" type="button" disabled={busy||uncertain} onClick={()=>setReview(false)}>Volver</FarmiButton><FarmiButton actionTone="danger" variant="primary" type="button" disabled={busy||uncertain||!canRegister||!plan?.ok} onClick={()=>void save()}>{busy?'Confirmando…':'Confirmar baja'}</FarmiButton></div></>}</section></div>}
  </section>;
 }

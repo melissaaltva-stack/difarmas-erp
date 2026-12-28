@@ -379,7 +379,7 @@
  #root .app .inventory-archived-scroll table{min-width:540px}
  @media(max-width:760px) {
   #root .app .inventory-product-controls .inventory-filter-actions{margin-inline-start:0;justify-content:flex-start}
-  #root .app .farmi-page .inventory-products-card .inventory-list-heading>.list-export-actions{width:100%!important;justify-content:flex-start!important;flex-wrap:wrap!important}
+  #root .app .farmi-page .inventory-products-card .inventory-list-heading>.list-export-actions{width:100%!important;justify-content:flex-end!important;flex-wrap:wrap!important}
  }
  @media(max-width:560px) {
   #root .app .farmi-page .inventory-product-kpis:not(:empty){grid-template-columns:minmax(0,1fr)!important}

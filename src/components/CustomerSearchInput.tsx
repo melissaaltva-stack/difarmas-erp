@@ -90,7 +90,7 @@ export function CustomerSearchInput({customers,query,onQueryChange,open,onOpenCh
     {!occasionalName&&!showConsumerFinal&&matches.length===0&&<div className="customer-search-empty">{onRegisterNew?'No se encontraron clientes. Puedes registrar uno nuevo.':'No se encontraron clientes activos.'}</div>}
    </div>}
   </div>
-  {onRegisterNew&&<button className="icon-btn register-customer-icon" type="button" aria-label="Registrar nuevo cliente" title="Registrar nuevo cliente" onMouseDown={event=>event.preventDefault()} onClick={()=>{onOpenChange(false);onRegisterNew();}}><UserPlus size={17}/></button>}
+  {onRegisterNew&&<button data-farmi-action="confirm" className="icon-btn register-customer-icon" type="button" aria-label="Registrar nuevo cliente" title="Registrar nuevo cliente" onMouseDown={event=>event.preventDefault()} onClick={()=>{onOpenChange(false);onRegisterNew();}}><UserPlus size={17}/></button>}
   {children}
  </div>;
 }

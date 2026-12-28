@@ -6434,7 +6434,7 @@ async function checkUniversalButtonContract(page,context,scope=".app"){
   };
   return [...document.querySelectorAll(selector)].filter(visible).map(button=>{
    const s=getComputedStyle(button),r=button.getBoundingClientRect();
-   const pressed=button.getAttribute('aria-pressed')==='true'&&['secondary','outline'].includes(button.dataset.farmiButton);
+   const pressed=button.getAttribute('aria-pressed')==='true'&&!button.dataset.farmiAction&&['secondary','outline'].includes(button.dataset.farmiButton);
    const glyphs=[...button.querySelectorAll(':scope > svg')].map(e=>({width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height}));
    return {label:button.getAttribute('aria-label')||button.textContent.trim(),variant:button.dataset.farmiButton,size:button.dataset.farmiButtonSize,
     font:s.fontSize,expectedFont:s.getPropertyValue('--farmi-ui-font').trim(),radius:button.matches('.download-toggle')?s.borderTopRightRadius:s.borderTopLeftRadius,expectedRadius:s.getPropertyValue('--farmi-control-radius').trim(),
@@ -6496,6 +6496,49 @@ test('Farmi phase 13 consistent fields searches and lists in light desktop and d
   }
   expect([...seen].sort()).toEqual(['filter','heading','search']);
  }
+ expect(backend.commits()).toBe(0);
+});
+
+test('executive D2 solid action tones preserve semantics, states and navigation',async({page},testInfo)=>{
+ const archived={...product,id:2,code:'ARCHIVE-D2',name:'Archivado D2',archivedAt:'2026-12-01T00:00:00Z'};
+ const backend=await setup(page,{fixture:{...empty,products:[product,archived]}});backend.release();
+ await page.setViewportSize({width:1440,height:900});await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await selectInventoryPage(page,'Productos');
+ const colors={confirm:'rgb(12, 81, 68)',edit:'rgb(36, 69, 117)',export:'rgb(18, 101, 118)',print:'rgb(52, 80, 98)',warning:'rgb(120, 71, 17)',neutral:'rgb(75, 85, 99)',danger:'rgb(152, 39, 48)'};
+ const list=page.locator('.inventory-products-card:visible');
+ const verify=async(button,tone,disabled=false)=>{
+  await expect(button).toHaveAttribute('data-farmi-action',tone);
+  if(disabled){await expect(button).toBeDisabled();await expect(button).toHaveCSS('opacity','0.55');return;}
+  await expect(button).toBeEnabled();await expect(button).toHaveCSS('background-color',colors[tone]);await expect(button).toHaveCSS('color','rgb(255, 255, 255)');
+ };
+ for(const [width,height,theme] of [[1440,900,'light'],[390,844,'dark']]){
+  await page.setViewportSize({width,height});if(await page.locator('html').getAttribute('data-theme')!==theme)await page.locator('.topbar').getByRole('switch').click();
+  await page.mouse.move(0,0);
+  await verify(list.getByRole('button',{name:'Nuevo producto',exact:true}),'confirm');
+  const edit=list.getByRole('button',{name:'Editar '+product.name,exact:true});
+  await verify(edit,'edit');
+  await verify(list.getByRole('button',{name:'Eliminar '+product.name,exact:true}),'danger');
+  await verify(list.getByRole('button',{name:'Desactivar '+product.name,exact:true}),'warning');
+  await verify(list.locator('.download-main'),'export');await verify(list.locator('.download-toggle'),'export');
+  await verify(list.locator('.inventory-archived-trigger'),'neutral');
+  const labels=list.getByRole('button',{name:/Imprimir etiquetas/});await verify(labels,'print',true);
+  const checkbox=list.getByRole('checkbox',{name:'Seleccionar '+product.name,exact:true});await checkbox.check();await verify(labels,'print');await checkbox.uncheck();
+  await expect(list.locator('.pager-controls button[data-farmi-action]')).toHaveCount(0);
+  await expect(page.locator('.sidebar .nav[data-farmi-action]')).toHaveCount(0);
+  // Focus must remain visible, and hover changes only the tone, not its meaning.
+  await page.keyboard.press('Tab');await edit.focus();await expect(edit).toBeFocused();expect(await edit.evaluate(el=>el.matches(':focus-visible')&&getComputedStyle(el).outlineStyle!=='none')).toBe(true);
+  if(width>=1280){await edit.hover();await expect(edit).toHaveCSS('background-color','rgb(29, 56, 96)');await page.mouse.move(0,0);}
+  await page.screenshot({path:testInfo.outputPath('D2-'+theme+'.png'),fullPage:false});
+  await list.getByRole('button',{name:'Nuevo producto',exact:true}).click();
+  const modal=page.locator('.product-edit-modal');await expect(modal).toBeVisible();
+  await verify(modal.getByRole('button',{name:'Cancelar',exact:true}),'neutral');
+  const save=modal.getByRole('button',{name:'Guardar producto',exact:true});await expect(save).toHaveAttribute('data-farmi-action','confirm');
+  await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
+ }
+ await page.setViewportSize({width:1440,height:900});
+ await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);
+ await verify(page.getByRole('button',{name:'Abrir devoluciones',exact:true}),'warning');
+ await expect(page.getByRole('button',{name:'Cobrar',exact:true})).toHaveAttribute('data-farmi-action','confirm');
  expect(backend.commits()).toBe(0);
 });
 

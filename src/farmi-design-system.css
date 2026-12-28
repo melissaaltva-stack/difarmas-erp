@@ -223,7 +223,7 @@
    opacity:.55!important;
    cursor:not-allowed!important;
   }
-  #root .app button.farmi-button:is([data-farmi-button="secondary"],[data-farmi-button="outline"])[aria-pressed="true"]{
+  #root .app button.farmi-button:is([data-farmi-button="secondary"],[data-farmi-button="outline"])[aria-pressed="true"]:not([data-farmi-action]){
    border-color:var(--farmi-ux-focus)!important;
    background:var(--farmi-pro-head)!important;
   }
@@ -836,5 +836,63 @@
   #root .app.app[data-farmi-palette] .sales-document-page .orders-tabs-bar .orders-tab{
    flex-basis:206px!important;min-width:206px!important;max-width:206px!important;
   }
+ }
+}
+
+/* Farmi D2 — solid executive action tones. A semantic action is independent
+   of the module, theme and button's geometry. Navigation/choices retain their
+   original styles, and native button semantics are untouched. Screen only. */
+@layer farmi-design-system {
+ @media screen {
+  #root .app button[data-farmi-action="confirm"]{--farmi-semantic-solid:#0c5144;--farmi-semantic-hover:#094237}
+  #root .app button[data-farmi-action="edit"]{--farmi-semantic-solid:#244575;--farmi-semantic-hover:#1d3860}
+  #root .app button[data-farmi-action="export"]{--farmi-semantic-solid:#126576;--farmi-semantic-hover:#0e5260}
+  #root .app button[data-farmi-action="print"]{--farmi-semantic-solid:#345062;--farmi-semantic-hover:#2a4150}
+  #root .app button[data-farmi-action="warning"]{--farmi-semantic-solid:#784711;--farmi-semantic-hover:#623a0d}
+  #root .app button[data-farmi-action="neutral"]{--farmi-semantic-solid:#4b5563;--farmi-semantic-hover:#3d4551}
+  #root .app button[data-farmi-action="danger"]{--farmi-semantic-solid:#982730;--farmi-semantic-hover:#7c1f27}
+  #root .app button.farmi-button[data-farmi-button][data-farmi-action],
+  #root .app button[data-farmi-action]:not(.farmi-button) {
+   --farmi-button-bg:var(--farmi-semantic-solid);
+   --farmi-button-ink:#fff;
+   --farmi-button-border:var(--farmi-semantic-solid);
+   --farmi-button-hover:var(--farmi-semantic-hover);
+   background:var(--farmi-button-bg)!important;
+   color:var(--farmi-button-ink)!important;
+   border-color:var(--farmi-button-border)!important;
+  }
+  #root .app[data-theme="dark"] button.farmi-button[data-farmi-button][data-farmi-action],
+  :root[data-theme="dark"] #root .app button.farmi-button[data-farmi-button][data-farmi-action],
+  #root .app[data-theme="dark"] button[data-farmi-action]:not(.farmi-button),
+  :root[data-theme="dark"] #root .app button[data-farmi-action]:not(.farmi-button) {
+   --farmi-button-border:color-mix(in srgb,var(--farmi-semantic-solid) 60%,#fff);
+  }
+  #root .app button.farmi-button[data-farmi-button][data-farmi-action]:hover:not(:disabled),
+  #root .app button[data-farmi-action]:not(.farmi-button):hover:not(:disabled),
+  #root .app .download-split>button[data-farmi-action][aria-expanded="true"]:not(:disabled){
+   background:var(--farmi-button-hover)!important;
+   color:var(--farmi-button-ink)!important;
+  }
+  #root .app button[data-farmi-action]:focus-visible{
+   outline:2px solid var(--farmi-ux-focus)!important;outline-offset:2px!important
+  }
+  #root .app button.farmi-button[data-farmi-button][data-farmi-action]:disabled,
+  #root .app button[data-farmi-action]:not(.farmi-button):disabled{
+   --farmi-button-bg:#e8edf1;
+   --farmi-button-ink:#526171;
+   --farmi-button-border:#c7d0d9;
+   --farmi-button-hover:var(--farmi-button-bg);
+   opacity:.55!important;cursor:not-allowed!important;
+  }
+  #root .app[data-theme="dark"] button[data-farmi-action]:disabled,
+  :root[data-theme="dark"] #root .app button.farmi-button[data-farmi-button][data-farmi-action]:disabled,
+  #root .app button[data-farmi-action]:not(.farmi-button):disabled{
+   --farmi-button-bg:#344151;--farmi-button-ink:#cad4df;--farmi-button-border:#526174;
+  }
+  #root .app button[data-farmi-action] :is(svg,span,b,strong){color:inherit!important}
+  #root .app button[data-farmi-action] .inventory-archived-count{
+   background:rgba(255,255,255,.16)!important;border-color:rgba(255,255,255,.38)!important;color:inherit!important
+  }
+  #root .app .download-split>button.download-toggle[data-farmi-action]{border-inline-start:1px solid rgba(255,255,255,.3)!important}
  }
 }
