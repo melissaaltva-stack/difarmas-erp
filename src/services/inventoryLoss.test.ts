@@ -6,6 +6,15 @@ const l:InventoryLot={id:'lot1',productId:1,lotCode:'L1',expiry:'2025-01-01',rec
 const ctx={products:[p],lots:[l],fefoIds:[1],movements:[],reservedIds:[],transferIds:[],actorId:'ci-admin',now:new Date(2026,11,15,12),nextMovementId:()=>42};
 const input:InventoryLossInput={id:'11111111-1111-4111-8111-111111111111',productId:1,lotId:'lot1',quantity:2,reason:'Vencimiento',note:'Baja ficticia',expectedStock:5,expectedLotStock:5,expectedCost:7.25,expectedExpiry:l.expiry};
 describe('inventory loss',()=>{
+ it('registers a loss without observations while keeping reason and audit reference',()=>{
+  const result=prepareInventoryLoss({...input,note:'  '},ctx);
+  expect(result.ok).toBe(true);
+  if(!result.ok)throw Error(result.error);
+  expect(result.movement.loss?.note).toBe('');
+  expect(result.movement.note).toBe('Baja de inventario · Vencimiento · BAJA-'+input.id);
+  expect(result.lotMovement?.note).toBe('Baja · Vencimiento');
+  expect(prepareInventoryLoss({...input,note:'',reason:'' as InventoryLossInput['reason']},ctx).ok).toBe(false);
+ });
  it('uses the exact lot cost and updates stock and Kardex once without mutating input',()=>{
   const result=prepareInventoryLoss(input,ctx);expect(result.ok).toBe(true);
   if(!result.ok)throw Error(result.error);
@@ -56,7 +65,7 @@ describe('inventory loss',()=>{
   expect(prepareInventoryLoss(input,{...ctx,lots:[{...l,quantityRemaining:4}]}).ok).toBe(false);
   expect(prepareInventoryLoss(input,{...ctx,fefoIds:[]}).ok).toBe(false);
   expect(prepareInventoryLoss({...input,lotId:undefined},ctx).ok).toBe(false);
-  expect(prepareInventoryLoss({...input,note:'  '},ctx).ok).toBe(false);
+  expect(prepareInventoryLoss({...input,note:'x'.repeat(501)},ctx).ok).toBe(false);
   expect(prepareInventoryLoss(input,{...ctx,products:[{...p,itemType:'Servicio'}]}).ok).toBe(false);
   expect(prepareInventoryLoss(input,{...ctx,reservedIds:[1]}).ok).toBe(false);
   expect(prepareInventoryLoss(input,{...ctx,transferIds:[1]}).ok).toBe(false);

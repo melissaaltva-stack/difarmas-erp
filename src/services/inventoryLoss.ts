@@ -45,7 +45,8 @@ export function prepareInventoryLoss(input:InventoryLossInput,ctx:Context):
  {ok:false;error:string}|{ok:true;products:Product[];lots:InventoryLot[];movement:InventoryMovement;lotMovement?:LotKardexMovement}{
  const fail=(error:string)=>({ok:false as const,error});
  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(input.id)||!ctx.actorId||ctx.movements.some(m=>m.loss?.id===input.id))return fail('Identificador de baja inválido o registrado.');
- if(!inventoryLossReasons.includes(input.reason)||!input.note.trim()||input.note.trim().length>500)return fail('Indica el motivo y una observación de hasta 500 caracteres.');
+ if(!inventoryLossReasons.includes(input.reason))return fail('Indica el motivo de la baja.');
+ if(typeof input.note!=='string'||input.note.trim().length>500)return fail('Las observaciones no pueden superar 500 caracteres.');
  if(!Number.isSafeInteger(input.quantity)||input.quantity<=0)return fail('Cantidad de unidades inválida.');
  const matches=ctx.products.filter(p=>p.id===input.productId),p=matches[0];
  if(matches.length!==1||!p||p.archivedAt||p.itemType==='Servicio')return fail('Producto no disponible.');
@@ -69,8 +70,8 @@ export function prepareInventoryLoss(input:InventoryLossInput,ctx:Context):
  if(!Number.isSafeInteger(Math.round(totalCost*100)))return fail('Importe fuera de rango.');
  const potential=currencyProduct(input.quantity,p.retail);
  const lotCode=lot?.lotCode??p.lot??'',date=ctx.now.toISOString(),note=input.note.trim(),reference='BAJA-'+input.id;
- const movement:InventoryMovement={id:ctx.nextMovementId(),productId:p.id,productName:p.name,type:'Ajuste',quantity:input.quantity,stockBefore:p.stock,stockAfter:p.stock-input.quantity,unitCost,date,note:'Baja de inventario · '+input.reason+' · '+reference+' · '+note,loss:{id:input.id,reason:input.reason,lotId:lot?.id,lotCode,expiry,...(observed!==undefined?{expirySource:'observed' as const}:{}),totalCost,actorId:ctx.actorId,note,...(finiteCost(p.retail)&&Number.isSafeInteger(Math.round(potential*100))?{potentialSalesValue:potential}:{})}};
- const lotMovement:LotKardexMovement|undefined=lot?{id:input.id,lotId:lot.id,productId:p.id,productName:p.name,lotCode,expiry,type:'Ajuste',quantity:input.quantity,stockBefore:lot.quantityRemaining,stockAfter:lot.quantityRemaining-input.quantity,unitCost,reference,date,note:'Baja · '+input.reason+' · '+note}:undefined;
+ const movement:InventoryMovement={id:ctx.nextMovementId(),productId:p.id,productName:p.name,type:'Ajuste',quantity:input.quantity,stockBefore:p.stock,stockAfter:p.stock-input.quantity,unitCost,date,note:'Baja de inventario · '+input.reason+' · '+reference+(note?' · '+note:''),loss:{id:input.id,reason:input.reason,lotId:lot?.id,lotCode,expiry,...(observed!==undefined?{expirySource:'observed' as const}:{}),totalCost,actorId:ctx.actorId,note,...(finiteCost(p.retail)&&Number.isSafeInteger(Math.round(potential*100))?{potentialSalesValue:potential}:{})}};
+ const lotMovement:LotKardexMovement|undefined=lot?{id:input.id,lotId:lot.id,productId:p.id,productName:p.name,lotCode,expiry,type:'Ajuste',quantity:input.quantity,stockBefore:lot.quantityRemaining,stockAfter:lot.quantityRemaining-input.quantity,unitCost,reference,date,note:'Baja · '+input.reason+(note?' · '+note:'')}:undefined;
  return {ok:true,products:ctx.products.map(x=>x.id===p.id?{...x,stock:x.stock-input.quantity}:x),lots:lot?ctx.lots.map(x=>x.id===lot!.id?{...x,quantityRemaining:x.quantityRemaining-input.quantity}:x):ctx.lots,movement,lotMovement};
 }
 export function inventoryLossRows(movements:InventoryMovement[]){

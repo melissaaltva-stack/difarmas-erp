@@ -856,6 +856,26 @@ test.describe('operational POS synthetic acceptance',()=>{
 });
 test.describe('inventory loss registration',()=>{
  test.skip(process.env.VITE_FARMI_INVENTORY_LOSSES!=='true','Experimental inventory losses only on isolated synthetic CI');
+ test('loss can be completed without observations and still records reason and reference',async({page})=>{
+  test.skip(process.env.VITE_FARMI_LOSSES_SIMULATION==='true','Requires active fixture');
+  const target={...product,name:'Baja sin observación',expiry:'2020-01-01'};
+  const fixture=structuredClone({...empty,products:[target]});
+  const backend=await setup(page,{fixture,persistFixture:true});backend.release();
+  await openPos(page);await selectInventoryPage(page);await selectInventoryPage(page,'Pérdidas y bajas');
+  await page.getByRole('button',{name:'Registrar pérdida',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Registrar pérdida',exact:true});
+  await dialog.getByLabel('Buscar producto para baja',{exact:true}).fill(target.code);
+  await dialog.getByLabel('Buscar producto para baja',{exact:true}).press('Enter');
+  await expect(dialog.getByLabel('Observaciones',{exact:true})).not.toHaveAttribute('required','');
+  await dialog.getByLabel('Cantidad en unidades base',{exact:true}).fill('1');
+  await expect(dialog.getByRole('button',{name:'Revisar baja',exact:true})).toBeEnabled();
+  await dialog.getByRole('button',{name:'Revisar baja',exact:true}).click();
+  await expect(dialog.getByRole('region',{name:'Confirmación de baja'})).toContainText('Sin observaciones');
+  await dialog.getByRole('button',{name:'Confirmar baja',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  expect(fixture.products[0].stock).toBe(4);expect(fixture.inventoryMovements[0].loss).toMatchObject({reason:'Vencimiento',note:''});
+  expect(fixture.inventoryMovements[0].note).toMatch(/Baja de inventario · Vencimiento · BAJA-/);expect(backend.commits()).toBe(1);
+ });
  test('loss flow has a POS-style lookup and calendar for a missing recorded expiry',async({page})=>{
   test.skip(process.env.VITE_FARMI_LOSSES_SIMULATION==='true','Requires active fixture');
   const target={...product,name:'Sin vencimiento registrado',expiry:'',lot:''};
