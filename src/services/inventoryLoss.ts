@@ -1,9 +1,27 @@
 import type {InventoryLot,InventoryMovement,InventoryLossReason,LotKardexMovement,Product} from '../domain/types';
-import {isValidDateOnly,localDateKey} from '../utils/dates';
+import {isValidDateOnly} from '../utils/dates';
+import {businessDateKey} from './reportingService';
 import {inventorySearchText,rankInventorySearch} from './inventorySearchText';
 // Real writes are enabled only for the identified Testing project; production stays disabled.
 export const inventoryLossSimulationOnly=()=>!['https://farmi-e2e.invalid','https://euqvcpoicbyzdhemzlwu.supabase.co'].includes((import.meta.env.VITE_SUPABASE_URL??'').replace(/\/$/,''))||import.meta.env.VITE_FARMI_LOSSES_SIMULATION==='true';
-export const inventoryLossReasons:readonly InventoryLossReason[]=['Vencimiento','Deterioro','Rotura','Robo','Faltante','Contaminación','Otros'];
+export const inventoryLossReasons:readonly InventoryLossReason[]=['Vencimiento','Próximo a vencer','Deterioro','Rotura','Robo','Faltante','Contaminación','Otros'];
+// Same 120-day window as Inventario → Próximos a vencer. Calendar days
+// in Honduras, not elapsed hours or the device's local timezone.
+export const inventoryLossUpcomingDays=120;
+export function inventoryLossExpiryDays(expiry:string,now=new Date()):number|null{
+ const today=businessDateKey(now);
+ if(!isValidDateOnly(expiry)||!isValidDateOnly(today))return null;
+ return (Date.parse(expiry+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/86400000;
+}
+export function inventoryLossExpiryIssue(reason:InventoryLossReason|'',expiry:string,now=new Date()):string{
+ if(reason!=='Vencimiento'&&reason!=='Próximo a vencer')return '';
+ const days=inventoryLossExpiryDays(expiry,now);
+ if(days===null)return 'Selecciona una fecha de vencimiento válida.';
+ if(reason==='Vencimiento'&&days>=0)return 'El producto o lote no está vencido. Selecciona «Próximo a vencer» si corresponde.';
+ if(reason==='Próximo a vencer'&&days<0)return 'El producto o lote ya venció. Selecciona «Vencimiento».';
+ if(reason==='Próximo a vencer'&&days>inventoryLossUpcomingDays)return 'Este motivo corresponde a productos que vencen hoy o dentro de los próximos '+inventoryLossUpcomingDays+' días.';
+ return '';
+}
 export function findLossProducts(products:readonly Product[],query:string,lots:readonly InventoryLot[]=[]):Product[]{
  const ordered=[...products].sort((a,b)=>a.name.localeCompare(b.name,'es-HN')||a.id-b.id);
  if(!query.trim())return ordered;
@@ -64,8 +82,8 @@ export function prepareInventoryLoss(input:InventoryLossInput,ctx:Context):
  const observed=input.observedExpiry;
  if(observed!==undefined&&(managed||isValidDateOnly(registeredExpiry)||!isValidDateOnly(observed)))return fail('La fecha observada solo se permite cuando el producto no tiene un vencimiento válido registrado y no usa lotes.');
  const expiry=observed??registeredExpiry;
- const today=localDateKey(ctx.now);
- if(input.reason==='Vencimiento'&&(!isValidDateOnly(expiry)||expiry>=today))return fail('La fecha de vencimiento debe ser anterior a hoy.');
+ const expiryIssue=inventoryLossExpiryIssue(input.reason,expiry,ctx.now);
+ if(expiryIssue)return fail(expiryIssue);
  const totalCost=currencyProduct(input.quantity,unitCost);
  if(!Number.isSafeInteger(Math.round(totalCost*100)))return fail('Importe fuera de rango.');
  const potential=currencyProduct(input.quantity,p.retail);

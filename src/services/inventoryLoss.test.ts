@@ -61,6 +61,26 @@ describe('inventory loss',()=>{
   expect(prepareInventoryLoss({...input,expectedExpiry:''},{...ctx,lots:[{...l,expiry:''}]}).ok).toBe(false);
   expect(prepareInventoryLoss({...input,expectedExpiry:future.expiry,reason:'Rotura'},{...ctx,lots:[future]}).ok).toBe(true);
  });
+ it('allows a manual early expiry withdrawal in the inventory 120-day window (including today), preserving the real lot date',()=>{
+  const fixed={...ctx,now:new Date('2026-12-15T12:00:00Z')};
+  for(const expiry of ['2026-12-15','2026-12-16','2027-04-14']){
+   const lot={...l,expiry};
+   const r=prepareInventoryLoss({...input,reason:'Próximo a vencer' as InventoryLossInput['reason'],expectedExpiry:expiry,note:''},{...fixed,lots:[lot]});
+   expect(r.ok).toBe(true);
+   if(!r.ok)throw Error(r.error);
+   expect(r.products[0].stock).toBe(3);
+   expect(r.lots[0]).toMatchObject({expiry,quantityRemaining:3});
+   expect(r.movement.loss).toMatchObject({expiry,reason:'Próximo a vencer',totalCost:14.5});
+   expect(r.lotMovement?.expiry).toBe(expiry);
+   expect(inventoryLossRows([r.movement])).toHaveLength(1);
+  }
+  for(const expiry of ['2026-12-14','2027-04-15','2027-02-30','']){
+   expect(prepareInventoryLoss({...input,reason:'Próximo a vencer' as InventoryLossInput['reason'],expectedExpiry:expiry},{...fixed,lots:[{...l,expiry}]}).ok).toBe(false);
+  }
+  const observed=prepareInventoryLoss({...input,lotId:undefined,expectedLotStock:undefined,expectedCost:10,expectedExpiry:'',observedExpiry:'2026-12-30',reason:'Próximo a vencer' as InventoryLossInput['reason']},{...fixed,products:[{...p,expiry:''}],lots:[],fefoIds:[]});
+  expect(observed.ok&&observed.movement.loss).toMatchObject({expiry:'2026-12-30',expirySource:'observed',reason:'Próximo a vencer'});
+  expect(observed.ok&&observed.products[0].expiry).toBe('');
+ });
  it('rejects incomplete or unconciled lots, missing note, services, reservations and transfers',()=>{
   expect(prepareInventoryLoss(input,{...ctx,lots:[{...l,quantityRemaining:4}]}).ok).toBe(false);
   expect(prepareInventoryLoss(input,{...ctx,fefoIds:[]}).ok).toBe(false);

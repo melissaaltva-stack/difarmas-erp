@@ -870,6 +870,34 @@ test.describe('inventory loss registration',()=>{
   return dialog;
  }
 
+ test('loss explicitly allows próximo a vencer and preserves actual date and exact stock',async({page})=>{
+  test.skip(process.env.VITE_FARMI_LOSSES_SIMULATION==='true','Requires active fixture');
+  const expiry=new Date(Date.now()+15*86400000).toISOString().slice(0,10);
+  const target={...product,name:'Baja próxima a vencer',expiry};
+  const fixture=structuredClone({...empty,products:[target]});
+  const backend=await setup(page,{fixture,persistFixture:true});backend.release();
+  await openPos(page);await selectInventoryPage(page);await selectInventoryPage(page,'Pérdidas y bajas');
+  const dialog=await openLossFromCatalog(page,target.code);
+  const reason=dialog.getByLabel('Motivo de pérdida',{exact:true});
+  const review=dialog.getByRole('button',{name:'Revisar baja',exact:true});
+  await dialog.getByLabel('Cantidad en unidades base',{exact:true}).fill('1');
+  await reason.selectOption('Vencimiento');
+  await expect(review).toBeDisabled();
+  await reason.selectOption('Próximo a vencer');
+  await expect(dialog.getByLabel('Fecha de vencimiento',{exact:true})).toHaveValue(expiry);
+  await expect(dialog.getByLabel('Fecha de vencimiento',{exact:true})).not.toBeEditable();
+  await expect(review).toBeEnabled();
+  await review.click();
+  const confirmation=dialog.getByRole('region',{name:'Confirmación de baja'});
+  await expect(confirmation).toContainText('Próximo a vencer');
+  await expect(confirmation).toContainText(expiry);
+  await dialog.getByRole('button',{name:'Confirmar baja',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  expect(fixture.products[0]).toMatchObject({stock:4,expiry});
+  expect(fixture.inventoryMovements[0].loss).toMatchObject({reason:'Próximo a vencer',expiry,note:''});
+  expect(backend.commits()).toBe(1);
+  await expect(page.getByRole('region',{name:'Historial de pérdidas'})).toContainText('Próximo a vencer');
+ });
  test('loss can be completed without observations and still records reason and reference',async({page})=>{
   test.skip(process.env.VITE_FARMI_LOSSES_SIMULATION==='true','Requires active fixture');
   const target={...product,name:'Baja sin observación',expiry:'2020-01-01'};

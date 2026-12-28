@@ -119,7 +119,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in supabase/tests/bootstrap_test_database.sql supabase/migrations/202610170001_erp_state.sql supabase/migrations/202611020001_erp_state_role_write_guard.sql supabase/migrations/20261201000{100,200,300,400,500,600,700,800,900}_*.sql supabase/migrations/20261201001{000,100,200,300,400,500,600}_*.sql supabase/operations/testing_inventory_loss.sql supabase/operations/testing_inventory_loss_observed_expiry.sql supabase/operations/testing_inventory_loss_optional_note.sql supabase/tests/testing_inventory_loss.sql supabase/tests/testing_inventory_loss_observed_expiry.sql supabase/tests/testing_inventory_loss_optional_note.sql; do
+          for file in supabase/tests/bootstrap_test_database.sql supabase/migrations/202610170001_erp_state.sql supabase/migrations/202611020001_erp_state_role_write_guard.sql supabase/migrations/20261201000{100,200,300,400,500,600,700,800,900}_*.sql supabase/migrations/20261201001{000,100,200,300,400,500,600}_*.sql supabase/operations/testing_inventory_loss.sql supabase/operations/testing_inventory_loss_observed_expiry.sql supabase/operations/testing_inventory_loss_optional_note.sql supabase/operations/testing_inventory_loss_upcoming_expiry.sql supabase/tests/testing_inventory_loss.sql supabase/tests/testing_inventory_loss_observed_expiry.sql supabase/tests/testing_inventory_loss_optional_note.sql supabase/tests/testing_inventory_loss_upcoming_expiry.sql; do
             docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 --single-transaction -d postgres -f - < "$file"
           done
       - name: Verify concurrent inventory losses across independent sessions
