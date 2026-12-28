@@ -446,8 +446,8 @@
 @media screen{
  #root .app .pos-checkout-compact{min-width:0;gap:8px;text-align:left}
  #root .app .pos-checkout-compact>.customer-picker,#root .app .pos-checkout-compact>.checkout-rtn-field{width:100%;margin:0;min-width:0;text-align:left}
- #root .app .pos-checkout-compact :is(.checkout-customer-name-field,.checkout-rtn-field){display:flex;flex-direction:column;align-items:stretch;gap:4px;text-align:left;font-size:12px;margin:0 0 4px}
- #root .app .pos-checkout-compact :is(.checkout-customer-name-field,.checkout-rtn-field)>input{width:100%;min-width:0;margin:0;font-weight:400}
+ #root .app .pos-checkout-compact :is(.checkout-customer-name-field,.checkout-rtn-field,.checkout-price-level-field){display:flex;flex-direction:column;align-items:stretch;gap:4px;text-align:left;font-size:12px;margin:0 0 4px}
+ #root .app .pos-checkout-compact :is(.checkout-customer-name-field,.checkout-rtn-field,.checkout-price-level-field)>:is(input,select){width:100%;min-width:0;margin:0;font-weight:400}
  #root .app .pos-sale-summary{width:100%;min-width:0;margin:0;padding:8px 0 2px;border-top:1px solid var(--farmi-ui-line);text-align:left}
  #root .app .pos-sale-summary h3{margin:0 0 7px;text-align:left;font-size:14px;font-weight:700;color:var(--farmi-ui-ink)}
  #root .app .pos-sale-summary .summary-line{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;margin:0;border:0;text-align:left;font-size:13px;min-width:0}
