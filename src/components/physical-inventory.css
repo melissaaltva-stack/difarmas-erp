@@ -16,6 +16,8 @@
  #root .app .physical-count-page .physical-entry-panel form,#root .app .physical-count-page .physical-manual,#root .app .physical-count-page .physical-confirm {display:flex;align-items:flex-end;gap:8px;margin:0;flex-wrap:wrap}
  #root .app .physical-count-page label {display:grid;gap:4px;flex:1 1 160px;min-width:0;margin:0;text-align:left!important;font-size:12px;font-weight:600;color:var(--farmi-ui-caption)}
  #root .app .physical-count-page :is(input,select) {box-sizing:border-box;width:100%;height:36px!important;min-height:36px!important;min-width:0;margin:0!important;padding:7px 10px!important;border:1px solid var(--farmi-ui-line)!important;border-radius:7px;background:var(--farmi-ui-field);color:var(--farmi-ui-ink);font:inherit;text-align:left}
+ #root .app .physical-count-page .physical-scan-resolution {display:grid;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--farmi-ui-line)}
+ #root .app .physical-count-page .physical-scan-resolution p {color:var(--farmi-ui-caption);font-size:12px;line-height:1.5}
  #root .app .physical-count-page .physical-input-icon {position:relative;min-width:0}
  #root .app .physical-count-page .physical-input-icon > svg {position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--farmi-ui-caption);pointer-events:none}
  #root .app .physical-count-page :is(.physical-controls,.physical-confirm) button {flex:none;min-height:36px!important;height:36px!important;white-space:nowrap;margin:0}

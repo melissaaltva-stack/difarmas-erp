@@ -3135,7 +3135,8 @@ test('physical inventory count has aligned inputs, filterable metrics and no sto
  const panel=page.locator('.physical-count-page');
  await expect(panel.getByRole('heading',{name:'Inventario físico inteligente',exact:true})).toBeVisible();
  const scan=panel.getByPlaceholder('Escanea o escribe el código');
- const manual=panel.getByPlaceholder('Nombre o código');
+ await expect(panel.getByRole('heading',{name:'Selección manual',exact:true})).toHaveCount(0);
+ await expect(panel.getByPlaceholder('Nombre o código')).toHaveCount(0);
  const assertIconClearance=async input=>{
   const geometry=await input.evaluate(el=>{
    const icon=el.parentElement.querySelector(':scope > svg');
@@ -3148,11 +3149,6 @@ test('physical inventory count has aligned inputs, filterable metrics and no sto
   expect(geometry.center).toBeLessThanOrEqual(1);
  };
  await assertIconClearance(scan);
- await assertIconClearance(manual);
- await manual.fill(product.name);
- await expect(panel.getByRole('combobox',{name:'Producto',exact:true}).locator('option').filter({hasText:product.name})).toHaveCount(1);
- await assertIconClearance(manual);
- await manual.clear();
  expect((await scan.boundingBox()).height).toBeGreaterThanOrEqual(36);
  await scan.fill(product.code);
  await panel.getByRole('button',{name:'Contar',exact:true}).click();
@@ -3172,8 +3168,38 @@ test('physical inventory count has aligned inputs, filterable metrics and no sto
  await page.setViewportSize({width:390,height:844});
  await expect(panel.getByRole('heading',{name:'Inventario físico inteligente',exact:true})).toBeVisible();
  await assertIconClearance(scan);
- await assertIconClearance(manual);
+ await expect(panel.getByRole('heading',{name:'Selección manual',exact:true})).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
+});
+
+test('physical inventory resolves scanned lot and ambiguous codes only when necessary',async({page})=>{
+ const lotProduct={...product,id:2,code:'LOT-002',name:'Producto con lote ficticio'};
+ const duplicate={...product,id:3,code:'DUP-003',name:'Producto duplicado A'};
+ const duplicate2={...product,id:4,code:'DUP-003',name:'Producto duplicado B'};
+ const lot={id:'physical-test-lot',productId:2,lotCode:'LOTE-FISICO',expiry:'2099-12-31',receivedAt:'2026-01-01',supplier:'CI',unitCost:10,quantityReceived:5,quantityRemaining:5,opening:true,sourceReference:'CI'};
+ const backend=await setup(page,{fixture:{...empty,products:[product,lotProduct,duplicate,duplicate2],inventoryLots:[lot],fefoProductIds:[2]}});
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();await selectInventoryPage(page);await selectInventoryPage(page,'Inventario físico');
+ const panel=page.locator('.physical-count-page'),scan=panel.getByPlaceholder('Escanea o escribe el código');
+ await expect(panel.getByRole('combobox',{name:'Producto',exact:true})).toHaveCount(0);
+ await scan.fill('NO-EXISTE');await scan.press('Enter');await expect(panel.getByRole('alert')).toContainText('Código no encontrado');
+ await scan.fill(lotProduct.code);await scan.press('Enter');
+ await expect(panel.getByRole('combobox',{name:'Producto',exact:true})).toHaveCount(0);
+ await expect(panel.getByRole('button',{name:'Agregar al conteo'})).toBeDisabled();
+ await panel.getByRole('combobox',{name:'Lote',exact:true}).selectOption(lot.id);
+ await panel.getByRole('button',{name:'Agregar al conteo'}).click();
+ const lotRow=panel.getByRole('row').filter({hasText:'LOTE-FISICO'});
+ await expect(lotRow).toContainText('Conciliar por lote FEFO');
+ await expect(lotRow.getByRole('spinbutton')).toHaveValue('1');
+ await expect(scan).toBeFocused();await expect(scan).toHaveValue('');
+ await scan.fill('DUP-003');await scan.press('Enter');
+ const choices=panel.getByRole('combobox',{name:'Producto',exact:true});
+ await expect(choices.locator('option')).toHaveCount(3);
+ await choices.selectOption({label:'Producto duplicado B · DUP-003 · Unidad base'});
+ await panel.getByRole('button',{name:'Agregar al conteo'}).click();
+ await expect(panel.getByRole('row').filter({hasText:duplicate2.name}).getByRole('spinbutton')).toHaveValue('1');
+ await expect(panel.getByRole('row').filter({hasText:duplicate.name})).toHaveCount(0);
+ await expect(choices).toHaveCount(0);await expect(scan).toBeFocused();
+ expect(backend.commits()).toBe(0);
 });
 
 test('store settings are separate from catalog and publication toggles require acknowledgement',async({page})=>{
