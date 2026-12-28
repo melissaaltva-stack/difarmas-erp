@@ -323,3 +323,67 @@
   #root .app .farmi-list-pagination .pager-controls button.pager-step span{display:none}
  }
 }
+
+/* Productos — propuesta A aprobada. Sólo el encabezado de este listado. */
+@layer farmi-design-system {
+@media screen {
+ #root .app .inventory-standalone-controls{display:contents}
+ #root .app .farmi-page .inventory-product-controls{
+  min-width:0;width:100%;box-sizing:border-box;border:1px solid var(--farmi-ui-line);
+  border-radius:var(--farmi-card-radius);background:var(--farmi-ui-paper);box-shadow:var(--farmi-ui-shadow);margin:0 0 8px;
+ }
+ #root .app .farmi-page .inventory-product-controls > :is(.farmi-inventory-search-row,.inventory-default-filters){
+  margin:0!important;box-shadow:none!important;border:0!important;border-radius:0!important;
+  background:transparent!important;max-width:100%;min-width:0;padding:9px 10px!important;
+ }
+ #root .app .farmi-page .inventory-product-controls > .farmi-inventory-search-row{
+  border-radius:var(--farmi-card-radius) var(--farmi-card-radius) 0 0!important;
+ }
+ #root .app .farmi-page .inventory-product-controls > .inventory-default-filters{
+  border-top:1px solid var(--farmi-ui-line)!important;
+  border-radius:0 0 var(--farmi-card-radius) var(--farmi-card-radius)!important;
+ }
+ #root .app .inventory-product-controls .inventory-filter-actions{
+  display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-inline-start:auto;min-width:0;max-width:100%
+ }
+ #root .app .farmi-page .inventory-product-kpis:not(:empty){margin-bottom:8px!important}
+ #root .app .farmi-page .inventory-product-kpis:empty{display:none!important}
+ #root .app .farmi-page .inventory-product-kpis > .alert-card{
+  min-height:62px!important;padding:9px 12px!important;gap:10px!important
+ }
+ #root .app .farmi-page .inventory-product-kpis > .alert-card > .inventory-kpi-icon{
+  flex:0 0 34px;width:34px;height:34px;display:grid;place-items:center;border-radius:9px;
+  background:var(--farmi-pro-head);color:var(--farmi-ui-secondary-ink)
+ }
+ #root .app .farmi-page .inventory-product-kpis > .alert-card.danger > .inventory-kpi-icon{color:var(--farmi-ui-danger-ink)}
+ #root .app .farmi-page .inventory-product-kpis .inventory-kpi-number{font-size:18px!important;font-weight:700!important;font-variant-numeric:tabular-nums}
+ #root .app .farmi-page .inventory-product-kpis .inventory-kpi-label{font-size:13px!important;color:var(--farmi-ui-ink)!important;font-weight:600!important}
+ #root .app .farmi-page .inventory-product-kpis > .alert-card strong{line-height:1.35}
+ #root .app .farmi-page .inventory-product-kpis > .alert-card > div{gap:2px}
+ #root .app .farmi-page .inventory-products-card .inventory-archived-trigger{
+  gap:6px!important;white-space:nowrap;flex:0 0 auto;max-width:100%
+ }
+ #root .app .inventory-archived-count{
+  display:inline-flex;align-items:center;justify-content:center;min-width:20px;padding:2px 5px;
+  border:1px solid var(--farmi-ui-line);border-radius:5px;background:var(--farmi-pro-head);
+  color:var(--farmi-ui-ink);font-variant-numeric:tabular-nums;font-size:11px;line-height:1.2
+ }
+ #root .app .inventory-archived-panel[hidden]{display:none!important}
+ #root .app .inventory-archived-panel{
+  min-width:0;max-width:100%;border:1px solid var(--farmi-ui-line);border-radius:var(--farmi-card-radius);
+  margin:4px 0 8px;padding:9px;background:var(--farmi-ui-paper)
+ }
+ #root .app .inventory-archived-caption h3{margin:0 0 3px;font-size:13px}
+ #root .app .inventory-archived-caption p{margin:0 0 8px;color:var(--farmi-ui-caption);font-size:12px}
+ #root .app .inventory-archived-scroll{overflow-x:auto;max-width:100%;border-radius:var(--farmi-control-radius)}
+ #root .app .inventory-archived-scroll table{min-width:540px}
+ @media(max-width:760px) {
+  #root .app .inventory-product-controls .inventory-filter-actions{margin-inline-start:0;justify-content:flex-start}
+  #root .app .farmi-page .inventory-products-card .inventory-list-heading>.list-export-actions{width:100%!important;justify-content:flex-start!important;flex-wrap:wrap!important}
+ }
+ @media(max-width:560px) {
+  #root .app .farmi-page .inventory-product-kpis:not(:empty){grid-template-columns:minmax(0,1fr)!important}
+  #root .app .inventory-product-controls .inventory-filter-actions{width:100%}
+ }
+}
+}

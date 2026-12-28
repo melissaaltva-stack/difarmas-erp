@@ -1379,7 +1379,7 @@ async function expectSharedDirectoryStyle(page,title){
  const search=list.locator('.inventory-toolbar .search:visible').first();
  await expect(search).toHaveCSS('background-color',tokens.field);
  await expect(search.locator('input')).toHaveCSS('border-top-width','0px');
- await expect(list.locator('.inventory-toolbar:visible').first()).toHaveCSS('border-radius',tokens.cardRadius);
+ await expect(list.locator(title==='Inventario'?'.inventory-product-controls:visible':'.inventory-toolbar:visible').first()).toHaveCSS('border-radius',tokens.cardRadius);
  await expect(list.locator(table+' thead th:visible').first()).toHaveCSS('background-color',tokens.table);
 }
 async function expectVisualControlContract(page,title){
@@ -3136,6 +3136,49 @@ async function assertPageControlOrder(page,selectors){
   const latter=await locators[i].elementHandle();expect(await locators[i-1].evaluate((el,next)=>Boolean(el.compareDocumentPosition(next)&Node.DOCUMENT_POSITION_FOLLOWING),latter)).toBe(true);
  }
 }
+test('inventory Products compact proposal A keeps KPIs, controls and archive access ordered',async({page},testInfo)=>{
+ const active={...product,stock:1,minStock:10,expiry:'2020-01-01',cost:99,retail:100};
+ const archived={...product,id:2,code:'ARCHIVED-A',name:'Producto archivado de prueba',stock:4,archivedAt:'2026-12-01T00:00:00Z'};
+ const backend=await setup(page,{fixture:{...empty,products:[active,archived]}});backend.release();
+ await page.setViewportSize({width:1440,height:900});await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await selectInventoryPage(page,'Productos');
+ const list=page.locator('.inventory-products-card:visible');
+ const group=page.locator('.inventory-product-controls:visible');
+ const search=page.getByPlaceholder('Buscar por código, producto, categoría...');
+ const filters=page.getByRole('group',{name:'Filtros de inventario',exact:true});
+ const kpis=page.locator('.inventory-alerts:visible');
+ await expect(group).toBeVisible();await expect(group.locator('.farmi-inventory-search-row')).toHaveCount(1);await expect(group.locator('.inventory-default-filters')).toHaveCount(1);
+ await expect(kpis.locator('.inventory-kpi-icon')).toHaveCount(3);
+ await expect(kpis.getByText('Stock bajo',{exact:true})).toBeVisible();
+ await expect(kpis.getByText('Vencidos',{exact:true})).toBeVisible();
+ const archive=list.locator('.inventory-archived-trigger');
+ await expect(archive).toHaveAccessibleName(/Ver productos eliminados/);
+ await expect(archive).toBeVisible();await expect(archive).toContainText('1');await expect(archive).toHaveAttribute('aria-expanded','false');
+ const panel=list.locator('#inventory-archived-products');
+ await expect(panel).toBeHidden();
+ await expect(page.getByRole('heading',{name:/Productos eliminados del catálogo activo/})).toHaveCount(0);
+ for(const [width,height] of [[1440,900],[1280,800],[768,900],[390,844],[320,800]]){
+  await page.setViewportSize({width,height});
+  await assertPageControlOrder(page,['.inventory-alerts','.farmi-inventory-search-row','.inventory-default-filters','.inventory-products-card']);
+  const geometry=await group.evaluate(el=>{const a=el.querySelector('.farmi-inventory-search-row').getBoundingClientRect(),b=el.querySelector('.inventory-default-filters').getBoundingClientRect(),w=el.getBoundingClientRect();return {gap:b.top-a.bottom,width:w.width,overflow:el.scrollWidth-el.clientWidth};});
+  expect(geometry.gap).toBeLessThanOrEqual(2);expect(geometry.overflow).toBeLessThanOrEqual(1);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+4);
+  const box=await archive.boundingBox(),pdf=await list.getByRole('button',{name:/Descargar PDF/}).first().boundingBox();
+  if(width>=1280){expect(box.x+box.width).toBeLessThanOrEqual(pdf.x-4);expect(Math.abs(box.y-pdf.y)).toBeLessThan(3);}
+ }
+ await page.setViewportSize({width:1440,height:900});
+ for(const notice of await page.locator('button.farmi-toast-close:visible').all())await notice.click().catch(()=>{});
+ await page.screenshot({path:testInfo.outputPath('propuesta-a-desktop.png'),fullPage:false});
+ await archive.focus();await archive.press('Enter');await expect(panel).toBeVisible();await expect(archive).toHaveAttribute('aria-expanded','true');
+ await expect(panel.getByText(archived.name,{exact:true})).toBeVisible();await expect(panel.getByText('Se conservan sus existencias e historial.')).toBeVisible();
+ await expect(panel.getByRole('button',{name:'Restaurar',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:/Ocultar productos eliminados/}).click();await expect(panel).toBeHidden();
+ await search.fill(active.code);await expect(list.locator('.inventory-products-table tbody tr')).toHaveCount(1);
+ await expect(filters.getByRole('button',{name:'Cargar desde Excel',exact:true})).toBeVisible();
+ await page.setViewportSize({width:390,height:844});await page.screenshot({path:testInfo.outputPath('propuesta-a-mobile.png'),fullPage:false});
+ expect(backend.commits()).toBe(0);
+});
+
 test('KPI search filters hierarchy in inventory pages',async({page})=>{
  await setup(page,{fixture:{...empty,products:[{...product,minStock:10,expiry:'2020-01-01'}]}});
  await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
@@ -5461,7 +5504,7 @@ test('inventory deactivation retains the colored row in the main table and exclu
  const restored=backend.patches[1].products.find(p=>p.id===product.id);
  expect(restored.archivedAt).toBeFalsy();expect(restored.archiveReason).toBeFalsy();expect(restored.stock).toBe(product.stock);
  expect(backend.patches[1].inventoryMovements??[]).toEqual([]);
- await expect(page.getByRole('button',{name:'Ver productos eliminados',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:/Ver productos eliminados/})).toBeVisible();
 });
 
 test('registered account rows align role, access and action columns without mobile overflow',async({page})=>{
