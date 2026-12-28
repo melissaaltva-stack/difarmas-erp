@@ -368,15 +368,27 @@
   border:1px solid var(--farmi-ui-line);border-radius:5px;background:var(--farmi-pro-head);
   color:var(--farmi-ui-ink);font-variant-numeric:tabular-nums;font-size:11px;line-height:1.2
  }
- #root .app .inventory-archived-panel[hidden]{display:none!important}
- #root .app .inventory-archived-panel{
-  min-width:0;max-width:100%;border:1px solid var(--farmi-ui-line);border-radius:var(--farmi-card-radius);
-  margin:4px 0 8px;padding:9px;background:var(--farmi-ui-paper)
+ #root .app dialog.inventory-archived-dialog{
+  width:min(820px,calc(100vw - 32px));max-width:calc(100vw - 16px);min-width:0;
+  background:var(--farmi-ui-paper);color:var(--farmi-ui-ink);border:1px solid var(--farmi-ui-line);
  }
- #root .app .inventory-archived-caption h3{margin:0 0 3px;font-size:13px}
- #root .app .inventory-archived-caption p{margin:0 0 8px;color:var(--farmi-ui-caption);font-size:12px}
- #root .app .inventory-archived-scroll{overflow-x:auto;max-width:100%;border-radius:var(--farmi-control-radius)}
- #root .app .inventory-archived-scroll table{min-width:540px}
+ #root .app dialog.inventory-archived-dialog::backdrop{background:var(--farmi-scrim,rgba(15,23,42,.48))}
+ #root .app .inventory-archived-dialog .inventory-archived-description{margin:0 0 12px;color:var(--farmi-ui-caption);font-size:13px}
+ #root .app .inventory-archived-dialog .inventory-archived-scroll{
+  overflow:auto;max-height:min(54dvh,480px);max-width:100%;border:1px solid var(--farmi-ui-line);border-radius:var(--farmi-control-radius);
+ }
+ #root .app .inventory-archived-dialog .inventory-archived-scroll table{width:100%;min-width:0}
+ #root .app .inventory-archived-dialog .inventory-archived-scroll thead{position:sticky;top:0;z-index:1}
+ #root .app .inventory-archived-dialog .inventory-archived-empty{padding:20px;text-align:center;color:var(--farmi-ui-caption);border:1px dashed var(--farmi-ui-line);border-radius:var(--farmi-control-radius)}
+ @media(max-width:560px){
+  #root .app .inventory-archived-dialog .inventory-archived-scroll table,
+  #root .app .inventory-archived-dialog .inventory-archived-scroll tbody{display:block!important;width:100%!important;min-width:0!important}
+  #root .app .inventory-archived-dialog .inventory-archived-scroll thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #root .app .inventory-archived-dialog .inventory-archived-scroll tr{display:grid!important;gap:4px;padding:10px;border-bottom:1px solid var(--farmi-ui-line)}
+  #root .app .inventory-archived-dialog .inventory-archived-scroll td{display:flex!important;justify-content:space-between;align-items:center;gap:8px;white-space:normal!important;min-width:0;overflow-wrap:anywhere;border:0!important;padding:3px!important}
+  #root .app .inventory-archived-dialog .inventory-archived-scroll td::before{content:attr(data-label);font-size:12px;font-weight:600;color:var(--farmi-ui-caption)}
+  #root .app .inventory-archived-dialog .inventory-archived-scroll td:first-child{font-weight:600}
+ }
  @media(max-width:760px) {
   #root .app .inventory-product-controls .inventory-filter-actions{margin-inline-start:0;justify-content:flex-start}
   #root .app .farmi-page .inventory-products-card .inventory-list-heading>.list-export-actions{width:100%!important;justify-content:flex-end!important;flex-wrap:wrap!important}

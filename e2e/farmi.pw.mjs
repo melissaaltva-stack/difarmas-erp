@@ -3160,8 +3160,8 @@ test('inventory Products compact proposal A keeps KPIs, controls and archive acc
  await expect(kpis.getByText('Vencidos',{exact:true})).toBeVisible();
  const archive=list.locator('.inventory-archived-trigger');
  await expect(archive).toHaveAccessibleName(/Ver productos eliminados/);
- await expect(archive).toBeVisible();await expect(archive).toContainText('1');await expect(archive).toHaveAttribute('aria-expanded','false');
- const panel=list.locator('#inventory-archived-products');
+ await expect(archive).toBeVisible();await expect(archive).toContainText('1');
+ const panel=page.getByRole('dialog',{name:'Productos eliminados'});
  await expect(panel).toBeHidden();
  await expect(page.getByRole('heading',{name:/Productos eliminados del catálogo activo/})).toHaveCount(0);
  for(const [width,height] of [[1440,900],[1280,800],[768,900],[390,844],[320,800]]){
@@ -3176,14 +3176,51 @@ test('inventory Products compact proposal A keeps KPIs, controls and archive acc
  await page.setViewportSize({width:1440,height:900});
  for(const notice of await page.locator('button.farmi-toast-close:visible').all())await notice.click().catch(()=>{});
  await page.screenshot({path:testInfo.outputPath('propuesta-a-desktop.png'),fullPage:false});
- await archive.focus();await archive.press('Enter');await expect(panel).toBeVisible();await expect(archive).toHaveAttribute('aria-expanded','true');
+ await archive.focus();await archive.press('Enter');await expect(panel).toBeVisible();
+ await expect(archive).toHaveAttribute('aria-haspopup','dialog');
+ await expect(list.locator('#inventory-archived-products')).toHaveCount(0);
+ expect(await panel.evaluate(el=>el.matches(':modal'))).toBe(true);
  await expect(panel.getByText(archived.name,{exact:true})).toBeVisible();await expect(panel.getByText('Se conservan sus existencias e historial.')).toBeVisible();
  await expect(panel.getByRole('button',{name:'Restaurar',exact:true})).toBeVisible();
- await page.getByRole('button',{name:/Ocultar productos eliminados/}).click();await expect(panel).toBeHidden();
+ await page.keyboard.press('Escape');await expect(panel).toBeHidden();await expect(archive).toBeFocused();
  await search.fill(active.code);await expect(list.locator('.inventory-products-table tbody tr')).toHaveCount(1);
  await expect(filters.getByRole('button',{name:'Cargar desde Excel',exact:true})).toBeVisible();
  await page.setViewportSize({width:390,height:844});await page.screenshot({path:testInfo.outputPath('propuesta-a-mobile.png'),fullPage:false});
  expect(backend.commits()).toBe(0);
+});
+
+test('inventory eliminated products open a separate accessible window and restore only after confirmation',async({page},testInfo)=>{
+ const archived={...product,id:2,code:'DELETED-MODAL',name:'Eliminado de prueba',stock:4,archivedAt:'2026-12-01T00:00:00Z'};
+ const backend=await setup(page,{fixture:{...empty,products:[product,archived]},persistFixture:true});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await selectInventoryPage(page,'Productos');
+ const trigger=page.getByRole('button',{name:/Ver productos eliminados/});
+ const search=page.getByPlaceholder('Buscar por código, producto, categoría...');
+ await search.fill(product.code);
+ await trigger.click();
+ const modal=page.getByRole('dialog',{name:'Productos eliminados'});
+ await expect(modal).toBeVisible();await expect(modal.getByText(archived.name,{exact:true})).toBeVisible();
+ const close=modal.getByRole('button',{name:'Cerrar productos eliminados'});
+ await expect(close).toBeFocused();
+ for(const [width,height] of [[1440,900],[390,844],[320,800]]){
+  await page.setViewportSize({width,height});
+  const box=await modal.boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(width+1);
+  expect(box.y).toBeGreaterThanOrEqual(0);expect(box.y+box.height).toBeLessThanOrEqual(height+1);
+ }
+ await page.screenshot({path:testInfo.outputPath('eliminados-mobile.png')});
+ for(let i=0;i<3;i++){await page.keyboard.press('Tab');expect(await page.evaluate(()=>document.querySelector('dialog[open]')?.contains(document.activeElement)||document.activeElement===document.body)).toBe(true);}
+ const restore=modal.getByRole('button',{name:'Restaurar',exact:true});
+ page.once('dialog',d=>d.dismiss());await restore.click();expect(backend.commits()).toBe(0);
+ await close.click();await expect(modal).toBeHidden();await expect(trigger).toBeFocused();await expect(search).toHaveValue(product.code);
+ await page.setViewportSize({width:1440,height:900});await trigger.click();
+ page.once('dialog',d=>d.accept());await restore.click();await expect.poll(backend.commits).toBe(1);
+ await expect(modal).toBeVisible();await expect(modal.getByText('No hay productos eliminados.')).toBeVisible();
+ expect(backend.patches[0].products.find(p=>p.id===archived.id)).toMatchObject({stock:4,cost:archived.cost});
+ expect(backend.patches[0].products.find(p=>p.id===archived.id).archivedAt).toBeFalsy();
+ expect(backend.patches[0].inventoryMovements??[]).toEqual([]);
+ await close.click();await expect(trigger).toBeFocused();await expect(trigger).toContainText('0');
+ await expect(search).toHaveValue(product.code);
 });
 
 test('KPI search filters hierarchy in inventory pages',async({page})=>{
