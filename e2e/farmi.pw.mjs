@@ -3126,6 +3126,55 @@ test('compact wholesale controls save only changed quantities and withdraw after
  expect(writes[1]).toEqual({p_product_id:String(product.id),p_min_qty:null});
 });
 
+async function assertPageControlOrder(page,selectors){
+ const locators=selectors.map(s=>page.locator(s).filter({visible:true}).first());
+ for(const locator of locators)await expect(locator).toBeVisible();
+ for(let i=1;i<locators.length;i++){
+  const previous=await locators[i-1].boundingBox(),next=await locators[i].boundingBox();
+  expect(next.y,selectors.join(' > ')).toBeGreaterThanOrEqual(previous.y+previous.height-1);
+  const latter=await locators[i].elementHandle();expect(await locators[i-1].evaluate((el,next)=>Boolean(el.compareDocumentPosition(next)&Node.DOCUMENT_POSITION_FOLLOWING),latter)).toBe(true);
+ }
+}
+test('KPI search filters hierarchy in inventory pages',async({page})=>{
+ await setup(page,{fixture:{...empty,products:[{...product,minStock:10,expiry:'2020-01-01'}]}});
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ const pages=[
+  ['Productos',['.inventory-page .inventory-alerts','.farmi-inventory-search-row','.inventory-default-filters']],
+  ['Control de vencimientos',['.expiry-summary','.inventory-tab-panel .inventory-toolbar','.expiry-filter-row']],
+  ['Inventario físico',['.physical-metrics','.physical-controls']],
+  ...(process.env.VITE_FARMI_INVENTORY_LOSSES==='true'?[['Pérdidas y bajas',['.losses-metrics','.losses-search-row','.losses-filters']]]:[])
+ ];
+ for(const [width,height] of [[1440,900],[390,844]]){await page.setViewportSize({width,height});for(const [name,selectors] of pages){await selectInventoryPage(page,name);await assertPageControlOrder(page,selectors);}}
+});
+test('KPI search filters hierarchy in customer and purchase directories',async({page})=>{
+ await setup(page);await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ const pages=[
+  ['Clientes','Registros de clientes','Clientes',['.customers-page .directory-metrics','.customers-page .directory-search-toolbar','.customers-page [aria-label="Filtros de clientes"]']],
+  ['Compras','Registros de proveedores','Proveedores',['.suppliers-page .directory-metrics','.suppliers-page .directory-search-toolbar','.suppliers-page [aria-label="Filtros de proveedores"]']],
+  ['Compras','Lista de compras','Lista de compras',['#purchases-panel .farmi-filter-search-row','#purchases-panel [aria-label="Filtros de compras"]']],
+  ['Finanzas','Compras recibidas','Compras recibidas',['.grid.metrics[aria-label="Indicadores de compras filtradas"]','.farmi-filter-search-row:has(input[aria-label="Buscar compras recibidas"])','[aria-label="Filtros de compras recibidas"]']]
+ ];
+ for(const [parent,child,title,selectors] of pages){await visualNavigate(page,parent,child,title,false);await assertPageControlOrder(page,selectors);}
+});
+test('KPI search filters hierarchy in reports and procurement history',async({page})=>{
+ const backend=await setup(page);backend.release();await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ await visualNavigate(page,'Reportes e impresión',null,'Reportes e impresión',false);
+ const toolbar=page.locator('.report-compact-toolbar:visible');
+ await toolbar.getByLabel('Tipo de reporte').selectOption('resumen');
+ await assertPageControlOrder(page,['.farmi-screen-report-kpis','.report-compact-fields .farmi-report-search-field','.report-compact-fields>label']);
+ await expect(page.locator('.report-print .farmi-print-report-kpis')).toBeHidden();
+ await page.emulateMedia({media:'print'});
+ await expect(page.locator('.report-print .farmi-print-report-kpis')).toHaveCSS('display','block');
+ await expect(page.locator('.farmi-screen-report-kpis')).toBeHidden();
+ await page.emulateMedia({media:'screen'});
+ await visualNavigate(page,'Compras','Lista de compras','Lista de compras',false);
+ await page.getByRole('button',{name:'Historial de órdenes',exact:true}).click();
+ const history=page.getByRole('dialog',{name:'Historial de órdenes de compra',exact:true});await expect(history).toBeVisible();
+ await assertPageControlOrder(page,['.procurement-shortcuts','.procurement-content .farmi-filter-search-row','.procurement-toolbar']);
+ await page.setViewportSize({width:390,height:844});
+ await assertPageControlOrder(page,['.procurement-shortcuts','.procurement-content .farmi-filter-search-row','.procurement-toolbar']);
+ expect(backend.commits()).toBe(0);
+});
 test('physical inventory count has aligned inputs, filterable metrics and no stock write before confirmation',async({page})=>{
  const backend=await setup(page);
  await page.goto('/');

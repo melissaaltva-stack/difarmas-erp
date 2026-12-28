@@ -1216,3 +1216,17 @@
   #root .app .customers-page.directory-page>.directory-table table.farmi-table[data-farmi-list="true"]>thead>tr>th .farmi-column-trigger{flex:0 0 auto!important;}
  }
 }
+
+/* Ordered list controls: summaries come before search; filters use a lower
+   row. The DOM follows the same order so keyboard tabbing matches the screen. */
+@media screen {
+ #root .app .farmi-ordered-controls {flex-wrap:wrap!important}
+ #root .app .farmi-ordered-controls > .farmi-page-search-first {flex:1 0 100%!important;grid-column:1 / -1!important;width:100%!important;min-width:0;max-width:100%}
+ #root .app .farmi-print-report-kpis {display:none!important}
+ #root .app .farmi-screen-report-kpis {min-width:0}
+}
+@media screen {
+ #root .app .farmi-page-search-pair {display:flex;flex-wrap:wrap;gap:8px;grid-column:1 / -1;flex:1 0 100%;min-width:0;width:100%}
+ #root .app .farmi-page-search-pair>label {display:grid;gap:4px;flex:1 1 180px;min-width:0}
+ #root .app .farmi-page-search-pair>label>input {width:100%;min-width:0}
+}

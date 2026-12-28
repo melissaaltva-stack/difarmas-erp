@@ -71,12 +71,13 @@ function ProfitabilityComparison({comparison,today,span,onMonth,onSpan}:{compari
  ];
  const warningCount=(period:typeof current)=>period.missingDetail+period.orphanAdjustments+period.taxWarnings;
  return <>
-  <div className="farmi-filter-toolbar intelligence360-toolbar">
+  <div className="grid metrics farmi-shared-metrics intelligence360-summary-metrics">{cards.map(card=><article className="card metric" key={card.title}><span className="farmi-metric-label">{card.title}</span><strong>{card.value}</strong><small>Anterior: {card.prior}{change(card.delta)}</small></article>)}</div>
+    <div className="farmi-filter-toolbar intelligence360-toolbar">
    <label>Mes de análisis <FarmiInput type="month" aria-label="Mes de análisis" value={current.month} min="1900-01" max={today.slice(0,7)} onChange={e=>{if(e.target.value)onMonth(e.target.value)}}/></label>
    <label>Horizonte de meses <FarmiSelect aria-label="Horizonte de meses" value={span} onChange={e=>onSpan(Number(e.target.value) as ProfitabilitySpan)}>{[3,6,12].map(n=><option key={n} value={n}>{n} meses</option>)}</FarmiSelect></label>
   </div>
   <p className="muted">Período: {label(current)} · Comparación anterior: {label(previous)}. Si el mes está en curso, se compara con el mismo día del mes anterior (o su último día cuando es más corto).</p>
-  <div className="grid metrics farmi-shared-metrics intelligence360-summary-metrics">{cards.map(card=><article className="card metric" key={card.title}><span className="farmi-metric-label">{card.title}</span><strong>{card.value}</strong><small>Anterior: {card.prior}{change(card.delta)}</small></article>)}</div>
+
   <div className="card-title"><h4>Evolución mensual ({span} meses)</h4></div>
   <div className="table-wrap"><FarmiTable><thead><tr>{['Mes','Ventas netas','Costo de ventas','Utilidad bruta','Margen bruto'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{timeline.map(period=><tr key={period.month}><td>{period.month}{period.month===today.slice(0,7)&&period.to.slice(8,10)!==String(new Date(Date.UTC(Number(period.month.slice(0,4)),Number(period.month.slice(5,7)),0)).getUTCDate()).padStart(2,'0')?' (parcial)':''}</td><td>{fmt(period.summary?.revenue)}</td><td>{period.summary?money(period.summary.cost):'—'}</td><td>{period.summary?money(period.summary.profit):'—'}</td><td>{pct(period.summary?.margin??null)}</td></tr>)}</tbody></FarmiTable></div>
   <p className="muted">Ventas disponibles de esta cuenta; no consolidado. Los meses sin registros no confirman que no hubo actividad. La evolución muestra meses completos salvo el mes en curso. Utilidad bruta antes de gastos operativos.</p>

@@ -131,17 +131,17 @@ export function PurchaseOrders({historyOnly=false,onEditorStateChange,initialRec
  };
  const openFromHistory=(record:PurchaseLogisticsRecord)=>{if(busy)return;if((dirty||batch)&&!window.confirm('¿Descartar cambios sin guardar?'))return;open(record);};
  const historyContent=()=> <>
-  <FarmiFilterBar label="Filtros de órdenes de compra" className="procurement-toolbar">
-   
+  <div className="grid metrics farmi-shared-metrics procurement-shortcuts" role="group" aria-label="Estados de órdenes de compra">
+   {stateShortcuts.map(({label,icon:Icon})=><button type="button" className="card metric procurement-status-filter" key={label} onClick={()=>{setStatus(status===label?'':label);pagination.setPage(1);}} aria-pressed={status===label}><span className="farmi-metric-label"><Icon size={18} aria-hidden="true"/>{label}</span><strong>{records.filter(r=>stateLabel(r)===label).length}</strong></button>)}
+  </div>
+    <div className="card farmi-filter-search-row"><OperationalSearch className="search" label="Buscar órdenes de compra" clearLabel="Limpiar buscar órdenes de compra" placeholder="Buscar orden, producto o proveedor..." value={filter} onChange={value=>{setFilter(value);pagination.setPage(1);}}/></div>
+    <FarmiFilterBar label="Filtros de órdenes de compra" className="procurement-toolbar">
+
    <FarmiFilterField label="Estado" icon="status"><FarmiSelect aria-label="Filtrar órdenes por estado" value={status} onChange={e=>{setStatus(e.target.value);pagination.setPage(1);}}><option value="">Todos los estados</option>{['Por cotizar','Cotización convertida','Solicitada','Confirmada','En tránsito','Incidencia','Recepción parcial','Recibida','Cancelada'].map(s=><option key={s}>{s}</option>)}</FarmiSelect></FarmiFilterField>
    <FarmiButton variant="secondary" type="button" className="secondary procurement-clear" disabled={!filter&&!status} onClick={()=>{setFilter('');setStatus('');pagination.setPage(1);}}>Limpiar filtros</FarmiButton>
    <span className="count">{pagination.total} {pagination.total===1?'registro':'registros'}</span>
    {!historyOnly&&<FarmiButton variant="primary" className="primary" type="button" disabled={!ready} onClick={startNew}><Plus size={17}/> Nueva solicitud</FarmiButton>}
   </FarmiFilterBar>
-  <div className="card farmi-filter-search-row"><OperationalSearch className="search" label="Buscar órdenes de compra" clearLabel="Limpiar buscar órdenes de compra" placeholder="Buscar orden, producto o proveedor..." value={filter} onChange={value=>{setFilter(value);pagination.setPage(1);}}/></div>
-  <div className="grid metrics farmi-shared-metrics procurement-shortcuts" role="group" aria-label="Estados de órdenes de compra">
-   {stateShortcuts.map(({label,icon:Icon})=><button type="button" className="card metric procurement-status-filter" key={label} onClick={()=>{setStatus(status===label?'':label);pagination.setPage(1);}} aria-pressed={status===label}><span className="farmi-metric-label"><Icon size={18} aria-hidden="true"/>{label}</span><strong>{records.filter(r=>stateLabel(r)===label).length}</strong></button>)}
-  </div>
   {notice&&<p className="helper procurement-message" role="status">{notice}</p>}
   <ListPagination {...pagination} position="top"/><section className="card table-wrap procurement-list-table" aria-label="Registros de órdenes de compra">
    <FarmiTable><colgroup><col className="procurement-col-reference"/><col/><col className="procurement-col-date"/><col className="procurement-col-state"/><col className="procurement-col-quantity"/><col className="procurement-col-total"/><col className="procurement-col-actions"/></colgroup><thead><tr><th>Referencia</th><th>Proveedor</th><th>Fecha</th><th>Estado</th><th className="procurement-numeric">Productos</th><th className="procurement-numeric">Total</th><th className="procurement-action-cell">Acciones</th></tr></thead><tbody>

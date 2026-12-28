@@ -50,8 +50,8 @@ export const PurchaseRequestedProducts=memo(function PurchaseRequestedProducts({
   </div>
   <div className="purchase-requested-content">
    {!ready?<p role="status">Datos pendientes de sincronización o sin acceso.</p>:<>
-    <div className="purchase-requested-filters">
-     <div className="search"><Search size={16}/><FarmiInput aria-label="Buscar productos solicitados" placeholder="Buscar producto, presentación o nota..." value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/></div>
+    <div className="purchase-requested-filters farmi-ordered-controls">
+     <div className="search farmi-page-search-first"><Search size={16}/><FarmiInput aria-label="Buscar productos solicitados" placeholder="Buscar producto, presentación o nota..." value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/></div>
      <FarmiSelect aria-label="Estado de solicitud" value={status} onChange={e=>{setStatus(e.target.value as typeof status);setPage(1);}}><option value="all">Todos los estados</option><option value="Pendiente">Pendientes</option><option value="Comprado">Comprados</option><option value="Descartado">Descartados</option></FarmiSelect>
     </div>
     {pages>1&&<ListPagination position="top" page={currentPage} pages={Math.max(1,Math.ceil(filtered.length/pageSize))} total={filtered.length} pageSize={pageSize} setPage={setPage} showEmpty/>}<div className="purchase-requested-table-wrap"><FarmiTable className="purchase-record-table"><thead><tr>{onAddRequests&&<th className="purchase-requested-select"><FarmiInput type="checkbox" aria-label="Seleccionar pendientes de esta página" checked={allVisible} disabled={disabled||!visibleEligible.length} onChange={togglePage}/></th>}<th>Fecha</th><th>Producto</th><th>Presentación</th><th>Cantidad</th><th>Observaciones</th><th>Estado</th><th>Acción</th></tr></thead><tbody>
