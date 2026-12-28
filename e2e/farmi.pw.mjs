@@ -8138,3 +8138,21 @@ test('Farmi startup mobile reduced motion and initial read failure recover',asyn
  await expect(startup).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Reconectar'})).toBeVisible();
 });
+
+for(const width of [1440,1066,390]){
+ test('POS expiry ribbon separates requested-product action '+width,async({page})=>{
+  const soon=new Date(Date.now()+30*86400000).toISOString().slice(0,10);
+  const backend=await setup(page,{fixture:{...empty,products:[{...product,expiry:soon}]}});backend.release();
+  await page.setViewportSize({width,height:900});await openPos(page);
+  await expect(page.locator('.app')).toHaveAttribute('data-show-descriptions','false');
+  await expect(page.locator('.scan-help')).toBeHidden();
+  const ribbon=page.getByRole('region',{name:'Próximos vencimientos'}),button=page.getByRole('button',{name:'Registrar producto solicitado',exact:true}),cart=page.locator('.cart-card');
+  await expect(ribbon).toBeVisible();await expect(button).toBeVisible();await expect(cart).toBeVisible();
+  const r=await ribbon.boundingBox(),b=await button.boundingBox(),c=await cart.boundingBox();
+  expect(b.y-(r.y+r.height)).toBeGreaterThanOrEqual(7.9);
+  expect(c.y-(b.y+b.height)).toBeGreaterThanOrEqual(7.9);
+  if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.locator('.pos-grid>section').first().screenshot({path:test.info().outputPath('pos-expiry-spacing-'+width+'.png'),animations:'disabled'});
+  await button.click();await expect(page.getByRole('dialog',{name:'Registrar producto solicitado'})).toBeVisible();
+  expect(backend.commits()).toBe(0);
+ });
+}

@@ -1418,3 +1418,9 @@ Se corrigieron controles de registro equivalentes de 24/25/30/34 px; misma geome
 ### 27 dic 16:23 HN — inicio y pantalla de carga (Testing)
 - Melissa pidió mejorar pantalla de carga al iniciar Farmi. Primera pintura HTML, comprobación sesión y primera lectura segura ahora comparten wordmark original (verde oscuro/ blanco en modo noche, punto menta), tarjeta minimalista y pista indeterminada, texto real de cada fase, responsive y reduced motion estático; no porcentaje ni tiempo artificial. Tema guardado efectivo del dispositivo para primera pintura, tema por usuario en lectura. Sin cambio de logotipo/login ni permisos. Sin mostrar módulos vacíos en primera carga; al error se conserva estado y Reconectar original; lecturas posteriores no desmontan workspace. CSS sin dependencia externa, animación de módulos preservada. Sin DB cambios; candidato privado de sucursales no integrado.
 - Build y check:design, 789 unitarias, Chromium 7 casos locales dirigidos (arranque HTML→sesión→lectura, desktop oscuro/móvil claro/reduced motion y error, tres paletas, logotipo y cambio usuario seguro). Capturas locales inspeccionadas. Publicación exclusiva de rama Testing, no producción.
+
+### 28 dic — margen POS entre banda de vencimientos y solicitud
+
+- Solicitud visual de Melissa: la banda y "Registrar producto solicitado" estaban pegados al ocultar las descripciones. Regresión Chromium 1440 reprodujo separación 0 px.
+- Se reemplaza el estilo inline del contenedor por la clase específica, con 8 px arriba y 10 px abajo, preservando alineación derecha, botón y texto opcional. No se modifica la banda, el foco, el formulario, el inventario ni la base de datos.
+- Verificado en Chromium 1440/1066/390 con descripciones ocultas: separación mínima 8 px con banda y carrito, botón abre diálogo sin escrituras. Dos pruebas existentes de banda/Enter aprobadas; total 5 navegador local, 789 unitarias, check:design y build. CI remota pendiente. Exclusivamente Testing.
