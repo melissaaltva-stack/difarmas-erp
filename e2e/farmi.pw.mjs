@@ -1502,7 +1502,8 @@ for(const mode of [{name:'desktop-light',width:1440,height:900,dark:false},{name
      const root=document.querySelector('.farmi-page');
      const probe=document.createElement('span');probe.style.height='var(--farmi-page-control-height)';root.append(probe);
      const expected=parseFloat(getComputedStyle(probe).height);probe.remove();
-     const wrapper=el.nextElementSibling.querySelector('.purchase-list-filter-search,.search');
+     const wrapper=el.previousElementSibling?.querySelector('.purchase-list-filter-search,.search');
+     if(!wrapper)throw new Error('El buscador debe preceder a los filtros');
      const rect=wrapper.getBoundingClientRect(),input=wrapper.querySelector('input').getBoundingClientRect();
      const controls=[...el.querySelectorAll('select,button.secondary')].filter(n=>n.getClientRects().length).map(n=>({height:n.getBoundingClientRect().height,radius:getComputedStyle(n).borderTopLeftRadius}));
      return {expected,search:rect.height,inputInside:input.top>=rect.top-1&&input.bottom<=rect.bottom+1&&input.left>=rect.left-1&&input.right<=rect.right+1,controls};
