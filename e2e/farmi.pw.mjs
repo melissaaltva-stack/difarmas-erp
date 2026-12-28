@@ -3696,6 +3696,41 @@ test('POS invoice history requests bounded pages and filters from the server',as
  expect(backend.historyReads.map(x=>x.p_page)).toContain(3);expect(backend.commits()).toBe(0);
 });
 
+test('inventory movement history compact proposal A shows accurate indicators and ordered controls',async({page},testInfo)=>{
+ const movements=[
+  {...{id:1,productId:1,productName:'Compra de prueba',type:'Compra',quantity:12,stockBefore:8,stockAfter:20,unitCost:10,date:'2026-12-28T15:00:00Z'}},
+  {id:2,productId:1,productName:'Venta de prueba',type:'Venta',quantity:2,stockBefore:18,stockAfter:16,unitCost:10,date:'2026-12-28T16:00:00Z'},
+  {id:3,productId:1,productName:'Ajuste de prueba',type:'Ajuste',quantity:1,stockBefore:7,stockAfter:6,unitCost:10,date:'2026-12-28T17:00:00Z'}
+ ];
+ const backend=await setup(page,{fixture:{...empty,inventoryMovements:movements}});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await selectInventoryPage(page,'Historial de movimientos');
+ const history=page.getByRole('region',{name:'Historial de movimientos',exact:true});
+ const indicators=history.getByRole('group',{name:'Indicadores de movimientos'});
+ await expect(indicators).toBeVisible();
+ const value=name=>indicators.getByTestId('movement-kpi-'+name);
+ await expect(value('total')).toHaveText('3');await expect(value('entries')).toHaveText('12');await expect(value('exits')).toHaveText('3');
+ await expect(history.locator('tbody tr')).toHaveCount(3);
+ for(const [width,height] of [[1440,900],[768,900],[390,844],[320,800]]){
+  await page.setViewportSize({width,height});
+  await assertPageControlOrder(page,['.inventory-movement-kpis','.inventory-movement-search-row','.inventory-movement-filters','.inventory-movement-list']);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+4);
+  const exp=history.getByRole('button',{name:'Descargar PDF',exact:false}).first();
+  await expect(exp).toBeVisible();
+  if(width===1440){const date=await history.getByLabel('Desde',{exact:true}).boundingBox(),pdf=await exp.boundingBox();expect(Math.abs(date.y+date.height-pdf.y-pdf.height)).toBeLessThan(5);expect(pdf.x).toBeGreaterThan(date.x+date.width+10);}
+  if(width===390){const all=await history.getByRole('button',{name:'Todo el historial',exact:true}).boundingBox(),month=await history.getByRole('button',{name:'Este mes',exact:true}).boundingBox();expect(Math.abs(all.y-month.y)).toBeLessThan(3);expect(month.x).toBeGreaterThan(all.x+all.width);}
+  if(width===1440||width===390)await page.screenshot({path:testInfo.outputPath('movimientos-A-'+width+'.png')});
+ }
+ const search=history.getByRole('textbox',{name:'Buscar movimientos',exact:true});await search.fill('Venta de prueba');
+ await expect(value('total')).toHaveText('1');await expect(value('entries')).toHaveText('0');await expect(value('exits')).toHaveText('2');
+ await expect(history.locator('tbody tr')).toHaveCount(1);await expect(history.locator('tbody tr')).toContainText('Venta');
+ await history.getByLabel('Desde',{exact:true}).fill('2027-01-01');await expect(value('total')).toHaveText('0');
+ await expect(value('entries')).toHaveText('0');await expect(value('exits')).toHaveText('0');
+ await expect(history.locator('tbody tr')).toContainText('No hay movimientos');
+ await history.getByRole('button',{name:'Todo el historial',exact:true}).click();await expect(search).toHaveValue('Venta de prueba');await expect(value('total')).toHaveText('1');
+ expect(backend.commits()).toBe(0);
+});
+
 test('movement history fetches all pages for Excel independently of the visible page',async({page})=>{
  const movements=Array.from({length:61},(_,i)=>({id:i+1,date:new Date(Date.UTC(2026,0,1,12,0,i)).toISOString(),productId:1,productName:'Movimiento prueba '+String(i+1).padStart(3,'0'),type:'Compra',quantity:1,stockBefore:i,stockAfter:i+1,unitCost:10,referenceId:'REF-'+i}));
  const backend=await setup(page,{fixture:{...empty,inventoryMovements:movements}});backend.release();
@@ -3704,6 +3739,10 @@ test('movement history fetches all pages for Excel independently of the visible 
  await selectInventoryPage(page,'Historial de movimientos');
  const history=page.getByRole('region',{name:'Historial de movimientos',exact:true});
  for(const position of ['superior','inferior'])await expect(history.getByRole('navigation',{name:'Paginación '+position,exact:true}).getByText('Mostrando 1–25 de 61',{exact:true})).toBeVisible();
+ await expect(history.getByTestId('movement-kpi-total')).toHaveText('61');
+ await expect(history.getByTestId('movement-kpi-entries')).toHaveText('25');
+ await expect(history.getByText('Unidades incorporadas en esta página',{exact:true})).toBeVisible();
+ expect(backend.historyReads.filter(r=>r.p_scope==='inventoryMovements').map(r=>r.p_page)).not.toContain(3);
  await history.getByRole('navigation',{name:'Paginación inferior',exact:true}).getByRole('button',{name:'Siguiente',exact:true}).click();
  for(const position of ['superior','inferior'])await expect(history.getByRole('navigation',{name:'Paginación '+position,exact:true}).getByText('Mostrando 26–50 de 61',{exact:true})).toBeVisible();
  const downloadPromise=page.waitForEvent('download');

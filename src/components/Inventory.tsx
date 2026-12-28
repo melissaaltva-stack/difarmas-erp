@@ -3,6 +3,7 @@ import {FarmiButton} from './FarmiButton';
 import {OperationalSearch} from './OperationalSearch';
 import {planProductLots,type ProductLotEntry,type ProductLotDraft} from '../services/productLotEntry';
 import './product-lot-editor.css';
+import {summarizeMovementDeltas} from '../services/inventoryMovementSummary';
 import {inventorySearchText,rankInventorySearch} from '../services/inventorySearchText';
 import {publishFloatingFeedback} from '../services/floatingAlerts';
 import {usePersonalPreferences} from './PersonalPreferences';
@@ -29,7 +30,7 @@ import { PhysicalInventory } from './PhysicalInventory';
 import { InventoryLosses } from './InventoryLosses';
 import type {InventoryLossInput} from '../services/inventoryLoss';
 import type {PhysicalCountLine} from '../services/physicalInventory';
-import { Search, Plus, Pencil, History, X, AlertTriangle, Printer, Archive, Barcode, Image as ImageIcon, CalendarClock, ChevronDown, Trash2, Package, Pill, DollarSign, Info, FileSpreadsheet, Ban, CheckCircle2, Save } from 'lucide-react';
+import { Search, Plus, Pencil, History, X, AlertTriangle, Printer, Archive, Barcode, Image as ImageIcon, CalendarClock, ChevronDown, Trash2, Package, Pill, DollarSign, Info, FileSpreadsheet, Ban, CheckCircle2, Save, ArrowDownToLine, ArrowUpFromLine } from 'lucide-react';
 import type { InventoryLot, InventoryMovement, LotKardexMovement, Product, Supplier, InventoryTransfer, BranchConfig, WarehouseConfig, ErpSettings, ProductCatalogs } from '../domain/types';
 const InventoryTransfers=lazy(()=>import('./InventoryTransfers').then(m=>({default:m.InventoryTransfers})));
 const InventoryLotsKardex=lazy(()=>import('./InventoryLotsKardex').then(m=>({default:m.InventoryLotsKardex})));
@@ -227,6 +228,18 @@ export function Inventory({section,requestedRecord,onRecordOpened,onAssignPhysic
   const movementHistory=useOperationalHistory('inventoryMovements',countUserId,remoteHistory&&activeInventoryTab==='movements',{from:movementFrom,to:movementTo,search:movementSearch},movementPage,localMovementRows);
   const movementPageCount=movementHistory.pages,currentMovementPage=movementHistory.page;
   const visibleMovements=movementHistory.rows.map(movement=>({movement,code:movementProductsById.get(movement.productId)?.code}));
+  // The remote history is intentionally bounded to one page, so quantities
+  // explicitly describe the visible page whenever the complete result is not
+  // present. Never fetch/defer every history record merely to draw a KPI.
+  const movementReady=!movementHistory.loading&&!movementHistory.error;
+  const movementDeltas=movementReady?summarizeMovementDeltas(movementHistory.rows):null;
+  const movementQuantityScope=movementHistory.total>movementHistory.rows.length?' en esta página':'';
+  const movementCount=movementReady?String(movementHistory.total):'—';
+  const movementQuantity=(value:number|undefined)=>value===undefined?'—':value.toLocaleString('es-HN',{maximumFractionDigits:6});
+  const movementToday=localDateKey();
+  const allMovementDates=!movementFrom&&!movementTo;
+  const thisMonthMovements=movementFrom===movementToday.slice(0,8)+'01'&&movementTo===movementToday;
+
   const productActions=<><FarmiButton variant="secondary" className="secondary" onClick={()=>setLabelsOpen(true)} disabled={selected.length===0}><Printer size={17}/> Imprimir etiquetas ({selected.length})</FarmiButton><FarmiButton variant="primary" className="primary" onClick={onNew}><Plus size={17}/> Nuevo producto</FarmiButton></>;
   return <div className="content inventory-page">
     {activeInventoryTab==='losses'&&import.meta.env.VITE_FARMI_INVENTORY_LOSSES==='true'&&<InventoryLosses products={allProducts} lots={lots} fefoIds={fefoProductIds} movements={movements} reservedIds={reservedProductIds} transferIds={transfers.filter(t=>t.status==='En tránsito').map(t=>t.productId)} canRegister={canApplyCount&&Boolean(onRegisterLoss)} onRegister={onRegisterLoss}/>}
@@ -296,14 +309,24 @@ export function Inventory({section,requestedRecord,onRecordOpened,onAssignPhysic
       <ListPagination page={expiryPage} pages={expiryPageCount} total={filteredExpiryProducts.length} pageSize={expiryPageSize} setPage={setExpiryPage} position="top" className="inventory-movement-pagination"/><div className="table-scroll expiry-products-table"><FarmiTable columnFilters={expiryColumns.headers}><thead><tr><th>Producto</th><th>Stock disponible</th><th>Vencimiento</th><th>Costo</th><th>Estado</th></tr></thead><tbody>{pagedExpiryProducts.map(p=><tr key={p.id}><td><strong>{productDisplayName(p)}</strong><small>{p.code||'Sin código'} · {p.presentation}</small></td><td>{p.stock}</td><td>{usesLotExpiry(p)?(productLotsForExpiry(p).length?productLotsForExpiry(p).map(lot=>new Date(lot.expiry+'T00:00:00').toLocaleDateString('es-HN')).join(', '):'Sin lotes activos'):(p.expiry?new Date(p.expiry+'T00:00:00').toLocaleDateString('es-HN'):'Sin fecha')}</td><td>{money(p.cost)}</td><td>{hasExpiredLot(p)?'Vencido':hasExpiringLot(p,120)?'Próximo a vencer':hasMissingLotExpiry(p)?'Sin fecha':'Vigente'}</td></tr>)}{filteredExpiryProducts.length===0&&<tr><td colSpan={5}>No hay productos que coincidan con la búsqueda y el filtro seleccionado.</td></tr>}</tbody></FarmiTable></div>
       {filteredExpiryProducts.length>0&&<ListPagination page={expiryPage} pages={expiryPageCount} total={filteredExpiryProducts.length} pageSize={expiryPageSize} setPage={setExpiryPage} position="bottom" className="inventory-movement-pagination"/>}
     </section></div>}
-    {activeInventoryTab==='movements'&&<div className="inventory-tab-panel">
-      <div className="inventory-toolbar card">
-        <OperationalSearch className="search" label="Buscar movimientos" clearLabel="Limpiar buscar movimientos" placeholder="Buscar por nombre, código, tipo o referencia..." value={movementSearch} onChange={value=>{setMovementSearch(value);setMovementPage(1);}}/>
-        <span className="count" aria-live="polite">{movementHistory.loading?'Consultando…':movementHistory.total+' movimientos'}</span>
+    {activeInventoryTab==='movements'&&<section className="inventory-tab-panel inventory-movement-page" aria-label="Historial de movimientos">
+      <div className="card inventory-movement-kpis" role="group" aria-label="Indicadores de movimientos" aria-live="polite">
+        <div className="inventory-movement-kpi"><span className="inventory-movement-kpi-icon"><History size={22} aria-hidden="true"/></span><div><div className="inventory-movement-kpi-main"><strong data-testid="movement-kpi-total">{movementCount}</strong><span>Movimientos</span></div><small>Registros del período</small></div></div>
+        <div className="inventory-movement-kpi"><span className="inventory-movement-kpi-icon"><ArrowDownToLine size={22} aria-hidden="true"/></span><div><div className="inventory-movement-kpi-main"><strong data-testid="movement-kpi-entries">{movementQuantity(movementDeltas?.entries)}</strong><span>Entradas</span></div><small>{movementReady&&!movementDeltas?'Saldos sin datos suficientes':'Unidades incorporadas'+movementQuantityScope}</small></div></div>
+        <div className="inventory-movement-kpi"><span className="inventory-movement-kpi-icon"><ArrowUpFromLine size={22} aria-hidden="true"/></span><div><div className="inventory-movement-kpi-main"><strong data-testid="movement-kpi-exits">{movementQuantity(movementDeltas?.exits)}</strong><span>Salidas</span></div><small>{movementReady&&!movementDeltas?'Saldos sin datos suficientes':'Unidades descontadas'+movementQuantityScope}</small></div></div>
       </div>
-      <section className="card table-wrap" aria-labelledby="inventory-movement-history">
-        <div className="card-title">
-          <div><h3 id="inventory-movement-history">Historial de movimientos</h3></div>
+      <div className="card inventory-movement-controls">
+        <div className="inventory-toolbar inventory-movement-search-row">
+          <OperationalSearch className="search" label="Buscar movimientos" clearLabel="Limpiar buscar movimientos" placeholder="Buscar por nombre, código, tipo o referencia..." value={movementSearch} onChange={value=>{setMovementSearch(value);setMovementPage(1);}}/>
+          <span className="count" aria-live="polite">{movementHistory.loading?'Consultando…':movementHistory.error?'Sin consulta':movementHistory.total+' movimientos'}</span>
+        </div>
+        <div className="inventory-movement-filters" role="group" aria-label="Filtros de movimientos">
+          <label>Desde<FarmiInput type="date" value={movementFrom} max={movementTo||undefined} onChange={e=>{setMovementFrom(e.target.value);setMovementPage(1);}}/></label>
+          <label>Hasta<FarmiInput type="date" value={movementTo} min={movementFrom||undefined} onChange={e=>{setMovementTo(e.target.value);setMovementPage(1);}}/></label>
+          <div className="inventory-movement-quick">
+            <FarmiButton variant="secondary" type="button" className="secondary" aria-pressed={allMovementDates} onClick={()=>{setMovementFrom('');setMovementTo('');setMovementPage(1);}}>Todo el historial</FarmiButton>
+            <FarmiButton variant="secondary" type="button" className="secondary" aria-pressed={thisMonthMovements} onClick={()=>{const today=localDateKey();setMovementFrom(today.slice(0,8)+'01');setMovementTo(today);setMovementPage(1);}}>Este mes</FarmiButton>
+          </div>
           <ListExportActions title="Historial de movimientos" rows={localMovementRows} loadRows={movementHistory.loadRows} total={movementHistory.total} disabled={movementHistory.loading||Boolean(movementHistory.error)} columns={[
             {title:'Fecha',value:row=>formatMovementDate(row.date)},
             {title:'Producto',value:row=>row.productName},
@@ -313,30 +336,28 @@ export function Inventory({section,requestedRecord,onRecordOpened,onAssignPhysic
             {title:'Stock después',value:row=>row.stockAfter},
             {title:'Costo unitario',value:row=>row.unitCost},
           ]}/>
-          <History size={20}/>
         </div>
-        <div className="inventory-movement-filters">
-          <label>Desde<FarmiInput type="date" value={movementFrom} max={movementTo||undefined} onChange={e=>{setMovementFrom(e.target.value);setMovementPage(1);}}/></label>
-          <label>Hasta<FarmiInput type="date" value={movementTo} min={movementFrom||undefined} onChange={e=>{setMovementTo(e.target.value);setMovementPage(1);}}/></label>
-          <FarmiButton variant="secondary" type="button" className="secondary" onClick={()=>{setMovementFrom('');setMovementTo('');setMovementPage(1);}}>Todo el historial</FarmiButton>
-          <FarmiButton variant="secondary" type="button" className="secondary" onClick={()=>{
-            const today=localDateKey();
-            setMovementFrom(today.slice(0,8)+'01');
-            setMovementTo(today);
-            setMovementPage(1);
-          }}>Este mes</FarmiButton>
-        </div>
-        <ListPagination page={currentMovementPage} pages={movementPageCount} total={movementHistory.total} pageSize={movementPageSize} setPage={setMovementPage} position="top" className="inventory-movement-pagination"/><div className="table-scroll"><FarmiTable>
+      </div>
+      <div className="card table-wrap inventory-movement-list">
+        <header className="inventory-movement-list-head"><div><h3><History size={17} aria-hidden="true"/> Movimientos de inventario</h3><p>Registro de entradas, salidas y ajustes</p></div><span className="inventory-movement-period">{allMovementDates?'Todo el historial':thisMonthMovements?'Este mes':'Período seleccionado'}</span></header>
+        {movementPageCount>1&&<ListPagination page={currentMovementPage} pages={movementPageCount} total={movementHistory.total} pageSize={movementPageSize} setPage={setMovementPage} position="top" className="inventory-movement-pagination"/>}
+        <div className="inventory-movement-table-region"><FarmiTable className="inventory-movement-table">
+          <colgroup>{[15,29,12,10,11,12,11].map((width,index)=><col key={index} style={{width:width+'%'}}/>)}</colgroup>
           <thead><tr><th>Fecha</th><th>Producto</th><th>Tipo</th><th>Cantidad</th><th>Stock antes</th><th>Stock después</th><th>Costo unitario</th></tr></thead>
-          <tbody>{visibleMovements.map(({movement:m,code})=><tr key={m.id}>
-            <td>{formatMovementDate(m.date)}</td>
-            <td><strong>{m.productName}</strong>{code&&<small>{code}</small>}</td>
-            <td>{m.type}</td><td>{m.quantity}</td><td>{m.stockBefore}</td><td>{m.stockAfter}</td><td>{money(m.unitCost)}</td>
-          </tr>)}{movementHistory.loading?<tr><td colSpan={7} role="status">Consultando movimientos…</td></tr>:movementHistory.error?<tr><td colSpan={7}><p role="alert">{movementHistory.error}</p><FarmiButton variant="secondary" className="secondary" onClick={movementHistory.retry}>Reintentar</FarmiButton></td></tr>:movementHistory.total===0&&<tr><td colSpan={7}>No hay movimientos para los filtros seleccionados.</td></tr>}</tbody>
+          <tbody>{visibleMovements.map(({movement:m,code})=>{
+            const stamp=formatMovementDate(m.date),comma=stamp.indexOf(', ');
+            const change=typeof m.stockBefore==='number'&&typeof m.stockAfter==='number'&&Number.isFinite(m.stockBefore)&&Number.isFinite(m.stockAfter)?m.stockAfter-m.stockBefore:0;
+            return <tr key={m.id}>
+              <td data-label="Fecha"><div>{comma<0?stamp:stamp.slice(0,comma)}{comma>=0&&<small>{stamp.slice(comma+2)}</small>}</div></td>
+              <td data-label="Producto"><div><strong>{m.productName}</strong>{code&&<small>{code}</small>}</div></td>
+              <td data-label="Tipo"><span className={'inventory-movement-type '+(m.type==='Compra'?'is-purchase':m.type==='Venta'?'is-sale':'is-adjustment')}>{m.type}</span></td>
+              <td data-label="Cantidad" className="inventory-movement-number"><span>{m.quantity}</span></td><td data-label="Stock antes" className="inventory-movement-number"><span>{m.stockBefore}</span></td><td data-label="Stock después" className={'inventory-movement-number '+(change>0?'is-increase':change<0?'is-decrease':'')}><span>{m.stockAfter}</span></td><td data-label="Costo unitario" className="inventory-movement-number"><span>{money(m.unitCost)}</span></td>
+            </tr>;
+          })}{movementHistory.loading?<tr className="inventory-movement-state"><td colSpan={7} role="status">Consultando movimientos…</td></tr>:movementHistory.error?<tr className="inventory-movement-state"><td colSpan={7}><p role="alert">{movementHistory.error}</p><FarmiButton variant="secondary" className="secondary" onClick={movementHistory.retry}>Reintentar</FarmiButton></td></tr>:movementHistory.total===0&&<tr className="inventory-movement-state"><td colSpan={7}>No hay movimientos para los filtros seleccionados.</td></tr>}</tbody>
         </FarmiTable></div>
         {movementHistory.total>0&&<ListPagination page={currentMovementPage} pages={movementPageCount} total={movementHistory.total} pageSize={movementPageSize} setPage={setMovementPage} position="bottom" className="inventory-movement-pagination"/>}
-      </section>
-    </div>}
+      </div>
+    </section>}
     {activeInventoryTab==='transfers' && <Suspense fallback={<span role="status" className="muted" style={{padding:12}}>Cargando…</span>}><InventoryTransfers products={allProducts.filter(p=>!p.archivedAt)} transfers={transfers} onCreate={onCreateTransfer} onReceive={onReceiveTransfer} canWrite={canWriteTransfers} branches={branches} warehouses={warehouses}/></Suspense>}
     {fractionProduct&&<FractionInventoryModal product={fractionProduct} onClose={()=>setFractionProduct(null)} onConfirm={(packageQuantity,unitsPerPackage,presentationName,unitsPerPresentation,baseUnitName)=>{const ok=onFraction(fractionProduct.id,packageQuantity,unitsPerPackage,presentationName,unitsPerPresentation,baseUnitName);if(ok)setFractionProduct(null);return ok;}}/>}
     {detailProduct && !labelsOpen && <InventoryProductDetails product={detailProduct} onClose={()=>setDetailProduct(null)} onPrintLabel={(p)=>{setSelected([p.id]);setLabelsOpen(true);}} onEdit={(p)=>{setDetailProduct(null);onEdit(p);}}/>}
