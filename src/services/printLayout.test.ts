@@ -1,6 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {receiptHeightMm,thermalPageHtml,thermalBrowserPageHtml} from './thermalPage';
-import type {CartItem,ErpSettings,PrintDesignKey,Product,SaleRecord} from '../domain/types';
+import type {CartItem,ErpSettings,PrintDesignKey,Product,QuoteRecord,SaleRecord} from '../domain/types';
+import {quoteDocumentData} from './quoteDocument';
 import {layoutFor,saveLayout,renderLayoutHtml,exampleData,standardData,posReceiptData,withHistoricalFiscalData,orderData,paperDimensions,standardInvoiceLayout,invoicePrinterFor} from './printLayout';
 const settings:ErpSettings={businessName:'Prueba',businessSubtitle:'',rtn:'',phone:'',email:'',address:'',primaryColor:'#168568',currency:'HNL',templates:[],users:[]};
 describe('Editable print layout',()=>{
@@ -263,4 +264,46 @@ describe('Modular-style physical ticket',()=>{
   expect(layoutFor(classic,'standard').ticketStyle).toBe('receipt');
   expect(renderLayoutHtml(layoutFor(classic,'pos-letter'),posReceiptData(sale,classic))).toContain('<table class="fl-table">');
  });
+});
+
+describe('Laboratory in the printed product description',()=>{
+ it.each(['standard','pos-ticket','pos-letter','quote','order','order-ticket','factura','orden_compra','orden_entrega'] satisfies PrintDesignKey[])('prints the laboratory within the description once for %s, even with legacy separate column',key=>{
+  const layout=layoutFor(settings,key);
+  // Older layouts can still have a separately enabled laboratory column.
+  layout.columns.lab.visible=true;
+  const data=exampleData(settings,key);
+  data.rows=[{name:'Paracetamol 500 mg',lab:'Laboratorio & Hijos',qty:'2',price:'L 50.00',total:'L 100.00'}];
+  const html=renderLayoutHtml(layout,data);
+  expect(html).toMatch(/Paracetamol 500 mg<[^>]*class="fl-product-lab"[^>]*>Laboratorio: Laboratorio &amp; Hijos<\/span>/);
+  expect(html.match(/Laboratorio &amp; Hijos/g)).toHaveLength(1);
+  expect(html).not.toMatch(/<th[^>]*>Laboratorio<\/th>/);
+  if(key!=='orden_entrega')expect(html).toContain('L 100.00');
+  expect(data.rows[0].name).toBe('Paracetamol 500 mg');
+ });
+ it('does not add an empty laboratory or repeat a laboratory already present as a description segment',()=>{
+  const layout=layoutFor(settings,'pos-ticket'),data=exampleData(settings,'pos-ticket');
+  data.rows=[{name:'Producto — MK',lab:'MK',qty:'1',total:'L 20.00'},{name:'Producto sin laboratorio',lab:'  ',qty:'1',total:'L 20.00'}];
+  const html=renderLayoutHtml(layout,data);
+  expect(html.match(/>Producto — MK/g)).toHaveLength(1);
+  expect(html).not.toContain('class="fl-product-lab"');
+  expect(html).not.toContain('Laboratorio:');
+ });
+ it('uses the issued sale laboratory rather than the current product catalog',()=>{
+  const sale={id:1,date:'2026-12-28',type:'minorista',total:20,cost:10,profit:10,payment:'Efectivo',items:[{productId:1,productName:'Producto guardado',laboratory:'Laboratorio histórico',qty:1,unitPrice:20,revenue:20}]} as SaleRecord;
+  const catalog=[{id:1,code:'CODE',laboratory:'Laboratorio nuevo'}] as Product[];
+  const html=renderLayoutHtml(layoutFor(settings,'pos-ticket'),posReceiptData(sale,settings,catalog));
+  expect(html).toContain('Laboratorio: Laboratorio histórico');
+  expect(html).not.toContain('Laboratorio nuevo');
+ });
+});
+
+it('uses the recorded laboratory on new quotes and the linked catalog laboratory for legacy quote lines',()=>{
+ const quote={id:1,number:'COT-1',client:'Cliente',date:'2026-12-28',valid:'2026-12-29',discount:0,notes:'',lines:[{id:1,name:'Nuevo producto',code:'A',qty:1,price:20,laboratory:'Laboratorio guardado'},{id:2,name:'Producto anterior',code:'B',qty:1,price:20}]} as QuoteRecord;
+ const catalog=[{id:1,laboratory:'Otro laboratorio'},{id:2,laboratory:'Laboratorio del catálogo'}] as Product[];
+ const data=quoteDocumentData(quote,settings,catalog,[]);
+ expect(data.rows.map(row=>row.lab)).toEqual(['Laboratorio guardado','Laboratorio del catálogo']);
+ const html=renderLayoutHtml(layoutFor(settings,'quote'),data);
+ expect(html).toContain('Laboratorio: Laboratorio guardado');
+ expect(html).toContain('Laboratorio: Laboratorio del catálogo');
+ expect(html).not.toContain('Otro laboratorio');
 });

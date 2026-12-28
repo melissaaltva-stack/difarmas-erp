@@ -79,7 +79,7 @@ export type CommercialFollowUp = {id:string;createdAt:string;createdBy:string;ch
 export type Customer = { commercialFollowUps?:CommercialFollowUp[]; id:number; code?:string; name:string; phone:string; creditLimit:number; active:boolean; notes:string; rtn?:string; email?:string; address?:string; customerType?:'Persona natural'|'Persona jurídica'|'Empresa'; documentType?:'RTN'|'Identidad'|'Pasaporte'|'Otro'; documentNumber?:string; legalName?:string; taxRegime?:string; billingEmail?:string; paymentTerms?:'Contado'|'Crédito'; creditDays?:number; assignedSeller?:string; assignedSellerId?:string; priceList?:string; medicationInstructions?:MedicationInstructionRecord[] };
 export type Supplier = { id:number; code?:string; name:string; contact:string; phone:string; email:string; rtn:string; address:string; paymentTerms:string; notes:string; active:boolean };
 
-export type QuoteLine = { id:number; name:string; code:string; qty:number; price:number; discountPercent?:number };
+export type QuoteLine = { id:number; name:string; code:string; laboratory?:string; qty:number; price:number; discountPercent?:number };
 export type QuoteRecord = { id:number; number:string; client:string; date:string; valid:string; discount:number; lines:QuoteLine[]; notes:string; seller?:string; payment?:string; priceList?:string };
 
 export type AccountingAccount = { id:string; code:string; name:string; type:'Activo'|'Pasivo'|'Patrimonio'|'Ingreso'|'Costo'|'Gasto'; nature:'Deudora'|'Acreedora'; active:boolean };

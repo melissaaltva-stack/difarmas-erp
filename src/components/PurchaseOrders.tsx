@@ -101,7 +101,7 @@ export function PurchaseOrders({historyOnly=false,onEditorStateChange,initialRec
   if(!saved||dirty||!saved.procurement)return;
   const d=saved.procurement,selected=d.offers.find(o=>o.id===d.selectedOfferId);
   const title=d.kind==='orden'?'Orden de compra':'Solicitud de cotización';
-  const lines=d.lines.map(l=>{const price=selected?.lines.find(x=>x.lineId===l.id)?.unitCost??null;return {code:products.find(p=>p.id===l.productId)?.code??'',name:lineDescription(l),qty:String(l.quantity),unit:l.unit,price:price===null?'':money(price),tax:l.purchaseTaxRate===undefined?'':l.purchaseTaxRate+'%',total:price===null?'':money(price*l.quantity),lab:l.laboratory};});
+  const lines=d.lines.map(l=>{const price=selected?.lines.find(x=>x.lineId===l.id)?.unitCost??null;return {code:products.find(p=>p.id===l.productId)?.code??'',name:lineDescription({...l,laboratory:''}),qty:String(l.quantity),unit:l.unit,price:price===null?'':money(price),tax:l.purchaseTaxRate===undefined?'':l.purchaseTaxRate+'%',total:price===null?'':money(price*l.quantity),lab:l.laboratory};});
   const provider=suppliers.find(s=>s.id===selected?.supplierId);
   const hasTax=d.lines.some(l=>l.purchaseTaxRate!==undefined);
   const subtotal=selected?offerTotal(d,selected)??0:0;

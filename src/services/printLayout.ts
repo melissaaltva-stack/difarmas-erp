@@ -1,3 +1,4 @@
+import {printProductDescription} from './printProductDescription';
 import {resolvePosTax,summarizePosPricing} from './posPricing';
 import { logoImageSource } from './companyLogo';
 import type {CartItem,Customer,DocumentLayout,LayoutField,PrintDesignKey,ErpSettings,OrderRecord,Product,SaleRecord} from '../domain/types';
@@ -68,7 +69,7 @@ export function layoutFor(settings:ErpSettings,key:PrintDesignKey):DocumentLayou
  const visibleColumns=new Set(['name','qty']);
  const showPrices=f&&'showPrices'in f?f.showPrices:!delivery;
  if(showPrices){visibleColumns.add('price');visibleColumns.add('total');}
- if(invoice){visibleColumns.add('unit');visibleColumns.add('discount');visibleColumns.add('lab');}
+ if(invoice){visibleColumns.add('unit');visibleColumns.add('discount');}
  if(codeFirst){visibleColumns.add('code');visibleColumns.add('unit');}
  if(paper==='ticket'){visibleColumns.add('unit');if(pos){visibleColumns.add('discount');visibleColumns.add('tax');}}
  if((invoice||purchase||quote)&&template?.showTaxLines!==false)visibleColumns.add('tax');
@@ -93,7 +94,7 @@ export function normalizeLayout(raw:DocumentLayout|undefined,base:DocumentLayout
  const paper=key==='pos-ticket'||key==='order-ticket'?'ticket':key==='pos-letter'?'carta':key==='standard'?(raw.paper==='carta'?'carta':'ticket'):['ticket','carta','A4','A5'].includes(raw.paper)?raw.paper:base.paper;
  const storedColumns=Array.isArray(raw.columnOrder)?raw.columnOrder.filter(key=>columns.includes(key)):[];
  const columnOrder=[...new Set([...storedColumns,...columns])];
- return {fields,paper,ticketStyle:raw.ticketStyle==='table'?'table':'receipt',columnOrder,margin:clamp(raw.margin,0,paper==='ticket'?12:25,base.margin),font:raw.font==='Georgia'||raw.font==='Verdana'?raw.font:'Arial',orientation:paper!=='ticket'&&raw.orientation==='landscape'?'landscape':'portrait',logoWidth:clamp(raw.logoWidth,8,65,30),logoHeight:clamp(raw.logoHeight,8,60,25),logoDataUrl:logoImageSource(raw.logoDataUrl),columns:Object.fromEntries(columns.map(k=>{const c=raw.columns?.[k],b=base.columns[k];return [k,{label:typeof c?.label==='string'?string(c.label,50):b.label,width:clamp(c?.width,5,100,b.width),visible:isRequiredColumn(k,key)||(c?.visible??b.visible),align:align(c?.align??b.align)}]}))};
+ return {fields,paper,ticketStyle:raw.ticketStyle==='table'?'table':'receipt',columnOrder,margin:clamp(raw.margin,0,paper==='ticket'?12:25,base.margin),font:raw.font==='Georgia'||raw.font==='Verdana'?raw.font:'Arial',orientation:paper!=='ticket'&&raw.orientation==='landscape'?'landscape':'portrait',logoWidth:clamp(raw.logoWidth,8,65,30),logoHeight:clamp(raw.logoHeight,8,60,25),logoDataUrl:logoImageSource(raw.logoDataUrl),columns:Object.fromEntries(columns.map(k=>{const c=raw.columns?.[k],b=base.columns[k];return [k,{label:typeof c?.label==='string'?string(c.label,50):b.label,width:clamp(c?.width,5,100,b.width),visible:k!=='lab'&&(isRequiredColumn(k,key)||(c?.visible??b.visible)),align:align(c?.align??b.align)}]}))};
 }
 export function saveLayout(settings:ErpSettings,key:PrintDesignKey,layout:DocumentLayout):ErpSettings{
  const cleaned=normalizeLayout(layout,layoutFor(settings,key),key);
@@ -234,9 +235,13 @@ export function exampleData(settings:ErpSettings,key:PrintDesignKey):LayoutData{
 const totalsBindings=new Set(['subtotal','discount','tax','total']);
 
 function renderLayoutBody(layout:DocumentLayout,data:LayoutData,selectedId?:string):string{
- const cols=(layout.columnOrder??columns).filter(key=>layout.columns[key]?.visible).map(key=>[key,layout.columns[key]] as const);
+ const cols=(layout.columnOrder??columns).filter(key=>key!=='lab'&&layout.columns[key]?.visible).map(key=>[key,layout.columns[key]] as const);
  const totalColumnWidth=cols.reduce((sum,[,column])=>sum+column.width,0);
  const stacked=layout.paper==='ticket'&&layout.ticketStyle!=='table';
+ const description=(row:Record<string,string>,suffix='')=>{
+  const parts=printProductDescription(row.name,row.lab);
+  return esc(parts.name)+suffix+(parts.laboratoryLine?'<span class="fl-product-lab">'+esc(parts.laboratoryLine)+'</span>':'');
+ };
  const ticketLine=(row:Record<string,string>)=>{
   const visible=(key:string)=>cols.some(([k])=>k===key);
   const value=(key:string)=>esc(row[key]??'');
@@ -246,11 +251,11 @@ function renderLayoutBody(layout:DocumentLayout,data:LayoutData,selectedId?:stri
    const v=key==='discount'&&row.ticketDiscount!==undefined?row.ticketDiscount:key==='tax'&&row.ticketTax!==undefined?row.ticketTax:row[key];
    return v&&!(key==='discount'&&v==='0%')?esc(column.label)+': '+esc(v):'';
   }).filter(Boolean).join(' · ');
-  return '<div class="fl-ticket-line"><div class="fl-ticket-name">'+value('name')+(visible('unit')&&row.unit?' <span>· '+value('unit')+'</span>':'')+'</div>'+
+  return '<div class="fl-ticket-line"><div class="fl-ticket-name">'+description(row,visible('unit')&&row.unit?' <span>· '+value('unit')+'</span>':'')+'</div>'+
    (primary||total?'<div class="fl-ticket-line-pair"><span>'+primary+'</span><strong class="fl-ticket-amount">'+total+'</strong></div>':'')+
    (meta?'<div class="fl-ticket-meta">'+meta+'</div>':'')+'</div>';
  };
- const table='<table class="fl-table"><colgroup>'+cols.map(([,c])=>'<col style="width:'+(c.width/totalColumnWidth*100)+'%">').join('')+'</colgroup><thead><tr>'+cols.map(([,c])=>'<th style="text-align:'+c.align+'">'+esc(c.label)+'</th>').join('')+'</tr></thead><tbody>'+data.rows.map(r=>'<tr>'+cols.map(([k,c])=>'<td style="text-align:'+c.align+'">'+esc(r[k]??'')+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+ const table='<table class="fl-table"><colgroup>'+cols.map(([,c])=>'<col style="width:'+(c.width/totalColumnWidth*100)+'%">').join('')+'</colgroup><thead><tr>'+cols.map(([,c])=>'<th style="text-align:'+c.align+'">'+esc(c.label)+'</th>').join('')+'</tr></thead><tbody>'+data.rows.map(r=>'<tr>'+cols.map(([k,c])=>'<td style="text-align:'+c.align+'">'+(k==='name'?description(r):esc(r[k]??''))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
  const renderedFields=layout.fields.filter(f=>f.visible).map(f=>{
   const binding=f.binding;
   let value='';
@@ -314,7 +319,7 @@ function renderLayoutBody(layout:DocumentLayout,data:LayoutData,selectedId?:stri
 }
 function layoutCss(layout:DocumentLayout){
  const receipt=layout.paper==='ticket'&&layout.ticketStyle!=='table'?'.fl-ticket-lines{border-top:1px dashed #555;border-bottom:1px dashed #555;padding:1.5mm 0}.fl-ticket-line{break-inside:avoid;page-break-inside:avoid;text-align:left;padding:1mm 0;white-space:normal;overflow-wrap:anywhere}.fl-ticket-name{font-weight:700;white-space:pre-line;line-height:1.3}.fl-ticket-name span{font-weight:400}.fl-ticket-line-pair,.fl-ticket-pair{display:flex;align-items:flex-start;justify-content:space-between;gap:1mm;text-align:left;line-height:1.4;min-width:0}.fl-ticket-line-pair>span,.fl-ticket-pair>span{min-width:0;overflow-wrap:anywhere}.fl-ticket-amount,.fl-ticket-pair>strong{font-weight:700;text-align:right;max-width:58%;min-width:0;overflow-wrap:anywhere}.fl-ticket-meta{font-size:.92em;line-height:1.3}.fl-summary .fl-ticket-total{border-top:1px solid #555;padding-top:1mm}':'';
- return '.fl-paper{box-sizing:border-box;background:#fff;color:#111;font-family:'+layout.font+',sans-serif;line-height:1.3;overflow-wrap:anywhere}.fl-row{display:flex;break-inside:avoid;page-break-inside:avoid}.fl-row-single{display:block}.fl-row-table{break-inside:auto;page-break-inside:auto}.fl-summary,.fl-disclaimer{break-inside:avoid;page-break-inside:avoid}.fl-field{box-sizing:border-box;min-width:0;max-width:100%;white-space:pre-wrap;break-inside:avoid;page-break-inside:avoid}.fl-items{break-inside:auto;page-break-inside:auto}.fl-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:inherit}.fl-table th,.fl-table td{border-bottom:1px solid #aaa;padding:1mm .5mm;vertical-align:top;overflow-wrap:anywhere;font-size:inherit;white-space:normal}.fl-table td{white-space:pre-line}.fl-table thead{display:table-header-group}.fl-table tr{break-inside:avoid}.fl-disclaimer{width:100%;font-size:7pt;text-align:center;margin-top:3mm;border-top:1px dashed #555;padding-top:2mm}.fl-field hr{border:0;border-top:1px solid #777}'+receipt;
+ return '.fl-paper{box-sizing:border-box;background:#fff;color:#111;font-family:'+layout.font+',sans-serif;line-height:1.3;overflow-wrap:anywhere}.fl-row{display:flex;break-inside:avoid;page-break-inside:avoid}.fl-row-single{display:block}.fl-row-table{break-inside:auto;page-break-inside:auto}.fl-summary,.fl-disclaimer{break-inside:avoid;page-break-inside:avoid}.fl-field{box-sizing:border-box;min-width:0;max-width:100%;white-space:pre-wrap;break-inside:avoid;page-break-inside:avoid}.fl-items{break-inside:auto;page-break-inside:auto}.fl-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:inherit}.fl-table th,.fl-table td{border-bottom:1px solid #aaa;padding:1mm .5mm;vertical-align:top;overflow-wrap:anywhere;font-size:inherit;white-space:normal}.fl-table td{white-space:pre-line}.fl-product-lab{display:block;font-size:.92em;font-weight:400;line-height:1.3;white-space:normal;overflow-wrap:anywhere}.fl-table thead{display:table-header-group}.fl-table tr{break-inside:avoid}.fl-disclaimer{width:100%;font-size:7pt;text-align:center;margin-top:3mm;border-top:1px dashed #555;padding-top:2mm}.fl-field hr{border:0;border-top:1px solid #777}'+receipt;
 }
 export function paperDimensions(layout: DocumentLayout) {
  const sizes = {ticket:[80,200], carta:[215.9,279.4], A4:[210,297], A5:[148,210]};

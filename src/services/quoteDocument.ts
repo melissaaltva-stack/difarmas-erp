@@ -32,7 +32,7 @@ export const quoteDocumentData=(quote:QuoteRecord,settings:ErpSettings,products:
  const rows=quote.lines.map(line=>{
   const product=products.find(item=>item.id===line.id);
   return {
-   name:line.name,qty:String(line.qty),code:line.code,unit:product?.baseUnitName??'Unidad',lab:product?.laboratory??'',
+   name:line.name,qty:String(line.qty),code:line.code,unit:product?.baseUnitName??'Unidad',lab:line.laboratory??product?.laboratory??'',
    price:money(line.price),discount:(line.discountPercent??0)+'%',
    tax:(product?.taxEnabled?product.taxRate??defaultTaxRate:0)+'%',
    total:money(ticket?quoteLineTotal(line,products,defaultTaxRate):discountedLineTotal(line)),

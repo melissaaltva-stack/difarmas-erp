@@ -2549,11 +2549,12 @@ test('quote drafts use a number only after saving and edits keep that number',as
  await page.getByRole('button',{name:'Imprimir cotización',exact:true}).click();
  const printed=page.locator('iframe[data-print-called="yes"]').last().contentFrame();
  await expect(printed.locator('[data-layout-id="number"]')).toContainText('Borrador');
+ await expect(printed.locator('.fl-product-lab')).toHaveText('Laboratorio: '+product.laboratory);
 
  const assigned='COT-000045';
  try{
   await page.getByRole('button',{name:'Guardar cotización',exact:true}).click();
-  await expect.poll(()=>backend.patches.some(patch=>patch.quotes?.some(quote=>quote.number===assigned))).toBe(true);
+  await expect.poll(()=>backend.patches.some(patch=>patch.quotes?.some(quote=>quote.number===assigned&&quote.lines[0].laboratory===product.laboratory))).toBe(true);
   expect(await savedSequence()).toBe('44');
   await expect(number).toHaveValue('');
  }finally{backend.release();}
@@ -2775,6 +2776,7 @@ test('the base invoice, purchase order, delivery order and quote use their saved
   await expect(receipt).toContainText(title);
   await expect(receipt).toContainText(value);
   await expect(receipt).toContainText(product.name);
+  await expect(receipt.locator('.fl-product-lab')).toHaveText('Laboratorio: '+product.laboratory);
   expect(await document.locator('style').textContent()).toContain(css);
  }
  await page.getByRole('button',{name:'Imprimir orden de compra',exact:true}).click();
@@ -7978,7 +7980,7 @@ test('issued documents open the compact Modular receipt preview with stored tota
 });
 
 test('physical 80mm ticket matches the stacked receipt preview for POS and standard invoices and orders',async({page})=>{
- const now=new Date().toISOString(),sale={id:901,date:now,type:'minorista',invoiceNumber:'POS-THERMAL-901',customer:'Cliente de prueba',seller:'Vendedor de prueba',payment:'Mixto',total:110.4,cost:40,profit:56,discountTotal:4,taxTotal:14.4,posPricingVersion:1,posReceipt:{format:'ticket',received:120.4,change:10},payments:[{method:'Efectivo',kind:'cash',amount:50,received:60},{method:'Tarjeta',kind:'other',amount:60.4,received:60.4}],items:[{productId:1,productName:'Artículo de prueba de nombre largo',qty:2,unit:'Unidad',unitPrice:48,baseUnitPrice:50,discountPercent:4,taxPercent:15,taxAmount:14.4,lineTotal:110.4,revenue:96}]};
+ const now=new Date().toISOString(),sale={id:901,date:now,type:'minorista',invoiceNumber:'POS-THERMAL-901',customer:'Cliente de prueba',seller:'Vendedor de prueba',payment:'Mixto',total:110.4,cost:40,profit:56,discountTotal:4,taxTotal:14.4,posPricingVersion:1,posReceipt:{format:'ticket',received:120.4,change:10},payments:[{method:'Efectivo',kind:'cash',amount:50,received:60},{method:'Tarjeta',kind:'other',amount:60.4,received:60.4}],items:[{productId:1,productName:'Artículo de prueba de nombre largo',laboratory:'Laboratorio de prueba',qty:2,unit:'Unidad',unitPrice:48,baseUnitPrice:50,discountPercent:4,taxPercent:15,taxAmount:14.4,lineTotal:110.4,revenue:96}]};
  const standard={...sale,id:902,type:'factura_estandar',invoiceNumber:'EST-THERMAL-902'};
  const order={id:903,number:'PED-THERMAL-903',date:now,updatedAt:now,status:'Pendiente',total:100,customer:'Cliente de pedido',items:[{...product,qty:2,price:50,saleUnit:'Unidad'}]};
  const backend=await setup(page,{fixture:{...empty,sales:[sale,standard],orders:[order]}});backend.release();await openPos(page);
@@ -8001,6 +8003,7 @@ test('physical 80mm ticket matches the stacked receipt preview for POS and stand
   const frame=page.locator('iframe[data-print-called="yes"]').last();
   const receipt=frame.contentFrame().locator('.receipt');
   await expect(receipt.locator('.fl-ticket-lines .fl-ticket-name')).toBeVisible();
+  await expect(receipt.locator('.fl-product-lab')).toHaveText('Laboratorio: '+(index<2?'Laboratorio de prueba':product.laboratory));
   await expect(receipt.locator('.fl-ticket-line-pair')).toContainText(/2\s*×\s*L\s*50\.00/);
   await expect(receipt.locator('[data-layout-id="total"]')).toContainText(index<2?'110.40':'100.00');
   if(index<2){
@@ -8069,7 +8072,7 @@ test('Farmi medium and semibold typography improves readability without changing
 
 test('reprint format changes the actual paper preview and prints exactly the selected document layout',async({page})=>{
  const date=new Date().toISOString();
- const sale={id:951,date,type:'minorista',invoiceNumber:'FORMATO-POS-951',customer:'Cliente de prueba',payment:'Efectivo',total:20,cost:10,profit:10,posReceipt:{format:'ticket',received:20,change:0},items:[{productId:1,productName:product.name,qty:1,unitPrice:20,revenue:20,unit:'Unidad'}]};
+ const sale={id:951,date,type:'minorista',invoiceNumber:'FORMATO-POS-951',customer:'Cliente de prueba',payment:'Efectivo',total:20,cost:10,profit:10,posReceipt:{format:'ticket',received:20,change:0},items:[{productId:1,productName:product.name,laboratory:'Laboratorio histórico de prueba',qty:1,unitPrice:20,revenue:20,unit:'Unidad'}]};
  const standard={...sale,id:952,type:'factura_estandar',invoiceNumber:'FORMATO-EST-952'};
  const order={id:953,number:'FORMATO-PED-953',date,updatedAt:date,status:'Pendiente',total:20,customer:'Cliente de pedido',items:[{...product,qty:1,price:20}]};
  const settings={...printSettings,documentLayouts:{'pos-ticket':printFormatFixture('TICKET PERSONALIZADO','ticket'),'pos-letter':printFormatFixture('CARTA PERSONALIZADA','carta')}};
@@ -8086,6 +8089,7 @@ test('reprint format changes the actual paper preview and prints exactly the sel
    await expect(frame).toHaveAttribute('data-paper',paper);
    const receipt=frame.contentFrame().locator('main.receipt');
    await expect(receipt).toContainText(record.invoiceNumber);
+   await expect(receipt.locator('.fl-product-lab')).toHaveText('Laboratorio: Laboratorio histórico de prueba');
    if(record.id===sale.id)await expect(receipt).toContainText(paper==='ticket'?'TICKET PERSONALIZADO':'CARTA PERSONALIZADA');
    await expect(receipt.locator(paper==='ticket'?'.fl-ticket-lines':'.fl-table')).toBeVisible();
    expect(await page.evaluate(()=>window.__auditPrints)).toBe(printCount);

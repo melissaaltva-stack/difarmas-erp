@@ -1,3 +1,4 @@
+import {printProductDescription} from './printProductDescription.js';
 import {PDFDocument,StandardFonts,rgb} from 'pdf-lib';
 import type {SaleRecord,ErpSettings} from '../domain/types.js';
 
@@ -45,11 +46,14 @@ export async function invoicePdf(sale:SaleRecord,settings:Pick<ErpSettings,'busi
  for(const item of sale.items??[]){
   const lines:string[]=[];
   let line='';
-  for(const c of clean([item.productName,item.unit].filter(Boolean).join(' · '))){
-   if(plain.widthOfTextAtSize(line+c,10)>250){lines.push(line);line='';}
-   line+=c;
+  const description=printProductDescription(item.productName,item.laboratory);
+  for(const paragraph of [[description.name,item.unit].filter(Boolean).join(' · '),description.laboratoryLine].filter(Boolean)){
+   for(const c of clean(paragraph)){
+    if(plain.widthOfTextAtSize(line+c,10)>250){lines.push(line);line='';}
+    line+=c;
+   }
+   lines.push(line);line='';
   }
-  lines.push(line);
   space(16*Math.min(lines.length,10));
   draw(item.qty,305,48,10,false,true);
   draw(money(item.baseUnitPrice??item.unitPrice),358,99,10,false,true);
