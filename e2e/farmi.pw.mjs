@@ -4600,7 +4600,7 @@ test('Farmi Mobile header and filters align at desktop and mobile widths',async(
  const desktop=await geometry();
  expect(Math.abs(desktop.customer.top-desktop.client.top)).toBeLessThan(2);
  expect(Math.abs(desktop.client.top-desktop.price.top)).toBeLessThan(2);
- expect(Math.abs(desktop.search.top-desktop.category.top)).toBeLessThan(2);
+ expect(desktop.category.top).toBeGreaterThanOrEqual(desktop.search.bottom);
  expect(Math.abs(desktop.search.height-desktop.category.height)).toBeLessThan(2);
  expect(desktop.orders.left).toBeGreaterThan(desktop.header.left);
  await page.setViewportSize({width:390,height:844});
@@ -5071,7 +5071,7 @@ test('core operational lists use the same FarmiTable typography and header acros
  expect(backend.commits()).toBe(0);
 });
 
-test('default inventory filters are compact above the search and preserve filtering',async({page})=>{
+test('default inventory filters are compact below the search and preserve filtering',async({page})=>{
  const fixture={...empty,products:[{...product,physicalLocations:[{container:'Estante 03',level:'2',compartment:'B'}]},{...product,id:2,code:'AUDIT-002',name:'Producto sin ubicación'}]};
  const backend=await setup(page,{fixture});backend.release();await openPos(page);
  await page.setViewportSize({width:1440,height:900});
@@ -5079,9 +5079,10 @@ test('default inventory filters are compact above the search and preserve filter
  const filters=page.getByRole('group',{name:'Filtros de inventario',exact:true});
  const search=page.getByPlaceholder('Buscar por código, producto, categoría...');
  await expect(filters).toBeVisible();await expect(search).toBeVisible();
- const sizes=await filters.evaluate(el=>({bottom:el.getBoundingClientRect().bottom,width:el.clientWidth,scrollWidth:el.scrollWidth,heights:[...el.querySelectorAll('select')].map(e=>e.getBoundingClientRect().height),icons:el.querySelectorAll('.farmi-default-filter-label svg').length}));
+ const sizes=await filters.evaluate(el=>({top:el.getBoundingClientRect().top,width:el.clientWidth,scrollWidth:el.scrollWidth,heights:[...el.querySelectorAll('select')].map(e=>e.getBoundingClientRect().height),icons:el.querySelectorAll('.farmi-default-filter-label svg').length}));
  expect(sizes.icons).toBe(2);expect(sizes.heights[0]).toBe(sizes.heights[1]);expect(sizes.scrollWidth).toBeLessThanOrEqual(sizes.width+1);
- expect((await search.boundingBox()).y).toBeGreaterThan(sizes.bottom);
+ const searchBox=await search.boundingBox();
+ expect(sizes.top).toBeGreaterThanOrEqual(searchBox.y+searchBox.height);
  await filters.getByText('Contenedor',{exact:true}).click({force:true});
  await expect(filters.getByLabel('Contenedor de inventario')).not.toBeFocused();
  await filters.getByLabel('Contenedor de inventario').selectOption('Estante 03');
