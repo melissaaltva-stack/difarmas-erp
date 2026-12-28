@@ -3,7 +3,7 @@ import {FarmiButton} from './FarmiButton';
 import {OperationalSearch} from './OperationalSearch';
 import {planProductLots,type ProductLotEntry,type ProductLotDraft} from '../services/productLotEntry';
 import './product-lot-editor.css';
-import {inventorySearchText} from '../services/inventorySearchText';
+import {inventorySearchText,rankInventorySearch} from '../services/inventorySearchText';
 import {publishFloatingFeedback} from '../services/floatingAlerts';
 import {usePersonalPreferences} from './PersonalPreferences';
 import {ProductSupplierPicker} from './ProductSupplierPicker';
@@ -161,15 +161,13 @@ export function Inventory({requestedRecord,onRecordOpened,onAssignPhysicalLocati
     try{const ok=await onAssignPhysicalLocation(locationSelection,batchLocation);if(ok){setSelected(current=>current.filter(id=>!locationSelection.includes(id)));setLocationSelection([]);setBatchDialog(false);setLocationNotice('');publishFloatingFeedback('success','Ubicación guardada','Ubicación asignada a los productos seleccionados.');}else setLocationNotice('No se confirmó la asignación. Revisa la sincronización y el límite de ubicaciones por producto.');}catch{setLocationNotice('No se confirmó la asignación.');}finally{locationLock.current=false;setLocationBusy(false);}
   };
   const searchFields=useMemo(()=>new Map(products.map(p=>[p.id,[p.name,p.code,p.category,p.laboratory,p.presentation,productLocationLabel(p)].map(inventorySearchText)])),[products]);
-  const normalizedProductSearch = inventorySearchText(search);
-  const visibleProductsBase = useMemo(()=>products.filter(p => {
-    const matchesSearch = !normalizedProductSearch || searchFields.get(p.id)?.some(value=>value.includes(normalizedProductSearch));
-    if (!matchesSearch||!matchesPhysicalContainer(p,locationFilter)||(unassignedLocations&&normalizeProductLocations(p.physicalLocations).length>0)) return false;
+  const visibleProductsBase = useMemo(()=>rankInventorySearch(products.filter(p => {
+    if (!matchesPhysicalContainer(p,locationFilter)||(unassignedLocations&&normalizeProductLocations(p.physicalLocations).length>0)) return false;
     if(expiryFilter==='all') return true;
     if(expiryFilter==='missing') return hasMissingLotExpiry(p);
     if(expiryFilter==='expired') return hasExpiredLot(p);
     return hasExpiringLot(p, Number(expiryFilter));
-  }),[products,searchFields,normalizedProductSearch,expiryFilter,hasMissingLotExpiry,hasExpiredLot,hasExpiringLot,locationFilter,unassignedLocations]);
+  }),searchFields,search),[products,searchFields,search,expiryFilter,hasMissingLotExpiry,hasExpiredLot,hasExpiringLot,locationFilter,unassignedLocations]);
   const productColumns=useColumnFilters(visibleProductsBase,{'Producto':p=>productDisplayName(p),'Costo':p=>p.cost,'Minorista':p=>p.retail,'Mayorista':p=>p.wholesale,'Stock':p=>p.stock,'Ubicación':p=>productLocationLabel(p)||'Sin asignar','Vencimiento':p=>usesLotExpiry(p)?productLotsForExpiry(p).map(l=>l.expiry).sort().join(', ')||'Sin lotes activos':p.expiry||'Sin fecha'});
   const visibleProducts=productColumns.rows;
   const hasProductFilters=Boolean(search||locationFilter||unassignedLocations||expiryFilter!=='all'||productColumns.key!=='{}');
@@ -186,15 +184,12 @@ export function Inventory({requestedRecord,onRecordOpened,onAssignPhysicalLocati
     // The document now owns vertical scrolling; show the beginning of the next page.
     setProductPage(nextPage);
   };
-  const normalizedExpirySearch = inventorySearchText(expirySearch);
-  const filteredExpiryProductsBase = useMemo(()=>products.filter(p => {
-    const matchesSearch = !normalizedExpirySearch || searchFields.get(p.id)?.some(value=>value.includes(normalizedExpirySearch));
-    if (!matchesSearch) return false;
+  const filteredExpiryProductsBase = useMemo(()=>rankInventorySearch(products.filter(p => {
     if (expiryFilter === 'all') return true;
     if (expiryFilter === 'missing') return hasMissingLotExpiry(p);
     if (expiryFilter === 'expired') return hasExpiredLot(p);
     return hasExpiringLot(p, Number(expiryFilter));
-  }),[products,searchFields,normalizedExpirySearch,expiryFilter,hasMissingLotExpiry,hasExpiredLot,hasExpiringLot]);
+  }),searchFields,expirySearch),[products,searchFields,expirySearch,expiryFilter,hasMissingLotExpiry,hasExpiredLot,hasExpiringLot]);
   const expiryColumns=useColumnFilters(filteredExpiryProductsBase,{'Producto':p=>productDisplayName(p),'Stock disponible':p=>p.stock,'Vencimiento':p=>usesLotExpiry(p)?productLotsForExpiry(p).map(l=>l.expiry).sort().join(', ')||'Sin lotes activos':p.expiry||'Sin fecha','Costo':p=>p.cost,'Estado':p=>hasExpiredLot(p)?'Vencido':hasExpiringLot(p,120)?'Próximo a vencer':hasMissingLotExpiry(p)?'Sin fecha':'Vigente'});
   const filteredExpiryProducts=expiryColumns.rows;
   useEffect(()=>setExpiryPage(1),[expiryColumns.key,expiryPageSize]);

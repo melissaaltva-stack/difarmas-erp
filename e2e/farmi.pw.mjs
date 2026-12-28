@@ -8156,3 +8156,35 @@ for(const width of [1440,1066,390]){
   expect(backend.commits()).toBe(0);
  });
 }
+
+test('Inventory ranked search matches reordered terms across fields and preserves filters',async({page})=>{
+ const exact={...product,id:21,code:'PARA-500',name:'Paracetamol 500 mg',laboratory:'MK',physicalLocations:[{container:'Estante 03',level:'',compartment:''}]};
+ const partial={...product,id:22,code:'X-PARA-500',name:'Paracetamol 500 mg frasco',laboratory:'MK'};
+ const other={...product,id:23,code:'PARA-750',name:'Paracetamol 750 mg',laboratory:'MK'};
+ const wrong={...product,id:24,code:'OTRO-500',name:'Ibuprofeno 500 mg',laboratory:'MK'};
+ const backend=await setup(page,{fixture:{...empty,products:[partial,other,wrong,exact]}});backend.release();
+ await openPos(page);await visualNavigate(page,'Inventario',null,'Inventario',false);
+ const search=page.getByRole('textbox',{name:'Buscar en inventario',exact:true});
+ const rows=page.locator('.inventory-products-table tbody tr');
+ const counter=page.locator('.farmi-inventory-search-row .count');
+ await page.keyboard.press('F2');await expect(search).toBeFocused();
+ await search.fill('para-500');await expect(counter).toHaveText('2 productos');
+ await expect(rows.first()).toContainText('PARA-500');
+ await expect(rows.first()).not.toContainText('X-PARA-500');
+ await search.fill('MK 500 paracetamol');await expect(counter).toHaveText('2 productos');
+ await expect(rows).toHaveCount(2);await expect(rows.filter({hasText:'750 mg'})).toHaveCount(0);
+ await page.getByRole('checkbox',{name:'Sin ubicación',exact:true}).check();
+ await expect(counter).toHaveText('1 productos');await expect(rows.first()).toContainText('X-PARA-500');
+ await page.getByRole('button',{name:'Restablecer filtros',exact:true}).click();
+ await expect(search).toHaveValue('');await expect(counter).toHaveText('4 productos');
+ await search.fill('paracetamol Estante 03');await expect(counter).toHaveText('1 productos');
+ await expect(rows.first()).toContainText('PARA-500');
+ await search.fill('paracetamol inexistente');await expect(counter).toHaveText('0 productos');
+ await search.press('Escape');await expect(counter).toHaveText('4 productos');
+ await page.getByRole('tab',{name:'Control de vencimientos'}).click();
+ const expiry=page.getByRole('textbox',{name:'Buscar productos por vencimiento',exact:true});
+ await expiry.fill('500 paracetamol mk');await expect(page.locator('.expiry-products-table tbody tr')).toHaveCount(2);
+ await expiry.fill('para-500');await expect(page.locator('.expiry-products-table tbody tr').first()).toContainText('PARA-500');
+ await expect(page.locator('.expiry-products-table tbody tr').first()).not.toContainText('X-PARA-500');
+ expect(backend.commits()).toBe(0);
+});

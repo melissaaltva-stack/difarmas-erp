@@ -1424,3 +1424,9 @@ Se corrigieron controles de registro equivalentes de 24/25/30/34 px; misma geome
 - Solicitud visual de Melissa: la banda y "Registrar producto solicitado" estaban pegados al ocultar las descripciones. Regresión Chromium 1440 reprodujo separación 0 px.
 - Se reemplaza el estilo inline del contenedor por la clase específica, con 8 px arriba y 10 px abajo, preservando alineación derecha, botón y texto opcional. No se modifica la banda, el foco, el formulario, el inventario ni la base de datos.
 - Verificado en Chromium 1440/1066/390 con descripciones ocultas: separación mínima 8 px con banda y carrito, botón abre diálogo sin escrituras. Dos pruebas existentes de banda/Enter aprobadas; total 5 navegador local, 789 unitarias, check:design y build. CI remota pendiente. Exclusivamente Testing.
+
+### 28 dic — buscador de inventario por relevancia
+
+- Solicitud Melissa: aceptar varias palabras en cualquier orden y buscar simultáneamente en nombre, código, categoría, laboratorio, presentación y ubicación. Antes sólo encontraba una frase literal contigua dentro de un campo.
+- Índice memoizado existente, cada término obligatorio puede coincidir en cualquier campo; prioridad código exacto, nombre exacto, prefijos, frase y otras coincidencias. Ties conservan orden original; búsqueda vacía no reordena; filtros por columnas, ubicación, vencimiento y orden explícito mantienen precedencia. No corregir nombres/códigos por similitud tipográfica; conserva ñ, tildes agudas normalizadas, códigos y espacios. Aplica a Productos y Control de vencimientos, sin cambio de datos/stock ni POS.
+- RED 3 pruebas del nuevo criterio; GREEN 792 unitarias, diseño y build, 3 Chromium local: código exacto primero, términos invertidos/cruzados, combinación con ubicación, reset/Esc, control vencimientos, regresión filtro y FEFO. No escrituras reales. Exclusivo Testing, CI remota pendiente.
