@@ -16,6 +16,18 @@
  #root .app .physical-count-page .physical-entry-panel form,#root .app .physical-count-page .physical-manual,#root .app .physical-count-page .physical-confirm {display:flex;align-items:flex-end;gap:8px;margin:0;flex-wrap:wrap}
  #root .app .physical-count-page label {display:grid;gap:4px;flex:1 1 160px;min-width:0;margin:0;text-align:left!important;font-size:12px;font-weight:600;color:var(--farmi-ui-caption)}
  #root .app .physical-count-page :is(input,select) {box-sizing:border-box;width:100%;height:36px!important;min-height:36px!important;min-width:0;margin:0!important;padding:7px 10px!important;border:1px solid var(--farmi-ui-line)!important;border-radius:7px;background:var(--farmi-ui-field);color:var(--farmi-ui-ink);font:inherit;text-align:left}
+ #root .app .physical-count-page .physical-search-results {margin:8px 0 0;padding:2px!important;border:1px solid var(--farmi-ui-line);border-radius:8px;box-shadow:none;min-width:0}
+ #root .app .physical-count-page .physical-search-results .pos-result-row {padding:1px 3px;border-bottom:1px solid var(--farmi-ui-line);min-width:0}
+ #root .app .physical-count-page .physical-search-results .pos-result-row:last-child {border-bottom:0}
+ #root .app .physical-count-page .physical-search-results .pos-result-add {display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;width:100%!important;min-height:44px!important;height:auto!important;padding:6px!important;border:0!important;box-shadow:none!important;background:transparent!important;color:var(--farmi-ui-ink)!important;text-align:left!important;white-space:normal!important;border-radius:7px}
+ #root .app .physical-count-page .physical-search-results .pos-result-add:is(:hover,:focus-visible,[data-keyboard-active="true"]) {background:var(--farmi-pro-soft)!important}
+ #root .app .physical-count-page .physical-search-results .pos-result-add:is(:focus-visible,[data-keyboard-active="true"]) {outline:2px solid var(--farmi-ui-primary);outline-offset:-2px}
+ #root .app .physical-count-page .physical-search-results .pos-result-copy {display:block;flex:1;min-width:0;text-align:left!important;overflow-wrap:anywhere}
+ #root .app .physical-count-page .physical-search-results .pos-result-copy strong,#root .app .physical-count-page .physical-search-results .pos-result-copy small {display:block;line-height:1.3}
+ #root .app .physical-count-page .physical-search-results .pos-result-copy small {font-size:11px;color:var(--farmi-ui-caption)}
+ #root .app .physical-count-page .physical-search-results b {flex:none;white-space:nowrap;font-size:12px}
+ #root .app .physical-count-page .physical-result-thumbnail {width:32px!important;height:32px!important;flex:0 0 32px;display:grid;place-items:center;object-fit:contain;border-radius:6px;background:var(--farmi-ui-field);color:var(--farmi-ui-caption)}
+ #root .app .physical-count-page .physical-search-hint {padding-top:6px;color:var(--farmi-ui-caption);font-size:12px}
  #root .app .physical-count-page .physical-scan-resolution {display:grid;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--farmi-ui-line)}
  #root .app .physical-count-page .physical-scan-resolution p {color:var(--farmi-ui-caption);font-size:12px;line-height:1.5}
  #root .app .physical-count-page .physical-input-icon {position:relative;min-width:0}

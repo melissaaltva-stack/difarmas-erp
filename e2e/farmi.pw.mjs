@@ -3134,9 +3134,9 @@ test('physical inventory count has aligned inputs, filterable metrics and no sto
  await selectInventoryPage(page,'Inventario físico');
  const panel=page.locator('.physical-count-page');
  await expect(panel.getByRole('heading',{name:'Inventario físico inteligente',exact:true})).toBeVisible();
- const scan=panel.getByPlaceholder('Escanea o escribe el código');
+ const scan=panel.locator('.physical-input-icon input');
  await expect(panel.getByRole('heading',{name:'Selección manual',exact:true})).toHaveCount(0);
- await expect(panel.getByPlaceholder('Nombre o código')).toHaveCount(0);
+ await expect(panel.getByPlaceholder('Nombre o código',{exact:true})).toHaveCount(0);
  const assertIconClearance=async input=>{
   const geometry=await input.evaluate(el=>{
    const icon=el.parentElement.querySelector(':scope > svg');
@@ -3179,7 +3179,7 @@ test('physical inventory resolves scanned lot and ambiguous codes only when nece
  const lot={id:'physical-test-lot',productId:2,lotCode:'LOTE-FISICO',expiry:'2099-12-31',receivedAt:'2026-01-01',supplier:'CI',unitCost:10,quantityReceived:5,quantityRemaining:5,opening:true,sourceReference:'CI'};
  const backend=await setup(page,{fixture:{...empty,products:[product,lotProduct,duplicate,duplicate2],inventoryLots:[lot],fefoProductIds:[2]}});
  await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();await selectInventoryPage(page);await selectInventoryPage(page,'Inventario físico');
- const panel=page.locator('.physical-count-page'),scan=panel.getByPlaceholder('Escanea o escribe el código');
+ const panel=page.locator('.physical-count-page'),scan=panel.locator('.physical-input-icon input');
  await expect(panel.getByRole('combobox',{name:'Producto',exact:true})).toHaveCount(0);
  await scan.fill('NO-EXISTE');await scan.press('Enter');await expect(panel.getByRole('alert')).toContainText('Código no encontrado');
  await scan.fill(lotProduct.code);await scan.press('Enter');
@@ -3199,6 +3199,31 @@ test('physical inventory resolves scanned lot and ambiguous codes only when nece
  await expect(panel.getByRole('row').filter({hasText:duplicate2.name}).getByRole('spinbutton')).toHaveValue('1');
  await expect(panel.getByRole('row').filter({hasText:duplicate.name})).toHaveCount(0);
  await expect(choices).toHaveCount(0);await expect(scan).toBeFocused();
+ // Search uses the same field; typing does not count anything until selected.
+ await scan.fill('AUDITORIA PRODUCTO');
+ const results=panel.getByRole('listbox',{name:'Productos encontrados'});
+ await expect(results.getByRole('option')).toHaveCount(1);
+ await expect(panel.getByRole('row').filter({hasText:product.name})).toHaveCount(0);
+ await scan.press('ArrowDown');await expect(scan).toHaveAttribute('aria-activedescendant',/.+/);
+ await scan.press('Enter');
+ await expect(panel.getByRole('row').filter({hasText:product.name}).getByRole('spinbutton')).toHaveValue('1');
+ await expect(scan).toBeFocused();await expect(scan).toHaveValue('');
+ await scan.fill('producto duplicado');
+ await expect(results.getByRole('option')).toHaveCount(2);
+ await scan.press('Enter');await expect(panel.getByRole('row').filter({hasText:duplicate.name})).toHaveCount(0);
+ await results.getByRole('option',{name:/Producto duplicado A/}).click();
+ await expect(panel.getByRole('row').filter({hasText:duplicate.name}).getByRole('spinbutton')).toHaveValue('1');
+ await expect(scan).toBeFocused();
+ await scan.fill('lote ficticio');await results.getByRole('option',{name:/Producto con lote ficticio/}).click();
+ await expect(panel.getByRole('combobox',{name:'Lote',exact:true})).toBeVisible();
+ await panel.getByRole('combobox',{name:'Lote',exact:true}).selectOption(lot.id);
+ await panel.getByRole('button',{name:'Agregar al conteo'}).click();
+ await expect(lotRow.getByRole('spinbutton')).toHaveValue('2');
+ await page.setViewportSize({width:390,height:844});await scan.fill('producto');
+ await expect(results.getByRole('option')).toHaveCount(4);
+ const layout=await results.getByRole('option').first().evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,align:getComputedStyle(el.querySelector('.pos-result-copy')).textAlign,border:getComputedStyle(el).borderTopWidth}));
+ expect(layout.scroll).toBeLessThanOrEqual(layout.width+1);expect(layout.align).toBe('left');expect(layout.border).toBe('0px');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
  expect(backend.commits()).toBe(0);
 });
 
