@@ -19,7 +19,7 @@ import { buildSaleRecord, createReceivableFromSale } from '../services/salesServ
 import { createPayableFromPurchase } from '../services/purchaseService';
 import {purchaseReceiptTrace} from '../services/purchaseTrace';
 import { createInventoryMovementsForPurchase, createInventoryMovementsForSale } from '../services/inventoryMovementService';
-import { loadErpSnapshot, saveErpSnapshot, saveQuotesForUser, saveProductDelta, savePurchaseDelta, savePosSaleDelta, snapshotFieldsEqual, recoveryRevision, verifyRecoveryRevision, sharedInventoryEnabled, hasDeferredAccounting, hasDeferredPurchaseCosts, acceptSharedSnapshotBaseline, getCentralInvoiceNumber, type ErpSnapshot } from '../services/remoteErpState';
+import { loadErpSnapshot, saveErpSnapshot, saveInventoryLoss, saveQuotesForUser, saveProductDelta, savePurchaseDelta, savePosSaleDelta, snapshotFieldsEqual, recoveryRevision, verifyRecoveryRevision, sharedInventoryEnabled, hasDeferredAccounting, hasDeferredPurchaseCosts, acceptSharedSnapshotBaseline, getCentralInvoiceNumber, type ErpSnapshot } from '../services/remoteErpState';
 import { ensureCustomerCodes } from '../services/customerCodeService';
 import { ensureSupplierCodes, nextSupplierCode } from '../services/supplierCodeService';
 import { canWriteSnapshot, guardSnapshotSetter } from '../services/snapshotWriteGuard';
@@ -739,7 +739,8 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     const plan=prepareInventoryLoss(input,{products,lots:inventoryLots,fefoIds:fefoProductIds,movements:inventoryMovements,reservedIds:orders.filter(o=>o.status==='Pendiente').flatMap(o=>o.items.map(i=>i.id)),transferIds:inventoryTransfers.filter(t=>t.status==='En tránsito').map(t=>t.productId),actorId:userId,now:new Date(),nextMovementId:nextInventoryMovementId});
     if(!plan.ok)return false;
     const nextMovements=[...inventoryMovements,plan.movement],nextKardex=plan.lotMovement?[...lotKardex,plan.lotMovement]:lotKardex;
-    return confirmSaleSnapshot({...snapshot,products:plan.products,inventoryLots:plan.lots,inventoryMovements:nextMovements,lotKardex:nextKardex},()=>{setProducts(plan.products);setInventoryLots(plan.lots);setInventoryMovements(nextMovements);setLotKardex(nextKardex);},undefined,{title:'Baja registrada',description:'Inventario y Kardex actualizados.'});
+    const next={...snapshot,products:plan.products,inventoryLots:plan.lots,inventoryMovements:nextMovements,lotKardex:nextKardex};
+    return confirmSaleSnapshot(next,()=>{setProducts(plan.products);setInventoryLots(plan.lots);setInventoryMovements(nextMovements);setLotKardex(nextKardex);},()=>saveInventoryLoss(userId,next,plan.movement,plan.lotMovement),{title:'Baja registrada',description:'Inventario y Kardex actualizados.'});
   };
   const assignPhysicalLocation=async(ids:number[],location:import('../domain/types').ProductLocation):Promise<boolean>=>{
     if(demoMode||!canWriteSnapshotNow())return false;

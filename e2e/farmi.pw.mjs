@@ -114,7 +114,7 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,moduleS
    const sequence=fixture.settings?.documentNumbering?.factura?.nextNumber??1;
    return json({number:'FAC-'+String(sequence).padStart(8,'0'),sequence,kind});
   }
-  if(['/rest/v1/rpc/farmi_shared_inventory_commit','/rest/v1/rpc/farmi_save_catalog_delta','/rest/v1/rpc/farmi_save_purchase_delta','/rest/v1/rpc/farmi_save_shared_product_delta','/rest/v1/rpc/farmi_save_pos_sale_delta','/rest/v1/rpc/farmi_candidate_purchase_incremental'].includes(url.pathname)){
+  if(['/rest/v1/rpc/farmi_shared_inventory_commit','/rest/v1/rpc/farmi_save_catalog_delta','/rest/v1/rpc/farmi_save_purchase_delta','/rest/v1/rpc/farmi_save_shared_product_delta','/rest/v1/rpc/farmi_save_pos_sale_delta','/rest/v1/rpc/farmi_candidate_purchase_incremental','/rest/v1/rpc/farmi_register_inventory_loss'].includes(url.pathname)){
    const body=route.request().postDataJSON();
    const requestAt=Date.now();
    const requestBytes=Buffer.byteLength(route.request().postData()??'');
@@ -133,7 +133,12 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,moduleS
      patch[key]=['purchases','purchaseCostHistory'].includes(key)?[...rows,...before]:[...before,...rows];
     }
    }
-   if(url.pathname.endsWith('_product_delta')){
+   if(rpc==='farmi_register_inventory_loss'){
+    const m=body.p_movement,lm=body.p_lot_movement;
+    if(!m?.loss||body.p_patch||body.p_changed_products||m.stockBefore-m.stockAfter!==m.quantity)return json({code:'22023',message:'Invalid loss'},400);
+    patch={products:fixture.products.map(p=>p.id===m.productId?{...p,stock:m.stockAfter}:p),inventoryMovements:[...(fixture.inventoryMovements??[]),m]};
+    if(lm){patch.inventoryLots=fixture.inventoryLots.map(l=>l.id===lm.lotId?{...l,quantityRemaining:lm.stockAfter}:l);patch.lotKardex=[...(fixture.lotKardex??[]),lm];}
+   }else if(url.pathname.endsWith('_product_delta')){
     const next=body.p_is_new?[...fixture.products,body.p_product]:fixture.products.map(p=>p.id===body.p_product.id?body.p_product:p);
     patch={products:next,...(body.p_movement?{inventoryMovements:[body.p_movement]}:{})};
    }else if(url.pathname.endsWith('_pos_sale_delta')){
@@ -156,7 +161,7 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,moduleS
     await route.abort().catch(()=>{});return;
    }
    if(saleLoseAck&&Array.isArray(patch.sales)){lostSaleCommitted=persistFixture;return json({code:'08006',message:'Simulated lost sale acknowledgement'},503);}
-   return json({inventory_revision:'audit-rev-2',personal_revision:'2026-12-01T16:00:00Z'});
+   return json({inventory_revision:'audit-rev-2',personal_revision:rpc==='farmi_register_inventory_loss'?body.p_personal_revision:'2026-12-01T16:00:00Z'});
   }
   return json(null);
  });
@@ -874,6 +879,7 @@ test.describe('inventory loss registration',()=>{
    expect(fixture.products[0].stock).toBe(5);
    backend.release();await expect(dialog).toHaveCount(0);
    expect(fixture.products[0].stock).toBe(3);expect(fixture.inventoryLots[0].quantityRemaining).toBe(3);
+   expect(backend.writeMetrics[0].rpc).toBe('farmi_register_inventory_loss');
    expect(fixture.inventoryMovements).toHaveLength(1);expect(fixture.inventoryMovements[0].loss).toMatchObject({reason:'Vencimiento',totalCost:14.5,lotId:lot.id});
    expect(fixture.lotKardex).toHaveLength(1);expect(fixture.lotKardex[0]).toMatchObject({stockBefore:5,stockAfter:3,unitCost:7.25});
    expect(fixture.sales).toEqual([]);expect(fixture.expenses).toEqual([]);
@@ -882,6 +888,24 @@ test.describe('inventory loss registration',()=>{
    await expect(page.getByRole('row').filter({hasText:'Prueba sintética de vencimiento'})).toHaveCount(1);
    expect(backend.commits()).toBe(1);
   }finally{backend.release();}
+ });
+ test('rejected loss stays unconfirmed and never falls back to a generic write',async({page})=>{
+  test.skip(process.env.VITE_FARMI_LOSSES_SIMULATION==='true','Requires write-enabled fixture');
+  const expired={...product,expiry:'2020-01-01',lot:'CI-REJECT'};
+  const fixture=structuredClone({...empty,products:[expired]});
+  const original=structuredClone(fixture);
+  const backend=await setup(page,{fixture,deny:true,persistFixture:true});backend.release();
+  await openPos(page);await selectInventoryPage(page);await selectInventoryPage(page,'Pérdidas y bajas');
+  await page.getByRole('button',{name:'Registrar pérdida',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Registrar pérdida',exact:true});
+  await dialog.getByLabel('Producto',{exact:true}).selectOption(String(product.id));
+  await dialog.getByLabel('Observaciones',{exact:true}).fill('Rechazo sintético');
+  await dialog.getByLabel('Cantidad en unidades base',{exact:true}).fill('1');
+  page.once('dialog',d=>d.accept());
+  await dialog.getByRole('button',{name:'Autorizar baja',exact:true}).click();
+  await expect(dialog.getByRole('alert')).toContainText('No se confirmó la baja');
+  await expect(dialog.getByRole('button',{name:'Autorizar baja',exact:true})).toBeDisabled();
+  expect(backend.commits()).toBe(1);expect(backend.writeMetrics[0].rpc).toBe('farmi_register_inventory_loss');expect(fixture).toEqual(original);
  });
  test('Testing simulation calculates loss and never writes commercial data',async({page})=>{
   test.skip(process.env.VITE_FARMI_LOSSES_SIMULATION!=='true','Requires the simulation-only synthetic build');

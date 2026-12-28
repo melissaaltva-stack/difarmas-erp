@@ -1,8 +1,8 @@
 import type {InventoryLot,InventoryMovement,InventoryLossReason,LotKardexMovement,Product} from '../domain/types';
 import {isValidDateOnly,localDateKey} from '../utils/dates';
 import {inventorySearchText} from './inventorySearchText';
-// Only the explicitly fictitious backend may exercise a write; the simulation flag can further restrict it.
-export const inventoryLossSimulationOnly=()=>import.meta.env.VITE_SUPABASE_URL!=='https://farmi-e2e.invalid'||import.meta.env.VITE_FARMI_LOSSES_SIMULATION==='true';
+// Real writes are enabled only for the identified Testing project; production stays disabled.
+export const inventoryLossSimulationOnly=()=>!['https://farmi-e2e.invalid','https://euqvcpoicbyzdhemzlwu.supabase.co'].includes((import.meta.env.VITE_SUPABASE_URL??'').replace(/\/$/,''))||import.meta.env.VITE_FARMI_LOSSES_SIMULATION==='true';
 export const inventoryLossReasons:readonly InventoryLossReason[]=['Vencimiento','Deterioro','Rotura','Robo','Faltante','Contaminación','Otros'];
 export function findLossProducts(products:readonly Product[],query:string):Product[]{
  const terms=inventorySearchText(query).split(/\s+/).filter(Boolean);
@@ -21,7 +21,20 @@ export function lossProductIssue(p:Product):string{
 export type InventoryLossInput={id:string;productId:number;lotId?:string;quantity:number;reason:InventoryLossReason;note:string;expectedStock:number;expectedLotStock?:number;expectedCost:number;expectedExpiry:string};
 type Context={products:Product[];lots:InventoryLot[];fefoIds:number[];movements:InventoryMovement[];reservedIds:number[];transferIds:number[];actorId:string;now:Date;nextMovementId:()=>number};
 const finiteCost=(n:number)=>Number.isFinite(n)&&n>=0;
-const currency=(n:number)=>Math.round(n*100)/100;
+// The server calculates with PostgreSQL numeric. Round the decimal price times
+// integer units exactly, including half cents, so a valid loss is not rejected.
+const currencyProduct=(units:number,price:number)=>{
+ if(!Number.isSafeInteger(units)||units<0||!finiteCost(price))return Infinity;
+ const [mantissa,exponent='0']=price.toString().toLowerCase().split('e');
+ const [whole,fraction='']=mantissa.split('.');
+ const digits=BigInt(whole+fraction)*BigInt(units);
+ const scale=Number(exponent)-fraction.length+2;
+ const cents=scale>=0?digits*BigInt(10)**BigInt(scale):(()=>{
+  const divisor=BigInt(10)**BigInt(-scale);
+  return (digits+divisor/BigInt(2))/divisor;
+ })();
+ return cents>BigInt(Number.MAX_SAFE_INTEGER)?Infinity:Number(cents)/100;
+};
 export function prepareInventoryLoss(input:InventoryLossInput,ctx:Context):
  {ok:false;error:string}|{ok:true;products:Product[];lots:InventoryLot[];movement:InventoryMovement;lotMovement?:LotKardexMovement}{
  const fail=(error:string)=>({ok:false as const,error});
@@ -43,9 +56,9 @@ export function prepareInventoryLoss(input:InventoryLossInput,ctx:Context):
  if(!finiteCost(unitCost)||unitCost!==input.expectedCost||expiry!==input.expectedExpiry)return fail('Cambió el costo o vencimiento; revisa los datos.');
  const today=localDateKey(ctx.now);
  if(input.reason==='Vencimiento'&&(!isValidDateOnly(expiry)||expiry>=today))return fail('La fecha de vencimiento debe ser anterior a hoy.');
- const totalCost=currency(input.quantity*unitCost);
+ const totalCost=currencyProduct(input.quantity,unitCost);
  if(!Number.isSafeInteger(Math.round(totalCost*100)))return fail('Importe fuera de rango.');
- const potential=currency(input.quantity*p.retail);
+ const potential=currencyProduct(input.quantity,p.retail);
  const lotCode=lot?.lotCode??p.lot??'',date=ctx.now.toISOString(),note=input.note.trim(),reference='BAJA-'+input.id;
  const movement:InventoryMovement={id:ctx.nextMovementId(),productId:p.id,productName:p.name,type:'Ajuste',quantity:input.quantity,stockBefore:p.stock,stockAfter:p.stock-input.quantity,unitCost,date,note:'Baja de inventario · '+input.reason+' · '+reference+' · '+note,loss:{id:input.id,reason:input.reason,lotId:lot?.id,lotCode,expiry,totalCost,actorId:ctx.actorId,note,...(finiteCost(p.retail)&&Number.isSafeInteger(Math.round(potential*100))?{potentialSalesValue:potential}:{})}};
  const lotMovement:LotKardexMovement|undefined=lot?{id:input.id,lotId:lot.id,productId:p.id,productName:p.name,lotCode,expiry,type:'Ajuste',quantity:input.quantity,stockBefore:lot.quantityRemaining,stockAfter:lot.quantityRemaining-input.quantity,unitCost,reference,date,note:'Baja · '+input.reason+' · '+note}:undefined;

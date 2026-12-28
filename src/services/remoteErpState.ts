@@ -347,6 +347,29 @@ export function saveErpSnapshot(userId: string, snapshot: ErpSnapshot): Promise<
   return next;
 }
 
+/** Losses require the dedicated server authorization; never fall back to a generic save. */
+export function saveInventoryLoss(userId:string,nextSnapshot:ErpSnapshot,movement:InventoryMovement,lotMovement:LotKardexMovement|undefined):Promise<void>{
+ const previous=saveQueues.get(userId)??Promise.resolve();
+ const next=previous.catch(()=>undefined).then(async()=>{
+  if(!sharedInventoryEnabled())throw new Error('Se requiere inventario compartido para registrar una baja.');
+  assertDeferredWriteSafe(userId,nextSnapshot);
+  const revision=sharedRevisions.get(userId),baseline=sharedBaselines.get(userId);
+  if(!revision||!baseline)throw new Error('No se ha cargado el inventario compartido.');
+  const patch=buildSnapshotPatch(baseline,nextSnapshot);
+  if(!movement.loss||!patch.products||!patch.inventoryMovements||Object.keys(patch).some(k=>!['products','inventoryMovements','inventoryLots','lotKardex'].includes(k)))throw new Error('La baja debe guardarse como una operación independiente.');
+  const {data,error}=await requireSupabase().rpc('farmi_register_inventory_loss',{p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision,p_movement:movement,p_lot_movement:lotMovement??null});
+  if(error?.code==='40001')throw new Error('Otra sesión modificó el inventario. Recarga antes de registrar la baja.');
+  if(error?.code==='23505')throw new Error('La referencia de la baja ya existe. Verifica el historial.');
+  if(error)throw new Error(error.message);
+  if(!isRecord(data)||typeof data.inventory_revision!=='string'||data.inventory_revision===revision.inventory_revision||data.personal_revision!==revision.personal_revision)throw new Error('No se confirmó la revisión de la baja.');
+  sharedRevisions.set(userId,{inventory_revision:data.inventory_revision,personal_revision:data.personal_revision as string|null});
+  sharedBaselines.set(userId,structuredClone(nextSnapshot));
+ });
+ saveQueues.set(userId,next);
+ void next.finally(()=>{if(saveQueues.get(userId)===next)saveQueues.delete(userId);}).catch(()=>undefined);
+ return next;
+}
+
 /** Save a single product through the same revision and authorization checks as a full save. */
 export function saveProductDelta(userId:string,product:Product,isNew:boolean,movement:InventoryMovement|undefined,nextSnapshot:ErpSnapshot):Promise<void>{
  const previous=saveQueues.get(userId)??Promise.resolve();

@@ -97,3 +97,34 @@ jobs:
           for file in supabase/migrations/20261206165748_farmi_store_publication.sql supabase/migrations/20261206224202_farmi_store_product_photos.sql supabase/migrations/20261206232839_farmi_store_wholesale_offers.sql supabase/migrations/20261207000106_farmi_store_promotion_offers.sql supabase/migrations/20261207021517_farmi_store_sanitary_review.sql supabase/tests/store_manual_publication_fixture.sql supabase/migrations/20261207082000_farmi_manual_store_publication.sql supabase/tests/store_manual_publication.sql; do
             docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 --single-transaction -d postgres -f - < "$file"
           done
+
+  inventory-loss-isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: disposable-test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Verify dedicated inventory loss RPC in isolated PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in supabase/tests/bootstrap_test_database.sql supabase/migrations/202610170001_erp_state.sql supabase/migrations/202611020001_erp_state_role_write_guard.sql supabase/migrations/20261201000{100,200,300,400,500,600,700,800,900}_*.sql supabase/migrations/20261201001{000,100,200,300,400,500,600}_*.sql supabase/operations/testing_inventory_loss.sql supabase/tests/testing_inventory_loss.sql; do
+            docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 --single-transaction -d postgres -f - < "$file"
+          done
+      - name: Verify concurrent inventory losses across independent sessions
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/farmi-loss-pg" --ignore-scripts --no-audit --no-fund pg@8.23.1
+          FARMI_TEST_DISPOSABLE_CLUSTER=YES FARMI_TEST_PG_LOOPBACK=127.0.0.1 FARMI_TEST_PG_PORT=5432 FARMI_TEST_PG_MODULE="$RUNNER_TEMP/farmi-loss-pg/node_modules/pg" PGPASSWORD=disposable-test-only node supabase/tests/testing_inventory_loss_concurrency.mjs

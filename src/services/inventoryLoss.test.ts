@@ -1,6 +1,6 @@
-import {describe,expect,it} from 'vitest';
+import {describe,expect,it,vi} from 'vitest';
 import type {Product,InventoryLot} from '../domain/types';
-import {prepareInventoryLoss,inventoryLossRows,findLossProducts,lossProductIssue,type InventoryLossInput} from './inventoryLoss';
+import {inventoryLossSimulationOnly,prepareInventoryLoss,inventoryLossRows,findLossProducts,lossProductIssue,type InventoryLossInput} from './inventoryLoss';
 const p:Product={id:1,code:'CI-1',name:'Medicamento ficticio',category:'Medicamentos',laboratory:'CI',presentation:'Unidad',cost:10,retail:20,wholesale:15,stock:5,minStock:1,lot:'L1',expiry:'2025-01-01',supplier:'CI'};
 const l:InventoryLot={id:'lot1',productId:1,lotCode:'L1',expiry:'2025-01-01',receivedAt:'2024-01-01',supplier:'CI',unitCost:7.25,quantityReceived:5,quantityRemaining:5,sourceReference:'CI',opening:true};
 const ctx={products:[p],lots:[l],fefoIds:[1],movements:[],reservedIds:[],transferIds:[],actorId:'ci-admin',now:new Date(2026,11,15,12),nextMovementId:()=>42};
@@ -15,6 +15,12 @@ describe('inventory loss',()=>{
   expect(p.stock).toBe(5);expect(l.quantityRemaining).toBe(5);
   expect(inventoryLossRows([result.movement])).toHaveLength(1);
   expect(prepareInventoryLoss(input,{...ctx,movements:[result.movement]}).ok).toBe(false);
+ });
+ it('rounds half-cent costs like PostgreSQL numeric instead of binary floating point',()=>{
+  const product={...p,cost:1.005,retail:2.675};
+  const r=prepareInventoryLoss({...input,quantity:1,lotId:undefined,expectedLotStock:undefined,expectedCost:product.cost},{...ctx,products:[product],lots:[],fefoIds:[]});
+  expect(r.ok&&r.movement.loss?.totalCost).toBe(1.01);
+  expect(r.ok&&r.movement.loss?.potentialSalesValue).toBe(2.68);
  });
  it('allows a legacy product with no lots and uses its stock cost',()=>{
   const r=prepareInventoryLoss({...input,lotId:undefined,expectedLotStock:undefined,expectedCost:10},{...ctx,lots:[],fefoIds:[]});
@@ -61,4 +67,12 @@ describe('inventory loss product search',()=>{
   expect(lossProductIssue(service)).toContain('Servicio');
   expect(lossProductIssue(p)).toBe('');
  });
+});
+
+it('permits actual losses only in the exact Testing project or isolated fixture, unless simulation is explicit',()=>{
+ try{
+  for(const [url,simulation,expected] of [['https://euqvcpoicbyzdhemzlwu.supabase.co','false',false],['https://farmi-e2e.invalid','false',false],['https://nreumomoqiwgqbtnhbdy.supabase.co','false',true],['https://euqvcpoicbyzdhemzlwu.supabase.co.example.invalid','false',true],['https://euqvcpoicbyzdhemzlwu.supabase.co','true',true]] as const){
+   vi.stubEnv('VITE_SUPABASE_URL',url);vi.stubEnv('VITE_FARMI_LOSSES_SIMULATION',simulation);expect(inventoryLossSimulationOnly()).toBe(expected);
+  }
+ }finally{vi.unstubAllEnvs();}
 });
