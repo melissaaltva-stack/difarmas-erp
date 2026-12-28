@@ -1562,3 +1562,7 @@ Melissa marcó el botón superior “Registrar pérdida” para quitarlo. Se ret
 - Se confirmó que el validador privado de Farmi-testing admite niveles adicionales y que la bandera de Vercel está acotada a la rama Testing. Sin cambios de base de datos ni producción; todas las ventas de prueba son ficticias.
 
 - Validación: 864 unitarias, 7 Chromium (incluye dos cobros manuales, bloqueo de nivel ausente y retorno a minorista; clientes, Factura, Pedidos, Cotizaciones y FEFO), check:design y build OK.
+
+### 28 dic 2026 17:01 HN — nombres visibles de niveles de precio
+- Melissa aclaró que no debe decir «Precio de venta 1» sino el nombre registrado en Nuevo producto. Los niveles fijos se muestran como Minorista y Mayorista (iguales al formulario); cada nivel adicional conserva su nombre del catálogo. Misma etiqueta en POS, Factura estándar, Pedidos, Cotizaciones y Clientes, sin alterar identificadores persistidos, importes, historial, impuestos ni validadores del servidor.
+- RED helper ausente; GREEN 865 unitarias, check:design, TS/Vite y 6 Chromium (incluye nombres visibles y cobro de nivel adicional en ambas pantallas). Solo Testing, datos ficticios; producción intacta.

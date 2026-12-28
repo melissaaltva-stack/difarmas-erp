@@ -2,6 +2,9 @@ import type { Product, UserAccess } from '../domain/types';
 export const RETAIL_LEVEL='Precio de venta 1';
 export const WHOLESALE_LEVEL='Precio de venta mayoreo';
 export const builtInPriceLevels=[RETAIL_LEVEL,WHOLESALE_LEVEL];
+// Display the same names as Nuevo producto. Keep the historical identifiers
+// as values for persistence, pricing validation and customer assignments.
+export const catalogPriceLevelLabel=(level:string)=>level===RETAIL_LEVEL?'Minorista':level===WHOLESALE_LEVEL?'Mayorista':level;
 export const normalizePriceLevel=(value:string)=>value.normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('es');
 export type SellerChoice={id:string;name:string};
 export const localSellerChoices=(users:UserAccess[]):SellerChoice[]=>users.filter(user=>user.active&&user.role==='Ventas'&&user.id&&user.name.trim()).map(({id,name})=>({id,name}));

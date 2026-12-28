@@ -1,4 +1,4 @@
-import {additionalPricingEnabled,catalogPriceForLevel,catalogPriceLevels,isAdditionalPriceLevel,customerPriceLevelMatches,RETAIL_LEVEL} from '../services/customerSelections';
+import {additionalPricingEnabled,catalogPriceForLevel,catalogPriceLevelLabel,catalogPriceLevels,isAdditionalPriceLevel,customerPriceLevelMatches,RETAIL_LEVEL} from '../services/customerSelections';
 import {FarmiInput,FarmiSelect} from './FarmiFields';
 import {FarmiButton} from './FarmiButton';
 import { invoiceSequence } from '../services/invoiceSequence';
@@ -236,7 +236,7 @@ export function StandardInvoice({historicalAccess=false,userId, demoMode=false,o
     </CustomerSearchInput>
    </div>
    <div className="invoice-bottom-fields-row">
-    <div className="invoice-field invoice-field-price"><label className="field-label" htmlFor="standard-invoice-price-list">Precio de venta</label><FarmiSelect id="standard-invoice-price-list" disabled={batchActive} value={priceList} onChange={e=>changePriceList(e.target.value,true)}>{(!catalogPriceLevels(products).includes(priceList)?[priceList,...catalogPriceLevels(products)]:catalogPriceLevels(products)).map(level=><option key={level} value={level} disabled={isAdditionalPriceLevel(level)&&!additionalPricingEnabled()}>{level}</option>)}</FarmiSelect></div>
+    <div className="invoice-field invoice-field-price"><label className="field-label" htmlFor="standard-invoice-price-list">Precio de venta</label><FarmiSelect id="standard-invoice-price-list" disabled={batchActive} value={priceList} onChange={e=>changePriceList(e.target.value,true)}>{(!catalogPriceLevels(products).includes(priceList)?[priceList,...catalogPriceLevels(products)]:catalogPriceLevels(products)).map(level=><option key={level} value={level} disabled={isAdditionalPriceLevel(level)&&!additionalPricingEnabled()}>{catalogPriceLevelLabel(level)}</option>)}</FarmiSelect></div>
     <div className="invoice-field invoice-field-address"><label className="field-label" htmlFor="standard-invoice-address">Dirección</label><FarmiInput id="standard-invoice-address" value={customerAddress} onChange={e=>setCustomerAddress(e.target.value)} placeholder="Dirección del cliente" /></div>
     <div className="invoice-field invoice-field-phone"><label className="field-label" htmlFor="standard-invoice-phone">Teléfono</label><FarmiInput id="standard-invoice-phone" value={customerPhone} onChange={e=>setCustomerPhone(e.target.value)} placeholder="Teléfono del cliente" /></div>
     <CustomerCodeField id="standard-invoice-customer-code" value={customerCode}/>

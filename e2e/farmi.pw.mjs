@@ -7262,6 +7262,8 @@ test('Farmi customer registration lists active sellers and configured catalog le
  await seller.selectOption(sellers[0].id);
  const levels=form.getByRole('combobox',{name:'Lista de precios',exact:true});
  await expect(levels.locator('option').filter({hasText:/Especial/})).toHaveCount(1);
+ await expect(levels.locator('option[value="Precio de venta 1"]')).toHaveText('Minorista');
+ await expect(levels.locator('option[value="Precio de venta mayoreo"]')).toHaveText('Mayorista');
  const enabled=process.env.VITE_FARMI_ADDITIONAL_PRICING==='1';
  if(enabled)await levels.selectOption('Especial');
  else {await expect(levels.locator('option').filter({hasText:/Especial/})).toBeDisabled();await levels.selectOption('Precio de venta mayoreo');}
@@ -8950,6 +8952,7 @@ test('POS and standard invoice manually select registered catalog prices',async(
  await openPos(page);
  const levels=page.getByRole('combobox',{name:'Precio de venta',exact:true});
  await expect(levels).toBeVisible();
+ await expect(levels.locator('option')).toHaveText(['Minorista','Mayorista','Especial manual']);
  await expect(levels.locator('option').filter({hasText:'Especial manual'})).toBeEnabled();
  const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
  await search.fill(special.code);await search.press('Enter');
@@ -8974,7 +8977,8 @@ test('POS and standard invoice manually select registered catalog prices',async(
  const editor=page.locator('.sales-document-page:visible');
  await editor.getByRole('textbox',{name:'Buscar producto',exact:true}).fill(special.code);
  await editor.locator('.invoice-product-add:visible').click();
- await editor.getByRole('combobox',{name:'Precio de venta',exact:true}).selectOption('Especial manual');
+ await expect(editor.getByRole('combobox',{name:'Precio de venta',exact:true}).locator('option')).toHaveText(['Minorista','Mayorista','Especial manual']);
+ await editor.getByRole('combobox',{name:'Precio de venta',exact:true}).selectOption({label:'Especial manual'});
  await expect(editor.getByRole('spinbutton',{name:'Precio de venta de '+special.name,exact:true})).toHaveValue('25');
  await editor.getByRole('button',{name:'Imprimir factura',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'Cobro y emisión de factura'});

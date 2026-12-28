@@ -1,5 +1,5 @@
 import {DocumentTabTitle} from './DocumentTabTitle';
-import {additionalPricingEnabled,catalogPriceForLevel,catalogPriceLevels,isAdditionalPriceLevel,customerPriceLevelMatches,RETAIL_LEVEL} from '../services/customerSelections';
+import {additionalPricingEnabled,catalogPriceForLevel,catalogPriceLevelLabel,catalogPriceLevels,isAdditionalPriceLevel,customerPriceLevelMatches,RETAIL_LEVEL} from '../services/customerSelections';
 import {FarmiInput,FarmiSelect} from './FarmiFields';
 import {FarmiButton} from './FarmiButton';
 import {useOrderBatchSelection,OrderBatchCheckbox,OrderBatchToolbar} from './OrderBatchSelection';
@@ -92,7 +92,7 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
      </CustomerSearchInput>
     </div>
     <div className="invoice-bottom-fields-row">
-     <div className="invoice-field invoice-field-price"><label className="field-label" htmlFor={fieldId('price')}>Precio de venta</label><FarmiSelect id={fieldId('price')} value={priceList} onChange={e=>changePriceList(e.target.value)}>{(!catalogPriceLevels(products).includes(priceList)?[priceList,...catalogPriceLevels(products)]:catalogPriceLevels(products)).map(level=><option key={level} value={level} disabled={isAdditionalPriceLevel(level)&&!additionalPricingEnabled()}>{level}</option>)}</FarmiSelect></div>
+     <div className="invoice-field invoice-field-price"><label className="field-label" htmlFor={fieldId('price')}>Precio de venta</label><FarmiSelect id={fieldId('price')} value={priceList} onChange={e=>changePriceList(e.target.value)}>{(!catalogPriceLevels(products).includes(priceList)?[priceList,...catalogPriceLevels(products)]:catalogPriceLevels(products)).map(level=><option key={level} value={level} disabled={isAdditionalPriceLevel(level)&&!additionalPricingEnabled()}>{catalogPriceLevelLabel(level)}</option>)}</FarmiSelect></div>
      <div className="invoice-field invoice-field-address"><label className="field-label" htmlFor={fieldId('address')}>Dirección</label><FarmiInput id={fieldId('address')} value={printDetails.customerAddress??''} readOnly placeholder="Dirección del cliente"/></div>
      <div className="invoice-field invoice-field-phone"><label className="field-label" htmlFor={fieldId('phone')}>Teléfono</label><FarmiInput id={fieldId('phone')} value={printDetails.customerPhone??''} readOnly placeholder="Teléfono del cliente"/></div>
      <CustomerCodeField id={customerCodeId} value={customerCode}/><div className="invoice-field invoice-field-rtn"><label className="field-label" htmlFor={fieldId('rtn')}>RTN</label><FarmiInput id={fieldId('rtn')} value={customerRtn} onChange={e=>{setCustomerRtn(e.target.value);setCustomerCode(resolveDocumentCustomer(customers,customer,e.target.value,customerCode)?.code??'');}} placeholder="RTN del cliente"/></div>

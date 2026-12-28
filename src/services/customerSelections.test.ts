@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {catalogPriceLevels,additionalCatalogPrice,localSellerChoices} from './customerSelections';
+import {catalogPriceLevelLabel,catalogPriceLevels,additionalCatalogPrice,localSellerChoices,WHOLESALE_LEVEL} from './customerSelections';
 import type {Product, UserAccess} from '../domain/types';
 const product=(name:string,price:number)=>({additionalPrices:[{id:Math.random().toString(),name,price,marginPercent:0}]} as Product);
 describe('customer directory selections',()=>{
@@ -42,4 +42,11 @@ it('rejects a stale special price when client changes or becomes unregistered',(
  expect(customerPriceLevelMatches({priceList:'Mayorista'},'Especial')).toBe(false);
  expect(customerPriceLevelMatches(undefined,'Especial')).toBe(false);
  expect(customerPriceLevelMatches(undefined,RETAIL_LEVEL)).toBe(true);
+});
+
+it('shows the product form price level names while preserving sale identifiers',()=>{
+ expect(catalogPriceLevelLabel(RETAIL_LEVEL)).toBe('Minorista');
+ expect(catalogPriceLevelLabel(WHOLESALE_LEVEL)).toBe('Mayorista');
+ expect(catalogPriceLevelLabel('Farmacia especial')).toBe('Farmacia especial');
+ expect(catalogPriceLevels([product('Farmacia especial',25)])).toEqual([RETAIL_LEVEL,WHOLESALE_LEVEL,'Farmacia especial']);
 });

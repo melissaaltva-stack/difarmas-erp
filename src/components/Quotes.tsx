@@ -1,5 +1,5 @@
 import {DocumentTabTitle} from './DocumentTabTitle';
-import {additionalPricingEnabled,catalogPriceForLevel,catalogPriceLevels,isAdditionalPriceLevel,RETAIL_LEVEL} from '../services/customerSelections';
+import {additionalPricingEnabled,catalogPriceForLevel,catalogPriceLevelLabel,catalogPriceLevels,isAdditionalPriceLevel,RETAIL_LEVEL} from '../services/customerSelections';
 import {FarmiInput,FarmiSelect} from './FarmiFields';
 import {FarmiButton} from './FarmiButton';
 import {resolveDocumentCustomer} from '../services/customerDocumentCode';
@@ -275,7 +275,7 @@ return <div className="content standard-invoice quotes-page sales-document-page"
     <div className="invoice-bottom-fields-row">
      <div className="invoice-field invoice-field-price">
       <label className="field-label" htmlFor="quote-price-list">Precio de venta</label>
-      <FarmiSelect id="quote-price-list" value={priceList} onChange={e=>changePriceList(e.target.value)}>{(!catalogPriceLevels(products).includes(priceList)?[priceList,...catalogPriceLevels(products)]:catalogPriceLevels(products)).map(level=><option key={level} value={level} disabled={isAdditionalPriceLevel(level)&&!additionalPricingEnabled()}>{level}</option>)}</FarmiSelect>
+      <FarmiSelect id="quote-price-list" value={priceList} onChange={e=>changePriceList(e.target.value)}>{(!catalogPriceLevels(products).includes(priceList)?[priceList,...catalogPriceLevels(products)]:catalogPriceLevels(products)).map(level=><option key={level} value={level} disabled={isAdditionalPriceLevel(level)&&!additionalPricingEnabled()}>{catalogPriceLevelLabel(level)}</option>)}</FarmiSelect>
      </div>
      <div className="invoice-field invoice-field-address">
       <label className="field-label" htmlFor="quote-address">Dirección</label>
