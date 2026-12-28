@@ -856,6 +856,38 @@ test.describe('operational POS synthetic acceptance',()=>{
 });
 test.describe('inventory loss registration',()=>{
  test.skip(process.env.VITE_FARMI_INVENTORY_LOSSES!=='true','Experimental inventory losses only on isolated synthetic CI');
+ test('loss flow has a POS-style lookup and calendar for a missing recorded expiry',async({page})=>{
+  test.skip(process.env.VITE_FARMI_LOSSES_SIMULATION==='true','Requires active fixture');
+  const target={...product,name:'Sin vencimiento registrado',expiry:'',lot:''};
+  const fixture=structuredClone({...empty,products:[target]});
+  const backend=await setup(page,{fixture,persistFixture:true});backend.release();
+  await openPos(page);await selectInventoryPage(page);await selectInventoryPage(page,'Pérdidas y bajas');
+  await page.getByRole('button',{name:'Registrar pérdida',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Registrar pérdida',exact:true});
+  const search=dialog.getByLabel('Buscar producto para baja',{exact:true});
+  await expect(dialog.getByRole('listbox',{name:'Productos encontrados'})).toHaveCount(0);
+  await search.fill(target.code);
+  await expect(dialog.getByRole('listbox',{name:'Productos encontrados'}).getByRole('option',{name:/Sin vencimiento registrado/})).toBeVisible();
+  await search.press('Enter');
+  await expect(search).toHaveCount(0);
+  await expect(dialog.getByRole('region',{name:'Producto seleccionado'})).toContainText(target.name);
+  const expiry=dialog.getByLabel('Fecha de vencimiento',{exact:true});
+  await expect(expiry).toHaveAttribute('type','date');await expect(expiry).toBeEditable();
+  await expiry.press('Alt+ArrowDown');
+  await expect(page.locator('.farmi-calendar-popup:popover-open')).toBeVisible();
+  await expiry.press('Escape');
+  await expiry.fill('2020-01-01');
+  await dialog.getByLabel('Motivo de pérdida',{exact:true}).selectOption('Vencimiento');
+  await dialog.getByLabel('Cantidad en unidades base',{exact:true}).fill('1');
+  await dialog.getByLabel('Observaciones',{exact:true}).fill('Fecha del envase sintético');
+  await dialog.getByRole('button',{name:'Revisar baja',exact:true}).click();
+  await expect(dialog.getByRole('region',{name:'Confirmación de baja'})).toContainText('2020-01-01');
+  await dialog.getByRole('button',{name:'Confirmar baja',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  expect(fixture.products[0].expiry).toBe('');expect(fixture.products[0].stock).toBe(4);
+  expect(fixture.inventoryMovements[0].loss).toMatchObject({expiry:'2020-01-01',expirySource:'observed'});expect(backend.commits()).toBe(1);
+  await expect(page.getByRole('row').filter({hasText:target.name})).toContainText('2020-01-01 · Observado');
+ });
  test('loss registration uses a single picker, visible stock and in-window confirmation',async({page})=>{
   test.skip(process.env.VITE_FARMI_LOSSES_SIMULATION==='true','Requires active fixture');
   const target={...product,name:'Producto para baja',expiry:'2099-12-31',lot:'CI-FLOW'};
@@ -866,11 +898,13 @@ test.describe('inventory loss registration',()=>{
   await page.getByRole('button',{name:'Registrar pérdida',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'Registrar pérdida',exact:true});
   const search=dialog.getByLabel('Buscar producto para baja',{exact:true});
+  await search.fill(target.code);
   await expect(dialog.getByRole('listbox',{name:'Productos encontrados'}).getByRole('option',{name:/Producto para baja/})).toBeVisible();
-  await search.fill(target.code);await search.press('Enter');
+  await search.press('Enter');
   const selected=dialog.getByRole('region',{name:'Producto seleccionado'});
   await expect(selected).toContainText(target.name);await expect(selected).toContainText('5 unidades');
   await expect(dialog.getByLabel('Lote',{exact:true})).toHaveValue(lot.id);
+  await expect(dialog.getByLabel('Fecha de vencimiento',{exact:true})).not.toBeEditable();
   await expect(dialog.getByLabel('Motivo de pérdida',{exact:true})).toHaveValue('');
   await dialog.getByLabel('Motivo de pérdida',{exact:true}).selectOption('Vencimiento');
   await expect(dialog.getByRole('alert')).toContainText('no está vencido');
@@ -986,12 +1020,13 @@ test.describe('inventory loss registration',()=>{
   await selectInventoryPage(page,'Pérdidas y bajas');
   await page.getByRole('button',{name:'Registrar pérdida',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'Registrar pérdida',exact:true});
-  await expect(dialog.getByText(/131 productos encontrados/)).toBeVisible();
+  await expect(dialog.getByText(/Escribe un nombre, código/)).toBeVisible();
   await dialog.getByLabel('Buscar producto para baja',{exact:true}).fill('folico acido');
   await expect(dialog.getByText(/1 productos encontrados/)).toBeVisible();
   await dialog.getByRole('listbox',{name:'Productos encontrados'}).getByRole('option',{name:/Ácido fólico de prueba/}).click();
   await expect(dialog.getByRole('alert')).toContainText('Sin existencias');
   await expect(dialog.getByRole('button',{name:/^(Simular baja|Revisar baja)$/})).toBeDisabled();
+  await dialog.getByRole('button',{name:'Cambiar',exact:true}).click();
   await dialog.getByLabel('Buscar producto para baja',{exact:true}).fill('CI-ACIDO-123');
   await expect(dialog.getByText(/1 productos encontrados/)).toBeVisible();
   expect(backend.commits()).toBe(0);
@@ -1012,6 +1047,7 @@ test.describe('inventory loss registration',()=>{
   const dialog=page.getByRole('dialog',{name:'Registrar pérdida',exact:true});
   await expect(dialog.getByRole('region',{name:'Producto seleccionado'})).toContainText(target.name);
   await expect(dialog.getByLabel('Lote',{exact:true})).toBeVisible();
+  await dialog.getByRole('button',{name:'Cambiar',exact:true}).click();
   await dialog.getByLabel('Buscar producto para baja',{exact:true}).fill('LOTE-REAL-2026');
   await expect(dialog.getByRole('listbox',{name:'Productos encontrados'}).getByRole('option',{name:/Ácido fólico de catálogo/})).toBeVisible();
   await dialog.getByLabel('Buscar producto para baja',{exact:true}).press('Enter');

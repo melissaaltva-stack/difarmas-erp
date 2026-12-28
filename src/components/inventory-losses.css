@@ -71,3 +71,12 @@
  #root .app .losses-review-note{grid-column:1/-1;}
  @media(max-width:390px){#root .app .losses-review-data{grid-template-columns:1fr;}}
 }
+
+@media screen {
+ #root .app .losses-dialog .losses-step {font-weight:650;font-size:12px;color:var(--farmi-ui-primary);margin:0 0 10px;padding:6px 9px;background:var(--farmi-pro-soft);border-radius:var(--farmi-control-radius,8px);}
+ #root .app .losses-dialog .losses-pos-search {display:flex;align-items:center;gap:8px;width:100%!important;max-width:none!important;margin:0!important;padding:0 10px!important;min-height:var(--farmi-page-control-height,36px);border:1px solid var(--farmi-ui-line);border-radius:var(--farmi-control-radius,8px);background:var(--farmi-ui-field);}
+ #root .app .losses-dialog .losses-pos-search>input {flex:1 1 0;min-width:0;width:100%;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;background:transparent!important;}
+ #root .app .losses-dialog .losses-pos-search>button {flex:0 0 auto;margin:0!important;}
+ #root .app .losses-readonly-cost {display:flex;flex-direction:column;justify-content:center;gap:3px;min-width:0;}
+ #root .app .losses-readonly-cost>span {font-size:11px;color:var(--farmi-ui-caption);}
+}

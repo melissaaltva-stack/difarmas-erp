@@ -24,7 +24,7 @@ export function lossProductIssue(p:Product):string{
  if(p.stock===0)return 'Sin existencias: no se puede descontar una baja';
  return '';
 }
-export type InventoryLossInput={id:string;productId:number;lotId?:string;quantity:number;reason:InventoryLossReason;note:string;expectedStock:number;expectedLotStock?:number;expectedCost:number;expectedExpiry:string};
+export type InventoryLossInput={id:string;productId:number;lotId?:string;quantity:number;reason:InventoryLossReason;note:string;expectedStock:number;expectedLotStock?:number;expectedCost:number;expectedExpiry:string;observedExpiry?:string};
 type Context={products:Product[];lots:InventoryLot[];fefoIds:number[];movements:InventoryMovement[];reservedIds:number[];transferIds:number[];actorId:string;now:Date;nextMovementId:()=>number};
 const finiteCost=(n:number)=>Number.isFinite(n)&&n>=0;
 // The server calculates with PostgreSQL numeric. Round the decimal price times
@@ -58,15 +58,18 @@ export function prepareInventoryLoss(input:InventoryLossInput,ctx:Context):
   lot=related.find(l=>l.id===input.lotId);
   if(!lot||lot.quantityRemaining!==input.expectedLotStock||input.quantity>lot.quantityRemaining)return fail('Selecciona el lote exacto y verifica sus existencias.');
  }else if(related.length||input.lotId)return fail('Activa y concilia FEFO antes de registrar una baja por lote.');
- const expiry=lot?.expiry??p.expiry??'',unitCost=lot?.unitCost??p.cost;
- if(!finiteCost(unitCost)||unitCost!==input.expectedCost||expiry!==input.expectedExpiry)return fail('Cambió el costo o vencimiento; revisa los datos.');
+ const registeredExpiry=lot?.expiry??p.expiry??'',unitCost=lot?.unitCost??p.cost;
+ if(!finiteCost(unitCost)||unitCost!==input.expectedCost||registeredExpiry!==input.expectedExpiry)return fail('Cambió el costo o vencimiento; revisa los datos.');
+ const observed=input.observedExpiry;
+ if(observed!==undefined&&(managed||isValidDateOnly(registeredExpiry)||!isValidDateOnly(observed)))return fail('La fecha observada solo se permite cuando el producto no tiene un vencimiento válido registrado y no usa lotes.');
+ const expiry=observed??registeredExpiry;
  const today=localDateKey(ctx.now);
  if(input.reason==='Vencimiento'&&(!isValidDateOnly(expiry)||expiry>=today))return fail('La fecha de vencimiento debe ser anterior a hoy.');
  const totalCost=currencyProduct(input.quantity,unitCost);
  if(!Number.isSafeInteger(Math.round(totalCost*100)))return fail('Importe fuera de rango.');
  const potential=currencyProduct(input.quantity,p.retail);
  const lotCode=lot?.lotCode??p.lot??'',date=ctx.now.toISOString(),note=input.note.trim(),reference='BAJA-'+input.id;
- const movement:InventoryMovement={id:ctx.nextMovementId(),productId:p.id,productName:p.name,type:'Ajuste',quantity:input.quantity,stockBefore:p.stock,stockAfter:p.stock-input.quantity,unitCost,date,note:'Baja de inventario · '+input.reason+' · '+reference+' · '+note,loss:{id:input.id,reason:input.reason,lotId:lot?.id,lotCode,expiry,totalCost,actorId:ctx.actorId,note,...(finiteCost(p.retail)&&Number.isSafeInteger(Math.round(potential*100))?{potentialSalesValue:potential}:{})}};
+ const movement:InventoryMovement={id:ctx.nextMovementId(),productId:p.id,productName:p.name,type:'Ajuste',quantity:input.quantity,stockBefore:p.stock,stockAfter:p.stock-input.quantity,unitCost,date,note:'Baja de inventario · '+input.reason+' · '+reference+' · '+note,loss:{id:input.id,reason:input.reason,lotId:lot?.id,lotCode,expiry,...(observed!==undefined?{expirySource:'observed' as const}:{}),totalCost,actorId:ctx.actorId,note,...(finiteCost(p.retail)&&Number.isSafeInteger(Math.round(potential*100))?{potentialSalesValue:potential}:{})}};
  const lotMovement:LotKardexMovement|undefined=lot?{id:input.id,lotId:lot.id,productId:p.id,productName:p.name,lotCode,expiry,type:'Ajuste',quantity:input.quantity,stockBefore:lot.quantityRemaining,stockAfter:lot.quantityRemaining-input.quantity,unitCost,reference,date,note:'Baja · '+input.reason+' · '+note}:undefined;
  return {ok:true,products:ctx.products.map(x=>x.id===p.id?{...x,stock:x.stock-input.quantity}:x),lots:lot?ctx.lots.map(x=>x.id===lot!.id?{...x,quantityRemaining:x.quantityRemaining-input.quantity}:x):ctx.lots,movement,lotMovement};
 }

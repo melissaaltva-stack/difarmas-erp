@@ -22,6 +22,20 @@ describe('inventory loss',()=>{
   expect(r.ok&&r.movement.loss?.totalCost).toBe(1.01);
   expect(r.ok&&r.movement.loss?.potentialSalesValue).toBe(2.68);
  });
+ it('records a physically observed expiry only when an untracked product had no valid registered date',()=>{
+  const noDate={...p,expiry:''};
+  const context={...ctx,products:[noDate],lots:[],fefoIds:[]};
+  const request={...input,lotId:undefined,expectedLotStock:undefined,expectedCost:10,expectedExpiry:'',observedExpiry:'2025-01-01'};
+  const r=prepareInventoryLoss(request,context);
+  expect(r.ok).toBe(true);
+  if(!r.ok)throw Error(r.error);
+  expect(r.movement.loss).toMatchObject({expiry:'2025-01-01',expirySource:'observed'});
+  expect(r.products[0].expiry).toBe('');
+  expect(prepareInventoryLoss({...request,observedExpiry:'2099-01-01'},context).ok).toBe(false);
+  expect(prepareInventoryLoss({...request,observedExpiry:'2025-02-30'},context).ok).toBe(false);
+  expect(prepareInventoryLoss({...input,observedExpiry:'2024-01-01'},ctx).ok).toBe(false);
+  expect(prepareInventoryLoss({...request,expectedExpiry:p.expiry},{...context,products:[p]}).ok).toBe(false);
+ });
  it('allows a legacy product with no lots and uses its stock cost',()=>{
   const r=prepareInventoryLoss({...input,lotId:undefined,expectedLotStock:undefined,expectedCost:10},{...ctx,lots:[],fefoIds:[]});
   expect(r.ok&&r.movement.loss?.totalCost).toBe(20);
