@@ -1441,3 +1441,8 @@ Se corrigieron controles de registro equivalentes de 24/25/30/34 px; misma geome
 
 - Melissa precisó que Imprimir etiquetas y Nuevo producto deben estar al lado de Descargar PDF en el encabezado del listado de Productos. Se retiran únicamente de la barra superior de esa vista; otras secciones conservan las acciones existentes. El grupo comparte separación y altura de controles, se ajusta sin desbordar a pantallas estrechas y conserva PDF/Excel, selección y apertura de diálogos.
 - RED confirmó que las acciones no estaban en el encabezado. GREEN: 4 pruebas Chromium (1440/1280/768/390/320, separación mínima 6 px en escritorio, etiquetas habilitadas tras selección, editor y regresiones menú/buscador); 792 unitarias, check:design y build aprobados. Sin escrituras ni cambios en inventario/DB. Exclusivo Testing.
+
+### 28 dic — Inventario > Productos
+
+- Solicitud Melissa: reemplazar «Sección de inventario» por «Productos» en el menú lateral. Se mantiene la misma ruta, icono, estado activo y título de módulo Inventario, permisos y navegación; no se alteran datos ni procesos.
+- RED: prueba del menú no encontró Productos en el build previo. GREEN: 4 Chromium (nueve subsecciones, escritorio/móvil, acciones junto a PDF, búsqueda y prioridades de venta) y 792 unitarias, diseño/build aprobados. CI 4ffb9c5 Browser smoke falló por un selector de encabezado «Impulso de ventas» ambiguo (título superior e interior); se acotó la prueba al contenido, flujo de prioridad aprobado localmente. Exclusivo Testing.

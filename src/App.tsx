@@ -48,7 +48,7 @@ const Intelligence360=lazy(()=>import('./components/Intelligence360').then(m=>({
 const OperationsAudit=lazy(()=>import('./components/OperationsAudit').then(m=>({default:m.OperationsAudit})));
 import { LogOut, Smartphone, ShieldCheck, BarChart3, Activity, Boxes, Store, LayoutDashboard, ShoppingCart, ClipboardList, Wallet, Calculator, Truck, Settings as SettingsIcon, HandCoins, CreditCard, Printer, BrainCircuit, UsersRound, MessagesSquare, Menu, X, PanelLeftClose, PanelLeftOpen, MessageCircle, Stethoscope, Moon, Sun, Bell, ChevronDown, ChevronRight, FileText, FileCheck2, FilePlus2, ListOrdered, ReceiptText, ArrowDownLeft, Banknote, History, CalendarCheck2, ChartNoAxesCombined, PackageCheck, Package, CalendarClock, Tags, TrendingUp, Barcode, AlertTriangle, MapPin, type LucideIcon } from 'lucide-react';
 const inventoryItems:readonly (readonly [InventorySection,string,LucideIcon])[]=[
- ['inventory','Sección de inventario',Package],
+ ['inventory','Productos',Package],
  ['expiry','Control de vencimientos',CalendarClock],
  ['movements','Historial de movimientos',History],
  ['transfers','Traslados',Truck],

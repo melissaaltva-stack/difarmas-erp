@@ -1077,7 +1077,7 @@ const visualSubpages=[
  ['Tienda en línea',null,'Tienda en línea'],
  ...['Gastos','Ventas registradas','Compras recibidas','Historial de cobros y pagos','Movimientos de caja','Cierre de caja diario','Historial de cierres','Gestión y análisis'].map(title=>['Finanzas',title,title]),
 ];
-async function selectInventoryPage(page, label='Sección de inventario'){
+async function selectInventoryPage(page, label='Productos'){
  const mobile=page.getByRole('button',{name:'Abrir menú',exact:true});
  if(await mobile.isVisible()&&!(await page.locator('.app').evaluate(el=>el.classList.contains('mobile-menu-open'))))await mobile.click();
  const parent=page.locator('.sidebar').getByRole('button',{name:'Inventario',exact:true});
@@ -1085,7 +1085,7 @@ async function selectInventoryPage(page, label='Sección de inventario'){
  await page.locator('#inventory-subnav').getByRole('button',{name:label,exact:true}).click();
 }
 async function visualNavigate(page, parent, child, expected, mobile){
- if(parent==='Inventario'&&!child)child='Sección de inventario';
+ if(parent==='Inventario'&&!child)child='Productos';
  const started=Date.now();
  await expect(page.locator('.main')).toBeVisible();
  // The audit visits more modules than the configured capacity. Close an inactive
@@ -1677,7 +1677,7 @@ test('sales priorities appear in four selling modules and exclude unsafe invento
  }
  await visualNavigate(page,'Inventario',null,'Inventario',false);
  await selectInventoryPage(page,'Impulso de ventas');
- await expect(page.getByRole('heading',{name:'Impulso de ventas'})).toBeVisible();
+ await expect(page.locator('.inventory-page:visible').getByRole('heading',{name:'Impulso de ventas',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Configurar prioridad de '+priority.name}).click();
  await page.getByRole('tab',{name:'Promociones',exact:true}).click();
  await expect(page.getByRole('checkbox',{name:'Marcar producto como prioritario'})).toBeVisible();
@@ -4595,7 +4595,7 @@ test('physical product locations persist and appear in inventory and POS without
  const section=page.getByRole('region',{name:'Ubicaciones físicas de inventario'});
  await expect(section.getByText('Estante 03',{exact:true})).toBeVisible();
  await expect(section.getByText(product.name,{exact:false})).toHaveCount(0);
- await selectInventoryPage(page,'Sección de inventario');
+ await selectInventoryPage(page,'Productos');
  await page.getByLabel('Seleccionar todos los productos visibles').check();
  await page.getByRole('button',{name:'Asignar ubicación (2)',exact:true}).click();
  const batch=page.getByRole('dialog',{name:'Asignar ubicación',exact:true});
@@ -5383,7 +5383,7 @@ test('Farmi UX navigation searches authorized modules and preserves workspace na
  await expect(quick.getByRole('button',{name:'Abrir Inventario',exact:true})).toBeVisible();
  await quick.getByRole('button',{name:'Abrir Inventario',exact:true}).click();
  await expect(page.locator('.topbar h1')).toHaveText('Inventario');
- await expect(page.locator('#inventory-subnav').getByRole('button',{name:'Sección de inventario',exact:true})).toHaveAttribute('aria-current','page');
+ await expect(page.locator('#inventory-subnav').getByRole('button',{name:'Productos',exact:true})).toHaveAttribute('aria-current','page');
  await page.keyboard.press('Control+k');
  const dialog=page.getByRole('dialog',{name:'Buscar en Farmi',exact:true});
  await expect(dialog).toBeVisible();
@@ -8245,12 +8245,12 @@ test('Inventory sections are sidebar disclosure entries and preserve one workspa
  await parent.focus();await page.keyboard.press('Enter');
  await expect(parent).toHaveAttribute('aria-expanded','true');
  const items=page.locator('#inventory-subnav');
- const sections=['Sección de inventario','Control de vencimientos','Historial de movimientos','Traslados','Configuración de catálogos','Impulso de ventas','Inventario físico',...(process.env.VITE_FARMI_INVENTORY_LOSSES==='true'?['Pérdidas y bajas']:[]),'Ubicaciones'];
+ const sections=['Productos','Control de vencimientos','Historial de movimientos','Traslados','Configuración de catálogos','Impulso de ventas','Inventario físico',...(process.env.VITE_FARMI_INVENTORY_LOSSES==='true'?['Pérdidas y bajas']:[]),'Ubicaciones'];
  await expect(items.getByRole('button')).toHaveCount(sections.length);
  for(const label of sections){
   const option=items.getByRole('button',{name:label,exact:true});
   await option.click();
-  await expect(page.locator('.topbar h1')).toHaveText(label==='Sección de inventario'?'Inventario':label);
+  await expect(page.locator('.topbar h1')).toHaveText(label==='Productos'?'Inventario':label);
   await expect(option).toHaveAttribute('aria-current','page');
   await expect(items.locator('[aria-current="page"]')).toHaveCount(1);
   await expect(page.locator('.inventory-page .inventory-tabs-bar')).toHaveCount(0);
@@ -8263,7 +8263,7 @@ test('Inventory sections are sidebar disclosure entries and preserve one workspa
  await parent.click();await expect(parent).toHaveAttribute('aria-expanded','false');await expect(page.locator('.topbar h1')).toHaveText('Ubicaciones');
  await page.setViewportSize({width:390,height:844});
  await page.getByRole('button',{name:'Abrir menú',exact:true}).click();await parent.click();
- await items.getByRole('button',{name:'Sección de inventario',exact:true}).click();
+ await items.getByRole('button',{name:'Productos',exact:true}).click();
  await expect(page.locator('.topbar h1')).toHaveText('Inventario');
  await expect(page.locator('.app')).not.toHaveClass(/mobile-menu-open/);
  await expect(page.getByRole('textbox',{name:'Buscar en inventario',exact:true})).toBeVisible();
