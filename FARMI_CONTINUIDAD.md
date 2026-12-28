@@ -1501,3 +1501,7 @@ Se corrigieron controles de registro equivalentes de 24/25/30/34 px; misma geome
 ### 28 dic 12:02 HN — Conteo físico sin paginación
 - Melissa solicitó quitar la paginación en Inventario físico inteligente. Se muestran todos los registros del conteo en la misma tabla, respetando el indicador activo; se eliminan ambos paginadores y el recorte por tamaño de página. Se preserva edición, eliminación de líneas, exportación, búsqueda/escaneo, revisión y confirmación de ajustes; otros módulos conservan paginación. Sin escrituras DB.
 - RED: 125 filas ficticias, sólo 25 visibles. GREEN: 4 Chromium, 125 visibles y sin paginadores, faltantes 63→62 al editar última fila, conciliados 63, eliminación conserva 124 móvil, filtros y flujo escaneo/lote sin escritura; 797 unitarias, diseño/build aprobados. Exclusivo Testing.
+
+### 28 dic 12:10 HN — Descargas junto a Nuevo conteo
+- Melissa pidió colocar Descargar PDF al lado de Nuevo conteo en Inventario físico inteligente. Se mueve el grupo existente PDF/Excel al encabezado, con márgenes consistentes de 8 px escritorio y 6 px móvil, mantiene el estado de borrador y permite ajuste de línea en pantallas muy estrechas. Sin duplicar controles ni cambiar filtros, registros o exportación.
+- RED botón ausente del encabezado; GREEN 4 Chromium: misma altura y separación de acciones a 1440/390, PDF del filtro Faltantes contiene 62 filas, descarga Excel correcta, lista de 125 registros, búsqueda/lotes y cero escrituras. Captura móvil inspeccionada. 797 unitarias, diseño y build aprobados. Exclusivo Testing.

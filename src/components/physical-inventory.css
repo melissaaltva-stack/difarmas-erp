@@ -7,7 +7,9 @@
  #root .app .physical-count-page .physical-page-title {display:flex;align-items:center;gap:10px;min-width:0}
  #root .app .physical-count-page .physical-title-icon {width:40px;height:40px;display:grid;place-items:center;flex:none;border-radius:8px;background:var(--farmi-ui-field);border:1px solid var(--farmi-ui-line);color:var(--farmi-ui-primary)}
  #root .app .physical-count-page .physical-page-title p {font-size:12px;color:var(--farmi-ui-caption);margin-top:3px}
- #root .app .physical-count-page .physical-header-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ #root .app .physical-count-page .physical-header-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%;min-width:0}
+ #root .app .physical-count-page .physical-header-buttons {display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%;min-width:0}
+ #root .app .physical-count-page .physical-header-buttons .list-export-actions {width:auto!important;flex:0 0 auto;max-width:100%;margin:0!important;padding:0;align-self:center}
  #root .app .physical-count-page .physical-local-status {display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--farmi-ui-caption)}
  #root .app .physical-count-page .physical-local-status > span {width:7px;height:7px;border-radius:50%;background:currentColor}
  #root .app .physical-count-page .physical-controls {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:0}
@@ -44,7 +46,6 @@
  #root .app .physical-count-page .physical-metric-copy strong {font-size:21px!important;line-height:1.15;font-variant-numeric:tabular-nums}
  #root .app .physical-count-page .physical-table-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
  #root .app .physical-count-page .physical-table-heading > div:first-child > span,#root .app .physical-count-page .physical-reconcile-heading > span {font-size:12px;color:var(--farmi-ui-caption)}
- #root .app .physical-count-page .physical-table-heading .list-export-actions {margin:0;padding:0}
  #root .app .physical-count-page .physical-count-table {overflow-x:auto;border:1px solid var(--farmi-ui-line);border-radius:8px;max-width:100%;min-width:0}
  #root .app .physical-count-page .physical-count-table table {min-width:760px;width:100%;margin:0}
  #root .app .physical-count-page .physical-count-table :is(th,td) {padding:9px 10px;text-align:left;vertical-align:middle}
@@ -66,6 +67,7 @@
  #root .app[data-theme="dark"] .physical-count-page .is-short,#root .app[data-theme="dark"] .physical-count-page :is(.physical-metric-short,.physical-metric-review) .physical-metric-icon {color:#f3be7e}
  @media(max-width:900px){#root .app .physical-count-page .physical-metrics {grid-template-columns:repeat(3,minmax(0,1fr))}}
  @media(max-width:650px){
+  #root .app .physical-count-page .physical-header-buttons {gap:6px}
   #root .app .physical-count-page {padding:10px!important;gap:10px}
   #root .app .physical-count-page .physical-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
   #root .app .physical-count-page .physical-metrics .physical-metric {gap:6px;padding:7px!important}
