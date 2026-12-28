@@ -1080,6 +1080,33 @@ test.describe('inventory loss registration',()=>{
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(392);
   expect(backend.commits()).toBe(0);
  });
+ test('loss catalog results reuse the POS row layout rather than outlined action buttons',async({page})=>{
+  const products=Array.from({length:12},(_,i)=>({...product,id:900+i,code:'CI-AN-'+i,name:'AN producto de prueba presentación extensa '+i,stock:i+1}));
+  const backend=await setup(page,{fixture:{...empty,products}});backend.release();
+  await openPos(page);await selectInventoryPage(page);await selectInventoryPage(page,'Pérdidas y bajas');
+  await page.getByLabel('Buscar pérdidas',{exact:true}).fill('an producto');
+  const catalog=page.getByRole('region',{name:'Productos del catálogo'});
+  const rows=catalog.locator('.results .pos-result-row');
+  await expect(rows).toHaveCount(6);
+  const button=rows.first().locator('.pos-result-add');
+  await expect(button).toBeVisible();
+  const geometry=async()=>button.evaluate(el=>{
+   const b=el.getBoundingClientRect(),copy=el.querySelector('.pos-result-copy').getBoundingClientRect(),side=el.querySelector('.losses-result-stock').getBoundingClientRect();
+   return {left:copy.left-b.left,right:b.right-side.right,stock:side.x-b.x,width:b.width,border:parseFloat(getComputedStyle(el).borderLeftWidth),textAlign:getComputedStyle(el).textAlign};
+  });
+  for(const width of [1440,390]){
+   await page.setViewportSize({width,height:900});
+   const g=await geometry();
+   expect(g.left).toBeLessThan(100);expect(g.right).toBeLessThan(25);expect(g.stock).toBeGreaterThan(g.width/2);expect(g.border).toBeLessThan(1);expect(g.textAlign).toBe('left');
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+2);
+   await catalog.screenshot({path:'test-results/loss-pos-results-'+width+'.png'});
+  }
+  await button.click();const dialog=page.getByRole('dialog',{name:'Registrar pérdida',exact:true});
+  await expect(dialog.getByRole('region',{name:'Producto seleccionado'})).toBeVisible();expect(backend.commits()).toBe(0);
+  await dialog.getByRole('button',{name:'Cambiar',exact:true}).click();await dialog.getByLabel('Buscar producto para baja',{exact:true}).fill('an producto');
+  await expect(dialog.getByRole('listbox',{name:'Productos encontrados'}).locator('.pos-result-row')).toHaveCount(6);
+  await expect(dialog.getByRole('listbox').getByRole('option').first()).toBeVisible();expect(backend.commits()).toBe(0);
+ });
  test('losses page uses compact shared filters and fits desktop and mobile',async({page})=>{
   const backend=await setup(page,{fixture:structuredClone(empty)});backend.release();
   await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();

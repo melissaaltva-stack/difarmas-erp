@@ -45,18 +45,26 @@
  @media(max-width:380px){#root .app .farmi-losses-page .losses-metrics{grid-template-columns:1fr;}}
 }
 
-/* Keep catalog matches visibly separate from posted losses. */
+/* Product matches use POS's real result/row/copy structure, not
+   per-result outline action buttons. Preserve Farmi theme tokens. */
 @media screen {
- #root .app .losses-catalog-matches {display:grid;gap:6px;padding:8px;border:1px solid var(--farmi-ui-line);border-radius:var(--farmi-card-radius,8px);min-width:0;background:var(--farmi-ui-field);}
- #root .app .losses-match-title {display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;}
- #root .app .losses-match-title>span,#root .app .losses-match-row small {font-size:11px;color:var(--farmi-ui-caption);overflow-wrap:anywhere;}
- #root .app .losses-match-list {display:grid;gap:4px;min-width:0;max-height:220px;overflow:auto;}
- #root .app .losses-dialog-matches {margin-top:4px;padding:4px;border:1px solid var(--farmi-ui-line);border-radius:var(--farmi-control-radius,8px);max-height:148px;}
- #root .app .losses-match-list>.losses-match-row {display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;width:100%!important;min-width:0;min-height:38px;text-align:left!important;white-space:normal!important;padding:5px 8px!important;}
- #root .app .losses-match-row>span {display:flex;flex-direction:column;align-items:flex-start;min-width:0;overflow-wrap:anywhere;}
- #root .app .losses-match-row>.losses-match-meta {align-items:flex-end;text-align:right;max-width:42%;flex-shrink:0;font-size:11px;}
- #root .app .losses-match-row[data-keyboard-active="true"] {outline:2px solid var(--farmi-ui-primary);outline-offset:-2px;background:var(--farmi-pro-soft)!important;}
- #root .app .losses-catalog-matches>button {justify-self:end;max-width:100%;}
+ #root .app .losses-catalog-matches{display:grid;gap:5px;padding:0;min-width:0;}
+ #root .app .losses-match-title{display:flex;align-items:center;justify-content:space-between;gap:5px 12px;flex-wrap:wrap;padding:0 2px;}
+ #root .app .losses-match-title>span{font-size:11px;color:var(--farmi-ui-caption);overflow-wrap:anywhere;}
+ #root .app .losses-pos-results{margin:0!important;max-height:280px;overflow:auto;min-width:0;padding:4px!important;border:1px solid var(--farmi-ui-line);border-radius:var(--farmi-card-radius,8px);background:var(--farmi-ui-field);}
+ #root .app .losses-dialog-matches{margin-top:5px!important;max-height:248px;}
+ #root .app .losses-pos-results .pos-result-row{padding:1px 3px;border-bottom:1px solid var(--farmi-ui-line);min-width:0;}
+ #root .app .losses-pos-results .pos-result-row:last-child{border-bottom:0;}
+ #root .app .losses-pos-results .pos-result-row .pos-result-add{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:9px!important;width:100%!important;min-width:0;min-height:44px;padding:6px!important;border:0!important;border-radius:var(--farmi-control-radius,8px);box-shadow:none!important;background:transparent!important;color:var(--farmi-ui-ink)!important;text-align:left!important;white-space:normal!important;}
+ #root .app .losses-pos-results .pos-result-row .pos-result-add:is(:hover,:focus-visible,[data-keyboard-active="true"]){background:var(--farmi-pro-soft)!important;}
+ #root .app .losses-pos-results .pos-result-row .pos-result-add:is(:focus-visible,[data-keyboard-active="true"]){outline:2px solid var(--farmi-ui-primary);outline-offset:-2px;}
+ #root .app .losses-pos-results .pos-result-copy{display:block;flex:1 1 auto;min-width:0;text-align:left!important;}
+ #root .app .losses-pos-results .pos-result-copy strong{display:block;color:var(--farmi-ui-ink);font-size:12px;line-height:1.3;overflow-wrap:anywhere;}
+ #root .app .losses-pos-results .pos-result-copy small{display:block;font-size:11px;color:var(--farmi-ui-caption);overflow-wrap:anywhere;}
+ #root .app .losses-result-thumbnail{width:36px!important;height:36px!important;flex:0 0 36px!important;object-fit:contain;border-radius:var(--farmi-control-radius,7px);background:var(--farmi-pro-soft);padding:2px;}
+ #root .app .losses-result-placeholder{display:grid;place-items:center;color:var(--farmi-ui-caption);}
+ #root .app .losses-pos-results .losses-result-stock{flex:0 0 auto;font-size:12px;color:var(--farmi-ui-primary);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;}
+ @media(max-width:640px){#root .app .losses-pos-results .pos-result-row .pos-result-add{gap:6px!important;padding:5px!important;}#root .app .losses-result-thumbnail{width:30px!important;height:30px!important;flex-basis:30px!important;}}
 }
 
 @media screen {
