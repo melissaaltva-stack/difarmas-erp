@@ -953,6 +953,34 @@ test.describe('inventory loss registration',()=>{
   await expect(dialog.getByText(/1 productos encontrados/)).toBeVisible();
   expect(backend.commits()).toBe(0);
  });
+ test('losses search shows catalog products without prior losses and supports selection by click and Enter',async({page})=>{
+  const target={...product,id:2500,name:'Ácido fólico de catálogo',code:'CI-SEARCH-2500',lot:'LEGACY'};
+  const lot={id:'CI-SEARCH-LOT',productId:target.id,lotCode:'LOTE-REAL-2026',expiry:'2020-01-01',receivedAt:'2019-01-01',supplier:'CI',unitCost:10,quantityReceived:5,quantityRemaining:5,opening:true,sourceReference:'CI'};
+  const fixture={...empty,products:[product,target],inventoryLots:[lot],fefoProductIds:[target.id],inventoryMovements:[]};
+  const backend=await setup(page,{fixture});backend.release();
+  await openPos(page);await selectInventoryPage(page);await selectInventoryPage(page,'Pérdidas y bajas');
+  const panel=page.getByRole('region',{name:'Pérdidas y bajas de inventario'});
+  const search=panel.getByLabel('Buscar pérdidas',{exact:true});
+  await search.fill('folico acido');
+  const catalog=panel.getByRole('region',{name:'Productos del catálogo'});
+  await expect(catalog.getByRole('button',{name:/Registrar pérdida de Ácido fólico de catálogo/})).toBeVisible();
+  await expect(panel.getByText('No hay pérdidas registradas para estos filtros.')).toBeVisible();
+  await catalog.getByRole('button',{name:/Registrar pérdida de Ácido fólico de catálogo/}).click();
+  const dialog=page.getByRole('dialog',{name:'Registrar pérdida',exact:true});
+  await expect(dialog.getByLabel('Producto',{exact:true})).toHaveValue(String(target.id));
+  await expect(dialog.getByLabel('Lote',{exact:true})).toBeVisible();
+  await dialog.getByLabel('Buscar producto para baja',{exact:true}).fill('LOTE-REAL-2026');
+  await expect(dialog.getByRole('listbox',{name:'Productos encontrados'}).getByRole('option',{name:/Ácido fólico de catálogo/})).toBeVisible();
+  await dialog.getByLabel('Buscar producto para baja',{exact:true}).press('Enter');
+  await expect(dialog.getByLabel('Producto',{exact:true})).toHaveValue(String(target.id));
+  await expect(dialog.getByRole('button',{name:/^(Autorizar baja|Simular baja)$/})).toBeDisabled();
+  await dialog.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await search.fill('CI-SEARCH-2500');await expect(catalog.getByRole('button',{name:/Registrar pérdida de Ácido fólico de catálogo/})).toBeVisible();
+  await page.setViewportSize({width:390,height:844});
+  await expect(catalog.getByRole('button',{name:/Registrar pérdida de Ácido fólico de catálogo/})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(392);
+  expect(backend.commits()).toBe(0);
+ });
  test('losses page uses compact shared filters and fits desktop and mobile',async({page})=>{
   const backend=await setup(page,{fixture:structuredClone(empty)});backend.release();
   await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();

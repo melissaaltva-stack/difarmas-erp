@@ -44,3 +44,17 @@
  @media(max-width:640px){#root .app .farmi-losses-page .losses-search-row>.search{flex:1 1 100%;}#root .app .farmi-losses-page .losses-search-row>.list-export-actions{margin-left:auto!important;}#root .app .farmi-losses-page table.losses-table{min-width:600px!important;}#root .app .farmi-losses-page .losses-header-actions{justify-content:flex-start;}}
  @media(max-width:380px){#root .app .farmi-losses-page .losses-metrics{grid-template-columns:1fr;}}
 }
+
+/* Keep catalog matches visibly separate from posted losses. */
+@media screen {
+ #root .app .losses-catalog-matches {display:grid;gap:6px;padding:8px;border:1px solid var(--farmi-ui-line);border-radius:var(--farmi-card-radius,8px);min-width:0;background:var(--farmi-ui-field);}
+ #root .app .losses-match-title {display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;}
+ #root .app .losses-match-title>span,#root .app .losses-match-row small {font-size:11px;color:var(--farmi-ui-caption);overflow-wrap:anywhere;}
+ #root .app .losses-match-list {display:grid;gap:4px;min-width:0;max-height:220px;overflow:auto;}
+ #root .app .losses-dialog-matches {margin-top:4px;padding:4px;border:1px solid var(--farmi-ui-line);border-radius:var(--farmi-control-radius,8px);max-height:148px;}
+ #root .app .losses-match-list>.losses-match-row {display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;width:100%!important;min-width:0;min-height:38px;text-align:left!important;white-space:normal!important;padding:5px 8px!important;}
+ #root .app .losses-match-row>span {display:flex;flex-direction:column;align-items:flex-start;min-width:0;overflow-wrap:anywhere;}
+ #root .app .losses-match-row>.losses-match-meta {align-items:flex-end;text-align:right;max-width:42%;flex-shrink:0;font-size:11px;}
+ #root .app .losses-match-row[data-keyboard-active="true"] {outline:2px solid var(--farmi-ui-primary);outline-offset:-2px;background:var(--farmi-pro-soft)!important;}
+ #root .app .losses-catalog-matches>button {justify-self:end;max-width:100%;}
+}

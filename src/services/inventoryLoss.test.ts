@@ -50,6 +50,9 @@ describe('inventory loss',()=>{
 });
 
 describe('inventory loss product search',()=>{
+ it('finds a product by actual tracked lot when its legacy lot field differs',()=>{
+  expect(findLossProducts([{...p,lot:'OLD'}],'lote-real-2026',[{...l,lotCode:'LOTE-REAL-2026'}]).map(x=>x.id)).toEqual([p.id]);
+ });
  it('searches all catalog rows, accents, terms in any order and product presentations',()=>{
   const others=Array.from({length:150},(_,i)=>({...p,id:i+100,code:'OTHER-'+i,name:'Otro producto '+i}));
   const target={...p,id:999,code:'001-ABC',name:'Ácido fólico',presentation:'Caja de 30 tabletas',laboratory:'Laboratorio CI'};

@@ -1,15 +1,21 @@
 import type {InventoryLot,InventoryMovement,InventoryLossReason,LotKardexMovement,Product} from '../domain/types';
 import {isValidDateOnly,localDateKey} from '../utils/dates';
-import {inventorySearchText} from './inventorySearchText';
+import {inventorySearchText,rankInventorySearch} from './inventorySearchText';
 // Real writes are enabled only for the identified Testing project; production stays disabled.
 export const inventoryLossSimulationOnly=()=>!['https://farmi-e2e.invalid','https://euqvcpoicbyzdhemzlwu.supabase.co'].includes((import.meta.env.VITE_SUPABASE_URL??'').replace(/\/$/,''))||import.meta.env.VITE_FARMI_LOSSES_SIMULATION==='true';
 export const inventoryLossReasons:readonly InventoryLossReason[]=['Vencimiento','Deterioro','Rotura','Robo','Faltante','Contaminación','Otros'];
-export function findLossProducts(products:readonly Product[],query:string):Product[]{
- const terms=inventorySearchText(query).split(/\s+/).filter(Boolean);
- return products.filter(p=>{
-  const text=[p.name,p.code,p.laboratory,p.presentation,p.category,p.lot,p.supplier,...(p.activeIngredients??[]),...(p.activeIngredientDetails??[]).flatMap(a=>[a.name,a.strength,a.unit]),...(p.unitPresentations??[]).flatMap(u=>[u.name,u.barcode])].map(inventorySearchText).join(' ');
-  return terms.every(t=>text.includes(t));
- }).sort((a,b)=>{const exact=(p:Product)=>inventorySearchText(p.code)===inventorySearchText(query)?1:0;return exact(b)-exact(a)||a.name.localeCompare(b.name,'es-HN')||a.id-b.id;});
+export function findLossProducts(products:readonly Product[],query:string,lots:readonly InventoryLot[]=[]):Product[]{
+ const ordered=[...products].sort((a,b)=>a.name.localeCompare(b.name,'es-HN')||a.id-b.id);
+ if(!query.trim())return ordered;
+ const lotFields=new Map<number,string[]>();
+ for(const lot of lots){
+  const fields=lotFields.get(lot.productId)??[];
+  fields.push(lot.lotCode,lot.expiry,lot.supplier);lotFields.set(lot.productId,fields);
+ }
+ const index=new Map(ordered.map(p=>[p.id,
+  [p.name,p.code,p.laboratory,p.presentation,p.category,p.lot,p.supplier,...(p.activeIngredients??[]),...(p.activeIngredientDetails??[]).flatMap(a=>[a.name,a.strength,a.unit]),...(p.unitPresentations??[]).flatMap(u=>[u.name,u.barcode]),...(lotFields.get(p.id)??[])].map(inventorySearchText)
+ ]));
+ return rankInventorySearch(ordered,index,query);
 }
 export function lossProductIssue(p:Product):string{
  if(p.archivedAt)return 'Producto inactivo o archivado';
