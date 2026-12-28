@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {addWorkspaceTab,removeWorkspaceTab,canonicalWorkspace} from './workspaceTabs';
+import {addWorkspaceTab,removeWorkspaceTab,canonicalWorkspace,inventoryWorkspace,workspaceModule,workspaceInventorySection} from './workspaceTabs';
 import type {Module} from '../domain/types';
 describe('internal Farmi workspaces',()=>{
  it('normalizes legacy CRM navigation to the single customer directory',()=>{expect(canonicalWorkspace('crm_comercial')).toBe('clientes');expect(canonicalWorkspace('clientes')).toBe('clientes');expect(canonicalWorkspace('ventas')).toBe('ventas');expect(addWorkspaceTab(['clientes'],canonicalWorkspace('crm_comercial'))).toEqual(['clientes']);});
@@ -12,4 +12,18 @@ describe('internal Farmi workspaces',()=>{
  it('returns home after closing the last tab when Dashboard is permitted',()=>{expect(removeWorkspaceTab(['ventas'],'ventas','ventas','dashboard')).toEqual({tabs:[],active:'dashboard'});});
  it('preserves the Dashboard when closing an inactive last tab',()=>{expect(removeWorkspaceTab(['ventas'],'dashboard','ventas','dashboard')).toEqual({tabs:[],active:'dashboard'});});
  it('keeps the final authorized module if Dashboard is not permitted',()=>{expect(removeWorkspaceTab(['rrhh'],'rrhh','rrhh')).toEqual({tabs:['rrhh'],active:'rrhh'});});
+});
+
+it('keeps inventory sections individually addressable and preserves the module permission key',()=>{
+ const products=inventoryWorkspace('inventory'),expiry=inventoryWorkspace('expiry'),physical=inventoryWorkspace('physical');
+ expect(products).toBe('inventario');
+ expect(expiry).not.toBe(products);
+ expect(workspaceModule(expiry)).toBe('inventario');
+ expect(workspaceInventorySection(expiry)).toBe('expiry');
+ expect(workspaceInventorySection('ventas')).toBeUndefined();
+ const tabs=addWorkspaceTab([products,expiry],physical,3)!;
+ expect(tabs).toEqual([products,expiry,physical]);
+ expect(addWorkspaceTab(tabs,expiry,3)).toBe(tabs);
+ expect(addWorkspaceTab(tabs,inventoryWorkspace('movements'),3)).toBeNull();
+ expect(removeWorkspaceTab(tabs,expiry,expiry)).toEqual({tabs:[products,physical],active:physical});
 });
