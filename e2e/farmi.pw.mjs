@@ -5453,6 +5453,8 @@ test('POS returns compact workspace keeps the total and actions visible while lo
   await page.setViewportSize({width,height});
   await scroll.evaluate(el=>el.scrollTop=0);
   await expect(footer.getByRole('button',{name:'Registrar operación',exact:true})).toBeVisible();
+  // visualViewport resize updates the mobile dialog's CSS height on the next frame.
+  await expect.poll(async()=>{const box=await footer.boundingBox();return Boolean(box&&box.y+box.height<=height+1);}).toBe(true);
   const before=await footer.boundingBox(),frame=await returns.boundingBox();
   expect(before.y+before.height).toBeLessThanOrEqual(frame.y+frame.height+1);
   expect(before.y+before.height).toBeLessThanOrEqual(height+1);
@@ -6499,6 +6501,46 @@ test('Farmi phase 13 consistent fields searches and lists in light desktop and d
  expect(backend.commits()).toBe(0);
 });
 
+test('POS five toolbar shortcuts use the same executive green and preserve correction alerts',async({page},testInfo)=>{
+ const sale={id:92,date:'2026-12-01T12:00:00Z',type:'minorista',invoiceNumber:'GREEN-POS-92',customer:'Cliente de auditoría',payment:'Efectivo',total:20,cost:10,profit:10,items:[{productId:product.id,productName:product.name,qty:1,unitPrice:20,unitCost:10,revenue:20,cost:10}]};
+ const backend=await setup(page,{fixture:{...empty,products:[product],sales:[sale]}});backend.release();
+ await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const toolbar=page.getByRole('group',{name:'Acciones de venta',exact:true});
+ const buttons=toolbar.getByRole('button');await expect(buttons).toHaveCount(5);
+ for(const [width,height,theme] of [[1440,900,'light'],[846,608,'light'],[390,844,'dark']]){
+  await page.setViewportSize({width,height});if(await page.locator('html').getAttribute('data-theme')!==theme)await page.locator('.topbar').getByRole('switch').click();
+  await page.mouse.move(0,0);
+  for(const button of await buttons.all()){
+   await expect(button).toHaveAttribute('data-farmi-action','confirm');
+   await expect(button).toHaveCSS('background-color','rgb(12, 81, 68)');
+   await expect(button).toHaveCSS('color','rgb(255, 255, 255)');
+  }
+  const boxes=await toolbar.evaluate(el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('button')].map(b=>{const a=b.getBoundingClientRect();return a.left>=r.left-1&&a.right<=r.right+1;});});
+  expect(boxes.every(Boolean)).toBe(true);
+  await page.screenshot({path:testInfo.outputPath('pos-toolbar-'+width+'.png')});
+ }
+ await page.setViewportSize({width:1440,height:900});
+ await toolbar.getByRole('button',{name:'Abrir devoluciones',exact:true}).click();
+ const returns=page.getByRole('dialog',{name:'Devoluciones y anulaciones de facturas',exact:true});
+ await returns.locator('#invoice-return-search').fill(sale.invoiceNumber);
+ await returns.getByRole('button',{name:/GREEN-POS-92/}).click();
+ const submit=returns.getByRole('button',{name:'Registrar operación',exact:true});
+ await expect(submit).toHaveAttribute('data-farmi-action','warning');
+ await returns.getByRole('combobox',{name:'Operación',exact:true}).selectOption('Anulación');
+ await expect(submit).toHaveAttribute('data-farmi-action','danger');
+ await returns.getByRole('button',{name:'Cerrar devoluciones y anulaciones',exact:true}).click();
+ for(const [name,selector,close] of [
+  ['Historial de documentos','.invoice-history-modal','Cerrar historial'],
+  ['Abrir cierre diario de caja','.pos-cash-closure-modal','Cerrar cierre diario'],
+  ['Abrir movimiento de caja','.pos-cash-movement-modal','Cerrar movimiento de caja'],
+  ['Abrir cuentas por cobrar','.pos-receivables-modal','Cerrar cuentas por cobrar']
+ ]){
+  await toolbar.getByRole('button',{name,exact:true}).click();const dialog=page.locator(selector);
+  await expect(dialog).toBeVisible();await dialog.getByRole('button',{name:close,exact:true}).click();await expect(dialog).toBeHidden();
+ }
+ expect(backend.commits()).toBe(0);
+});
+
 test('executive D2 solid action tones preserve semantics, states and navigation',async({page},testInfo)=>{
  const archived={...product,id:2,code:'ARCHIVE-D2',name:'Archivado D2',archivedAt:'2026-12-01T00:00:00Z'};
  const backend=await setup(page,{fixture:{...empty,products:[product,archived]}});backend.release();
@@ -6537,7 +6579,7 @@ test('executive D2 solid action tones preserve semantics, states and navigation'
  }
  await page.setViewportSize({width:1440,height:900});
  await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);
- await verify(page.getByRole('button',{name:'Abrir devoluciones',exact:true}),'warning');
+ await verify(page.getByRole('button',{name:'Abrir devoluciones',exact:true}),'confirm');
  await expect(page.getByRole('button',{name:'Cobrar',exact:true})).toHaveAttribute('data-farmi-action','confirm');
  expect(backend.commits()).toBe(0);
 });
