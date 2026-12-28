@@ -8,7 +8,7 @@ const tones:Record<string,ModuleTone>={
  finanzas:'finance',cuentas_pagar:'finance',contabilidad:'finance',asistente_ia:'assistance',farmi_doctor:'assistance',rrhh:'system',configuracion:'system',
 };
 export function moduleTone(id:string):ModuleTone{
- if(id.startsWith('product:'))return 'inventory';
+ if(id.startsWith('product:')||id.startsWith('inventory-'))return 'inventory';
  if(id.startsWith('customer:'))return 'customers';
  if(id.startsWith('purchase-'))return 'purchases';
  if(id.startsWith('finance-'))return 'finance';
