@@ -3209,6 +3209,9 @@ test('inventory eliminated products open a separate accessible window and restor
   const box=await modal.boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(width+1);
   expect(box.y).toBeGreaterThanOrEqual(0);expect(box.y+box.height).toBeLessThanOrEqual(height+1);
+  expect(box.height).toBeLessThan(440);
+  await expect(modal.getByRole('navigation',{name:'Paginación de eliminados'})).toHaveCount(0);
+  if(width===1440)expect(box.width).toBeLessThan(820);
  }
  await page.screenshot({path:testInfo.outputPath('eliminados-mobile.png')});
  for(let i=0;i<3;i++){await page.keyboard.press('Tab');expect(await page.evaluate(()=>document.querySelector('dialog[open]')?.contains(document.activeElement)||document.activeElement===document.body)).toBe(true);}
@@ -3223,6 +3226,37 @@ test('inventory eliminated products open a separate accessible window and restor
  expect(backend.patches[0].inventoryMovements??[]).toEqual([]);
  await close.click();await expect(trigger).toBeFocused();await expect(trigger).toContainText('0');
  await expect(search).toHaveValue(product.code);
+});
+
+test('inventory eliminated window fits long descriptions and pages without nested scroll',async({page},testInfo)=>{
+ const archived=Array.from({length:17},(_,i)=>({...product,id:20+i,code:'ELIM-'+(i+1),name:i===1?'Producto eliminado con descripción extensa para comprobar que el texto completo se adapta a la ventana sin recortarse':i===2?'Producto '+('XYZ'.repeat(28)):'Eliminado '+(i+1),stock:4,archivedAt:'2026-12-01T00:00:00Z'}));
+ const backend=await setup(page,{fixture:{...empty,products:[product,...archived]}});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await selectInventoryPage(page,'Productos');
+ const trigger=page.getByRole('button',{name:/Ver productos eliminados/});
+ const modal=page.getByRole('dialog',{name:'Productos eliminados'});
+ for(const [width,height] of [[1440,900],[390,844],[768,480],[320,800]]){
+  await page.setViewportSize({width,height});await trigger.click();await expect(modal).toBeVisible();
+  const pager=modal.getByRole('navigation',{name:'Paginación de eliminados'});
+  await expect(pager).toBeVisible();
+  const next=pager.getByRole('button',{name:'Siguiente',exact:true});
+  const observed=[];
+  for(let n=0;n<archived.length;n++){
+   await expect.poll(()=>modal.evaluate(el=>{
+    const list=el.querySelector('.inventory-archived-scroll');
+    return !!list&&el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1&&list.scrollHeight<=list.clientHeight+1&&list.scrollWidth<=list.clientWidth+1;
+   })).toBe(true);
+   const names=await modal.locator('tbody tr td:first-child').allTextContents();
+   expect(names.length).toBeGreaterThan(0);observed.push(...names);
+   const box=await modal.boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(width+1);
+   if(n===0&&width===390)await page.screenshot({path:testInfo.outputPath('eliminados-sin-scroll-mobile.png')});
+   if(await next.isDisabled())break;
+   await next.click();await expect(modal.locator('tbody tr td:first-child').first()).not.toHaveText(names[0]);
+  }
+  expect(observed).toEqual(archived.map(p=>p.name));
+  await modal.getByRole('button',{name:'Cerrar productos eliminados'}).click();await expect(modal).toBeHidden();
+ }
+ expect(backend.commits()).toBe(0);
 });
 
 test('KPI search filters hierarchy in inventory pages',async({page})=>{

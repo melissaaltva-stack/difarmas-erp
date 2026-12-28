@@ -17,7 +17,7 @@ import {ProductPhoto} from './ProductPhoto';
 import { configuredPresentations } from '../services/productCatalog';
 import {readProductImage} from '../services/productImage';
 import {SalesPriorityManager} from './SalesPriority';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ListExportActions } from './ListExportActions';
 import { ListPagination, useListPagination } from './ListPagination';
 import {useOperationalHistory} from '../hooks/useOperationalHistory';
@@ -353,11 +353,41 @@ export function Inventory({section,requestedRecord,onRecordOpened,onAssignPhysic
 }
 
 
+function archivedPageCapacity(){
+  const width=window.visualViewport?.width??window.innerWidth;
+  const height=window.visualViewport?.height??window.innerHeight;
+  // Reserve room for the heading, count, and compact segmented controls.
+  return Math.max(1,Math.min(width<=760?3:10,Math.floor((height-220)/(width<=760?230:83))));
+}
+
 function ArchivedProductsDialog({products,onRestore,onClose}:{products:Product[];onRestore:(id:number)=>Promise<boolean>;onClose:()=>void}){
   const dialogRef=useRef<HTMLDialogElement>(null);
   const closeRef=useRef<HTMLButtonElement>(null);
   const restoreLock=useRef(false);
   const [busy,setBusy]=useState(false);
+  const [pageSize,setPageSize]=useState(archivedPageCapacity);
+  const [first,setFirst]=useState(0);
+  const pages=Math.max(1,Math.ceil(products.length/pageSize));
+  const page=Math.min(pages,Math.floor(first/pageSize)+1);
+  const rows=products.slice((page-1)*pageSize,page*pageSize);
+  useEffect(()=>{
+    const resize=()=>setPageSize(archivedPageCapacity());
+    window.addEventListener('resize',resize);
+    window.visualViewport?.addEventListener('resize',resize);
+    return ()=>{window.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('resize',resize);};
+  },[]);
+  // If a wrapped description, font change or short viewport needs more
+  // room, use fewer rows instead of clipping the text or adding an inner
+  // scrollbar. For an exceptionally tall single row, native dialog scroll
+  // remains available as an accessible last resort.
+  useLayoutEffect(()=>{
+    const dialog=dialogRef.current;
+    if(!dialog||pageSize<=1)return;
+    const fit=()=>{if(dialog.open&&dialog.scrollHeight>dialog.clientHeight+1)setPageSize(size=>Math.max(1,size-1));};
+    fit();
+    const observer=new ResizeObserver(fit);observer.observe(dialog);
+    return ()=>observer.disconnect();
+  },[pageSize,page,products]);
   useEffect(()=>{
     const dialog=dialogRef.current;
     const opener=document.activeElement instanceof HTMLElement?document.activeElement:null;
@@ -374,7 +404,8 @@ function ArchivedProductsDialog({products,onRestore,onClose}:{products:Product[]
   return <dialog ref={dialogRef} id="inventory-archived-products" className="modal inventory-archived-dialog" aria-labelledby="inventory-archived-title" onCancel={e=>{e.preventDefault();close();}}>
     <header className="modal-head"><h2 id="inventory-archived-title">Productos eliminados</h2><FarmiButton ref={closeRef} variant="secondary" size="icon" type="button" className="icon-btn" aria-label="Cerrar productos eliminados" onClick={close}><X size={18}/></FarmiButton></header>
     <p className="inventory-archived-description"><strong>{products.length} producto(s)</strong> · Se conservan sus existencias e historial.</p>
-    {products.length?<div className="inventory-archived-scroll" role="region" aria-label="Listado de productos eliminados" tabIndex={0}><FarmiTable><thead><tr><th>Producto</th><th>Código</th><th>Existencia conservada</th><th>Vencimiento</th><th>Acción</th></tr></thead><tbody>{products.map(p=><tr key={p.id}><td data-label="Producto">{p.name}</td><td data-label="Código">{p.code||'—'}</td><td data-label="Existencia conservada">{p.stock}</td><td data-label="Vencimiento">{p.expiry||'—'}</td><td data-label="Acción"><FarmiButton variant="secondary" type="button" className="secondary" disabled={busy} onClick={()=>void restore(p)}>Restaurar</FarmiButton></td></tr>)}</tbody></FarmiTable></div>:<p role="status" className="inventory-archived-empty">No hay productos eliminados.</p>}
+    {products.length?<div className="inventory-archived-scroll" role="region" aria-label="Listado de productos eliminados"><FarmiTable><thead><tr><th>Producto</th><th>Código</th><th>Existencia conservada</th><th>Vencimiento</th><th>Acción</th></tr></thead><tbody>{rows.map(p=><tr key={p.id}><td data-label="Producto"><span>{p.name}</span></td><td data-label="Código"><span>{p.code||'—'}</span></td><td data-label="Existencia conservada"><span>{p.stock}</span></td><td data-label="Vencimiento"><span>{p.expiry||'—'}</span></td><td data-label="Acción"><FarmiButton variant="secondary" type="button" className="secondary" disabled={busy} onClick={()=>void restore(p)}>Restaurar</FarmiButton></td></tr>)}</tbody></FarmiTable></div>:<p role="status" className="inventory-archived-empty">No hay productos eliminados.</p>}
+    {pages>1&&<div className="inventory-archived-pager"><ListPagination label="Paginación de eliminados" page={page} pages={pages} pageSize={pageSize} total={products.length} setPage={value=>setFirst((value-1)*pageSize)} disabled={busy}/></div>}
   </dialog>;
 }
 
