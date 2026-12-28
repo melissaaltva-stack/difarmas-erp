@@ -3227,6 +3227,31 @@ test('physical inventory resolves scanned lot and ambiguous codes only when nece
  expect(backend.commits()).toBe(0);
 });
 
+test('physical inventory lists all count rows without pagination and preserves filters',async({page})=>{
+ const products=Array.from({length:125},(_,i)=>({...product,id:i+1,code:'FIS-'+String(i+1).padStart(3,'0'),name:'Conteo ficticio '+String(i+1).padStart(3,'0')}));
+ const rows=products.map((p,i)=>({key:'product:'+p.id,productId:p.id,expected:5,counted:i%2?5:4,movementToken:'',name:p.name,code:p.code,unit:'Unidad',cost:p.cost}));
+ const backend=await setup(page,{fixture:{...empty,products}});
+ await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ await page.evaluate(data=>localStorage.setItem('farmi-physical-count:11111111-1111-4111-8111-111111111111',JSON.stringify(data)),rows);
+ await selectInventoryPage(page);await selectInventoryPage(page,'Inventario físico');
+ const panel=page.locator('.physical-count-page'),table=panel.locator('.physical-count-table tbody');
+ await expect(table.getByRole('row')).toHaveCount(125);
+ await expect(panel.locator('[data-pagination-position]')).toHaveCount(0);
+ const last=table.getByRole('row').filter({hasText:products[124].name});
+ await expect(last.getByRole('spinbutton')).toHaveValue('4');
+ await panel.getByRole('button',{name:/Faltantes/}).click();await expect(table.getByRole('row')).toHaveCount(63);
+ await last.getByRole('spinbutton').fill('5');await expect(table.getByRole('row')).toHaveCount(62);
+ await panel.getByRole('button',{name:/Conciliados/}).click();await expect(table.getByRole('row')).toHaveCount(63);
+ await expect(last.getByRole('spinbutton')).toHaveValue('5');
+ await panel.getByRole('button',{name:/Contados/}).click();await expect(table.getByRole('row')).toHaveCount(125);
+ await last.getByRole('button',{name:'Quitar '+products[124].name}).click();await expect(table.getByRole('row')).toHaveCount(124);
+ await page.setViewportSize({width:390,height:844});
+ await expect(table.getByRole('row')).toHaveCount(124);
+ await expect(panel.locator('[data-pagination-position]')).toHaveCount(0);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
+ expect(backend.commits()).toBe(0);
+});
+
 test('store settings are separate from catalog and publication toggles require acknowledgement',async({page})=>{
  await setup(page);
  let enabled=false;const writes=[];
