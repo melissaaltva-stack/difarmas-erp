@@ -58,3 +58,16 @@
  #root .app .losses-match-row[data-keyboard-active="true"] {outline:2px solid var(--farmi-ui-primary);outline-offset:-2px;background:var(--farmi-pro-soft)!important;}
  #root .app .losses-catalog-matches>button {justify-self:end;max-width:100%;}
 }
+
+@media screen {
+ #root .app .losses-dialog .losses-selected-product{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px;border:1px solid var(--farmi-ui-line);border-radius:var(--farmi-control-radius,8px);background:var(--farmi-pro-soft);min-width:0;}
+ #root .app .losses-selected-product>div{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere;}
+ #root .app .losses-selected-product small{color:var(--farmi-ui-caption);font-size:11px;}
+ #root .app .losses-review{display:grid;gap:10px;min-width:0;}
+ #root .app .losses-review h3,#root .app .losses-review p{margin:0;}
+ #root .app .losses-review-data{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border:1px solid var(--farmi-ui-line);border-radius:var(--farmi-card-radius,8px);padding:10px;}
+ #root .app .losses-review-data>div{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere;}
+ #root .app .losses-review-data span{font-size:11px;color:var(--farmi-ui-caption);}
+ #root .app .losses-review-note{grid-column:1/-1;}
+ @media(max-width:390px){#root .app .losses-review-data{grid-template-columns:1fr;}}
+}

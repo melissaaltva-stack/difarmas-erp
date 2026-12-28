@@ -1,6 +1,6 @@
 import {FarmiInput,FarmiSelect,FarmiTextarea} from './FarmiFields';
 import {FarmiButton} from './FarmiButton';
-import {useId,useMemo,useRef,useState} from 'react';
+import {useEffect,useId,useMemo,useRef,useState} from 'react';
 import {AlertTriangle,Plus,Search,X,Wallet,PackageMinus,CalendarX,RotateCcw,FlaskConical,ClipboardList} from 'lucide-react';
 import type {Product,InventoryLot,InventoryMovement,InventoryLossReason} from '../domain/types';
 import {inventoryLossReasons,inventoryLossRows,prepareInventoryLoss,inventoryLossSimulationOnly,findLossProducts,lossProductIssue,type InventoryLossInput} from '../services/inventoryLoss';
@@ -9,14 +9,16 @@ import {FarmiFilterBar,FarmiFilterField} from './FarmiFilters';
 import './inventory-losses.css';
 import {ListPagination,useListPagination} from './ListPagination';
 import {ListExportActions} from './ListExportActions';
-import {dateKey,localDateKey} from '../utils/dates';
+import {dateKey,isValidDateOnly,localDateKey} from '../utils/dates';
 import {inventorySearchText} from '../services/inventorySearchText';
 const money=(n:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'}).format(n);
 export function InventoryLosses({products,lots,fefoIds,movements,reservedIds,transferIds,canRegister,onRegister}:{products:Product[];lots:InventoryLot[];fefoIds:number[];movements:InventoryMovement[];reservedIds:number[];transferIds:number[];canRegister:boolean;onRegister?:(input:InventoryLossInput)=>Promise<boolean>}){
  const [search,setSearch]=useState(''),[reasonFilter,setReasonFilter]=useState(''),[month,setMonth]=useState(localDateKey().slice(0,7));
- const [show,setShow]=useState(false),[productSearch,setProductSearch]=useState(''),[productId,setProductId]=useState(''),[lotId,setLotId]=useState(''),[qty,setQty]=useState(''),[reason,setReason]=useState<InventoryLossReason>('Vencimiento'),[note,setNote]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false);
+ const [show,setShow]=useState(false),[productSearch,setProductSearch]=useState(''),[productId,setProductId]=useState(''),[lotId,setLotId]=useState(''),[qty,setQty]=useState(''),[reason,setReason]=useState<InventoryLossReason|''>(''),[note,setNote]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false);
  const lock=useRef(false),attempt=useRef(''),resultsId=useId();
- const [highlight,setHighlight]=useState(-1);
+ const [highlight,setHighlight]=useState(-1),[review,setReview]=useState(false);
+ const backRef=useRef<HTMLButtonElement>(null);
+ useEffect(()=>{if(review)backRef.current?.focus();},[review]);
  const simulation=inventoryLossSimulationOnly();
  const [simulationNotice,setSimulationNotice]=useState('');
  const all=useMemo(()=>inventoryLossRows(movements),[movements]);
@@ -31,17 +33,34 @@ export function InventoryLosses({products,lots,fefoIds,movements,reservedIds,tra
  const candidates=useMemo(()=>findLossProducts(products,productSearch,lots),[products,productSearch,lots]);
  const candidatePage=useListPagination(candidates,productSearch,50);
  const productIssue=product?lossProductIssue(product):'';
- const chooseProduct=(value:string)=>{setProductId(value);setLotId('');setQty('');setHighlight(-1);};
- const showSuggestions=Boolean(productSearch.trim())&&!productId;
+ const defaultReason=(expiry:string):InventoryLossReason|''=>isValidDateOnly(expiry)&&expiry<localDateKey()?'Vencimiento':'';
+ const chooseProduct=(value:string)=>{
+  setProductId(value);setQty('');setHighlight(-1);setReview(false);
+  const p=products.find(row=>String(row.id)===value);
+  const eligible=p&&fefoIds.includes(p.id)?lots.filter(l=>l.productId===p.id&&l.quantityRemaining>0):[];
+  const onlyLot=eligible.length===1?eligible[0]:undefined;
+  setLotId(onlyLot?.id??'');
+  setReason(defaultReason(onlyLot?.expiry??(p&&!fefoIds.includes(p.id)?p.expiry??'':'')));
+  if(p)setProductSearch(p.name);
+ };
+ const chooseLot=(value:string)=>{
+  setLotId(value);setQty('');setReview(false);
+  const nextLot=productLots.find(row=>row.id===value);
+  setReason(current=>current&&current!=='Vencimiento'?current:defaultReason(nextLot?.expiry??''));
+ };
+ const showSuggestions=!productId;
  const currentHighlight=highlight>=0&&highlight<candidatePage.rows.length?highlight:-1;
  const cost=lot?.unitCost??product?.cost??0,expiry=lot?.expiry??product?.expiry??'';
- const input:InventoryLossInput|null=product&&!productIssue?{id:attempt.current,productId:product.id,lotId:tracked?lotId||undefined:undefined,quantity:Number(qty),reason,note,expectedStock:product.stock,expectedLotStock:lot?.quantityRemaining,expectedCost:cost,expectedExpiry:expiry}:null;
+ const available=tracked?lot?.quantityRemaining??0:product?.stock??0;
+ const qtyIssue=qty&&(!Number.isSafeInteger(Number(qty))||Number(qty)<1||Number(qty)>available)?'Ingresa una cantidad válida. Disponibles: '+available+' unidades.':'';
+ const expiryIssue=reason==='Vencimiento'&&(!tracked||lot)&&(!isValidDateOnly(expiry)||expiry>=localDateKey())?'El producto o lote no está vencido. Selecciona otro motivo.':'';
+ const input:InventoryLossInput|null=product&&!productIssue&&reason?{id:attempt.current,productId:product.id,lotId:tracked?lotId||undefined:undefined,quantity:Number(qty),reason,note,expectedStock:product.stock,expectedLotStock:lot?.quantityRemaining,expectedCost:cost,expectedExpiry:expiry}:null;
  const plan=input?prepareInventoryLoss(input,{products,lots,fefoIds,movements,reservedIds,transferIds,actorId:'preview',now:new Date(),nextMovementId:()=>0}):null;
- const open=(prefill='',selected?:Product)=>{attempt.current=crypto.randomUUID();chooseProduct(selected?String(selected.id):'');setProductSearch(prefill);candidatePage.setPage(1);setReason('Vencimiento');setNote('');setError('');setSimulationNotice('');setShow(true);};
+ const open=(prefill='',selected?:Product)=>{attempt.current=crypto.randomUUID();chooseProduct(selected?String(selected.id):'');setProductSearch(prefill||selected?.name||'');candidatePage.setPage(1);setReview(false);setNote('');setError('');setSimulationNotice('');setShow(true);};
  const save=async()=>{
   if(lock.current||uncertain||!canRegister||!onRegister||!input||!plan?.ok)return;
   if(simulation){setSimulationNotice('Simulación completada: '+input.quantity+' unidades · '+money(plan.movement.loss!.totalCost)+' de pérdida al costo. No se guardó ni descontó inventario.');setShow(false);return;}
-  if(!window.confirm('¿Autorizar la baja definitiva de '+input.quantity+' unidades por '+reason+'? No se registrará un pago ni una salida de caja.'))return;
+  if(!review)return;
   lock.current=true;setBusy(true);setError('');
   try{
    if(await onRegister(input)){setShow(false);}
@@ -67,8 +86,8 @@ export function InventoryLosses({products,lots,fefoIds,movements,reservedIds,tra
    {catalogMatches.length? <><div className="losses-match-list">{catalogMatches.slice(0,5).map(p=><FarmiButton type="button" variant="secondary" className="losses-match-row" key={p.id} aria-label={'Registrar pérdida de '+p.name+' · '+(p.code||'Sin código')} onClick={()=>open(search,p)}><span><strong>{p.name}</strong><small>{[p.code,p.presentation,p.laboratory].filter(Boolean).join(' · ')}</small></span><span className="losses-match-meta">Stock: {p.stock}{lossProductIssue(p)&&<small>{lossProductIssue(p)}</small>}</span></FarmiButton>)}</div>{catalogMatches.length>5&&<FarmiButton variant="secondary" type="button" onClick={()=>open(search)}>Ver los {catalogMatches.length} productos</FarmiButton>}</>:<p className="helper">No se encontraron productos del catálogo para esta búsqueda.</p>}
   </section>}
   <div className="losses-list"><ListPagination {...page} position="top"/><div className="table-wrap losses-table-wrap" role="region" aria-label="Historial de pérdidas"><FarmiTable className="losses-table"><thead><tr><th>Fecha</th><th>Producto / lote</th><th>Motivo</th><th>Cantidad</th><th>Pérdida al costo</th><th>Observación / referencia</th></tr></thead><tbody>{page.rows.map(m=><tr key={m.id}><td>{new Date(m.date).toLocaleDateString('es-HN')}</td><td><strong className="losses-product-name">{m.productName}</strong><small>{m.loss.lotCode||'Sin lote'}</small></td><td><span className="losses-reason">{m.loss.reason}</span></td><td>{m.quantity}</td><td>{money(m.loss.totalCost)}</td><td>{m.loss.note}<small title={m.loss.id}>{m.loss.id}</small></td></tr>)}{!filtered.length&&<tr><td colSpan={6}><div className="losses-empty"><ClipboardList size={22}/><span>No hay pérdidas registradas para estos filtros.</span></div></td></tr>}</tbody></FarmiTable></div><ListPagination {...page}/></div>
-  {show&&<div className="modal-backdrop" role="presentation"><section className="modal losses-dialog" role="dialog" aria-modal="true" aria-label="Registrar pérdida" style={{width:'min(640px, calc(100vw - 32px))'}}><div className="modal-head"><h2>Registrar pérdida</h2><FarmiButton variant="secondary" size="icon" className="icon-btn" type="button" aria-label="Cerrar" disabled={busy} onClick={()=>setShow(false)}><X size={18}/></FarmiButton></div>
-   <div className="form-grid losses-dialog-fields"><div className="losses-full-field"><label>Buscar producto<FarmiInput autoFocus role="combobox" aria-label="Buscar producto para baja" aria-autocomplete="list" aria-expanded={showSuggestions} aria-controls={showSuggestions?resultsId:undefined} aria-activedescendant={showSuggestions&&currentHighlight>=0?resultsId+'-'+currentHighlight:undefined} autoComplete="off" value={productSearch} disabled={busy||uncertain} onChange={e=>{setProductSearch(e.target.value);chooseProduct('');candidatePage.setPage(1);}} onKeyDown={e=>{
+  {show&&<div className="modal-backdrop" role="presentation"><section className="modal losses-dialog" role="dialog" aria-modal="true" aria-label="Registrar pérdida" style={{width:'min(640px, calc(100vw - 32px))'}}><div className="modal-head"><h2>Registrar pérdida</h2><FarmiButton variant="secondary" size="icon" className="icon-btn" type="button" aria-label="Cerrar" disabled={busy} onClick={()=>{setShow(false);setReview(false);}}><X size={18}/></FarmiButton></div>
+   {!review?<><div className="form-grid losses-dialog-fields"><div className="losses-full-field"><label>Buscar producto<FarmiInput autoFocus role="combobox" aria-label="Buscar producto para baja" aria-autocomplete="list" aria-expanded={showSuggestions} aria-controls={showSuggestions?resultsId:undefined} aria-activedescendant={showSuggestions&&currentHighlight>=0?resultsId+'-'+currentHighlight:undefined} autoComplete="off" value={productSearch} disabled={busy||uncertain} onChange={e=>{chooseProduct('');setProductSearch(e.target.value);candidatePage.setPage(1);}} onKeyDown={e=>{
     if(e.nativeEvent.isComposing||!showSuggestions||busy||uncertain)return;
     if(e.key==='ArrowDown'||e.key==='ArrowUp'){
      e.preventDefault();e.stopPropagation();if(!candidatePage.rows.length)return;
@@ -83,11 +102,20 @@ export function InventoryLosses({products,lots,fefoIds,movements,reservedIds,tra
    {showSuggestions&&<div id={resultsId} className="losses-match-list losses-dialog-matches" role="listbox" aria-label="Productos encontrados">
     {candidatePage.rows.length?candidatePage.rows.map((p,index)=><FarmiButton type="button" variant="secondary" className="losses-match-row" key={p.id} role="option" id={resultsId+'-'+index} aria-selected={currentHighlight===index} data-keyboard-active={currentHighlight===index?true:undefined} disabled={busy||uncertain} tabIndex={-1} onMouseDown={e=>e.preventDefault()} onClick={()=>chooseProduct(String(p.id))}><span><strong>{p.name}</strong><small>{[p.code,p.presentation,p.laboratory].filter(Boolean).join(' · ')}</small></span><span className="losses-match-meta">Stock: {p.stock}{lossProductIssue(p)&&<small>{lossProductIssue(p)}</small>}</span></FarmiButton>):<p className="helper">No se encontraron productos. Prueba con otro nombre, código o lote.</p>}
    </div>}
-   </div><label className="losses-full-field">Producto<FarmiSelect aria-label="Producto" value={productId} disabled={busy||uncertain} onChange={e=>chooseProduct(e.target.value)}><option value="">{candidates.length?'Seleccionar producto':'Sin resultados'}</option>{product&&!candidatePage.rows.some(p=>p.id===product.id)&&<option value={product.id}>{product.name}</option>}{candidatePage.rows.map(p=><option key={p.id} value={p.id}>{p.name} · {p.code} · Stock: {p.stock}{lossProductIssue(p)?' · '+lossProductIssue(p):''}</option>)}</FarmiSelect></label><div style={{gridColumn:'1/-1'}}><p className="helper" role="status">{candidates.length} productos encontrados. {candidates.length===0?'Revisa el código o nombre del producto.':'Selecciona el producto en la lista.'}</p>{candidatePage.pages>1&&<ListPagination {...candidatePage} pageSize={50} disabled={busy||uncertain}/>}</div>{productIssue&&<p className="form-error" role="alert" style={{gridColumn:'1/-1'}}>{productIssue}</p>}
-   {tracked&&!productIssue&&<label>Lote<FarmiSelect aria-label="Lote" value={lotId} disabled={busy||uncertain} onChange={e=>{setLotId(e.target.value);setQty('');}}><option value="">Seleccionar lote</option>{productLots.map(l=><option key={l.id} value={l.id}>{l.lotCode} · {l.expiry} · {l.quantityRemaining} uds.</option>)}</FarmiSelect></label>}
-   <label>Motivo<FarmiSelect aria-label="Motivo de pérdida" value={reason} disabled={busy||uncertain} onChange={e=>setReason(e.target.value as InventoryLossReason)}>{inventoryLossReasons.map(r=><option key={r}>{r}</option>)}</FarmiSelect></label><label>Cantidad en unidades base<FarmiInput type="number" min="1" step="1" value={qty} disabled={busy||uncertain} onChange={e=>setQty(e.target.value)}/></label><label>Vencimiento<FarmiInput readOnly value={expiry||'Sin fecha'}/></label><label>Costo por unidad<FarmiInput readOnly value={product?money(cost):'—'}/></label><label style={{gridColumn:'1/-1'}}>Observaciones<FarmiTextarea required maxLength={500} value={note} disabled={busy||uncertain} onChange={e=>setNote(e.target.value)}/></label></div>
-   <div className="summary-line"><span>Pérdida al costo</span><strong>{plan?.ok?money(plan.movement.loss!.totalCost):'—'}</strong></div>{plan?.ok&&plan.movement.loss?.potentialSalesValue!==undefined&&<><div className="summary-line"><span>Valor potencial de venta</span><strong>{money(plan.movement.loss.potentialSalesValue)}</strong></div><div className="summary-line"><span>Margen potencial no obtenido</span><strong>{money(plan.movement.loss.potentialSalesValue-plan.movement.loss.totalCost)}</strong></div></>}<p className="helper">La baja no genera un gasto de caja ni asiento contable automático en esta versión.</p>
-   {product&&!productIssue&&tracked&&!productLots.length&&<p role="alert" className="form-error">No hay lotes disponibles. Revisa la conciliación FEFO.</p>}{error?<p role="alert" className="form-error">{error}</p>:input&&qty&&note&&plan&&!plan.ok?<p role="alert" className="form-error">{plan.error}</p>:null}
-   <div className="modal-actions"><FarmiButton variant="secondary" className="secondary" disabled={busy} type="button" onClick={()=>setShow(false)}>Cancelar</FarmiButton><FarmiButton variant="primary" type="button" className="primary" disabled={busy||uncertain||!canRegister||!plan?.ok} onClick={()=>void save()}>{busy?'Confirmando…':simulation?'Simular baja':'Autorizar baja'}</FarmiButton></div></section></div>}
+   </div>{product?<section className="losses-full-field losses-selected-product" aria-label="Producto seleccionado"><div><strong>{product.name}</strong><small>{[product.code,product.presentation,product.laboratory].filter(Boolean).join(' · ')}</small><small>Stock: {product.stock} unidades{tracked&&lot?' · Lote: '+lot.quantityRemaining+' unidades':''}</small></div><FarmiButton variant="secondary" type="button" disabled={busy||uncertain} onClick={()=>{chooseProduct('');setProductSearch('');candidatePage.setPage(1);}}>Cambiar</FarmiButton></section>:<div className="losses-full-field"><p role="status" className="helper">{candidates.length} productos encontrados. Selecciona un resultado.</p>{candidatePage.pages>1&&<ListPagination {...candidatePage} pageSize={50} disabled={busy||uncertain}/>}</div>}{productIssue&&<p className="form-error" role="alert" style={{gridColumn:'1/-1'}}>{productIssue}</p>}
+   {product&&!productIssue&&<>{tracked&&<label>Lote<FarmiSelect aria-label="Lote" value={lotId} disabled={busy||uncertain} onChange={e=>chooseLot(e.target.value)}><option value="">Seleccionar lote</option>{productLots.map(l=><option key={l.id} value={l.id}>{l.lotCode} · {l.expiry} · {l.quantityRemaining} uds.</option>)}</FarmiSelect></label>}
+   <label>Motivo<FarmiSelect aria-label="Motivo de pérdida" value={reason} disabled={busy||uncertain} onChange={e=>setReason(e.target.value as InventoryLossReason|'')}><option value="">Seleccionar motivo</option>{inventoryLossReasons.map(r=><option key={r}>{r}</option>)}</FarmiSelect></label><label>Cantidad en unidades base<FarmiInput type="number" min="1" max={available} step="1" value={qty} disabled={busy||uncertain||(tracked&&!lot)} aria-invalid={Boolean(qtyIssue)} onChange={e=>setQty(e.target.value)}/></label><label>Vencimiento<FarmiInput readOnly value={expiry||'Sin fecha'}/></label><label>Costo por unidad<FarmiInput readOnly value={product?money(cost):'—'}/></label><label style={{gridColumn:'1/-1'}}>Observaciones<FarmiTextarea required maxLength={500} value={note} disabled={busy||uncertain} onChange={e=>setNote(e.target.value)}/></label></>}</div>
+   {product&&!productIssue&&<><div className="summary-line"><span>Pérdida al costo</span><strong>{plan?.ok?money(plan.movement.loss!.totalCost):'—'}</strong></div>{plan?.ok&&plan.movement.loss?.potentialSalesValue!==undefined&&<><div className="summary-line"><span>Valor potencial de venta</span><strong>{money(plan.movement.loss.potentialSalesValue)}</strong></div><div className="summary-line"><span>Margen potencial no obtenido</span><strong>{money(plan.movement.loss.potentialSalesValue-plan.movement.loss.totalCost)}</strong></div></>}<p className="helper">No genera salida de caja ni asiento contable automático.</p></>}
+   {product&&!productIssue&&tracked&&!productLots.length&&<p role="alert" className="form-error">No hay lotes disponibles. Revisa la conciliación FEFO.</p>}
+   {qtyIssue||expiryIssue?<p role="alert" className="form-error">{qtyIssue||expiryIssue}</p>:input&&qty&&note&&plan&&!plan.ok?<p role="alert" className="form-error">{plan.error}</p>:null}
+   {product&&!productIssue&&!plan?.ok&&!qtyIssue&&!expiryIssue&&<p className="helper">Completa {tracked&&!lot?'el lote, ':''}{!reason?'el motivo, ':''}{!qty?'la cantidad, ':''}{!note.trim()?'la observación.':'los campos pendientes.'}</p>}
+   <div className="modal-actions"><FarmiButton variant="secondary" className="secondary" disabled={busy} type="button" onClick={()=>setShow(false)}>Cancelar</FarmiButton><FarmiButton variant="primary" type="button" className="primary" disabled={busy||uncertain||!canRegister||!plan?.ok} onClick={()=>{if(simulation){void save();}else setReview(true);}}>{simulation?'Simular baja':'Revisar baja'}</FarmiButton></div></>:<>
+   <section className="losses-review" aria-label="Confirmación de baja">
+    <h3>Confirma la baja definitiva</h3><p>Revisa los datos antes de descontar existencias.</p>
+    <div className="losses-review-data"><div><span>Producto</span><strong>{product?.name} · {product?.code}</strong></div><div><span>Lote</span><strong>{lot?.lotCode||product?.lot||'Sin lote'}</strong></div><div><span>Motivo</span><strong>{reason}</strong></div><div><span>Cantidad</span><strong>{qty} unidades</strong></div><div><span>Existencia disponible</span><strong>{available} → {available-Number(qty)} unidades</strong></div><div><span>Pérdida al costo</span><strong>{plan?.ok?money(plan.movement.loss!.totalCost):'—'}</strong></div><div className="losses-review-note"><span>Observación</span><strong>{note}</strong></div></div>
+    <p className="helper">Se actualizará inventario y Kardex. No se realizará una salida de caja.</p>
+    {error&&<p role="alert" className="form-error">{error}</p>}
+   </section>
+   <div className="modal-actions"><FarmiButton ref={backRef} variant="secondary" type="button" disabled={busy||uncertain} onClick={()=>setReview(false)}>Volver</FarmiButton><FarmiButton variant="primary" type="button" disabled={busy||uncertain||!canRegister||!plan?.ok} onClick={()=>void save()}>{busy?'Confirmando…':'Confirmar baja'}</FarmiButton></div></>}</section></div>}
  </section>;
 }
