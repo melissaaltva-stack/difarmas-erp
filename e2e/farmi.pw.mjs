@@ -7008,7 +7008,13 @@ test('shared pager navigates long lists, returns to results and keeps filters be
   const after=await headerGeometry();expect(after.map(c=>c.text)).toEqual(original.map(c=>c.text));
   for(let i=0;i<after.length;i++){expect(Math.abs(after[i].width-original[i].width)).toBeLessThanOrEqual(2);expect(Math.abs(after[i].x-original[i].x)).toBeLessThanOrEqual(2);}
   expect(await top.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
-  expect(await top.getByRole('button').count()).toBe(7);
+  expect(await top.getByRole('button').count()).toBe(6);
+  await expect(top.locator('.pager-ellipsis')).toHaveCount(1);
+  await expect(top.locator('.pager-position-sr')).toHaveText('Página 2 de 5');
+  const selected=top.getByRole('button',{name:'Ir a página 2'});
+  expect(await selected.evaluate(el=>getComputedStyle(el).backgroundColor!==getComputedStyle(el.closest('nav')).backgroundColor)).toBe(true);
+  expect(await top.locator('.pager-controls button').evaluateAll(buttons=>buttons.every((button,i)=>i===0||button.getBoundingClientRect().top>buttons[i-1].getBoundingClientRect().top||button.getBoundingClientRect().left>buttons[i-1].getBoundingClientRect().left))).toBe(true);
+  expect(await top.getByRole('button',{name:'Siguiente'}).evaluate(el=>getComputedStyle(el).borderTopColor)).toBe('rgba(0, 0, 0, 0)');
   await page.screenshot({path:test.info().outputPath('pagina-'+width+'.png')});
   await top.getByRole('button',{name:'Última página'}).click();
   await expect(bottom).toContainText('101–103 de 103');
@@ -7028,6 +7034,17 @@ test('shared pager navigates long lists, returns to results and keeps filters be
  await visualNavigate(page,'Clientes','Registros de clientes','Clientes',false);
  await expect(top).toContainText('Página 2 de 5');
  await expect(list.getByPlaceholder('Buscar por código, nombre, RTN, teléfono o correo...')).toHaveValue('Persona');
+ await page.getByRole('switch',{name:'Activar modo nocturno'}).click();
+ await expect(page.locator('.app')).toHaveAttribute('data-farmi-palette','professional');
+ const darkSelected=top.locator('button[aria-current=page]');
+ const contrast=await darkSelected.evaluate(button=>{
+  const rgb=value=>value.match(/[\d.]+/g).slice(0,3).map(Number);
+  const l=value=>rgb(value).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((a,x,i)=>a+x*[.2126,.7152,.0722][i],0);
+  const style=getComputedStyle(button);
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=1;const ctx=canvas.getContext('2d');ctx.fillStyle=style.backgroundColor;ctx.fillRect(0,0,1,1);const [r,g,b]=ctx.getImageData(0,0,1,1).data;
+  const a=l(style.color),back=l('rgb('+r+', '+g+', '+b+')');return (Math.max(a,back)+.05)/(Math.min(a,back)+.05);
+ });
+ expect(contrast).toBeGreaterThanOrEqual(4.5);
  expect(backend.commits()).toBe(0);
 });
 

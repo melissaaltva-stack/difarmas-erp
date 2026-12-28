@@ -1,4 +1,4 @@
-import {ChevronLeft,ChevronRight,ChevronsLeft,ChevronsRight} from 'lucide-react';
+import {ChevronLeft,ChevronRight} from 'lucide-react';
 import {FarmiButton} from './FarmiButton';
 import {useCallback,useId,useEffect,useRef,useState,type ReactNode,type SetStateAction} from 'react';
 import {usePersonalPreferences} from './PersonalPreferences';
@@ -52,6 +52,18 @@ export function pageSegments(page:number,pages:number):number[]{
  return Array.from({length},(_,index)=>start+index);
 }
 
+export function discreetPageSegments(page:number,pages:number):(number|'gap-before'|'gap-after')[]{
+ const nearby=pageSegments(page,pages);
+ const first=nearby[0],last=nearby[nearby.length-1];
+ return [
+  ...(first>1?[1]:[]),
+  ...(first>2?['gap-before' as const]:[]),
+  ...nearby,
+  ...(last<pages-1?['gap-after' as const]:[]),
+  ...(last<pages?[pages]:[]),
+ ];
+}
+
 export function ListPagination({
  page,pages,total,setPage,position='bottom',pageSize:explicitPageSize,disabled=false,
  showEmpty=false,summary,className='',paginationId,unknownTotal=false,label
@@ -69,7 +81,7 @@ export function ListPagination({
  const first=total?(page-1)*pageSize+1:0;
  const last=Math.min(page*pageSize,total);
  const lastPage=Math.max(1,pages);
- const jump=!unknownTotal && pages>3;
+
  const move=(button:HTMLButtonElement,target:number)=>{
   if(disabled||target===page||target<1||target>lastPage)return;
   const nav=button.closest('nav');
@@ -95,26 +107,28 @@ export function ListPagination({
   }
   setPage(target);
  };
- const control=(name:string,target:number,Icon:typeof ChevronLeft,edge=false)=>
+ const control=(name:string,target:number,Icon:typeof ChevronLeft)=>
   <FarmiButton type="button" variant="secondary" aria-label={name} title={name}
-   className={edge?'secondary pager-edge':'secondary pager-step'}
+   className="secondary pager-step"
    disabled={disabled||target===page||target<1||target>lastPage}
    onClick={event=>move(event.currentTarget,target)}>
-   <Icon aria-hidden="true" size={16}/>{!edge&&<span>{name}</span>}
+   <Icon aria-hidden="true" size={16}/>
   </FarmiButton>;
  return <nav id={position==='top'?paginationId:undefined} tabIndex={-1}
-   className={['farmi-list-pagination','farmi-pagination-'+position,className].filter(Boolean).join(' ')}
+   className={['farmi-list-pagination','farmi-pagination-discreet','farmi-pagination-'+position,className].filter(Boolean).join(' ')}
    data-pagination-position={position} aria-label={label??(position==='top'?'Paginación superior':'Paginación inferior')}>
   <span className="pager-summary">{summary??<>Mostrando {first}–{last}{!unknownTotal&&<> de {total}</>}</>}</span>
   <div className="pager-controls">
-   {jump&&control('Primera página',1,ChevronsLeft,true)}
    {control('Anterior',page-1,ChevronLeft)}
-   <span aria-live={position==='top'||!paginationId?'polite':undefined} aria-atomic="true" className="pager-position">
+   <span aria-live={position==='top'||!paginationId?'polite':undefined} aria-atomic="true" className={"pager-position"+(!unknownTotal?" pager-position-sr":"")}>
     <span className="pager-prefix">Página </span>{page}{!unknownTotal&&<> de {lastPage}</>}
    </span>
-   {!unknownTotal&&pageSegments(page,lastPage).map(number=><FarmiButton key={number} type="button" variant="secondary" className="secondary pager-segment" aria-label={'Ir a página '+number} aria-current={number===page?'page':undefined} disabled={disabled} onClick={event=>move(event.currentTarget,number)}>{number}</FarmiButton>)}
+   {!unknownTotal&&discreetPageSegments(page,lastPage).map(item=>{
+    if(typeof item!=='number')return <span key={item} className="pager-ellipsis" aria-hidden="true">…</span>;
+    const name=lastPage>3&&item===1?'Primera página':lastPage>3&&item===lastPage?'Última página':'Ir a página '+item;
+    return <FarmiButton key={item} type="button" variant="secondary" className="secondary pager-segment" aria-label={name} title={'Ir a página '+item} aria-current={item===page?'page':undefined} disabled={disabled} onClick={event=>move(event.currentTarget,item)}>{item}</FarmiButton>;
+   })}
    {control('Siguiente',page+1,ChevronRight)}
-   {jump&&control('Última página',lastPage,ChevronsRight,true)}
   </div>
  </nav>;
 }

@@ -776,13 +776,63 @@
  }
 }
 
-/* Segmented pagination keeps the page readout and numbered buttons compact.
-   Narrow containers may wrap instead of widening the table. */
+/* Opción B: navegación discreta. Los números son accesos reales; el
+   total anunciado permanece disponible para lectores de pantalla. */
+@layer farmi-design-system {
 @media screen {
- #root .app .farmi-list-pagination[data-pagination-position] .pager-controls{gap:3px!important;flex-wrap:wrap!important;justify-content:center!important;}
- #root .app .pager-controls button.farmi-button.pager-segment[data-farmi-button][aria-current=page]{background:var(--farmi-ui-primary,#16856b)!important;color:#fff!important;border-color:var(--farmi-ui-primary,#16856b)!important;order:0;flex-basis:auto;}
- #root .app .pager-controls button.farmi-button.pager-segment[data-farmi-button]{padding-inline:8px!important;min-width:var(--farmi-page-control-height,36px);}
- @container(max-width:380px){#root .app .pager-controls .pager-position{order:9;flex-basis:100%;}}
+ #root .app.app nav.farmi-list-pagination.farmi-pagination-discreet[data-pagination-position] {
+  position:relative;padding:2px 12px!important;gap:4px 8px!important;
+  background:var(--farmi-ui-paper)!important;border-inline:0!important;
+  border-radius:0;box-shadow:none!important;justify-content:space-between!important;
+ }
+ /* Reserve the floating assistant's hit area; never let it cover the next page. */
+ #root .app.app:has(.farmi-floating-assistant) nav.farmi-pagination-discreet[data-pagination-position] {
+  padding-inline-end:48px!important;
+ }
+ #root .app.app .farmi-pagination-discreet[data-pagination-position] .pager-controls {
+  gap:3px!important;flex-wrap:wrap!important;justify-content:flex-end!important;
+ }
+ #root .app.app .farmi-pagination-discreet .pager-position-sr {
+  position:absolute!important;width:1px!important;height:1px!important;
+  padding:0!important;margin:-1px!important;overflow:hidden!important;
+  clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap!important;border:0!important;
+ }
+ #root .app.app .farmi-pagination-discreet .pager-position:not(.pager-position-sr) {
+  order:0;flex-basis:auto;font-weight:600;
+ }
+ #root .app.app nav.farmi-pagination-discreet[data-pagination-position] .pager-controls button.farmi-button[data-farmi-button] {
+  min-width:36px!important;width:auto!important;height:36px!important;min-height:36px!important;
+  padding:0 7px!important;box-shadow:none!important;border:1px solid transparent!important;
+  background:transparent!important;border-radius:5px!important;transform:none!important;
+  color:var(--farmi-ui-ink)!important;line-height:1!important;font-weight:500!important;
+ }
+ #root .app.app nav.farmi-pagination-discreet[data-pagination-position] .pager-controls button.farmi-button[aria-current="page"] {
+  background:color-mix(in srgb,var(--farmi-ui-primary) 14%,var(--farmi-ui-paper))!important;
+  color:var(--farmi-ui-ink)!important;font-weight:700!important;order:0;flex-basis:auto;
+ }
+ #root .app.app nav.farmi-pagination-discreet[data-pagination-position] .pager-controls button.farmi-button:not(:disabled):not([aria-current="page"]):hover {
+  background:var(--farmi-ui-secondary-bg)!important;
+ }
+ #root .app.app nav.farmi-pagination-discreet[data-pagination-position] .pager-controls button.farmi-button:focus-visible {
+  outline:2px solid var(--farmi-ux-focus)!important;outline-offset:-2px!important;
+ }
+ #root .app.app .farmi-pagination-discreet .pager-ellipsis {
+  flex:0 0 10px;text-align:center;color:var(--farmi-ui-caption);font-weight:600;
+ }
+ @container(max-width:560px){
+  #root .app.app .farmi-pagination-discreet[data-pagination-position] .pager-controls {
+   width:100%;justify-content:center!important;
+  }
+  #root .app.app .farmi-pagination-discreet .pager-summary {flex-basis:100%;text-align:center}
+ }
+ @container(max-width:330px){
+  #root .app.app nav.farmi-pagination-discreet[data-pagination-position] .pager-controls button.farmi-button[data-farmi-button] {
+   min-width:30px!important;padding-inline:4px!important;
+  }
+  #root .app.app .farmi-pagination-discreet[data-pagination-position] .pager-controls{gap:2px!important}
+  #root .app.app .farmi-pagination-discreet .pager-ellipsis{flex-basis:8px}
+ }
+}
 }
 
 /* Document tab titles: native editable text integrated into the tab surface.
