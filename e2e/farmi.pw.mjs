@@ -3135,6 +3135,24 @@ test('physical inventory count has aligned inputs, filterable metrics and no sto
  const panel=page.locator('.physical-count-page');
  await expect(panel.getByRole('heading',{name:'Inventario físico inteligente',exact:true})).toBeVisible();
  const scan=panel.getByPlaceholder('Escanea o escribe el código');
+ const manual=panel.getByPlaceholder('Nombre o código');
+ const assertIconClearance=async input=>{
+  const geometry=await input.evaluate(el=>{
+   const icon=el.parentElement.querySelector(':scope > svg');
+   const field=el.getBoundingClientRect(),glyph=icon.getBoundingClientRect(),style=getComputedStyle(el);
+   return {gap:field.left+parseFloat(style.borderLeftWidth)+parseFloat(style.paddingLeft)-glyph.right,iconLeft:glyph.left-field.left,iconRight:field.right-glyph.right,center:Math.abs((field.top+field.bottom-glyph.top-glyph.bottom)/2),padding:style.paddingLeft};
+  });
+  expect(geometry.gap,JSON.stringify(geometry)).toBeGreaterThanOrEqual(6);
+  expect(geometry.iconLeft).toBeGreaterThanOrEqual(6);
+  expect(geometry.iconRight).toBeGreaterThanOrEqual(6);
+  expect(geometry.center).toBeLessThanOrEqual(1);
+ };
+ await assertIconClearance(scan);
+ await assertIconClearance(manual);
+ await manual.fill(product.name);
+ await expect(panel.getByRole('combobox',{name:'Producto',exact:true}).locator('option').filter({hasText:product.name})).toHaveCount(1);
+ await assertIconClearance(manual);
+ await manual.clear();
  expect((await scan.boundingBox()).height).toBeGreaterThanOrEqual(36);
  await scan.fill(product.code);
  await panel.getByRole('button',{name:'Contar',exact:true}).click();
@@ -3153,6 +3171,8 @@ test('physical inventory count has aligned inputs, filterable metrics and no sto
  expect(backend.commits()).toBe(0);
  await page.setViewportSize({width:390,height:844});
  await expect(panel.getByRole('heading',{name:'Inventario físico inteligente',exact:true})).toBeVisible();
+ await assertIconClearance(scan);
+ await assertIconClearance(manual);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
 });
 
