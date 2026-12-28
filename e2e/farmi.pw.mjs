@@ -1973,6 +1973,44 @@ for(const mode of [{name:'desktop',width:1440,height:900,dark:false},{name:'mobi
  });
 }
 
+test('POS FEFO recommendations start minimized, expand by keyboard and collapse without altering the cart',async({page})=>{
+ const date=days=>{const d=new Date();d.setDate(d.getDate()+days);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
+ const target={...product,code:'FEFO-CART',name:'Producto de venta ficticio',expiry:date(250),activeIngredients:['ingrediente de prueba'],stock:30};
+ const candidates=Array.from({length:7},(_,i)=>({...target,id:10+i,code:'FEFO-ALT-'+i,name:'Existencia alternativa '+i,expiry:date(15+i*10),stock:10}));
+ const fixture={...empty,products:[target,...candidates,{...target,id:40,code:'FEFO-EXPIRED',name:'Existencia vencida',expiry:date(-2)},{...target,id:41,code:'FEFO-MIX',name:'Composición diferente',activeIngredients:['ingrediente de prueba','otro ingrediente'],expiry:date(10)}]};
+ const backend=await setup(page,{fixture});backend.release();await openPos(page);
+ const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
+ await search.fill(target.code);await search.press('Enter');
+ await expect(page.locator('.cart-card .cart-row')).toHaveCount(1);
+ const panel=page.locator('.expiry-recommendations');
+ const toggle=panel.locator('summary');await expect(toggle).toBeVisible();
+ await expect(toggle).toContainText('7');
+ await expect(panel).not.toHaveAttribute('open','');
+ await expect(panel.getByText('Existencia alternativa 0',{exact:true})).not.toBeVisible();
+ const compact=await panel.boundingBox(),cartBefore=await page.locator('.cart-card').boundingBox();
+ expect(compact.height).toBeLessThanOrEqual(64);
+ await toggle.focus();await toggle.press('Enter');
+ await expect(panel).toHaveAttribute('open','');
+ await expect(panel.getByText('Existencia alternativa 0',{exact:true})).toBeVisible();
+ await expect(panel.getByText('Existencia alternativa 6',{exact:true})).toBeVisible();
+ await expect(panel.getByText('Existencia vencida',{exact:true})).toHaveCount(0);
+ await expect(panel.getByText('Composición diferente',{exact:true})).toHaveCount(0);
+ await expect(panel).toContainText('No sustituir');
+ expect((await page.locator('.cart-card').boundingBox()).y-cartBefore.y).toBeGreaterThan(200);
+ await toggle.press('Space');await expect(panel).not.toHaveAttribute('open','');
+ expect(Math.abs((await page.locator('.cart-card').boundingBox()).y-cartBefore.y)).toBeLessThanOrEqual(2);
+ await expect(page.getByRole('region',{name:'Próximos vencimientos'})).toBeVisible();
+ await expect(page.locator('.cart-card .cart-row')).toHaveCount(1);
+ expect(backend.commits()).toBe(0);
+ await page.setViewportSize({width:390,height:844});
+ await expect(toggle).toBeVisible();expect((await panel.boundingBox()).height).toBeLessThanOrEqual(76);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
+ await toggle.focus();await toggle.press('Enter');await expect(panel).toHaveAttribute('open','');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
+ await toggle.press('Enter');await expect(panel).not.toHaveAttribute('open','');
+ await page.getByRole('button',{name:'Quitar '+target.name,exact:true}).click();
+ await expect(panel).toHaveCount(0);expect(backend.commits()).toBe(0);
+});
 test('urgent expiry ticker scrolls continuously, allows configuration and only searches products',async({page})=>{
  const date=days=>{const d=new Date();d.setDate(d.getDate()+days);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
  const fixture={...empty,products:[{...product,id:3,code:'URG-12',name:'Segundo urgente',expiry:date(12)},{...product,id:2,code:'URG-03',name:'Primero urgente',expiry:date(3)},{...product,id:4,code:'LATER',name:'Vencimiento lejano',expiry:date(45)},{...product,id:5,code:'EXPIRED',name:'Vencido',expiry:date(-1)}]};

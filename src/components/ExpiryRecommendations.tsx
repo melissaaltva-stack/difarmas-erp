@@ -1,17 +1,28 @@
-import { AlertTriangle, CalendarClock } from 'lucide-react';
+import { AlertTriangle, CalendarClock, ChevronDown } from 'lucide-react';
 import type { CartItem, Product } from '../domain/types';
 import { earlierExpiryAlternatives } from '../services/expiryService';
+import './expiry-recommendations.css';
 
 export function ExpiryRecommendations({products,cart,fefoProductIds=[]}:{products:Product[];cart:CartItem[];fefoProductIds?:number[]}) {
   // Product-level expiry dates are not authoritative for products managed by FEFO lots.
-  const recommendations = cart.filter(item=>!fefoProductIds.includes(item.id)).flatMap(item => earlierExpiryAlternatives(item, products.filter(product=>!fefoProductIds.includes(product.id))).map(candidate => ({current:item, candidate})));
+  const eligible=products.filter(product=>!fefoProductIds.includes(product.id));
+  const pairs=cart.filter(item=>!fefoProductIds.includes(item.id)).flatMap(item => earlierExpiryAlternatives(item, eligible).map(candidate => ({current:item, candidate})));
+  const recommendations=[...new Map(pairs.map(pair=>[pair.current.id+':'+pair.candidate.id,pair])).values()];
   if (!recommendations.length) return null;
-  return <div className="card expiry-recommendations" role="status">
-    <div className="expiry-recommendations-title"><CalendarClock size={18}/><strong>Recomendación FEFO: vender primero lo que vence antes</strong></div>
-    <p>Hay productos con el mismo principio activo y una fecha de vencimiento anterior. Revisa la alternativa antes de cobrar.</p>
-    {recommendations.map(({current,candidate})=><div className="expiry-recommendation" key={current.id+'-'+candidate.id}>
-      <AlertTriangle size={16}/><span><strong>Prioriza: {candidate.name}</strong><small>Vence {candidate.expiry} · Stock {candidate.stock}. En el carrito está {current.name}, que vence {current.expiry}.</small></span>
-    </div>)}
-    <small className="helper">La coincidencia se basa en los principios activos registrados en las fichas de inventario. Confirma que presentación, concentración y medicamento sean adecuados antes de sustituir.</small>
-  </div>;
+  return <details className="card expiry-recommendations">
+    <summary className="expiry-recommendations-toggle">
+      <CalendarClock size={18} aria-hidden="true"/>
+      <span className="expiry-recommendations-title">Recomendaciones FEFO</span>
+      <span className="expiry-recommendations-count" role="status" aria-live="polite">{recommendations.length} por revisar</span>
+      <span className="expiry-recommendations-hint">Verifica antes de sustituir</span>
+      <ChevronDown className="expiry-recommendations-chevron" size={18} aria-hidden="true"/>
+    </summary>
+    <div className="expiry-recommendations-body">
+      <p>Existencias vigentes con los mismos principios activos registrados y un vencimiento anterior. No son equivalencias clínicas ni sustituciones automáticas.</p>
+      {recommendations.map(({current,candidate})=><div className="expiry-recommendation" key={current.id+'-'+candidate.id}>
+        <AlertTriangle size={16} aria-hidden="true"/><span><strong>{candidate.name}</strong><small>Vence {candidate.expiry} · Stock {candidate.stock}. En el carrito está {current.name}, que vence {current.expiry}.</small></span>
+      </div>)}
+      <small className="helper">No sustituir sin confirmar medicamento, composición, concentración, presentación y vigencia adecuada al tratamiento.</small>
+    </div>
+  </details>;
 }
