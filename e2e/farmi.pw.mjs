@@ -9235,7 +9235,7 @@ test('Badges A: cápsula sólida de alto contraste en acciones y accesos de Farm
  await archive.click();await expect(page.getByRole('dialog',{name:'Productos eliminados'})).toBeVisible();await page.getByRole('dialog',{name:'Productos eliminados'}).getByRole('button',{name:'Cerrar productos eliminados',exact:true}).click();
  await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
  await page.getByPlaceholder('Buscar producto para agregar...').fill(active.code);await page.getByRole('button',{name:'Agregar '+active.name+' a la compra',exact:true}).click();
- await check(page.locator('.cost-comparison-button:visible'),1);await check(page.locator('.purchase-history-button:visible'),12,true);
+ await check(page.locator('.cost-comparison-button:visible'),1,true);await check(page.locator('.purchase-history-button:visible'),12,true);
  await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
  const pending=page.getByRole('button',{name:/Pedidos pendientes/});await check(pending,1);
  await pending.click();await expect(page.getByRole('dialog',{name:'Pedidos pendientes',exact:true})).toBeVisible();await page.getByRole('button',{name:'Cerrar pedidos pendientes',exact:true}).click();
@@ -9469,4 +9469,24 @@ test('Nuevo proveedor utiliza el mismo botón de icono que Registrar nuevo clien
  const dialog=page.locator('.purchase-new-supplier-modal');await expect(dialog).toBeVisible();
  await dialog.getByRole('button',{name:'Cerrar',exact:true}).click();
  await expect(invoice).toHaveValue('BORRADOR-ICONO');expect(backend.commits()).toBe(0);
+});
+
+test('Comparación de precios usa verde sólido de Farmi con contador y abre el diálogo',async({page},testInfo)=>{
+ const backend=await setup(page,{fixture:{...structuredClone(empty),products:[structuredClone(product)]}});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
+ await page.getByPlaceholder('Buscar producto para agregar...').fill(product.code);
+ await page.getByRole('button',{name:'Agregar '+product.name+' a la compra',exact:true}).click();
+ const comparison=page.locator('.cost-comparison-button:visible'),badge=comparison.locator('.farmi-button-count');
+ const verify=async()=>{
+  await expect(comparison).toBeVisible();await expect(comparison).toHaveAttribute('data-farmi-action','confirm');
+  await expect(comparison).toHaveCSS('background-color','rgb(12, 81, 68)');await expect(comparison).toHaveCSS('color','rgb(255, 255, 255)');
+  await expect(badge).toHaveText('1');await expect(badge).toHaveCSS('background-color','rgb(255, 255, 255)');await expect(badge).toHaveCSS('color','rgb(12, 81, 68)');
+ };
+ await verify();await comparison.screenshot({path:testInfo.outputPath('comparacion-claro.png')});
+ await comparison.click();const modal=page.getByRole('dialog',{name:'Comparación de precios',exact:true});await expect(modal).toBeVisible();
+ await expect(modal.getByText(product.name,{exact:true})).toBeVisible();await modal.getByRole('button',{name:'Cerrar',exact:true}).click();
+ await page.locator('.topbar').getByRole('switch').click();await expect(page.locator('.app')).toHaveAttribute('data-theme','dark');
+ await page.setViewportSize({width:390,height:844});await verify();await comparison.screenshot({path:testInfo.outputPath('comparacion-oscuro.png')});
+ expect(backend.commits()).toBe(0);
 });

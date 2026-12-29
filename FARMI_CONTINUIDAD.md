@@ -1649,3 +1649,7 @@ Melissa marcó el botón superior “Registrar pérdida” para quitarlo. Se ret
 ### 29 dic 2026 16:28 HN — quitar título redundante de impuesto de compra (Testing)
 - Se elimina únicamente «Impuesto de compra» y su estilo; se conserva el interruptor Precios con ISV incluido con su ayuda contextual, alineado al final de la fila del proveedor. Sin cambios de cálculo ni de comportamiento.
 - 883 unitarias, Vite/check:design y dos Chromium: título ausente, extracción/adición del ISV y CxP correctos, distribución A y cancelación en cuatro anchos. Producción intacta.
+
+### 29 dic 2026 16:41 HN — Comparación de precios, color sólido (Testing)
+- Al botón de Nueva compra le faltaba el tono semántico; se asigna el verde ejecutivo sólido #0c5144, texto/icono blancos y cápsula blanca con número verde usando FarmiButton. Se conserva el contador, diálogo y cálculo de comparación. Historial de costos y demás controles intactos.
+- 883 unitarias, Vite/check:design, 2 Chromium dirigidos: color exacto y contador en claro y oscuro/móvil, apertura y cierre del diálogo, distribución A y cancelación. Sin escrituras reales. Producción intacta.
