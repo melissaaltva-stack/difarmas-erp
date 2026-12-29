@@ -28,6 +28,7 @@ import {PurchaseOrders} from './PurchaseOrders';
 import type {InventoryLot,SaleAdjustmentRecord} from '../domain/types';
 import { isValidDateOnly, localDateKey } from '../utils/dates';
 import {purchaseReceiptTrace} from '../services/purchaseTrace';
+import {purchaseTaxRate,purchaseLineAmounts,purchaseNetItem,purchaseInputAmountFromNet} from '../services/purchaseTax';
 import {normalizePurchaseTerms,purchaseDueDate,purchasePaymentMethod,supplierPaymentTermsOptions,supplierPaymentTerm} from '../services/purchaseTerms';
 import { Suppliers } from './Suppliers';
 import { QuickSupplierModal } from './QuickSupplierModal';
@@ -40,7 +41,7 @@ const replacementMargin = (price:number,cost:number) => price>0 ? percent((price
 const purchaseDateKey=(record:Pick<PurchaseRecord,'date'|'invoiceDate'>)=>String(record.invoiceDate||record.date||'').slice(0,10);
 const formatPurchaseDate=(value?:string)=>{if(!value)return '—';const datePart=value.slice(0,10);const parsed=/^\d{4}-\d{2}-\d{2}$/.test(datePart)?new Date(`${datePart}T12:00:00`):new Date(value);return Number.isNaN(parsed.getTime())?'—':parsed.toLocaleDateString('es-HN')};
 
-export function Purchases({historicalAccess=false,historyUserId='',remoteHistory=false,settings,products,sales,adjustments=[],lots=[],purchases,pendingPurchases=[],cart,setCart,search,setSearch,supplier,setSupplier,suppliers=[],setSuppliers,onCreateSupplier,records=[],setRecords,onDispatch,onResolve,showSuppliers=true,costHistory=[],fefoProductIds=[],missingProductRequests=[],requestsReady=false,restockReady=requestsReady,onReceive,onSaveOrder,onAllocateOrder,onReceiveOrder,onOpenNewProduct,onEditProduct,sectionRequest=0 ,requestedSection='compras'}:{historicalAccess?:boolean;historyUserId?:string;remoteHistory?:boolean;settings:ErpSettings;products:Product[];sales:SaleRecord[];adjustments?:SaleAdjustmentRecord[];lots?:InventoryLot[];purchases:PurchaseRecord[];pendingPurchases?:PurchaseLogisticsRecord[];cart:PurchaseItem[];setCart:(c:PurchaseItem[])=>void;search:string;setSearch:(v:string)=>void;supplier:string;setSupplier:(v:string)=>void;suppliers?:Supplier[];setSuppliers:Dispatch<SetStateAction<Supplier[]>>;onCreateSupplier:(draft:Omit<Supplier,'id'>)=>Promise<Supplier>;records?:SupplierReturnRecord[];setRecords:Dispatch<SetStateAction<SupplierReturnRecord[]>>;onDispatch:(record:SupplierReturnRecord)=>boolean;onResolve:(record:SupplierReturnRecord,status:SupplierReturnRecord['status'])=>boolean;showSuppliers?:boolean;costHistory?:PurchaseCostHistoryEntry[];fefoProductIds?:number[];missingProductRequests?:MissingProductRequest[];requestsReady?:boolean;restockReady?:boolean;onReceive:(items:PurchaseItem[],paymentMethod:'Efectivo'|'Transferencia'|'Crédito',dueDate:string,invoiceNumber:string,invoiceDate:string,notes:string,purchaseTotal?:number,paymentTerms?:string,supplierOverride?:string,priceUpdateIds?:readonly number[])=>Promise<boolean>;onSaveOrder?:(record:PurchaseLogisticsRecord)=>Promise<boolean>;onAllocateOrder?:(requestId:string,selections:readonly ProcurementSelection[])=>Promise<boolean>;onReceiveOrder?:(id:string,items:PurchaseItem[])=>Promise<boolean>;onOpenNewProduct:()=>void;onEditProduct:(product:Product)=>void;sectionRequest?:number;requestedSection?:'compras'|'proveedores'|'nueva-compra'|'lista-compras'}) {
+export function Purchases({historicalAccess=false,historyUserId='',remoteHistory=false,settings,products,sales,adjustments=[],lots=[],purchases,pendingPurchases=[],cart,setCart,pricesIncludeTax,setPricesIncludeTax,search,setSearch,supplier,setSupplier,suppliers=[],setSuppliers,onCreateSupplier,records=[],setRecords,onDispatch,onResolve,showSuppliers=true,costHistory=[],fefoProductIds=[],missingProductRequests=[],requestsReady=false,restockReady=requestsReady,onReceive,onSaveOrder,onAllocateOrder,onReceiveOrder,onOpenNewProduct,onEditProduct,sectionRequest=0 ,requestedSection='compras'}:{historicalAccess?:boolean;historyUserId?:string;remoteHistory?:boolean;settings:ErpSettings;products:Product[];sales:SaleRecord[];adjustments?:SaleAdjustmentRecord[];lots?:InventoryLot[];purchases:PurchaseRecord[];pendingPurchases?:PurchaseLogisticsRecord[];cart:PurchaseItem[];setCart:(c:PurchaseItem[])=>void;pricesIncludeTax:boolean;setPricesIncludeTax:(v:boolean)=>void;search:string;setSearch:(v:string)=>void;supplier:string;setSupplier:(v:string)=>void;suppliers?:Supplier[];setSuppliers:Dispatch<SetStateAction<Supplier[]>>;onCreateSupplier:(draft:Omit<Supplier,'id'>)=>Promise<Supplier>;records?:SupplierReturnRecord[];setRecords:Dispatch<SetStateAction<SupplierReturnRecord[]>>;onDispatch:(record:SupplierReturnRecord)=>boolean;onResolve:(record:SupplierReturnRecord,status:SupplierReturnRecord['status'])=>boolean;showSuppliers?:boolean;costHistory?:PurchaseCostHistoryEntry[];fefoProductIds?:number[];missingProductRequests?:MissingProductRequest[];requestsReady?:boolean;restockReady?:boolean;onReceive:(items:PurchaseItem[],paymentMethod:'Efectivo'|'Transferencia'|'Crédito',dueDate:string,invoiceNumber:string,invoiceDate:string,notes:string,purchaseTotal?:number,paymentTerms?:string,supplierOverride?:string,priceUpdateIds?:readonly number[])=>Promise<boolean>;onSaveOrder?:(record:PurchaseLogisticsRecord)=>Promise<boolean>;onAllocateOrder?:(requestId:string,selections:readonly ProcurementSelection[])=>Promise<boolean>;onReceiveOrder?:(id:string,items:PurchaseItem[])=>Promise<boolean>;onOpenNewProduct:()=>void;onEditProduct:(product:Product)=>void;sectionRequest?:number;requestedSection?:'compras'|'proveedores'|'nueva-compra'|'lista-compras'}) {
   const [section,setSection]=useState<'compras'|'proveedores'|'lista-compras'>('compras');
   const [purchaseListSearch,setPurchaseListSearch]=useState('');
   const [purchaseListSupplier,setPurchaseListSupplier]=useState('');
@@ -71,9 +72,10 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
   const [showCostComparison,setShowCostComparison]=useState(false);
   const searchIndex=useMemo(()=>buildCatalogSearchIndex(products,p=>[p.code,p.name]),[products]);
   const results=useMemo(()=>searchCatalog(searchIndex,search,6),[searchIndex,search]);
-  const purchaseTaxRate=(item:PurchaseItem)=>{const rate=item.purchaseTaxRate??(item.taxEnabled?Number(item.taxRate??15):0);return Number.isFinite(rate)&&rate>0?rate:0;};
-  const linePurchaseTax=(item:PurchaseItem)=>item.unitCost*item.qty*purchaseTaxRate(item)/100;
-  const itemsTotal=cart.reduce((sum,i)=>sum+i.unitCost*i.qty,0);
+  const netCart=useMemo(()=>pricesIncludeTax?cart.map(item=>purchaseNetItem(item,true)):cart,[cart,pricesIncludeTax]);
+  const lineAmounts=(item:PurchaseItem)=>purchaseLineAmounts(item,pricesIncludeTax);
+  const linePurchaseTax=(item:PurchaseItem)=>lineAmounts(item).tax;
+  const itemsTotal=cart.reduce((sum,i)=>sum+lineAmounts(i).subtotal,0);
   const purchaseTaxTotal=cart.reduce((sum,item)=>sum+linePurchaseTax(item),0);
   const initialSupplierTerms=()=>normalizePurchaseTerms(suppliers.find(item=>item.active&&item.name.trim().toLocaleLowerCase('es-HN')===supplier.trim().toLocaleLowerCase('es-HN'))?.paymentTerms);
   const [paymentMethod,setPaymentMethod]=useState<'Efectivo'|'Transferencia'|'Crédito'>(()=>purchasePaymentMethod(initialSupplierTerms()));
@@ -142,19 +144,19 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
   const [priceSelections,setPriceSelections]=useState<Record<number,boolean>>({});
   const priceProposals=useMemo(()=>{
     try {
-      return purchasePriceProposals(products,cart).filter(proposal=>proposal.costIncreased);
+      return purchasePriceProposals(products,netCart).filter(proposal=>proposal.costIncreased);
     } catch {
       return [];
     }
-  },[products,cart]);
+  },[products,netCart]);
   const purchaseFormRef=useRef<HTMLDivElement>(null);
   useEffect(()=>{const form=purchaseFormRef.current;if(!form)return;form.inert=receiving;return()=>{form.inert=false;};},[receiving]);
   const [dueDate,setDueDate]=useState(()=>purchaseDueDate(initialSupplierTerms(),localDateKey(new Date())));
-  const total=itemsTotal+purchaseTaxTotal;
+  const total=pricesIncludeTax?cart.reduce((sum,item)=>sum+lineAmounts(item).total,0):itemsTotal+purchaseTaxTotal;
   const creditTerm=paymentTerms.startsWith('Crédito');
   const printPurchaseOrder=()=>{
     const vendor=suppliers.find(item=>item.name===supplier.trim());
-    const rows=cart.map(item=>({
+    const rows=netCart.map(item=>({
       code:item.code,name:item.name,qty:String(item.qty),unit:item.purchaseUnit??item.baseUnitName??'Unidad',
       price:money(item.unitCost),tax:purchaseTaxRate(item)+'%',total:money(item.qty*item.unitCost),lab:item.laboratory,
     }));
@@ -188,7 +190,7 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
     setInvoiceDate(value);
     if(!manualDueDate)setDueDate(purchaseDueDate(paymentTerms,value));
   };
-  const add=(p:Product)=>{const option=defaultPurchaseOption(p);setCart([...cart,{...p,purchaseLineId:crypto.randomUUID(),expiry:'',lot:'',qty:1,unitCost:Number((p.cost*option.unitsPerPresentation).toFixed(2)),purchaseUnit:option.name,baseUnitsPerPurchase:option.unitsPerPresentation,purchaseTaxRate:p.taxEnabled?Number(p.taxRate??15):0}]);setSearch('');setError('');purchaseSearchRef.current?.focus({preventScroll:true});};
+  const add=(p:Product)=>{const option=defaultPurchaseOption(p);setCart([...cart,{...p,purchaseLineId:crypto.randomUUID(),expiry:'',lot:'',qty:1,unitCost:purchaseInputAmountFromNet(Number((p.cost*option.unitsPerPresentation).toFixed(2)),p.taxEnabled?Number(p.taxRate??15):0,pricesIncludeTax),purchaseUnit:option.name,baseUnitsPerPurchase:option.unitsPerPresentation,purchaseTaxRate:p.taxEnabled?Number(p.taxRate??15):0}]);setSearch('');setError('');purchaseSearchRef.current?.focus({preventScroll:true});};
   const change=(lineId:string,delta:number)=>setCart(cart.map(i=>purchaseLineId(i)===lineId?{...i,qty:Math.max(1,i.qty+delta)}:i));
   const updateCost=(lineId:string,value:number)=>setCart(cart.map(i=>purchaseLineId(i)===lineId?{...i,unitCost:value}:i));
   const updatePurchaseTax=(lineId:string,rate:number)=>setCart(cart.map(i=>purchaseLineId(i)===lineId?{...i,purchaseTaxRate:rate}:i));
@@ -202,11 +204,11 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
     if(!onSaveOrder||!restockReady||!isOrder||!documentCount||(!isQuotation&&!selectedVendor)||(supplier.trim()&&!selectedVendor)||receivingRef.current)return;
     setError('');setOrderNotice('');
     let order:PurchaseLogisticsRecord;
-    try{order=isQuotation?purchaseQuotationFromCart(cart,products,manualLines,selectedVendor,expectedDelivery,purchaseNotes,paymentMethod,paymentTerms):purchaseOrderFromCart(cart,products,selectedVendor!,expectedDelivery,purchaseNotes,paymentMethod,paymentTerms);}catch(e){setError(e instanceof Error?e.message:'Revisa los datos de la orden.');return;}
+    try{order=isQuotation?purchaseQuotationFromCart(netCart,products,manualLines,selectedVendor,expectedDelivery,purchaseNotes,paymentMethod,paymentTerms):purchaseOrderFromCart(netCart,products,selectedVendor!,expectedDelivery,purchaseNotes,paymentMethod,paymentTerms);}catch(e){setError(e instanceof Error?e.message:'Revisa los datos de la orden.');return;}
     receivingRef.current=true;setReceiving(true);
     try{
       if(!await onSaveOrder(order)){setError('No se confirmó la orden. Conserva el carrito y verifica el historial antes de repetir.');return;}
-      setCart([]);setManualLines([]);setSupplier('');setSearch('');setExpectedDelivery('');setInvoiceNumber('');setInvoiceDate(localDateKey());setPurchaseNotes('');setPaymentMethod('Efectivo');setPaymentTerms('Contado - Efectivo');setDueDate('');setManualDueDate(false);setDocumentType('directa');
+      setCart([]);setPricesIncludeTax(false);setManualLines([]);setSupplier('');setSearch('');setExpectedDelivery('');setInvoiceNumber('');setInvoiceDate(localDateKey());setPurchaseNotes('');setPaymentMethod('Efectivo');setPaymentTerms('Contado - Efectivo');setDueDate('');setManualDueDate(false);setDocumentType('directa');
       setOrderNotice('');
       publishFloatingFeedback('success',isQuotation?'Solicitud de cotización guardada':'Orden de compra guardada','Documento confirmado. Consulta el historial de órdenes.');
     }catch(e){setError(e instanceof Error?e.message:'No se confirmó la orden. Verifica el historial antes de repetir.');}
@@ -236,13 +238,14 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
     receivingRef.current=true;
     setReceiving(true);
     try{
-      const saved=await onReceive(cart,paymentMethod,dueDate,invoiceNumber.trim(),invoiceDate,purchaseNotes.trim(),total,paymentTerms,undefined,priceUpdateIds);
+      const saved=await onReceive(netCart,paymentMethod,dueDate,invoiceNumber.trim(),invoiceDate,purchaseNotes.trim(),total,paymentTerms,undefined,priceUpdateIds);
       if(!saved){
         setError('No se confirmó la compra. Conserva el carrito y verifica el historial y la sincronización antes de repetir.');
         return;
       }
       priceReviewRef.current?.close();
       setCart([]);
+      setPricesIncludeTax(false);
       setPriceSelections({});
       setSupplier('');
       setPaymentMethod('Efectivo');
@@ -270,7 +273,7 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
       setPriceReviewOpen(true);
     }
   };
-  const priceChanges=cart.map(item=>{const product=products.find(p=>p.id===item.id);const units=item.baseUnitsPerPurchase??1;const oldCost=(product?.cost??item.cost/units)*units;const delta=item.unitCost-oldCost;const changePct=oldCost>0?delta/oldCost*100:(item.unitCost>0?100:0);const option=product?purchaseOptions(product).find(choice=>choice.name===item.purchaseUnit):undefined;const retail=option?.retailPrice??(product?.retail??0)*units;const oldMargin=retail>0?(retail-oldCost)/retail*100:null;const newMargin=retail>0?(retail-item.unitCost)/retail*100:null;return {item,oldCost,delta,changePct,oldMargin,newMargin};});
+  const priceChanges=netCart.map(item=>{const product=products.find(p=>p.id===item.id);const units=item.baseUnitsPerPurchase??1;const oldCost=(product?.cost??item.cost/units)*units;const delta=item.unitCost-oldCost;const changePct=oldCost>0?delta/oldCost*100:(item.unitCost>0?100:0);const option=product?purchaseOptions(product).find(choice=>choice.name===item.purchaseUnit):undefined;const retail=option?.retailPrice??(product?.retail??0)*units;const oldMargin=retail>0?(retail-oldCost)/retail*100:null;const newMargin=retail>0?(retail-item.unitCost)/retail*100:null;return {item,oldCost,delta,changePct,oldMargin,newMargin};});
   const historyProducts=Array.from(new Map(cart.map(item=>[item.id,item])).values());
   const increases=priceChanges.filter(x=>x.delta>0.005);
   const marginWarnings=priceChanges.filter(x=>x.newMargin!==null&&x.newMargin<0);
@@ -291,10 +294,10 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
     if(receiving||receivingRef.current||!restockReady||!entries.length||new Set(entries.map(e=>e.product.id)).size!==entries.length)return false;
     const valid=entries.every(({product,quantity})=>Number.isSafeInteger(quantity)&&quantity>0&&!product.archivedAt&&Number.isFinite(product.cost)&&product.cost>0);
     if(!valid)return false;
-    setCart([...cart,...entries.map(({product,quantity})=>({...product,purchaseLineId:crypto.randomUUID(),expiry:'',lot:'',qty:quantity,unitCost:product.cost,purchaseUnit:product.baseUnitName||'Unidad',baseUnitsPerPurchase:1,purchaseTaxRate:product.taxEnabled?Number(product.taxRate??15):0}))]);
+    setCart([...cart,...entries.map(({product,quantity})=>({...product,purchaseLineId:crypto.randomUUID(),expiry:'',lot:'',qty:quantity,unitCost:purchaseInputAmountFromNet(product.cost,product.taxEnabled?Number(product.taxRate??15):0,pricesIncludeTax),purchaseUnit:product.baseUnitName||'Unidad',baseUnitsPerPurchase:1,purchaseTaxRate:product.taxEnabled?Number(product.taxRate??15):0}))]);
     setSearch('');setError('');return true;
   };
-  const planner=<PurchasePlanner products={products} sales={sales} adjustments={adjustments} lots={lots} fefoIds={fefoProductIds} history={costHistory} suppliers={suppliers} cart={cart} pending={incoming} leadTimes={leadTimes} disabled={receiving||!restockReady} onAddBatch={addRecommendedBatch} onOpenDraft={closePlanner}/>;
+  const planner=<PurchasePlanner products={products} sales={sales} adjustments={adjustments} lots={lots} fefoIds={fefoProductIds} history={costHistory} suppliers={suppliers} cart={netCart} pending={incoming} leadTimes={leadTimes} disabled={receiving||!restockReady} onAddBatch={addRecommendedBatch} onOpenDraft={closePlanner}/>;
   if(section==='lista-compras') {
     const suppliersInList=[...new Set(purchases.map(record=>record.supplier).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
     const visiblePurchases=purchasePagination.rows;
@@ -336,7 +339,7 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
     <div className="farmi-purchase-planner-body">{historicalAccess&&plannerOrigin==='historical'?<HistoricalDemandSimulation products={products} lots={lots} fefoIds={fefoProductIds} mode="purchase" pending={historicalIncoming} leadTimes={leadTimes}/>:planner}</div>
   </dialog>}
   <PurchaseRequestedProducts open={showRequestedProducts} onClose={()=>setShowRequestedProducts(false)} requests={missingProductRequests} ready={requestsReady} onSearchProduct={name=>{setSearch(name);document.getElementById('purchase-order')?.scrollIntoView({block:'start',behavior:'smooth'});}} onAddRequests={onSaveOrder?addRequestedToOrder:undefined} addedRequestIds={importedRequestIds} disabled={receiving}/>
-  <div ref={purchaseFormRef} aria-busy={receiving} className="purchase-grid purchase-grid-stacked" id="purchase-order"><section><div className="card purchase-head"><div className="purchase-inline-header"><div className="purchase-inline-header-top"><strong>{isQuotation?'Datos de la solicitud de cotización':isOrder?'Datos de la orden de compra':'Datos de la compra'}</strong></div><div className="purchase-inline-header-form purchase-document-fields"><label>Tipo de documento<FarmiSelect aria-label="Tipo de documento" value={documentType} disabled={receiving} onChange={e=>{const next=e.target.value as 'directa'|'orden'|'solicitud';if(next==='directa'&&manualLines.length){if(!window.confirm('Los productos no registrados solo se pueden cotizar. ¿Quitarlos de este documento?'))return;setManualLines([]);}setDocumentType(next);setError('');setOrderNotice('');}}><option value="directa">Compra directa</option>{onSaveOrder&&<><option value="solicitud">Solicitud de cotización</option><option value="orden">Orden de compra</option></>}</FarmiSelect></label><PurchaseSupplierInput suppliers={suppliers} value={supplier} onChange={editSupplier} onSelect={selectSupplier} onCreate={()=>setShowNewSupplierModal(true)} disabled={receiving}/>{isOrder?<label>N.º de orden<FarmiInput value="Se asigna al guardar" readOnly/></label>:<label>N.º de factura<FarmiInput value={invoiceNumber} onChange={e=>setInvoiceNumber(e.target.value)} placeholder="N.º de factura"/></label>}<label>Términos de pago<FarmiSelect aria-label="Términos de pago" value={supplierPaymentTerm(paymentTerms)} onChange={e=>updatePaymentTerms(e.target.value)}>{supplierPaymentTermsOptions.map(term=><option key={term} value={term}>{term}</option>)}</FarmiSelect></label>{isOrder?<label>Fecha prevista de entrega<FarmiInput type="date" value={expectedDelivery} onChange={e=>setExpectedDelivery(e.target.value)}/></label>:<label>Fecha de factura<FarmiInput type="date" value={invoiceDate} onChange={e=>changeInvoiceDate(e.target.value)}/></label>}{!creditTerm&&<label>Forma de pago<FarmiSelect aria-label="Forma de pago" value={paymentMethod} onChange={e=>updatePaymentTerms('Contado - '+e.target.value)}><option value="Efectivo">Efectivo</option><option value="Transferencia">Transferencia</option></FarmiSelect></label>}{!isOrder&&creditTerm&&<label>Fecha de crédito<FarmiInput type="date" value={dueDate} onChange={e=>{setManualDueDate(true);setDueDate(e.target.value);}}/></label>}</div></div><OperationalSearch inputRef={purchaseSearchRef} className="search" label="Buscar producto para compra" clearLabel="Limpiar búsqueda de productos para compra" placeholder="Buscar producto para agregar..." value={search} onChange={setSearch} onEmptyEnter={()=>{if(!cart.length)return;const target=isOrder?orderSaveButtonRef.current:receiveButtonRef.current;if(target&&!target.disabled)target.focus();}}/></div>{search&&<div className="results card purchase-product-results" role="listbox" aria-label="Productos encontrados">{results.map(p=><button type="button" className="purchase-product-option" key={p.id} onClick={()=>add(p)} aria-label={`Agregar ${p.name} a la compra`}><span className="purchase-product-option-main"><strong>{p.name}</strong><span className="purchase-product-option-meta"><span className="purchase-product-code">{p.code||'Sin código'}</span>{p.category&&<span className="purchase-product-category">{p.category}</span>}{p.unitInventoryEnabled&&<span className="purchase-product-category">{defaultPurchaseOption(p).name} · {defaultPurchaseOption(p).unitsPerPresentation} {p.baseUnitName||'unidades'}</span>}<span className={p.stock>p.minStock?'purchase-stock-ok':'purchase-stock-low'}>Existencia: {p.stock}</span></span></span><span className="purchase-product-option-end"><strong className="purchase-product-cost">{money(p.cost*defaultPurchaseOption(p).unitsPerPresentation)}</strong><span className="purchase-product-add"><Plus size={14}/> Agregar</span></span></button>)}{results.length===0&&<div className="purchase-no-results"><Search size={18}/><strong>No se encontraron productos</strong><span>Prueba con otro nombre o código.</span></div>}</div>}
+  <div ref={purchaseFormRef} aria-busy={receiving} className="purchase-grid purchase-grid-stacked" id="purchase-order"><section><div className="card purchase-head"><div className="purchase-inline-header"><div className="purchase-inline-header-top"><strong>{isQuotation?'Datos de la solicitud de cotización':isOrder?'Datos de la orden de compra':'Datos de la compra'}</strong></div><div className="purchase-inline-header-form purchase-document-fields"><label>Tipo de documento<FarmiSelect aria-label="Tipo de documento" value={documentType} disabled={receiving} onChange={e=>{const next=e.target.value as 'directa'|'orden'|'solicitud';if(next==='directa'&&manualLines.length){if(!window.confirm('Los productos no registrados solo se pueden cotizar. ¿Quitarlos de este documento?'))return;setManualLines([]);}setDocumentType(next);setError('');setOrderNotice('');}}><option value="directa">Compra directa</option>{onSaveOrder&&<><option value="solicitud">Solicitud de cotización</option><option value="orden">Orden de compra</option></>}</FarmiSelect></label><PurchaseSupplierInput suppliers={suppliers} value={supplier} onChange={editSupplier} onSelect={selectSupplier} onCreate={()=>setShowNewSupplierModal(true)} disabled={receiving}/>{isOrder?<label>N.º de orden<FarmiInput value="Se asigna al guardar" readOnly/></label>:<label>N.º de factura<FarmiInput value={invoiceNumber} onChange={e=>setInvoiceNumber(e.target.value)} placeholder="N.º de factura"/></label>}<label>Términos de pago<FarmiSelect aria-label="Términos de pago" value={supplierPaymentTerm(paymentTerms)} onChange={e=>updatePaymentTerms(e.target.value)}>{supplierPaymentTermsOptions.map(term=><option key={term} value={term}>{term}</option>)}</FarmiSelect></label>{isOrder?<label>Fecha prevista de entrega<FarmiInput type="date" value={expectedDelivery} onChange={e=>setExpectedDelivery(e.target.value)}/></label>:<label>Fecha de factura<FarmiInput type="date" value={invoiceDate} onChange={e=>changeInvoiceDate(e.target.value)}/></label>}{!creditTerm&&<label>Forma de pago<FarmiSelect aria-label="Forma de pago" value={paymentMethod} onChange={e=>updatePaymentTerms('Contado - '+e.target.value)}><option value="Efectivo">Efectivo</option><option value="Transferencia">Transferencia</option></FarmiSelect></label>}{!isOrder&&creditTerm&&<label>Fecha de crédito<FarmiInput type="date" value={dueDate} onChange={e=>{setManualDueDate(true);setDueDate(e.target.value);}}/></label>}</div></div><OperationalSearch inputRef={purchaseSearchRef} className="search" label="Buscar producto para compra" clearLabel="Limpiar búsqueda de productos para compra" placeholder="Buscar producto para agregar..." value={search} onChange={setSearch} onEmptyEnter={()=>{if(!cart.length)return;const target=isOrder?orderSaveButtonRef.current:receiveButtonRef.current;if(target&&!target.disabled)target.focus();}}/></div>{search&&<div className="results card purchase-product-results" role="listbox" aria-label="Productos encontrados">{results.map(p=><button type="button" className="purchase-product-option" key={p.id} onClick={()=>add(p)} aria-label={`Agregar ${p.name} a la compra`}><span className="purchase-product-option-main"><strong>{p.name}</strong><span className="purchase-product-option-meta"><span className="purchase-product-code">{p.code||'Sin código'}</span>{p.category&&<span className="purchase-product-category">{p.category}</span>}{p.unitInventoryEnabled&&<span className="purchase-product-category">{defaultPurchaseOption(p).name} · {defaultPurchaseOption(p).unitsPerPresentation} {p.baseUnitName||'unidades'}</span>}<span className={p.stock>p.minStock?'purchase-stock-ok':'purchase-stock-low'}>Existencia: {p.stock}</span></span></span><span className="purchase-product-option-end"><strong className="purchase-product-cost">{money(purchaseInputAmountFromNet(p.cost*defaultPurchaseOption(p).unitsPerPresentation,p.taxEnabled?Number(p.taxRate??15):0,pricesIncludeTax))}</strong><span className="purchase-product-add"><Plus size={14}/> Agregar</span></span></button>)}{results.length===0&&<div className="purchase-no-results"><Search size={18}/><strong>No se encontraron productos</strong><span>Prueba con otro nombre o código.</span></div>}</div>}
   {cart.length>0&&<div className="purchase-tools-row"><FarmiButton variant="secondary" type="button" className="secondary cost-comparison-button" onClick={()=>setShowCostComparison(true)}><TrendingUp size={16}/> Comparación de precios <span>{priceChanges.length}</span></FarmiButton><div className="purchase-history-launch"><FarmiButton variant="secondary" type="button" className="secondary purchase-history-button" onClick={()=>setShowPurchaseHistory(true)}><History size={16}/> Historial de costos <span>{costHistory.length}</span></FarmiButton></div></div>}
   {showCostComparison&&<div className="modal-backdrop cost-comparison-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowCostComparison(false);}}><section className="modal cost-comparison-dialog" role="dialog" aria-modal="true" aria-labelledby="cost-comparison-title"><div className="modal-head"><div><h2 id="cost-comparison-title">Comparación de precios</h2><p data-farmi-description="">Compara el costo actual registrado en inventario con el costo ofrecido en esta compra.</p></div><button type="button" className="icon-btn" onClick={()=>setShowCostComparison(false)} aria-label="Cerrar">×</button></div><div className="cost-comparison-dialog-content"><div className="card cost-review">
   {priceChanges.map(({item,oldCost,delta,changePct,oldMargin,newMargin})=><div className="cost-review-row" key={purchaseLineId(item)}><div className="cost-product"><strong>{item.name}</strong><small>{item.code}</small></div><div><small>Costo actual</small><strong>{money(oldCost)}</strong></div><div><small>Costo nuevo</small><strong>{money(item.unitCost)}</strong></div><div className={delta>0.005?'cost-change-up':delta< -0.005?'cost-change-down':'cost-change-same'}>{delta>0.005?<TrendingUp size={15}/>:delta< -0.005?<TrendingDown size={15}/>:<Minus size={15}/>}<strong>{delta>0?'+':''}{money(delta)}</strong><small>{oldCost===0?(item.unitCost>0?'Nuevo costo':'Sin cambio'):(changePct>0?'+':'')+percent(changePct)}</small></div><div className="margin-comparison"><small>Margen al precio minorista actual</small><span>{oldMargin===null?'—':percent(oldMargin)} → <strong className={newMargin!==null&&newMargin<0?'negative-margin':''}>{newMargin===null?'—':percent(newMargin)}</strong></span></div></div>)}
@@ -354,6 +357,7 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
       </div>
       <FarmiButton variant="secondary" type="button" className="secondary purchase-add-product" onClick={isOrder?openManual:onOpenNewProduct}><Plus size={15}/>{isOrder?'Agregar producto no registrado':'Agregar producto'}</FarmiButton>
     </div>
+    <label className="purchase-tax-included-switch"><FarmiInput type="checkbox" role="switch" aria-label="Precios con ISV incluido" checked={pricesIncludeTax} disabled={receiving} onChange={e=>setPricesIncludeTax(e.target.checked)}/><span><strong>Precios con ISV incluido</strong><small>{pricesIncludeTax?'Se desglosa el impuesto del precio ingresado.':'Se suma el ISV al precio ingresado.'}</small></span></label>
     {documentCount===0
       ? <div className="purchase-detail-empty">
           <ShoppingCart size={24}/>
@@ -363,7 +367,7 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
       : <>
         <div className="purchase-detail-table">
           <div className="purchase-detail-columns" aria-hidden="true">
-            <span>Producto</span><span>Lote</span><span>Vencimiento</span><span>Costo unitario</span><span>ISV</span><span>Cantidad</span><span>Total c/ISV</span><span></span>
+            <span>Producto</span><span>Lote</span><span>Vencimiento</span><span>{pricesIncludeTax?'Costo c/ISV':'Costo unitario'}</span><span>ISV</span><span>Cantidad</span><span>Total c/ISV</span><span></span>
           </div>
           <div className="purchase-detail-list">
             {cart.map(i=><div className="purchase-row purchase-row-expiry" key={purchaseLineId(i)}>
@@ -381,7 +385,7 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
                 </label>
               </div>
               <label className="purchase-cost-label">
-                <span className="purchase-mobile-caption">Costo unitario</span>
+                <span className="purchase-mobile-caption">{pricesIncludeTax?'Costo c/ISV':'Costo unitario'}</span>
                 <FarmiInput type="number" min="0" step="0.01" value={i.unitCost} onChange={e=>updateCost(purchaseLineId(i),Number(e.target.value))} aria-label={`Costo unitario de ${i.name}`}/>
               </label>
               <label className="purchase-isv-label">
@@ -395,7 +399,7 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
                 <b>{i.qty}</b>
                 <button type="button" aria-label={`Aumentar cantidad de ${i.name}`} onClick={()=>change(purchaseLineId(i),1)}>+</button>
               </div>
-              <div className="purchase-detail-total-cell"><strong className="purchase-detail-line-total">{money(i.unitCost*i.qty+linePurchaseTax(i))}</strong><small>ISV: {money(linePurchaseTax(i))}</small></div>
+              <div className="purchase-detail-total-cell"><strong className="purchase-detail-line-total">{money(lineAmounts(i).total)}</strong><small>ISV: {money(linePurchaseTax(i))}</small></div>
               <button data-farmi-action="danger" type="button" className="purchase-remove-item" aria-label={`Quitar ${i.name} de la compra`} title="Quitar producto" onClick={()=>setCart(cart.filter(item=>purchaseLineId(item)!==purchaseLineId(i)))}><Trash2 size={16}/></button>
             </div>)}
             {isOrder&&manualLines.map(l=><div className="purchase-row purchase-row-expiry purchase-manual-line" key={l.id}>
