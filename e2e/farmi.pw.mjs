@@ -9239,3 +9239,34 @@ test('Badges A: cápsula sólida de alto contraste en acciones y accesos de Farm
  await check(page.getByRole('button',{name:/Centro de alertas/}),null);
  expect(backend.commits()).toBe(0);
 });
+
+test('Accesos rápidos E1: verde sólido compacto en compras, documentos y finanzas',async({page})=>{
+ test.setTimeout(90000);
+ const request={id:201,name:'Producto ficticio solicitado',presentation:'Caja',quantity:1,notes:'',requestedAt:'2026-12-09T12:00:00Z',status:'Pendiente'};
+ const fixture={...empty,products:[{...product}],missingProductRequests:[request,{...request,id:202,status:'Comprado'}]};
+ const backend=await setup(page,{fixture});backend.release();await openPos(page);
+ const verify=async(count)=>{
+  const buttons=page.locator('.standard-invoice-shortcuts:visible > button.orders-pending-shortcut');
+  await expect(buttons).toHaveCount(count);
+  const values=await buttons.evaluateAll(els=>els.map(el=>{
+   const s=getComputedStyle(el),bounds=el.getBoundingClientRect(),icon=el.querySelector('.orders-pending-shortcut-icon'),label=el.querySelector('strong'),description=el.querySelector('small'),badge=el.querySelector('.farmi-button-count');
+   return {bg:s.backgroundColor,ink:getComputedStyle(label).color,icon:getComputedStyle(icon).color,iconBg:getComputedStyle(icon).backgroundColor,height:bounds.height,width:bounds.width,left:bounds.left,right:bounds.right,desc:getComputedStyle(description).clipPath,title:el.title,badge:badge?getComputedStyle(badge).backgroundColor:null};
+  }));
+  for(const v of values){
+   expect(v.bg).toBe('rgb(12, 81, 68)');expect(v.ink).toBe('rgb(255, 255, 255)');expect(v.icon).toBe('rgb(255, 255, 255)');expect(v.iconBg).toBe('rgba(0, 0, 0, 0)');expect(v.height).toBeGreaterThanOrEqual(40);expect(v.height).toBeLessThanOrEqual(49);expect(v.desc).toBe('inset(50%)');expect(v.title.length).toBeGreaterThan(0);expect(v.left).toBeGreaterThanOrEqual(0);expect(v.right).toBeLessThanOrEqual((page.viewportSize()?.width??1440)+1);if(v.badge)expect(v.badge).toBe('rgb(255, 255, 255)');
+  }
+  expect(Math.max(...values.map(v=>v.height))-Math.min(...values.map(v=>v.height))).toBeLessThanOrEqual(1);
+ };
+ await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
+ await verify(4);
+ const requested=page.getByRole('button',{name:'Productos solicitados',exact:true});
+ await expect(requested.locator('.farmi-button-count')).toHaveText('1');
+ await expect(requested).toHaveAttribute('title','1 pendientes · 2 registros');
+ await requested.focus();await page.keyboard.press('Enter');await expect(page.getByRole('dialog',{name:'Productos solicitados',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Cerrar productos solicitados',exact:true}).click();
+ await page.locator('.topbar').getByRole('switch').click();await expect(page.locator('.app')).toHaveAttribute('data-theme','dark');await verify(4);
+ await page.setViewportSize({width:390,height:844});await verify(4);
+ await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',true);await verify(2);
+ await visualNavigate(page,'Facturación','Cotizaciones','Cotizaciones',true);await verify(2);
+ expect(backend.commits()).toBe(0);
+});
