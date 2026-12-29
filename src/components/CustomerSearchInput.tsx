@@ -1,7 +1,8 @@
 import {FarmiInput} from './FarmiFields';
+import {ContactRegistrationButton} from './ContactRegistrationButton';
 import {nextComboOption} from '../services/comboboxNavigation';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Search, UserPlus } from 'lucide-react';
+import { Search } from 'lucide-react';
 import type { Customer } from '../domain/types';
 
 type Props = {
@@ -90,7 +91,7 @@ export function CustomerSearchInput({customers,query,onQueryChange,open,onOpenCh
     {!occasionalName&&!showConsumerFinal&&matches.length===0&&<div className="customer-search-empty">{onRegisterNew?'No se encontraron clientes. Puedes registrar uno nuevo.':'No se encontraron clientes activos.'}</div>}
    </div>}
   </div>
-  {onRegisterNew&&<button data-farmi-action="confirm" className="icon-btn register-customer-icon" type="button" aria-label="Registrar nuevo cliente" title="Registrar nuevo cliente" onMouseDown={event=>event.preventDefault()} onClick={()=>{onOpenChange(false);onRegisterNew();}}><UserPlus size={17}/></button>}
+  {onRegisterNew&&<ContactRegistrationButton className="register-customer-icon" label="Registrar nuevo cliente" onClick={()=>{onOpenChange(false);onRegisterNew();}}/>}
   {children}
  </div>;
 }

@@ -9441,3 +9441,31 @@ test('Nueva compra estilo factura A mantiene cabecera y totales compactos y acci
  await expect(detail.getByText('Aún no hay productos',{exact:true})).toBeVisible();
  expect(backend.commits()).toBe(0);
 });
+
+test('Nuevo proveedor utiliza el mismo botón de icono que Registrar nuevo cliente',async({page},testInfo)=>{
+ test.setTimeout(90000);
+ const backend=await setup(page,{fixture:structuredClone(empty)});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const appearance=locator=>locator.evaluate(el=>{
+  const r=el.getBoundingClientRect(),s=getComputedStyle(el),svg=el.querySelector('svg')?.getBoundingClientRect();
+  return {width:r.width,height:r.height,background:s.backgroundColor,color:s.color,border:s.borderColor,radius:s.borderRadius,iconWidth:svg?.width,iconHeight:svg?.height,text:el.textContent.trim()};
+ });
+ for(const width of [1440,390]){
+  await page.setViewportSize({width,height:900});
+  await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',width===390);
+  const customer=page.getByRole('button',{name:'Registrar nuevo cliente',exact:true});
+  await expect(customer).toBeVisible();const reference=await appearance(customer);
+  await visualNavigate(page,'Compras','Nueva compra','Nueva compra',width===390);
+  const supplier=page.locator('#purchases-panel').getByRole('button',{name:'Nuevo proveedor',exact:true});
+  await expect(supplier).toBeVisible();expect(await appearance(supplier)).toEqual(reference);
+  const field=page.getByRole('combobox',{name:'Buscar proveedor',exact:true});
+  const [b,f]=await Promise.all([supplier.boundingBox(),field.boundingBox()]);
+  expect(b.x).toBeGreaterThan(f.x+f.width);expect(b.x+b.width).toBeLessThanOrEqual(width);
+  await supplier.screenshot({path:testInfo.outputPath('nuevo-proveedor-'+width+'.png')});
+ }
+ const invoice=page.getByPlaceholder('N.º de factura',{exact:true});await invoice.fill('BORRADOR-ICONO');
+ await page.locator('#purchases-panel').getByRole('button',{name:'Nuevo proveedor',exact:true}).click();
+ const dialog=page.locator('.purchase-new-supplier-modal');await expect(dialog).toBeVisible();
+ await dialog.getByRole('button',{name:'Cerrar',exact:true}).click();
+ await expect(invoice).toHaveValue('BORRADOR-ICONO');expect(backend.commits()).toBe(0);
+});
