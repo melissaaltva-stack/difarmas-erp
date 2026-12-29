@@ -1,0 +1,57 @@
+/* Nueva compra — option A, matching the standard invoice's document hierarchy.
+   All selectors confined to the live new-purchase form, not order-history dialogs. */
+@media screen {
+ #root .app #purchases-panel #purchase-order>section{display:flex!important;flex-direction:column!important;gap:8px!important;align-items:stretch!important;min-width:0}
+ #root .app #purchases-panel #purchase-order>section>*{order:0!important}
+ #root .app #purchase-order :is(.purchase-head,.purchase-search-card,.purchase-detail-card,.purchase-document-notes){margin:0!important;min-width:0;width:100%!important;box-sizing:border-box}
+ #root .app #purchases-panel #purchase-order .purchase-inline-header-form.purchase-document-fields{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:8px 10px!important;align-items:start!important}
+ #root .app #purchase-order .purchase-document-fields>.purchase-supplier-label{grid-column:1/span 4;min-width:0}
+ #root .app #purchase-order .purchase-document-fields>.purchase-tax-setting{grid-column:5;display:flex;flex-direction:column;gap:4px;min-width:0;align-self:start}
+ #root .app #purchase-order .purchase-tax-heading{font-size:var(--farmi-ui-meta,12px);font-weight:600;color:var(--farmi-ui-caption);line-height:1.4}
+ #root .app #purchase-order .purchase-tax-setting .purchase-tax-included-switch{width:100%;min-height:var(--farmi-control-height,36px);margin:0;gap:7px}
+ #root .app #purchase-order .purchase-tax-setting .purchase-tax-included-switch span{min-width:0;overflow-wrap:anywhere}
+ #root .app #purchase-order .purchase-tax-setting .purchase-tax-included-switch strong{font-size:var(--farmi-ui-meta,12px);line-height:1.3}
+ #root .app #purchase-order .purchase-tax-setting .purchase-tax-included-switch small{font-size:11px;line-height:1.3}
+ #root .app #purchase-order .purchase-supplier-field .purchase-new-supplier-icon{flex:0 0 auto!important;width:auto!important;min-width:92px!important;height:var(--farmi-control-height,36px)!important;min-height:var(--farmi-control-height,36px)!important;gap:6px;padding:0 10px!important;border-color:var(--farmi-ui-line)!important;background:var(--farmi-ui-paper)!important;color:var(--farmi-ui-secondary-ink)!important;font-size:var(--farmi-ui-meta,12px);white-space:nowrap}
+ #root .app #purchase-order .purchase-supplier-field .purchase-new-supplier-icon:hover{background:var(--farmi-ui-secondary-bg)!important}
+ #root .app #purchase-order .purchase-search-card{padding:8px!important}
+ #root .app #purchase-order .purchase-search-card .farmi-operational-search{width:100%!important;max-width:none!important;margin:0;min-width:0}
+ #root .app #purchase-order .purchase-detail-card{min-height:0}
+ #root .app #purchase-order .purchase-detail-heading{margin-bottom:8px}
+ @media(min-width:701px){
+  #root .app #purchase-order :is(.purchase-detail-columns,.purchase-row-expiry){grid-template-columns:minmax(120px,1.3fr) minmax(82px,.8fr) minmax(105px,1fr) minmax(80px,.8fr) 94px 82px minmax(90px,.85fr) 32px;min-width:756px}
+  #root .app #purchase-order .purchase-isv-label select{padding-inline-start:8px!important;padding-inline-end:24px!important}
+ }
+ #root .app #purchase-order .purchase-detail-columns{border-radius:6px;background:var(--farmi-pro-soft,var(--farmi-ui-secondary-bg));font-weight:600}
+ #root .app #purchase-order .purchase-row-expiry .purchase-detail-line-total{border:0;background:transparent!important;color:var(--farmi-ui-secondary-ink);padding:3px 0;font-size:var(--farmi-ui-font,13px);font-weight:700}
+ #root .app #purchase-order .purchase-document-settlement{display:grid;grid-template-columns:minmax(0,1fr) minmax(275px,370px);align-items:start;gap:8px 20px;margin-top:8px;padding-top:8px;border-top:1px solid var(--farmi-ui-line)}
+ #root .app #purchase-order .purchase-document-settlement>.purchase-invoice-summary{margin:0!important;padding:4px 0!important;display:grid;gap:5px;border:0!important;background:transparent!important;min-width:0;box-shadow:none;color:var(--farmi-ui-caption)}
+ #root .app #purchase-order .purchase-document-settlement .purchase-detail-counts{font-size:var(--farmi-ui-meta,12px);display:flex;gap:12px;flex-wrap:wrap}
+ #root .app #purchase-order .purchase-document-settlement .purchase-invoice-summary small{overflow-wrap:anywhere;min-width:0;color:var(--farmi-ui-caption)}
+ #root .app #purchase-order .purchase-document-amounts{min-width:0;display:grid;gap:0}
+ #root .app #purchase-order .purchase-document-amounts .summary-line{padding:6px 0!important;gap:12px;min-width:0;border-bottom:1px solid var(--farmi-ui-line)}
+ #root .app #purchase-order .purchase-document-amounts .grand{padding:8px 0 4px!important;min-width:0;gap:10px;align-items:center}
+ #root .app #purchase-order .purchase-document-amounts .grand strong{font-size:18px!important}
+ #root .app #purchase-order .purchase-document-settlement>.invoice-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin:4px 0 0!important;padding:4px 0 0!important}
+ #root .app #purchase-order .purchase-document-settlement>.invoice-actions button{width:auto!important;flex:0 1 auto;min-height:var(--farmi-control-height,36px);margin:0!important}
+ #root .app #purchase-order .purchase-document-warning{grid-column:1/-1;margin:0;overflow-wrap:anywhere}
+ #root .app #purchase-order .purchase-document-notes label{display:grid;gap:4px;margin:0;padding:0!important;border:0!important;background:transparent!important;color:var(--farmi-ui-caption);font-weight:600;font-size:var(--farmi-ui-meta,12px)}
+ #root .app #purchase-order .purchase-document-notes textarea{width:100%;max-width:100%;min-width:0;min-height:56px;margin:0;resize:vertical}
+ @media(max-width:1100px){
+  #root .app #purchases-panel #purchase-order .purchase-inline-header-form.purchase-document-fields{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  #root .app #purchase-order .purchase-document-fields>.purchase-supplier-label{grid-column:1/span 2}
+  #root .app #purchase-order .purchase-document-fields>.purchase-tax-setting{grid-column:3}
+ }
+ @media(max-width:760px){
+  #root .app #purchases-panel #purchase-order .purchase-inline-header-form.purchase-document-fields{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  #root .app #purchase-order .purchase-document-fields>:is(.purchase-supplier-label,.purchase-tax-setting){grid-column:1/-1}
+  #root .app #purchase-order .purchase-document-settlement{grid-template-columns:minmax(0,1fr);gap:8px}
+  #root .app #purchase-order .purchase-document-settlement>.invoice-actions{justify-content:stretch}
+  #root .app #purchase-order .purchase-document-settlement>.invoice-actions button{flex:1 1 auto}
+  #root .app #purchase-order .purchase-document-settlement>.invoice-actions button:first-child:not(:last-child){flex-basis:100%}
+ }
+ @media(max-width:360px){
+  #root .app #purchases-panel #purchase-order .purchase-inline-header-form.purchase-document-fields{grid-template-columns:minmax(0,1fr)!important}
+  #root .app #purchase-order .purchase-supplier-field .purchase-new-supplier-icon{min-width:0!important;padding-inline:8px!important}
+ }
+}

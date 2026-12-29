@@ -1199,8 +1199,8 @@ async function enterPurchase(page,{submit=true,expiry='2099-12-31'}={}){
  await page.getByRole('button',{name:'Agregar Producto de auditoría a la compra',exact:true}).click();
  await page.getByLabel('Fecha de vencimiento de Producto de auditoría',{exact:true}).fill(expiry);
  await page.getByLabel('Número de lote de Producto de auditoría',{exact:true}).fill('AUDIT-LOTE');
- await expect(page.getByRole('button',{name:'Recibir mercancía',exact:true})).toBeEnabled();
- if(submit)await page.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Recibir compra',exact:true})).toBeEnabled();
+ if(submit)await page.getByRole('button',{name:'Recibir compra',exact:true}).click();
 }
 for(const deny of [false,true]){
  test(deny?'rejected purchase retains invoice and cart':'purchase waits for server and saves stock and payable together',async({page})=>{
@@ -2340,7 +2340,7 @@ test('purchase opens a price review only for increases and applies approved pric
  await page.getByRole('button',{name:'Agregar Producto con menor costo a la compra',exact:true}).click();
  await page.getByLabel('Fecha de vencimiento de Producto con menor costo',{exact:true}).fill('2099-12-31');
  await page.getByRole('spinbutton',{name:'Costo unitario de Producto con menor costo',exact:true}).fill('40');
- const receive=page.getByRole('button',{name:'Recibir mercancía',exact:true});
+ const receive=page.getByRole('button',{name:'Recibir compra',exact:true});
  const dialog=page.getByRole('dialog',{name:'Confirmar precios ponderados',exact:true});
  await expect(dialog).toBeHidden();
  await receive.click();
@@ -2381,7 +2381,7 @@ test('a purchase at a lower cost is received without price review',async({page})
  backend.release();
  await enterPurchase(page,{submit:false});
  await page.getByRole('spinbutton',{name:'Costo unitario de Producto de auditoría',exact:true}).fill('4');
- await page.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
+ await page.getByRole('button',{name:'Recibir compra',exact:true}).click();
  await expect.poll(backend.commits).toBe(1);
  await expect(page.getByRole('dialog',{name:'Confirmar precios ponderados',exact:true})).toBeHidden();
  expect(backend.patches[0].products.find(entry=>entry.id===1)).toMatchObject({stock:6,cost:9,retail:20,wholesale:15});
@@ -4196,7 +4196,7 @@ test.describe('performance comparison isolated browser',()=>{
   test(`measures confirmed purchase receipt with ${dataset} history`,async({page})=>{
    const backend=await backendFor(page,{stateFixture});
    await enterPurchase(page,{submit:false});
-   const receive=page.getByRole('button',{name:'Recibir mercancía',exact:true});
+   const receive=page.getByRole('button',{name:'Recibir compra',exact:true});
    const start=await measureClick(receive);
    await receive.click();
    await expect(page.getByPlaceholder('N.º de factura',{exact:true})).toHaveValue('');
@@ -4271,7 +4271,7 @@ test('Nueva compra saves an order without stock or debt and receives it once fro
  const type=page.getByRole('combobox',{name:'Tipo de documento'});
  await expect(type).toHaveValue('directa');
  await type.selectOption('orden');
- await expect(page.getByRole('button',{name:'Recibir mercancía',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Recibir compra',exact:true})).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Guardar orden de compra',exact:true})).toBeDisabled();
  await page.getByRole('combobox',{name:'Buscar proveedor'}).fill('Proveedor A');
  await page.getByRole('option',{name:'Proveedor A'}).click();
@@ -4579,7 +4579,7 @@ test('sidebar prioritizes daily operations in the requested order on desktop and
  await subnav.getByRole('button',{name:'Nueva compra',exact:true}).click();
  await expect(page.locator('#purchase-order')).toBeVisible();
  await expect(page.getByRole('button',{name:'Cotizar carrito',exact:true})).toHaveCount(0);
- await expect(page.getByRole('button',{name:'Recibir mercancía',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Recibir compra',exact:true})).toBeVisible();
  expect(backend.commits()).toBe(0);
 });
 
@@ -7262,7 +7262,7 @@ test('direct purchase retains typed lot and recalculates selected supplier terms
  for(let i=1;i<alignment.length;i++)expect(alignment[i].left).toBeGreaterThanOrEqual(alignment[i-1].right);
  await page.getByLabel('Número de lote de '+product.name,{exact:true}).fill('LOTE-NOFEFO');
  await page.getByLabel('Fecha de vencimiento de '+product.name,{exact:true}).fill('2099-12-31');
- await page.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
+ await page.getByRole('button',{name:'Recibir compra',exact:true}).click();
  await expect.poll(()=>fixture.purchases.length).toBe(1);
  expect(fixture.payables).toHaveLength(1);expect(fixture.payables[0].dueDate).toBe('2027-01-01');
  expect(fixture.purchaseCostHistory[0]).toMatchObject({lotCode:'LOTE-NOFEFO',expiry:'2099-12-31',quantity:1});
@@ -7280,7 +7280,7 @@ test('direct purchase retains typed lot and recalculates selected supplier terms
  await page.getByPlaceholder('N.º de factura',{exact:true}).fill('AUDIT-LOTE-PROVEEDOR-2');
  await page.getByPlaceholder('Buscar producto para agregar...').fill(product.code);
  await page.getByRole('button',{name:'Agregar '+product.name+' a la compra'}).click();
- await page.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
+ await page.getByRole('button',{name:'Recibir compra',exact:true}).click();
  await expect.poll(()=>fixture.purchases.length).toBe(2);
  expect(fixture.payables).toHaveLength(1);expect(fixture.products[0].stock).toBe(7);
 });
@@ -7912,7 +7912,7 @@ test('Document Enter advances from empty search to payment or focuses save witho
  const order=page.getByRole('button',{name:'Guardar orden de compra',exact:true});
  await expect(order).toBeEnabled();await search.press('Enter');await expect(order).toBeFocused();
  await type.selectOption('directa');
- const receipt=page.getByRole('button',{name:'Recibir mercancía',exact:true});
+ const receipt=page.getByRole('button',{name:'Recibir compra',exact:true});
  await expect(receipt).toBeEnabled();await search.focus();await page.keyboard.down('Enter');await expect(receipt).toBeFocused();await page.keyboard.down('Enter');await page.keyboard.up('Enter');
  expect(backend.commits()).toBe(0);
 });
@@ -9161,7 +9161,7 @@ test('Compras y proveedores comparten los mismos términos de pago y separan la 
  await page.getByPlaceholder('N.º de factura',{exact:true}).fill('TERMS-TRANSFER-1');
  await page.getByPlaceholder('Buscar producto para agregar...').fill(product.code);
  await page.getByRole('button',{name:'Agregar '+product.name+' a la compra',exact:true}).click();
- await page.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
+ await page.getByRole('button',{name:'Recibir compra',exact:true}).click();
  await expect.poll(()=>fixture.purchases.length).toBe(1);
  expect(fixture.purchases[0]).toMatchObject({paymentMethod:'Transferencia',paymentTerms:'Contado - Transferencia'});
  expect(fixture.payables).toHaveLength(0);
@@ -9191,7 +9191,7 @@ test('Compra con ISV incluido desglosa el impuesto sin duplicarlo ni inflar cost
  await toggle.click();await expect(grand).toContainText(/135[.,]00/);
  await expect(summary.locator('.summary-line').filter({hasText:/^ISV/})).toContainText(/15[.,]00/);
  await page.getByPlaceholder('N.º de factura',{exact:true}).fill('ISV-INCLUIDO-1');
- await page.getByRole('button',{name:'Recibir mercancía',exact:true}).click();
+ await page.getByRole('button',{name:'Recibir compra',exact:true}).click();
  await expect.poll(()=>fixture.purchases.length).toBe(1);
  expect(fixture.purchases[0].total).toBe(135);
  expect(fixture.payables[0].total).toBe(135);
@@ -9399,5 +9399,45 @@ test('Farmi prevents accidental static text selection and uses solid shared phar
  await page.locator('.inventory-products-table tbody tr').first().locator('.product-cell').click();
  await expect(detail).toBeVisible();await expect.soft(action).toHaveCSS('background-color','rgb(12, 81, 68)');
  await expect.soft(detail.locator('.inventory-detail-code')).toHaveCSS('user-select','none');
+ expect(backend.commits()).toBe(0);
+});
+
+test('Nueva compra estilo factura A mantiene cabecera y totales compactos y acciones antes de observaciones',async({page},testInfo)=>{
+ test.setTimeout(90000);
+ const vendor={id:8,name:'Proveedor diseño',contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true};
+ const backend=await setup(page,{fixture:{...structuredClone(empty),products:[structuredClone(product)],suppliers:[vendor]}});backend.release();
+ await page.setViewportSize({width:1440,height:900});await page.goto('/');
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
+ const supplier=page.getByRole('combobox',{name:'Buscar proveedor',exact:true});
+ const invoice=page.getByPlaceholder('N.º de factura',{exact:true});
+ const tax=page.getByRole('switch',{name:'Precios con ISV incluido',exact:true});
+ const search=page.getByPlaceholder('Buscar producto para agregar...');
+ const notes=page.getByPlaceholder('Observaciones opcionales...');
+ const detail=page.locator('#purchase-detail');
+ await expect(detail.locator('#purchase-reception')).toHaveCount(1);
+ await supplier.fill(vendor.name);await supplier.press('Enter');await invoice.fill('BORRADOR-UI-01');
+ await search.fill(product.code);await page.getByRole('button',{name:'Agregar '+product.name+' a la compra',exact:true}).click();
+ await page.getByLabel('Número de lote de '+product.name,{exact:true}).fill('LOTE-VISUAL');
+ await page.getByLabel('Fecha de vencimiento de '+product.name,{exact:true}).fill('2099-12-31');
+ await notes.fill('Borrador de prueba');
+ const cancel=detail.getByRole('button',{name:'Cancelar',exact:true}),receive=detail.getByRole('button',{name:'Recibir compra',exact:true});
+ const widths=await Promise.all([supplier.boundingBox(),invoice.boundingBox(),tax.boundingBox(),search.boundingBox()]);
+ expect(widths[0].width).toBeGreaterThan(widths[1].width*2);
+ expect(widths[0].y).toBeGreaterThan(widths[1].y);
+ expect(widths[2].y).toBeGreaterThan(widths[1].y);expect(widths[2].y).toBeLessThan(widths[3].y);
+ for(const width of [1440,1024,390,320]){
+  await page.setViewportSize({width,height:900});
+  const [summary,c,r,n]=await Promise.all([detail.locator('#purchase-reception .grand').boundingBox(),cancel.boundingBox(),receive.boundingBox(),notes.boundingBox()]);
+  expect(c.y).toBeGreaterThanOrEqual(summary.y+summary.height-1);expect(r.y+r.height).toBeLessThan(n.y);
+  expect(c.x).toBeGreaterThanOrEqual(0);expect(r.x+r.width).toBeLessThanOrEqual(width+1);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+  if([1440,390].includes(width))await page.locator('#purchase-order').screenshot({path:testInfo.outputPath('nueva-compra-A-'+width+'.png')});
+ }
+ page.once('dialog',dialog=>dialog.dismiss());await cancel.click();
+ await expect(invoice).toHaveValue('BORRADOR-UI-01');await expect(notes).toHaveValue('Borrador de prueba');
+ page.once('dialog',dialog=>dialog.accept());await cancel.click();
+ await expect(invoice).toHaveValue('');await expect(supplier).toHaveValue('');await expect(notes).toHaveValue('');
+ await expect(detail.getByText('Aún no hay productos',{exact:true})).toBeVisible();
  expect(backend.commits()).toBe(0);
 });

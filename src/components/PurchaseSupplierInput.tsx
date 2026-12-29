@@ -1,6 +1,7 @@
 import {useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {UserPlus,ChevronDown} from 'lucide-react';
 import {FarmiInput} from './FarmiFields';
+import {FarmiButton} from './FarmiButton';
 import {directoryMatches} from '../services/directorySearch';
 import {nextComboOption} from '../services/comboboxNavigation';
 import {dropdownPlacement} from '../services/dropdownModel';
@@ -71,7 +72,7 @@ export function PurchaseSupplierInput({suppliers,value,onChange,onSelect,onCreat
      }}/>
     <button type="button" className="purchase-supplier-expand" title="Mostrar proveedores" aria-label="Mostrar proveedores" tabIndex={-1} disabled={disabled} onMouseDown={e=>e.preventDefault()} onClick={()=>{if(open)close();else{input.current?.focus({preventScroll:true});setShowAll(true);setOpen(true);}}}><ChevronDown size={14}/></button>
    </div>
-   <button data-farmi-action="confirm" type="button" aria-label="Nuevo proveedor" title="Nuevo proveedor" className="icon-btn purchase-new-supplier-icon" disabled={disabled} onClick={()=>{close();onCreate();}}><UserPlus size={16}/></button>
+   <FarmiButton variant="secondary" actionTone="none" type="button" aria-label="Nuevo proveedor" title="Nuevo proveedor" className="secondary purchase-new-supplier-icon" disabled={disabled} onClick={()=>{close();onCreate();}}><UserPlus size={16}/><span>Proveedor</span></FarmiButton>
   </div>
   {open&&<div ref={menu} popover="manual" className="purchase-supplier-results purchase-supplier-popover" id={listId} role="listbox" aria-label="Proveedores encontrados">
    {matches.map(item=><button type="button" role="option" tabIndex={-1} id={optionId(item)} aria-selected={active?active===optionId(item):selected?.id===item.id} key={item.id} onMouseDown={e=>e.preventDefault()} onClick={()=>choose(item)}><strong>{item.name}</strong><small>{[item.code?'Código: '+item.code:'',item.rtn?'RTN: '+item.rtn:'',item.contact].filter(Boolean).join(' · ')||'Proveedor registrado'}</small></button>)}
