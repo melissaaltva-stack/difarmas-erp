@@ -9317,3 +9317,58 @@ test('Inventory search results keep both pagers usable and retain the selected p
  await expect(expirySearch).toHaveValue('amoxicilina');await expect(expTop).toContainText('Mostrando 26–50 de 58');
  expect(backend.commits()).toBe(0);
 });
+
+test('Farmi field insets: product editor and representative forms keep readable control margins',async({page},testInfo)=>{
+ test.setTimeout(180000);
+ const fixture={...structuredClone(visualFixture),products:structuredClone([product,...visualFixture.products.filter(p=>p.id!==product.id)]),suppliers:[{id:71,name:'Proveedor ficticio',contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true}]};
+ const backend=await setup(page,{fixture});backend.release();
+ await page.setViewportSize({width:1440,height:900});await page.goto('/');await expect(page.locator('.topbar')).toBeVisible();
+ const issues=[];let checked=0;
+ const audit=async(context,scope='.app')=>{
+  const rows=await page.locator(scope).evaluate(el=>{
+   const visible=e=>e.getClientRects().length>0&&!e.closest('[hidden],[inert],[data-workspace-inactive=true]')&&getComputedStyle(e).visibility!=='hidden';
+   return [...el.querySelectorAll('input[data-farmi-control=field],textarea[data-farmi-control=field],select[data-farmi-control=field]:not([multiple]):not([size]),select[data-farmi-control=field][size="1"]:not([multiple])')].filter(e=>visible(e)&&!e.closest('td,th,.designer-canvas,.farmi-operational-search,.pos-search,.search-pos,.invoice-search-control,.receivables-search-control,.farmi-nav-search,.farmi-column-filter-popup,.orders-tab-title-input')).map(e=>{
+    const s=getComputedStyle(e),label=e.labels?.[0];return {kind:e.tagName,label:(e.getAttribute('aria-label')||label?.childNodes[0]?.textContent||e.id||e.className||e.options?.[0]?.text||e.placeholder||'control').trim().slice(0,90),left:parseFloat(s.paddingLeft),right:parseFloat(s.paddingRight),width:e.getBoundingClientRect().width};
+   });
+  });
+  checked+=rows.length;for(const x of rows)if(x.left<8||(x.kind==='SELECT'&&x.right<24))issues.push({context,...x});
+ };
+ const productEditor=async(label)=>{
+  const modal=page.getByRole('dialog',{name:label,exact:true});
+  await expect(modal).toBeVisible();
+  await audit(label,'.product-edit-modal:visible');
+  const spacing=await modal.locator('.product-type-field').evaluate(label=>{
+   const select=label.querySelector('select'),next=label.closest('.barcode-field').nextElementSibling?.querySelector('.product-name-image-row label');
+   const text=[...next.childNodes].find(n=>n.nodeType===Node.TEXT_NODE&&n.textContent.trim());const range=document.createRange();range.selectNodeContents(text);const rect=range.getBoundingClientRect();
+   const r=select.getBoundingClientRect(),previousRow=label.closest('.barcode-field').getBoundingClientRect();return {left:parseFloat(getComputedStyle(select).paddingLeft),right:parseFloat(getComputedStyle(select).paddingRight),vertical:rect.top-Math.max(r.bottom,previousRow.bottom)};
+  });
+  console.log('FIELD_EDITOR_MARGIN',label,spacing);
+  expect.soft(spacing.left,label+' inset').toBeGreaterThanOrEqual(8);
+  expect.soft(spacing.vertical,label+' gap').toBeGreaterThanOrEqual(12);
+  await modal.getByRole('button',{name:'Cerrar',exact:true}).click();
+ };
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ await page.getByRole('button',{name:'Nuevo producto',exact:true}).click();await productEditor('Nuevo producto');
+ const edit=page.locator('.inventory-products-table tbody tr').first().locator('button').filter({has:page.locator('svg.lucide-pencil')});
+ if(await edit.count()){await edit.click();await productEditor('Editar producto');}
+ else{await page.locator('.inventory-products-table tbody tr').first().dblclick();await productEditor('Editar producto');}
+ for(const route of [['POS Venta',null,'POS Venta'],['Facturación','Facturación estándar','Facturación estándar'],['Facturación','Pedidos','Pedidos guardados'],['Facturación','Cotizaciones','Cotizaciones'],['Compras','Nueva compra','Nueva compra'],['Compras','Registros de proveedores','Proveedores'],['Clientes','Registros de clientes','Clientes'],['Finanzas','Gastos','Gastos'],['Configuración',null,'Configuración'],['Reportes e impresión',null,'Reportes e impresión']]){
+  await visualNavigate(page,...route,false);await audit(route[2]);
+ }
+ for(const [route,open,selector,close] of [
+  [['Clientes','Registros de clientes','Clientes'],'Nuevo cliente','.customer-form-modal','Cancelar'],
+  [['Compras','Registros de proveedores','Proveedores'],'Nuevo proveedor','[aria-labelledby=supplier-modal-title]','Cerrar']
+ ]){
+  await visualNavigate(page,...route,false);await page.getByRole('button',{name:open,exact:true}).click();const dialog=page.locator(selector+':visible');await expect(dialog).toBeVisible();await audit(open,selector+':visible');await dialog.getByRole('button',{name:close,exact:true}).click();
+ }
+ await page.setViewportSize({width:390,height:844});
+ if(await page.locator('html').getAttribute('data-theme')!=='dark')await page.locator('.topbar').getByRole('switch').click();
+ await visualNavigate(page,'Inventario',null,'Inventario',true);await page.getByRole('button',{name:'Nuevo producto',exact:true}).click();await productEditor('Nuevo producto');
+ for(const route of [['Facturación','Facturación estándar','Facturación estándar'],['Compras','Nueva compra','Nueva compra'],['Reportes e impresión',null,'Reportes e impresión']]){
+  await visualNavigate(page,...route,true);await audit(route[2]+' móvil');
+ }
+ console.log('FIELD_INSET_AUDIT',JSON.stringify({checked,issues}));
+ expect(checked).toBeGreaterThan(15);
+ expect(issues).toEqual([]);
+ expect(backend.commits()).toBe(0);
+});

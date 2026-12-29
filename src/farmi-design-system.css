@@ -376,6 +376,12 @@
   #root .app :is(input,textarea)[data-farmi-control="field"]:not(:where([hidden],td *,th *,.farmi-operational-search *, .pos-search *, .search-pos *, .invoice-search-control *, .receivables-search-control *, .farmi-nav-search *, .farmi-column-filter-popup *, .designer-canvas *, .orders-tab-title-input)) {
    padding-inline:var(--farmi-field-padding)!important;
   }
+  /* Native single-choice selects reserve room for their shared chevron;
+     give standalone and labelled fields the same leading inset as inputs.
+     Keep compact table editors and embedded special widgets untouched. */
+  #root .app select[data-farmi-control="field"]:is(:not([multiple]):not([size]),[size="1"]:not([multiple])):not(:where([hidden],td *,th *,.farmi-operational-search *,.pos-search *,.search-pos *,.invoice-search-control *,.receivables-search-control *,.farmi-nav-search *,.farmi-column-filter-popup *,.farmi-dropdown-popup *,.farmi-calendar-popup *,.designer-canvas *)) {
+   padding-inline-start:var(--farmi-field-padding,10px)!important;
+  }
   #root .app :is(input,textarea)[data-farmi-control="field"]::placeholder {color:var(--farmi-ui-caption)!important;opacity:1}
   #root .app label:has(>:is(input,select,textarea)[data-farmi-control="field"]):not(:where(td *,th *, .farmi-nav-search *, .farmi-column-filter-popup *)) {
    font-family:inherit!important;font-size:var(--farmi-ui-meta)!important;
