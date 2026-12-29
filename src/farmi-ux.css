@@ -2,6 +2,18 @@
    Existing ui-system/business-design/farmi-list tokens remain authoritative.
    Do not change document/receipt print layouts or transaction geometry. */
 @media screen {
+ /* Prevent incidental drag/double-click/touch selection in the ERP chrome
+    and read-only screens. Keep deliberate selection available in entry
+    fields, document previews, assistant answers and copyable technical text.
+    No pointer/keyboard handlers are suppressed; print is unaffected. */
+ #root .app {
+  -webkit-user-select:none;
+  user-select:none;
+ }
+ #root .app :is(input,textarea,[contenteditable]:not([contenteditable="false"]),[role="textbox"],pre,code,.issued-document-sheet,.document-paper-preview,.ai-answer,[data-farmi-selectable="true"]) {
+  -webkit-user-select:text;
+  user-select:text;
+ }
  
  
  /* A visible keyboard focus state without changing control dimensions. */

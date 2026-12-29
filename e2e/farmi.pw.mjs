@@ -8197,6 +8197,7 @@ test('issued documents open the compact Modular receipt preview with stored tota
  await history.locator('tbody tr').filter({hasText:sale.invoiceNumber}).getByRole('button',{name:'Ver detalle',exact:true}).click();
  const ticket=history.locator('.issued-document-sheet');
  await expect(ticket).toBeVisible();
+ await expect(ticket).toHaveCSS('user-select','text');
  await expect(ticket.getByText('Artículo de prueba',{exact:true})).toBeVisible();
  await expect(ticket.getByText('Total original',{exact:true})).toBeVisible();
  await expect(ticket.locator('[data-total="total"]')).toContainText('110.40');
@@ -9370,5 +9371,37 @@ test('Farmi field insets: product editor and representative forms keep readable 
  console.log('FIELD_INSET_AUDIT',JSON.stringify({checked,issues}));
  expect(checked).toBeGreaterThan(15);
  expect(issues).toEqual([]);
+ expect(backend.commits()).toBe(0);
+});
+
+test('Farmi prevents accidental static text selection and uses solid shared pharmaceutical actions',async({page})=>{
+ const p={...product,id:1,code:'FARMI-SELECT-001',name:'Producto ficticio de auditoría'};
+ const backend=await setup(page,{fixture:{...empty,products:[p]}});backend.release();
+ await page.setViewportSize({width:1440,height:900});await openPos(page);
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ await page.locator('.inventory-products-table tbody tr').first().click();
+ const detail=page.getByRole('dialog',{name:'Detalle del producto',exact:true});await expect(detail).toBeVisible();
+ const code=detail.locator('.inventory-detail-code');
+ await code.dblclick();expect.soft(await page.evaluate(()=>window.getSelection()?.toString()??''),'accidental barcode selection').toBe('');
+ await expect.soft(code).toHaveCSS('user-select','none');
+ const action=detail.getByRole('button',{name:'Asistente farmacológico',exact:true});
+ await expect.soft(action).toHaveAttribute('data-farmi-action','confirm');
+ await expect.soft(action).toHaveCSS('background-color','rgb(12, 81, 68)');
+ await expect.soft(action).toHaveCSS('color','rgb(255, 255, 255)');
+ await page.evaluate(()=>{window.__pharmaOpened='';window.open=(url)=>{window.__pharmaOpened=String(url);return null;};});
+ await action.focus();await page.keyboard.press('Enter');expect(await page.evaluate(()=>window.__pharmaOpened)).toContain('https://www.google.com/search?q=');
+ await detail.getByRole('button',{name:'Editar '+p.name,exact:true}).click();const modal=page.getByRole('dialog',{name:'Editar producto',exact:true});await expect(modal).toBeVisible();
+ const field=modal.getByLabel('Nombre del producto',{exact:true});await field.focus();await field.press('ControlOrMeta+A');
+ expect(await field.evaluate(e=>e.selectionEnd-e.selectionStart)).toBe(p.name.length);
+ await expect.soft(field).toHaveCSS('user-select','text');
+ const consultation=modal.getByRole('button',{name:'Consultar información',exact:true});
+ await expect.soft(consultation).toHaveAttribute('data-farmi-action','confirm');
+ await expect.soft(consultation).toHaveCSS('background-color','rgb(12, 81, 68)');
+ await modal.getByRole('button',{name:'Cerrar',exact:true}).click();
+ await page.locator('.topbar').getByRole('switch').click();
+ await page.setViewportSize({width:390,height:844});
+ await page.locator('.inventory-products-table tbody tr').first().locator('.product-cell').click();
+ await expect(detail).toBeVisible();await expect.soft(action).toHaveCSS('background-color','rgb(12, 81, 68)');
+ await expect.soft(detail.locator('.inventory-detail-code')).toHaveCSS('user-select','none');
  expect(backend.commits()).toBe(0);
 });

@@ -3114,10 +3114,8 @@ h4, h5, h6 {
 }
 
 
-/* Botón discreto del asistente farmacológico en el detalle del producto */
+/* Acciones del detalle del producto con la geometría compartida. */
 .inventory-detail-footer { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
-.inventory-detail-footer .inventory-detail-pharma-btn { padding:6px 9px; font-size:11px; gap:5px; }
-.inventory-detail-footer .inventory-detail-pharma-btn svg { width:14px; height:14px; }
 
 
 /* Mantiene los controles X alineados en la esquina superior derecha de cada ventana. */
