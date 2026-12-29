@@ -9283,3 +9283,37 @@ test('Accesos rápidos E1: verde sólido compacto en compras, documentos y finan
  await visualNavigate(page,'Facturación','Cotizaciones','Cotizaciones',true);await verify(2);
  expect(backend.commits()).toBe(0);
 });
+
+test('Inventory search results keep both pagers usable and retain the selected page when returning to the tab',async({page})=>{
+ const products=Array.from({length:83},(_,i)=>({...product,id:i+100,code:'PAGE-'+String(i+1).padStart(3,'0'),name:i<58?'Amoxicilina lote '+String(i+1).padStart(3,'0'):'Otro producto '+String(i+1).padStart(3,'0')}));
+ const backend=await setup(page,{fixture:{...empty,products}});backend.release();
+ await page.setViewportSize({width:1440,height:900});await openPos(page);
+ await visualNavigate(page,'Inventario',null,'Inventario',false);
+ const card=page.locator('.inventory-products-card:visible'), search=page.getByRole('textbox',{name:'Buscar en inventario',exact:true});
+ const top=card.getByRole('navigation',{name:'Paginación superior',exact:true}),bottom=card.getByRole('navigation',{name:'Paginación inferior',exact:true});
+ const rows=card.locator('tbody tr'), widths=()=>card.locator('thead th').evaluateAll(cells=>cells.map(c=>c.getBoundingClientRect().width));
+ await search.fill('amoxicilina');await expect(top).toContainText('Mostrando 1–25 de 58');await expect(rows.first()).toContainText('PAGE-001');
+ const initial=await widths();
+ await top.getByRole('button',{name:'Siguiente',exact:true}).click();await expect(bottom).toContainText('Mostrando 26–50 de 58');await expect(rows.first()).toContainText('PAGE-026');
+ await bottom.getByRole('button',{name:'Siguiente',exact:true}).click();await expect(top).toContainText('Mostrando 51–58 de 58');await expect(rows).toHaveCount(8);await expect(rows.first()).toContainText('PAGE-051');
+ expect((await widths()).every((w,i)=>Math.abs(w-initial[i])<=1)).toBe(true);
+ await page.getByRole('button',{name:'Control de vencimientos',exact:true}).click();
+ await page.getByRole('button',{name:'Ir a pestaña Productos',exact:true}).click();
+ await expect(search).toHaveValue('amoxicilina');await expect(top).toContainText('Mostrando 51–58 de 58');
+ await bottom.getByRole('button',{name:'Anterior',exact:true}).click();await expect(top).toContainText('Mostrando 26–50 de 58');
+ await search.fill('otro producto');await expect(top).toContainText('Mostrando 1–25 de 25');await expect(top.getByRole('button',{name:'Siguiente',exact:true})).toBeDisabled();
+ await search.fill('amoxicilina');await expect(top.getByRole('button',{name:'Siguiente',exact:true})).toBeEnabled();
+ await page.setViewportSize({width:390,height:844});await top.getByRole('button',{name:'Siguiente',exact:true}).click();await expect(bottom).toContainText('Mostrando 26–50 de 58');
+ await search.fill('SIN-RESULTADOS');await expect(top).toContainText('Mostrando 0–0 de 0');await expect(top.getByRole('button',{name:'Siguiente',exact:true})).toBeDisabled();
+ await search.press('Escape');await expect(search).toHaveValue('');await expect(top).toContainText('Mostrando 1–25 de 83');await expect(top.getByRole('button',{name:'Siguiente',exact:true})).toBeEnabled();
+ await page.setViewportSize({width:1440,height:900});
+ await page.getByRole('button',{name:'Ir a pestaña Control de vencimientos',exact:true}).click();
+ const expirySearch=page.getByRole('textbox',{name:'Buscar productos por vencimiento',exact:true});
+ const expTop=page.getByRole('navigation',{name:'Paginación superior',exact:true});
+ await expirySearch.fill('amoxicilina');await expect(expTop).toContainText('Mostrando 1–25 de 58');
+ await expTop.getByRole('button',{name:'Siguiente',exact:true}).click();await expect(expTop).toContainText('Mostrando 26–50 de 58');
+ await page.getByRole('button',{name:'Ir a pestaña Productos',exact:true}).click();
+ await page.getByRole('button',{name:'Ir a pestaña Control de vencimientos',exact:true}).click();
+ await expect(expirySearch).toHaveValue('amoxicilina');await expect(expTop).toContainText('Mostrando 26–50 de 58');
+ expect(backend.commits()).toBe(0);
+});
