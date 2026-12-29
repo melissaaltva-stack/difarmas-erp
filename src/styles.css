@@ -7451,7 +7451,7 @@ button.icon-btn:focus-visible svg,
 }
 
 
-/* Ventana compacta para registrar entradas y salidas desde Ventas / POS */
+/* Ventana compacta para registrar entradas y salidas desde POS Venta */
 .pos-cash-movement-modal{width:min(760px,calc(100vw - 32px));max-height:min(82vh,620px)}
 .pos-cash-movement-modal .pos-cash-closure-content .card{padding:13px}
 .pos-cash-movement-modal .card-title{margin-bottom:10px}

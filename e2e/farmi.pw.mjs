@@ -174,7 +174,7 @@ async function openPos(page){
  try{await expect(page.locator('.topbar')).toBeVisible({timeout:15000});}catch(error){console.log('Startup diagnostics:',JSON.stringify({url:page.url(),errors,body:(await page.locator('body').innerText()).slice(0,1200)}));throw error;}
  const mobileToggle=page.getByRole('button',{name:'Abrir menú',exact:true});
  if(await mobileToggle.isVisible()&&!(await page.locator('.app').evaluate(el=>el.classList.contains('mobile-menu-open'))))await mobileToggle.click();
- await page.locator('.sidebar').getByRole('button',{name:'Ventas / POS',exact:true}).click();
+ await page.locator('.sidebar').getByRole('button',{name:'POS Venta',exact:true}).click();
  await expect(page.getByRole('textbox',{name:'Buscar o escanear código de producto'})).toBeVisible();
 }
 async function checkout(page,{beforeConfirm=()=>{}}={}){
@@ -817,7 +817,7 @@ test.describe('operational POS synthetic acceptance',()=>{
    const number=saved.sales[0].invoiceNumber;
    await page.reload();
    await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
-   const pos=page.getByRole('button',{name:'Ventas / POS',exact:true});
+   const pos=page.getByRole('button',{name:'POS Venta',exact:true});
    await pos.click();
    await page.getByRole('button',{name:'Historial de documentos',exact:true}).click();
    const history=page.getByRole('dialog',{name:'Historial de documentos',exact:true});
@@ -844,7 +844,7 @@ test.describe('operational POS synthetic acceptance',()=>{
    expect(fixture).toEqual(saved);
    await page.reload();
    await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
-   await page.getByRole('button',{name:'Ventas / POS',exact:true}).click();
+   await page.getByRole('button',{name:'POS Venta',exact:true}).click();
    await expect(page.getByText('Agrega productos para iniciar la venta.',{exact:true})).toBeVisible();
    const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
    await search.fill('AUDIT-001');await search.press('Enter');
@@ -1235,7 +1235,7 @@ for(const deny of [false,true]){
    await expect(page.getByRole('heading',{name:'Recursos Humanos',exact:true})).toBeVisible();
    await expect(page.locator('.hr-page-head').getByRole('heading',{name:'Recursos Humanos',exact:true})).toHaveCount(0);
    await expect(page.getByText('Información interna',{exact:true})).toHaveCount(0);
-   await expect(page.getByRole('button',{name:'Ventas / POS',exact:true})).toHaveCount(0);
+   await expect(page.getByRole('button',{name:'POS Venta',exact:true})).toHaveCount(0);
    await expect(page.getByRole('button',{name:'Inventario',exact:true})).toHaveCount(0);
    await page.getByRole('button',{name:'Nuevo colaborador',exact:true}).click();
    await page.getByLabel('Nombre completo *',{exact:true}).fill('Colaborador de auditoría');
@@ -1261,7 +1261,7 @@ for(const deny of [false,true]){
 // Capture screenshots and actual computed layout; never access commercial accounts.
 const visualRoutes=[
  ['Dashboard',null,'Panel de control'],
- ['Ventas / POS',null,'Ventas / POS'],
+ ['POS Venta',null,'POS Venta'],
  ['Facturación','Facturación estándar','Facturación estándar'],
  ['Facturación','Pedidos','Pedidos guardados'],
  ['Facturación','Cotizaciones','Cotizaciones'],
@@ -1315,7 +1315,7 @@ async function visualNavigate(page, parent, child, expected, mobile){
  await expect(page.locator('.main')).toBeVisible();
  // The audit visits more modules than the configured capacity. Close an inactive
  // test workspace explicitly, never evict a real user's draft or bypass the limit.
- const target=parent==='Dashboard'?'dashboard':parent==='Inventario'?inventoryWorkspaceTestKeys[child]:parent==='Facturación'?({'Facturación estándar':'facturacion_estandar','Pedidos':'pedidos','Cotizaciones':'cotizaciones','Redes sociales':'redes_sociales'}[child]):parent==='Clientes'?'clientes':parent==='Compras'?(child==='Registros de proveedores'?'proveedores':'compras'):parent==='Finanzas'?(child==='Cuentas por cobrar'?'cuentas_cobrar':child==='Cuentas por pagar'?'cuentas_pagar':'finanzas'):parent==='Asistentes IA'?(child==='Farmi · Orientación médica'?'farmi_doctor':'asistente_ia'):({'Ventas / POS':'ventas','Inventario':'inventario','Contabilidad':'contabilidad','Reportes e impresión':'reportes','Recursos Humanos':'rrhh','Configuración':'configuracion','Notificaciones':'notificaciones','Inteligencia 360':'inteligencia_360','Auditoría de operaciones':'auditoria_operaciones','Farmi Móvil':'farmi_movil','Tienda en línea':'tienda_online'}[parent]);
+ const target=parent==='Dashboard'?'dashboard':parent==='Inventario'?inventoryWorkspaceTestKeys[child]:parent==='Facturación'?({'Facturación estándar':'facturacion_estandar','Pedidos':'pedidos','Cotizaciones':'cotizaciones','Redes sociales':'redes_sociales'}[child]):parent==='Clientes'?'clientes':parent==='Compras'?(child==='Registros de proveedores'?'proveedores':'compras'):parent==='Finanzas'?(child==='Cuentas por cobrar'?'cuentas_cobrar':child==='Cuentas por pagar'?'cuentas_pagar':'finanzas'):parent==='Asistentes IA'?(child==='Farmi · Orientación médica'?'farmi_doctor':'asistente_ia'):({'POS Venta':'ventas','Inventario':'inventario','Contabilidad':'contabilidad','Reportes e impresión':'reportes','Recursos Humanos':'rrhh','Configuración':'configuracion','Notificaciones':'notificaciones','Inteligencia 360':'inteligencia_360','Auditoría de operaciones':'auditoria_operaciones','Farmi Móvil':'farmi_movil','Tienda en línea':'tienda_online'}[parent]);
  await ensureSyntheticWorkspaceCapacity(page,target);
  await page.evaluate(()=>{
   window.__farmiLoadingTexts=[];
@@ -1638,7 +1638,7 @@ for(const mode of [{name:'desktop-dark',width:1440,height:900,dark:true},{name:'
   await visualNavigate(page,'Compras','Nueva compra','Nueva compra',mobile);
   await page.getByRole('button',{name:'Cambios y devoluciones',exact:true}).click();
   await inspectDialog(page,testInfo,mode,'devolucion-proveedor','.supplier-returns-modal','Cerrar panel');
-  await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',mobile);
+  await visualNavigate(page,'POS Venta',null,'POS Venta',mobile);
   await page.getByRole('button',{name:'Abrir devoluciones',exact:true}).click();
   await inspectDialog(page,testInfo,mode,'devolucion-venta','.returns-modal-shell','Cerrar devoluciones y anulaciones');
   await page.getByRole('button',{name:'Abrir devoluciones',exact:true}).click();
@@ -1888,7 +1888,7 @@ test('sales priorities appear in four selling modules and exclude unsafe invento
   await reminder.getByRole('button',{name:'Ver todos',exact:true}).click();
   await reminder.getByRole('button',{name:'Buscar '+priority.name,exact:true}).click();
   await expect(reminder).not.toBeVisible();
-  const search=page.getByRole('textbox',{name:title==='Ventas / POS'?'Buscar o escanear código de producto':'Buscar producto',exact:true});
+  const search=page.getByRole('textbox',{name:title==='POS Venta'?'Buscar o escanear código de producto':'Buscar producto',exact:true});
   await expect(search).toHaveValue(priority.code);
   await expect(page.locator('.sales-priority-mark:visible').filter({hasText:'Vence en 15 d'}).first()).toBeVisible();
   await expect(page.locator('.farmi-module-panel:not([data-workspace-inactive="true"]) .sales-document-line')).toHaveCount(0);
@@ -3725,7 +3725,7 @@ test('synthetic large history measures startup payload and bounded POS history',
  const snapshot=await snapshotPromise;
  const initialBytes=(await snapshot.body()).length;
  expect(backend.historyReads).toHaveLength(0);
- await page.getByRole('button',{name:'Ventas / POS',exact:true}).click();
+ await page.getByRole('button',{name:'POS Venta',exact:true}).click();
  await expect(page.getByRole('textbox',{name:'Buscar o escanear código de producto'})).toBeVisible();
  await page.getByRole('button',{name:/Historial de documentos/}).click();
  const dialog=page.getByRole('dialog',{name:'Historial de documentos'});
@@ -3873,7 +3873,7 @@ test.describe('selective opt-in synthetic browser',()=>{
    backend.releasePage();
    await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
    expect(backend.requests.map(r=>r.p_offset).sort((a,b)=>a-b)).toEqual([0,250]);
-   await page.getByRole('button',{name:'Ventas / POS',exact:true}).click();
+   await page.getByRole('button',{name:'POS Venta',exact:true}).click();
    await expect(page.getByRole('textbox',{name:'Buscar o escanear código de producto'})).toBeVisible();
    await checkout(page);
    await expect(page.getByRole('heading',{name:'Factura lista'})).toBeVisible();
@@ -3903,7 +3903,7 @@ test.describe('selective opt-in synthetic browser',()=>{
    backend.releasePage();
    await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
    expect(backend.requests.filter(r=>r.p_scope==='accountingEntries')).toHaveLength(0);
-   await page.getByRole('button',{name:'Ventas / POS',exact:true}).click();
+   await page.getByRole('button',{name:'POS Venta',exact:true}).click();
    await checkout(page);
    await expect(page.getByRole('heading',{name:'Factura lista'})).toBeVisible();
    expect(backend.commits()).toBe(1);
@@ -3942,7 +3942,7 @@ test.describe('selective opt-in synthetic browser',()=>{
    backend.releasePage();
    await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
    expect(backend.requests.filter(r=>r.p_scope==='purchaseCostHistory')).toHaveLength(0);
-   await page.getByRole('button',{name:'Ventas / POS',exact:true}).click();
+   await page.getByRole('button',{name:'POS Venta',exact:true}).click();
    await checkout(page);
    await expect(page.getByRole('heading',{name:'Factura lista'})).toBeVisible();
    expect(backend.commits()).toBe(1);
@@ -4551,7 +4551,7 @@ test('sidebar prioritizes daily operations in the requested order on desktop and
  await page.goto('/');
  await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  const labels=async()=>page.locator('.sidebar > .nav, .sidebar > .nav-group > .nav-parent').evaluateAll(nodes=>nodes.map(node=>node.classList.contains('nav-parent')?node.querySelector('span').textContent.trim():node.textContent.trim()));
- const expected=['Dashboard','Notificaciones','Ventas / POS','Facturación','Inventario','Clientes','Compras'];
+ const expected=['Dashboard','Notificaciones','POS Venta','Facturación','Inventario','Clientes','Compras'];
  const desktop=await labels();
  expect(desktop.slice(0,7)).toEqual(expected);
  expect(desktop.slice(7,11)).toEqual(['Inteligencia 360','Auditoría de operaciones','Farmi Móvil','Tienda en línea']);
@@ -4586,7 +4586,7 @@ test('POS omits AI assistants while standard billing and general assistant remai
  await expect(assistant.locator('.pharmacy-ai-card')).toBeVisible();
  await assistant.getByRole('button',{name:'Cerrar asistente IA'}).click();
  await expect(assistant).toHaveCount(0);
- await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);
+ await visualNavigate(page,'POS Venta',null,'POS Venta',false);
  await expect(page.locator('.pharmacy-ai-card,.farmi-floating-assistant')).toHaveCount(0);
  expect(backend.commits()).toBe(0);
 });
@@ -5187,7 +5187,7 @@ test('physical product locations persist and appear in inventory and POS without
  expect(backend.patches[1].products.every(p=>p.physicalLocations.some(l=>l.container==='Vitrina 02'))).toBe(true);
  await page.getByLabel('Contenedor de inventario').selectOption('Vitrina 02');
  await expect(page.locator('.inventory-products-table tbody tr')).toHaveCount(2);
- await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);
+ await visualNavigate(page,'POS Venta',null,'POS Venta',false);
  const input=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
  await input.fill('AUDIT-001');
  await expect(page.locator('.pos-result-copy').getByText(/Ubicación: Estante 03/)).toBeVisible();
@@ -5443,7 +5443,7 @@ test('mobile dialog contract fits portrait, narrow and landscape screens and pre
  await editor.getByRole('button',{name:'Cancelar',exact:true}).click();
  await expect(editor).toHaveCount(0);
  await page.setViewportSize({width:390,height:844});
- await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);
+ await visualNavigate(page,'POS Venta',null,'POS Venta',false);
  await page.getByRole('button',{name:/Historial de documentos/}).click();
  const history=page.getByRole('dialog',{name:'Historial de documentos'});
  await checkBounds(history,390,844);
@@ -5534,7 +5534,7 @@ test('Farmi appearance optional descriptions across pages and windows',async({pa
  await visualNavigate(page,'Compras','Lista de compras','Lista de compras',false);
  const purchaseDescription=page.getByText('Busca y filtra los registros sin cargar todo el historial en pantalla.',{exact:true});
  await expect(purchaseDescription).toBeVisible();
- await page.getByRole('button',{name:'Ir a pestaña Ventas / POS',exact:true}).click();
+ await page.getByRole('button',{name:'Ir a pestaña POS Venta',exact:true}).click();
  await register(true);
  // The appearance choice is restored after loading the app again.
  await page.reload();await expect(app).toHaveAttribute('data-show-descriptions','true');
@@ -5545,7 +5545,7 @@ test('Farmi appearance optional descriptions across pages and windows',async({pa
  await expect(companyDescription).toBeHidden();await expect(fiscal).toBeVisible();
  await visualNavigate(page,'Compras','Lista de compras','Lista de compras',false);
  await expect(purchaseDescription).toHaveCount(1);await expect(purchaseDescription).toBeHidden();
- await page.locator('.sidebar').getByRole('button',{name:'Ventas / POS',exact:true}).click();
+ await page.locator('.sidebar').getByRole('button',{name:'POS Venta',exact:true}).click();
  await register(false);
  expect(backend.commits()).toBe(0);
 });
@@ -5685,7 +5685,7 @@ test('inventory deactivation retains the colored row in the main table and exclu
  await page.getByPlaceholder('Buscar por código, producto, categoría...').fill(product.code);
  await expect(row).toBeVisible();await expect(row.locator('td').nth(5).locator('.stock')).toHaveText(String(product.stock));
  await expect(page.locator('.inventory-products-table').getByText('Producto eliminado',{exact:true})).toHaveCount(0);
- await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);
+ await visualNavigate(page,'POS Venta',null,'POS Venta',false);
  await page.getByRole('textbox',{name:'Buscar o escanear código de producto'}).fill(product.code);
  await expect(page.locator('.pos-result-copy').getByText(product.name,{exact:false})).toHaveCount(0);
  await visualNavigate(page,'Inventario',null,'Inventario',false);
@@ -5876,7 +5876,7 @@ test('POS and standard invoice share the unified history and reprint an existing
  const sales=[{...base,id:1,type:'minorista',invoiceNumber:'POS-UNIFICADO-01'},{...base,id:2,type:'factura_estandar',invoiceNumber:'EST-UNIFICADO-02'}];
  const backend=await setup(page,{fixture:{...empty,orders,sales}});backend.release();
  await openPos(page);
- for(const [parent,child,title] of [['Ventas / POS',null,'Ventas / POS'],['Facturación','Facturación estándar','Facturación estándar']]){
+ for(const [parent,child,title] of [['POS Venta',null,'POS Venta'],['Facturación','Facturación estándar','Facturación estándar']]){
   if(child)await visualNavigate(page,parent,child,title,false);
   await page.getByRole('button',{name:/Historial de documentos/}).click();
   const dialog=page.getByRole('dialog',{name:'Historial de documentos',exact:true});
@@ -5986,6 +5986,26 @@ test('Farmi UX navigation searches authorized modules and preserves workspace na
  await page.keyboard.press('Escape');await expect(dialog).not.toBeVisible();await expect(trigger).toBeFocused();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
  expect(backend.commits()).toBe(0);
+});
+
+test('POS Venta label is consistent in sidebar, workspace, search and module settings',async({page})=>{
+ const backend=await setup(page,{fixture:structuredClone(empty)});backend.release();await page.goto('/');
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible({timeout:20000});
+ const side=page.locator('.sidebar');await expect(side.getByRole('button',{name:'POS Venta',exact:true})).toBeVisible();
+ await expect(side.getByRole('button',{name:'Ventas / POS',exact:true})).toHaveCount(0);
+ await page.getByRole('region',{name:'Accesos rápidos del Dashboard'}).getByRole('button',{name:'Abrir POS Venta',exact:true}).click();
+ await expect(page.locator('.topbar h1')).toHaveText('POS Venta');
+ await expect(page.getByRole('textbox',{name:'Buscar o escanear código de producto'})).toBeVisible();
+ await page.getByRole('button',{name:'Buscar en Farmi',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Buscar en Farmi',exact:true});
+ const search=dialog.getByRole('combobox',{name:'Buscar módulo o registro'});
+ await search.fill('Ventas / POS');await expect(dialog.getByRole('option',{name:/POS Venta/})).toBeVisible();await search.press('Enter');
+ await expect(page.locator('.topbar h1')).toHaveText('POS Venta');
+ await visualNavigate(page,'Configuración',null,'Configuración',false);
+ await page.getByRole('navigation',{name:'Secciones de configuración'}).getByRole('button',{name:'Módulos',exact:true}).click();
+ await expect(page.getByRole('navigation',{name:'Módulos configurables'}).getByRole('button',{name:'Configurar POS Venta',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Ir a pestaña POS Venta',exact:true}).click();
+ await expect(page.locator('.topbar h1')).toHaveText('POS Venta');expect(backend.commits()).toBe(0);
 });
 
 test('Farmi UX navigation only indexes authorized HR modules',async({page})=>{
@@ -6768,7 +6788,7 @@ test('executive D2 solid action tones preserve semantics, states and navigation'
   await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
  }
  await page.setViewportSize({width:1440,height:900});
- await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);
+ await visualNavigate(page,'POS Venta',null,'POS Venta',false);
  await verify(page.getByRole('button',{name:'Abrir devoluciones',exact:true}),'confirm');
  await expect(page.getByRole('button',{name:'Cobrar',exact:true})).toHaveAttribute('data-farmi-action','confirm');
  expect(backend.commits()).toBe(0);
@@ -6939,7 +6959,7 @@ test('Farmi design responsive shared controls - navigation, POS and customer geo
  backend.release();
  await page.goto('/');
  await expect(page.locator('.topbar')).toBeVisible();
- await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);
+ await visualNavigate(page,'POS Venta',null,'POS Venta',false);
  for(const width of [320,360,600,768,900]){
   await page.setViewportSize({width,height:800});
   const toggle=page.locator('.mobile-menu-toggle');
@@ -7471,7 +7491,7 @@ test('professional design audit - labeled order expense forms and readable opera
  await visualNavigate(page,'Finanzas','Gastos','Gastos',false);
  await expect.soft(page.getByPlaceholder('Descripción del gasto')).toHaveAccessibleName('Descripción del gasto',{timeout:1000});
  await expect.soft(page.getByPlaceholder('Monto',{exact:true})).toHaveAccessibleName('Monto del gasto',{timeout:1000});
- for(const [parent,child,title] of [['Dashboard',null,'Panel de control'],['Ventas / POS',null,'Ventas / POS'],['Facturación','Facturación estándar','Facturación estándar'],['Inventario',null,'Inventario'],['Compras','Nueva compra','Nueva compra'],['Finanzas','Cierre de caja diario','Cierre de caja diario']]){
+ for(const [parent,child,title] of [['Dashboard',null,'Panel de control'],['POS Venta',null,'POS Venta'],['Facturación','Facturación estándar','Facturación estándar'],['Inventario',null,'Inventario'],['Compras','Nueva compra','Nueva compra'],['Finanzas','Cierre de caja diario','Cierre de caja diario']]){
   await visualNavigate(page,parent,child,title,false);
   const result=await auditDesignAccessibility(page,title);
   const captions=result.lowContrast.filter(x=>/cart-empty|goal-setting-help|document-notes-count|invoice-fiscal-note|invoice-summary-row|purchase-detail-empty|purchase-detail-counts|purchase-invoice-summary|count|cash-closing-date|cash-closing-footnote|cash-closing-line|farmi-column-heading|cash-count-card/.test(x.component+' '+x.parent));
@@ -7484,7 +7504,7 @@ test('professional design audit - labeled order expense forms and readable opera
   }
  }
  await page.locator('.topbar').getByRole('switch',{name:'Activar modo nocturno'}).click();
- for(const [parent,child,title] of [['Dashboard',null,'Panel de control'],['Ventas / POS',null,'Ventas / POS'],['Facturación','Facturación estándar','Facturación estándar'],['Compras','Nueva compra','Nueva compra'],['Finanzas','Cierre de caja diario','Cierre de caja diario']]){
+ for(const [parent,child,title] of [['Dashboard',null,'Panel de control'],['POS Venta',null,'POS Venta'],['Facturación','Facturación estándar','Facturación estándar'],['Compras','Nueva compra','Nueva compra'],['Finanzas','Cierre de caja diario','Cierre de caja diario']]){
   await visualNavigate(page,parent,child,title,false);
   const result=await auditDesignAccessibility(page,title);
   const critical=result.lowContrast.filter(x=>/goal-setting-label|field-label|grand|summary-line|purchase-detail|purchase-invoice-summary|cash-closing-subtotal|cash-closing-line/.test(x.component+' '+x.parent));
@@ -7963,7 +7983,7 @@ test('POS Enter advances from an empty product search to payment without confirm
  await visualNavigate(page,'Configuración',null,'Configuración',false);
  await page.getByRole('navigation',{name:'Secciones de configuración',exact:true}).getByRole('button',{name:'Apariencia',exact:true}).click();
  await page.getByRole('checkbox',{name:'Habilitar atajos de teclado',exact:true}).uncheck();
- await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);
+ await visualNavigate(page,'POS Venta',null,'POS Venta',false);
  await search.fill('');await search.press('Enter');await expect(checkoutDialog).not.toBeVisible();
  await search.fill('AUDIT-001');await search.press('Enter');await expect(search).toHaveValue('');await expect(checkoutDialog).not.toBeVisible();expect(backend.commits()).toBe(0);
 });
@@ -8225,7 +8245,7 @@ test('Farmi medium and semibold typography improves readability without changing
  await page.getByRole('navigation',{name:'Secciones de configuración'}).getByRole('button',{name:'Apariencia',exact:true}).click();
  await page.getByRole('combobox',{name:'Tema',exact:true}).selectOption('minimal');
  await expect(app).toHaveAttribute('data-farmi-palette','minimal');
- await page.getByRole('button',{name:'Ventas / POS',exact:true}).click();
+ await page.getByRole('button',{name:'POS Venta',exact:true}).click();
  expect(await weight(search)).toBeGreaterThanOrEqual(600);
  await page.setViewportSize({width:390,height:844});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(394);
@@ -8381,7 +8401,7 @@ test('all four document history windows can switch among authorized document typ
  const quote={id:1004,number:'SELECT-COT-1004',client:'Cliente prueba',date:day,valid:'2099-12-31',discount:0,notes:'',lines:[{id:product.id,code:product.code,name:product.name,qty:1,price:20}]};
  const records=[pos.invoiceNumber,standard.invoiceNumber,order.number,quote.number];
  const backend=await setup(page,{fixture:{...empty,sales:[pos,standard],orders:[order],quotes:[quote]}});backend.release();await page.setViewportSize({width:1440,height:900});await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
- for(const [parent,child,heading,initial] of [['Ventas / POS',null,'Ventas / POS','all'],['Facturación','Facturación estándar','Facturación estándar','all'],['Facturación','Pedidos','Pedidos guardados','order'],['Facturación','Cotizaciones','Cotizaciones','quote']]){
+ for(const [parent,child,heading,initial] of [['POS Venta',null,'POS Venta','all'],['Facturación','Facturación estándar','Facturación estándar','all'],['Facturación','Pedidos','Pedidos guardados','order'],['Facturación','Cotizaciones','Cotizaciones','quote']]){
   await visualNavigate(page,parent,child,heading,false);await page.getByRole('button',{name:/Historial de documentos/}).click();
   const dialog=page.getByRole('dialog',{name:'Historial de documentos',exact:true});const selector=dialog.getByLabel('Tipo de documento');await expect(selector).toBeEnabled();await expect(selector).toHaveValue(initial);
   await dialog.getByRole('button',{name:'Todo el historial',exact:true}).click();
@@ -8426,7 +8446,7 @@ test('Farmi modules share exactly one hover color, without movement, in every pa
  const hoverStyle=await verifyPalette('petroleum');
  if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('modulos-reposo-claro.png'),animations:'disabled'});
  await navigation.getByRole('button',{name:'Compras',exact:true}).hover();if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('modulos-hover-compras.png'),animations:'disabled'});
- await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);await expect(page.locator('.topbar')).toHaveAttribute('data-module-tone','pos');await expect(page.locator('.farmi-workspace-tab.is-active')).toHaveAttribute('data-module-tone','pos');
+ await visualNavigate(page,'POS Venta',null,'POS Venta',false);await expect(page.locator('.topbar')).toHaveAttribute('data-module-tone','pos');await expect(page.locator('.farmi-workspace-tab.is-active')).toHaveAttribute('data-module-tone','pos');
  const posBg=await page.locator('.topbar').evaluate(el=>getComputedStyle(el).backgroundColor);
  await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);await expect(page.locator('.topbar')).toHaveAttribute('data-module-tone','documents');await expect(page.locator('.farmi-workspace-tab.is-active')).toHaveAttribute('data-module-tone','documents');
  expect(await page.locator('.topbar').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe(posBg);
@@ -8696,7 +8716,7 @@ test('Configuración por módulo: preferencias independientes, catálogos y form
  await visualNavigate(page,'Inventario',null,'Inventario',false);
  await expect(app).toHaveAttribute('data-table-density','comfortable');await expect(app).toHaveAttribute('data-show-descriptions','true');
  await expect(page.locator('.inventory-products-table tbody tr')).toHaveCount(50);
- await visualNavigate(page,'Ventas / POS',null,'Ventas / POS',false);
+ await visualNavigate(page,'POS Venta',null,'POS Venta',false);
  await expect(app).toHaveAttribute('data-table-density','standard');await expect(app).toHaveAttribute('data-show-descriptions','false');
  await visualNavigate(page,'Configuración',null,'Configuración',false);
  await hub.getByRole('searchbox',{name:'Buscar módulo de configuración'}).fill('cotizaciones');
@@ -8721,7 +8741,7 @@ test('Configuración por módulo respeta permisos y limita catálogos a administ
  const backend=await setup(page,{moduleSettingsLimited:true});backend.release();await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  await visualNavigate(page,'Configuración',null,'Configuración',false);
  const hub=page.locator('.farmi-module-settings'),nav=hub.getByRole('navigation',{name:'Módulos configurables'});
- await expect(nav.getByRole('button',{name:'Configurar Ventas / POS',exact:true})).toHaveCount(0);
+ await expect(nav.getByRole('button',{name:'Configurar POS Venta',exact:true})).toHaveCount(0);
  await expect(nav.getByRole('button',{name:'Configurar Compras',exact:true})).toHaveCount(0);
  await nav.getByRole('button',{name:'Configurar Inventario',exact:true}).click();
  await expect(hub.getByRole('button',{name:'Agregar categorías',exact:true})).toBeDisabled();
@@ -8790,9 +8810,9 @@ for(const mode of [{width:1440,height:900},{width:390,height:844}]){
   for(const route of [...visualRoutes,...visualSubpages]){
    await visualNavigate(page,...route,mode.width<761);
    await scan(route[2]);
-   if(process.env.FARMI_VISUAL_EVIDENCE==='true'&&['Ventas / POS','Nueva compra'].includes(route[2])){
-    const checkout=page.locator(route[2]==='Ventas / POS'?'.pos-checkout-compact':'#purchase-reception');
-    await checkout.screenshot({path:test.info().outputPath('acciones-'+(route[2]==='Ventas / POS'?'pos':'compra')+'-'+mode.width+'.png'),animations:'disabled'});
+   if(process.env.FARMI_VISUAL_EVIDENCE==='true'&&['POS Venta','Nueva compra'].includes(route[2])){
+    const checkout=page.locator(route[2]==='POS Venta'?'.pos-checkout-compact':'#purchase-reception');
+    await checkout.screenshot({path:test.info().outputPath('acciones-'+(route[2]==='POS Venta'?'pos':'compra')+'-'+mode.width+'.png'),animations:'disabled'});
    }
   }
   await visualNavigate(page,'Inventario',null,'Inventario',mode.width<761);
@@ -8804,9 +8824,9 @@ for(const mode of [{width:1440,height:900},{width:390,height:844}]){
    [['Clientes','Registros de clientes','Clientes'],'Nuevo cliente','.customer-form-modal','Cancelar'],
    [['Compras','Registros de proveedores','Proveedores'],'Nuevo proveedor','[aria-labelledby=supplier-modal-title]','Cerrar'],
    [['Compras','Nueva compra','Nueva compra'],'Cambios y devoluciones','.supplier-returns-modal','Cerrar panel'],
-   [['Ventas / POS',null,'Ventas / POS'],'Abrir devoluciones','.returns-modal-shell','Cerrar devoluciones y anulaciones'],
-   [['Ventas / POS',null,'Ventas / POS'],'Abrir cierre diario de caja','.pos-cash-closure-modal','Cerrar cierre diario'],
-   [['Ventas / POS',null,'Ventas / POS'],'Abrir movimiento de caja','.pos-cash-movement-modal','Cerrar movimiento de caja'],
+   [['POS Venta',null,'POS Venta'],'Abrir devoluciones','.returns-modal-shell','Cerrar devoluciones y anulaciones'],
+   [['POS Venta',null,'POS Venta'],'Abrir cierre diario de caja','.pos-cash-closure-modal','Cerrar cierre diario'],
+   [['POS Venta',null,'POS Venta'],'Abrir movimiento de caja','.pos-cash-movement-modal','Cerrar movimiento de caja'],
    [['Facturación','Facturación estándar','Facturación estándar'],'Historial de documentos','.invoice-history-modal','Cerrar historial'],
    [['Recursos Humanos',null,'Recursos Humanos'],'Nuevo colaborador','.hr-employee-modal','Cerrar'],
   ]){
@@ -8975,7 +8995,7 @@ test('Inventory sections open independent workspaces and preserve filters, capac
   await expect(actions.getByRole('button',{name:/^Imprimir etiquetas/})).toHaveCount(label==='Productos'?1:0);
  }
  await ensureSyntheticWorkspaceCapacity(page,'ventas');
- await page.locator('.sidebar').getByRole('button',{name:'Ventas / POS',exact:true}).click();
+ await page.locator('.sidebar').getByRole('button',{name:'POS Venta',exact:true}).click();
  await tab('Ubicaciones').click();
  await expect(page.locator('.topbar h1')).toHaveText('Ubicaciones');
  await parent.click();await expect(parent).toHaveAttribute('aria-expanded','false');

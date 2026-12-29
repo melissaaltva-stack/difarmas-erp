@@ -15,7 +15,7 @@ const format=(label:string,key:PrintDesignKey)=>link(label,'Diseño editable y g
 export const moduleSettings:readonly ModuleSetting[]=[
  {id:'dashboard',label:'Dashboard',description:'Metas, indicadores y presentación de tu panel.',group:'Operaciones',links:[link('Días laborales y metas','Cálculos del tablero y objetivos operativos.','preferences'),link('Bloques del Dashboard','Selecciona las tarjetas y el período de gráfica.','appearance')]},
  {id:'notificaciones',label:'Notificaciones',description:'Avisos informativos y advertencias del sistema.',group:'Operaciones',links:[alerts]},
- {id:'ventas',label:'Ventas / POS',description:'Punto de venta, comprobantes, cobros e impresión.',group:'Operaciones',links:[format('Ticket POS (80 mm)','pos-ticket'),format('Factura POS carta','pos-letter'),payments,printing,fiscal]},
+ {id:'ventas',label:'POS Venta',description:'Punto de venta, comprobantes, cobros e impresión.',group:'Operaciones',links:[format('Ticket POS (80 mm)','pos-ticket'),format('Factura POS carta','pos-letter'),payments,printing,fiscal]},
  {id:'facturacion_estandar',label:'Facturación estándar',description:'Formatos de factura, numeración y datos fiscales.',group:'Operaciones',links:[format('Formato factura estándar','standard'),format('Plantilla base de factura','factura'),fiscal,printing,payments]},
  {id:'pedidos',label:'Pedidos',description:'Formatos de pedidos y documentos de entrega.',group:'Operaciones',links:[format('Formato habitual de pedidos','order'),format('Ticket de pedidos','order-ticket'),format('Orden de entrega','orden_entrega')]},
  {id:'cotizaciones',label:'Cotizaciones',description:'Diseño de propuestas comerciales.',group:'Operaciones',links:[format('Formato de cotización','quote')]},

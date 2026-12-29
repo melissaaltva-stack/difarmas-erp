@@ -1,7 +1,7 @@
 /** Navigation commands are non-commercial; dialog Enter uses explicit opt-ins below. */
 export const moduleShortcuts=[
  ['Digit1','1','dashboard','Dashboard'],
- ['Digit2','2','ventas','Ventas / POS'],
+ ['Digit2','2','ventas','POS Venta'],
  ['Digit3','3','facturacion_estandar','Facturación estándar'],
  ['Digit4','4','inventario','Inventario'],
  ['Digit5','5','clientes','Clientes'],
