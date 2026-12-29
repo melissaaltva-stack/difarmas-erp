@@ -71,3 +71,7 @@
  #root .app.app .issued-document-actions:has(>button:nth-of-type(3))>button:nth-of-type(3),
  #root .app.app .issued-document-actions:has(>button:only-of-type)>button{grid-column:1/-1}
 }
+
+@media screen{
+ #root .app.app .issued-document-tax{display:grid;gap:4px;padding-block:6px;border-block:1px dashed var(--farmi-ui-line)}
+}

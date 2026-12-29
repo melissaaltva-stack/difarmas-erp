@@ -307,3 +307,25 @@ it('uses the recorded laboratory on new quotes and the linked catalog laboratory
  expect(html).toContain('Laboratorio: Laboratorio del catálogo');
  expect(html).not.toContain('Otro laboratorio');
 });
+
+it('prints each stored fiscal rate in ticket, letter and customized invoice layouts without modifying the saved template',()=>{
+ const line=(id:number,revenue:number,taxPercent:number,taxAmount:number)=>({productId:id,productName:'Prueba '+id,category:'',laboratory:'',qty:1,unitCost:0,unitPrice:revenue,revenue,cost:0,profit:revenue,taxPercent,taxAmount,lineTotal:revenue+taxAmount});
+ const sale:SaleRecord={id:7,date:'2026-12-29',invoiceNumber:'F-ISV-MIXTO',type:'factura_estandar',total:202.5,cost:0,profit:180,payment:'Efectivo',discountTotal:0,taxTotal:22.5,items:[line(1,40,0,0),line(2,90,15,13.5),line(3,50,18,9)]};
+ for(const key of ['standard','pos-ticket','pos-letter','factura'] as const){
+  const base=layoutFor(settings,key);
+  for(const style of ['receipt','table'] as const){
+   const layout={...base,ticketStyle:style,fields:base.fields.filter(f=>f.binding!=='tax')};
+   const before=JSON.stringify(layout);
+   const html=renderLayoutHtml(layout,key.startsWith('pos')?posReceiptData(sale,settings):standardData(sale,settings));
+   for(const [label,value] of [['Exento','40.00'],['Gravado 15%','90.00'],['ISV 15%','13.50'],['Gravado 18%','50.00'],['ISV 18%','9.00'],['Importe exonerado','0.00']]){
+    expect(html).toContain(label);expect(html).toMatch(new RegExp(label+'[^<]*</span><strong>[^<]*'+value.replace('.','\\.')+'<'));
+   }
+   expect(html.indexOf('Importe exonerado')).toBeLessThan(html.indexOf('data-layout-id="total"'));
+   expect(JSON.stringify(layout)).toBe(before);
+  }
+ }
+ const historical=renderLayoutHtml(layoutFor(settings,'pos-ticket'),posReceiptData({...sale,items:[]},settings));
+ expect(historical).toContain('Desglose no disponible');
+ expect(historical).not.toContain('L 90.00');
+ expect(renderLayoutHtml(layoutFor(settings,'quote'),exampleData(settings,'quote'))).not.toContain('Importe exonerado');
+});

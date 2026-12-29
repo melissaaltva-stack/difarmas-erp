@@ -1,4 +1,5 @@
 import {printProductDescription} from './printProductDescription.js';
+import {invoiceTaxBreakdown,invoiceTaxRows,invoiceTaxNote} from './invoiceTaxBreakdown.js';
 import {PDFDocument,StandardFonts,rgb} from 'pdf-lib';
 import type {SaleRecord,ErpSettings} from '../domain/types.js';
 
@@ -61,12 +62,19 @@ export async function invoicePdf(sale:SaleRecord,settings:Pick<ErpSettings,'busi
   for(const part of lines){space(15);draw(part,46,252);y-=15;}
   y-=6;
  }
- space(105);y-=14;
- const discount=sale.discountTotal??0,tax=sale.taxTotal??0;
- for(const [label,n] of [['Subtotal',sale.total+discount-tax],['Descuento',discount],['ISV',tax],['Total (HNL)',sale.total]] as const){
-  const total=label==='Total (HNL)';
-  draw(label,320,130,total?13:10,true);draw(money(n),440,126,total?13:10,total,true);y-=21;
- }
+ const taxes=invoiceTaxBreakdown(sale),taxRows=invoiceTaxRows(taxes);
+ const discount=sale.discountTotal,tax=sale.taxTotal;
+ const summaryRows:Array<[string,number|undefined]>=[['Subtotal',typeof discount==='number'&&typeof tax==='number'?sale.total+discount-tax:undefined],['Descuento',discount],['ISV total',tax]];
+ const summaryHeight=14+summaryRows.length*17+taxRows.length*17+32+21;
+ space(summaryHeight);y-=14;
+ const summaryAmount=(label:string,n:number|undefined,total=false)=>{
+  draw(label,280,170,total?13:10,true);
+  draw(typeof n==='number'&&Number.isFinite(n)?money(n):'—',450,116,total?13:10,total,true);y-=total?21:17;
+ };
+ for(const [label,n] of summaryRows)summaryAmount(label,n);
+ for(const row of taxRows)summaryAmount(row.label,row.amount);
+ draw(invoiceTaxNote(taxes),240,326,8);y-=19;
+ summaryAmount('Total (HNL)',sale.total,true);
  const pages=pdf.getPages();
  pages.forEach((p,i)=>{
   page=p;y=36;

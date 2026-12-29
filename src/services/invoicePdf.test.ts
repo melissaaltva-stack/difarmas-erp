@@ -21,5 +21,7 @@ describe('Customer invoice PDF',()=>{
   expect(readable).toContain('Laboratorio: Finlay');
   expect(readable.filter(text=>text.includes('Laboratorio:'))).toHaveLength(1);
   expect(readable.join(' ')).not.toContain('Costo');
+  for(const label of ['Exento','Gravado 15%','ISV 15%','Gravado 18%','ISV 18%','Importe exonerado'])expect(readable).toContain(label);
+  expect(readable).toContain('Desglose no disponible en el registro original.');
  });
 });

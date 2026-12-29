@@ -502,6 +502,11 @@ test.describe('operational POS synthetic acceptance',()=>{
    await expect(printed.locator('.receipt')).toContainText('ISV');
    await expect(printed.locator('.receipt')).toContainText(money(9));
    await expect(printed.locator('.receipt')).toContainText(money(85));
+   const breakdown=printed.locator('.fl-invoice-tax-pair');
+   for(const [label,value] of [['Exento',20],['Gravado 15%',36],['ISV 15%',5.4],['Gravado 18%',20],['ISV 18%',3.6],['Importe exonerado',0]]){
+    const row=breakdown.filter({has:printed.getByText(label,{exact:true})});
+    await expect(row.locator('strong')).toHaveText(money(value));
+   }
    expect(backend.commits()).toBe(1);
   }finally{backend.release();}
  });
@@ -554,6 +559,11 @@ test.describe('operational POS synthetic acceptance',()=>{
    const printed=page.locator('iframe[data-print-called="yes"]').last().contentFrame();
    await expect(printed.locator('.receipt')).toContainText(sale.invoiceNumber);
    await expect(printed.locator('.receipt')).toContainText(money(41.4));
+   const breakdown=printed.locator('.fl-invoice-tax-pair');
+   for(const [label,value] of [['Exento',0],['Gravado 15%',36],['ISV 15%',5.4],['Gravado 18%',0],['ISV 18%',0],['Importe exonerado',0]]){
+    const row=breakdown.filter({has:printed.getByText(label,{exact:true})});
+    await expect(row.locator('strong')).toHaveText(money(value));
+   }
    await expect(printed.locator('.receipt')).toContainText('No constituye una factura fiscal');
   }finally{backend.release();}
  });
@@ -8258,6 +8268,9 @@ test('physical 80mm ticket matches the stacked receipt preview for POS and stand
    await expect(receipt.locator('[data-layout-id="payment"]')).toContainText('Efectivo');
    await expect(receipt.locator('[data-layout-id="payment"]')).toContainText('60.40');
    await expect(receipt.locator('.fl-disclaimer')).toContainText('SAR');
+   await expect(receipt.locator('.fl-invoice-tax')).toContainText('Importe exonerado');
+   await expect(receipt.locator('.fl-invoice-tax-pair').filter({hasText:'Gravado 15%'})).toContainText('96.00');
+   await expect(receipt.locator('.fl-invoice-tax-pair').filter({hasText:'ISV 15%'})).toContainText('14.40');
   }
   const geometry=await receipt.evaluate(el=>({width:el.getBoundingClientRect().width,scroll:el.scrollWidth,client:el.clientWidth,height:el.getBoundingClientRect().height}));
   expect(geometry.width).toBeLessThan(80*96/25.4+1);

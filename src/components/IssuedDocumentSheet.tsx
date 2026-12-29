@@ -2,6 +2,7 @@ import type {ReactNode} from 'react';
 import type {ErpSettings} from '../domain/types';
 import type {DocumentHistoryRow} from '../services/documentHistory';
 import {orderAmounts,savedSaleReceiptAmounts} from '../services/printLayout';
+import {invoiceTaxBreakdown,invoiceTaxRows,invoiceTaxNote} from '../services/invoiceTaxBreakdown';
 
 const money=(n:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL'}).format(n);
 const known=(value:unknown):value is number=>typeof value==='number'&&Number.isFinite(value);
@@ -18,6 +19,7 @@ export function IssuedDocumentSheet({row,settings,associatedInvoice}:{row:Docume
  (order?.items??[]).map(i=>({name:i.name,qty:i.qty,unit:i.saleUnit||i.baseUnitName||i.presentation||'Unidad',price:i.price,discount:i.effectiveDiscountPercent,tax:i.taxEnabled?Number(i.taxRate??15):undefined,amount:i.price*i.qty}));
  const orderTotals=order?orderAmounts(order.items):undefined;
  const breakdown=invoice?savedSaleReceiptAmounts(invoice):orderTotals&&known(order?.total)&&cents(orderTotals.total)===cents(order.total)?{subtotal:orderTotals.subtotal,tax:orderTotals.taxTotal,discount:undefined}:null;
+ const invoiceTaxes=invoice?invoiceTaxBreakdown(invoice):null;
  const notes=invoice?.notes??(details?.includeNotes?details.notes:undefined);
  const showBreakdown=breakdown&&(breakdown.subtotal!==undefined||breakdown.tax!==undefined||breakdown.discount!==undefined);
  const savedPayments=invoice?.payments?.filter(p=>known(p.amount))??[];
@@ -46,6 +48,7 @@ export function IssuedDocumentSheet({row,settings,associatedInvoice}:{row:Docume
    {known(breakdown?.subtotal)&&amount('Subtotal',breakdown.subtotal,'subtotal')}
    {known(breakdown?.discount)&&amount('Descuento',breakdown.discount,'discount')}
    {known(breakdown?.tax)&&amount('ISV',breakdown.tax,'tax')}
+   {invoice&&<div className="issued-document-tax" aria-label="Desglose de ISV">{invoiceTaxRows(invoiceTaxes).map(({key,label,amount:value})=>pair(label,known(value)?money(value):'—',key))}<small className="issued-document-note">{invoiceTaxNote(invoiceTaxes)}</small></div>}
    {amount(order?'Total del pedido':'Total original',row.total,'total')}
    {!showBreakdown&&<small className="issued-document-note">Desglose de impuestos y descuentos no disponible en el registro.</small>}
    {savedPayments.length?savedPayments.map((p,i)=>pair(p.method,money(p.amount),p.method+i)):row.payment&&row.payment!=='—'?pair('Forma de pago',row.payment):null}
