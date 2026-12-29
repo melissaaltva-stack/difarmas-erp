@@ -211,7 +211,7 @@ export function HrModule({canWrite:authorized,demoMode=false}:Pick<Props,'canWri
     <div className="hr-tabs farmi-section-navigation" role="tablist" aria-label="Secciones de Recursos Humanos">
       <button type="button" role="tab" aria-selected={tab==='personal'} className={tab==='personal'?'active':''} onClick={()=>setTab('personal')}><Users size={16}/> Personal</button>
       <button type="button" role="tab" aria-selected={tab==='attendance'} className={tab==='attendance'?'active':''} onClick={()=>setTab('attendance')}><Clock3 size={16}/> Asistencia</button>
-      <button type="button" role="tab" aria-selected={tab==='leave'} className={tab==='leave'?'active':''} onClick={()=>setTab('leave')}><CalendarDays size={16}/> Permisos y vacaciones{pendingCount>0&&<span className="hr-tab-count">{pendingCount}</span>}</button>
+      <button type="button" role="tab" aria-selected={tab==='leave'} className={tab==='leave'?'active':''} onClick={()=>setTab('leave')}><CalendarDays size={16}/> Permisos y vacaciones{pendingCount>0&&<span className="hr-tab-count farmi-button-count">{pendingCount}</span>}</button>
     </div>
     {syncError&&<p className="form-error" role="alert">{syncError}</p>}
     {saving&&<p role="status">Confirmando guardado de RRHH…</p>}

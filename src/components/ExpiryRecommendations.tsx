@@ -13,7 +13,7 @@ export function ExpiryRecommendations({products,cart,fefoProductIds=[]}:{product
     <summary className="expiry-recommendations-toggle">
       <CalendarClock size={18} aria-hidden="true"/>
       <span className="expiry-recommendations-title">Recomendaciones FEFO</span>
-      <span className="expiry-recommendations-count" role="status" aria-live="polite">{recommendations.length} por revisar</span>
+      <span className="expiry-recommendations-count farmi-button-count" role="status" aria-live="polite">{recommendations.length} por revisar</span>
       <span className="expiry-recommendations-hint">Verifica antes de sustituir</span>
       <ChevronDown className="expiry-recommendations-chevron" size={18} aria-hidden="true"/>
     </summary>

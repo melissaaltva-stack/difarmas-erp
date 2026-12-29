@@ -946,10 +946,45 @@
   #root .app button[data-farmi-action]:not(.farmi-button):disabled{
    --farmi-button-bg:#344151;--farmi-button-ink:#cad4df;--farmi-button-border:#526174;
   }
-  #root .app button[data-farmi-action] :is(svg,span,b,strong){color:inherit!important}
-  #root .app button[data-farmi-action] .inventory-archived-count{
-   background:rgba(255,255,255,.16)!important;border-color:rgba(255,255,255,.38)!important;color:inherit!important
-  }
+  #root .app button[data-farmi-action] :is(svg,span,b,strong):not(.farmi-button-count){color:inherit!important}
   #root .app .download-split>button.download-toggle[data-farmi-action]{border-inline-start:1px solid rgba(255,255,255,.3)!important}
+ }
+}
+
+/* Farmi — capsule A. Counters are not status badges, nor separate controls:
+   preserve the original parent button, native semantics, labels and values. */
+@layer farmi-design-system {
+ @media screen {
+  #root .app :is(button,summary) .farmi-button-count {
+   --farmi-count-accent:#0c5144;
+   --farmi-count-bg:var(--farmi-count-accent);
+   --farmi-count-ink:#fff;
+   display:inline-flex!important;align-items:center!important;justify-content:center!important;
+   flex:0 0 auto!important;box-sizing:border-box!important;min-width:24px!important;
+   width:max-content!important;height:24px!important;min-height:24px!important;
+   padding:0 7px!important;border:0!important;border-radius:999px!important;
+   background:var(--farmi-count-bg)!important;color:var(--farmi-count-ink)!important;
+   font-size:12px!important;font-weight:700!important;line-height:1!important;
+   font-variant-numeric:tabular-nums;white-space:nowrap;vertical-align:middle;
+  }
+  /* Color-neutral controls retain their surface; the count is filled instead. */
+  #root .app :is(button.sales-expiry-trigger.has-urgent,summary.expiry-recommendations-toggle,.ai-view-tabs button) .farmi-button-count{
+   --farmi-count-accent:#784711;
+  }
+  #root .app button.farmi-notifications-trigger .farmi-button-count{
+   --farmi-count-accent:#982730;
+   position:absolute;inset-block-start:-5px;inset-inline-end:-5px;
+   min-width:21px!important;height:21px!important;min-height:21px!important;
+   padding:0 5px!important;border:1px solid var(--farmi-ui-paper,#fff)!important;
+   font-size:11px!important;
+  }
+  #root .app[data-theme="dark"] :is(button,summary) .farmi-button-count,
+  #root .app :is(button,summary)[data-farmi-action] .farmi-button-count {
+   --farmi-count-bg:#fff;
+   --farmi-count-ink:var(--farmi-semantic-solid,var(--farmi-count-accent));
+  }
+  #root .app button[data-farmi-action]:disabled .farmi-button-count{
+   --farmi-count-ink:#526171;
+  }
  }
 }

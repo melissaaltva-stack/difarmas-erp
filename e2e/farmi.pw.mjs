@@ -1990,6 +1990,8 @@ test('POS FEFO recommendations start minimized, expand by keyboard and collapse 
  const panel=page.locator('.expiry-recommendations');
  const toggle=panel.locator('summary');await expect(toggle).toBeVisible();
  await expect(toggle).toContainText('7');
+ await expect(toggle.locator('.farmi-button-count')).toHaveText('7 por revisar');
+ await expect(toggle.locator('.farmi-button-count')).toHaveCSS('border-top-left-radius','999px');
  await expect(panel).not.toHaveAttribute('open','');
  await expect(panel.getByText('Existencia alternativa 0',{exact:true})).not.toBeVisible();
  const compact=await panel.boundingBox(),cartBefore=await page.locator('.cart-card').boundingBox();
@@ -6470,7 +6472,10 @@ test('Farmi phase 6 HR UX filters all three directories without writes',async({p
  await root.getByLabel('Estado del colaborador').selectOption('Inactivo');await expect(root.locator('tbody tr')).toContainText('Luis Pérez');
  await root.getByRole('tab',{name:'Asistencia'}).click();
  await root.getByRole('textbox',{name:'Buscar asistencia'}).fill('maria presente');await expect(root.locator('tbody tr')).toHaveCount(1);
- await root.getByRole('tab',{name:/Permisos y vacaciones/}).click();
+ const leaveTab=root.getByRole('tab',{name:/Permisos y vacaciones/});
+ await expect(leaveTab.locator('.farmi-button-count')).toHaveText('1');
+ await expect(leaveTab.locator('.farmi-button-count')).toHaveCSS('border-top-left-radius','999px');
+ await leaveTab.click();
  const leaveSearch=root.getByRole('textbox',{name:'Buscar permisos y vacaciones'});
  await page.keyboard.press('F2');await expect(leaveSearch).toBeFocused();await leaveSearch.fill('nunez vacaciones');
  await expect(root.locator('.hr-leave-row')).toHaveCount(1);
@@ -9188,4 +9193,49 @@ test('Compra con ISV incluido desglosa el impuesto sin duplicarlo ni inflar cost
  const bounds=await toggle.locator('..').boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(391);
  await toggle.click();await expect(toggle).toBeChecked();
  await toggle.click();await expect(toggle).not.toBeChecked();
+});
+
+test('Badges A: cápsula sólida de alto contraste en acciones y accesos de Farmi',async({page})=>{
+ test.setTimeout(90000);
+ const date=days=>{const d=new Date();d.setDate(d.getDate()+days);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
+ const active={...product,expiry:date(15)};
+ const archived=Array.from({length:108},(_,i)=>({...product,id:100+i,code:'BADGE-'+i,name:'Archivado '+i,archivedAt:'2026-12-01T00:00:00Z'}));
+ const order={id:41,number:'PED-BADGE-41',customer:'Cliente ficticio',date:date(0),updatedAt:date(0),status:'Pendiente',total:20,items:[{...product,price:20,qty:1}]};
+ const quote={id:44,number:'COT-BADGE-44',client:'Cliente ficticio',date:date(0),valid:date(30),discount:0,notes:'',lines:[{id:product.id,code:product.code,name:product.name,qty:1,price:20}]};
+ const history=Array.from({length:12},(_,i)=>({id:i+1,purchaseId:i+1,productId:1,productCode:product.code,productName:product.name,supplier:'Proveedor ficticio',unitCost:10,quantity:1,date:new Date().toISOString()}));
+ const backend=await setup(page,{fixture:{...empty,products:[active,...archived],orders:[order],quotes:[quote],purchaseCostHistory:history}});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const check=async(button,number,solid=false)=>{
+  const badge=button.locator('.farmi-button-count');
+  await expect(badge).toBeVisible();if(number!=null)await expect(badge).toHaveText(String(number));
+  const style=await badge.evaluate(el=>{
+   const s=getComputedStyle(el), r=el.getBoundingClientRect(), parent=el.closest('button,summary'), p=parent.getBoundingClientRect(), bs=getComputedStyle(parent);
+   const rgb=v=>v.match(/\d+(?:\.\d+)?/g).slice(0,3).map(Number);
+   const lum=v=>rgb(v).map(c=>{c/=255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4;}).reduce((sum,c,i)=>sum+c*[.2126,.7152,.0722][i],0);
+   const l1=lum(s.color),l2=lum(s.backgroundColor);
+   return {radius:parseFloat(s.borderTopLeftRadius),height:r.height,width:r.width,contrast:(Math.max(l1,l2)+.05)/(Math.min(l1,l2)+.05),bg:s.backgroundColor,ink:s.color,parentBg:bs.backgroundColor,left:r.left,right:r.right,pLeft:p.left,pRight:p.right,scroll:el.scrollWidth,client:el.clientWidth};
+  });
+  expect(style.radius).toBeGreaterThanOrEqual(100);expect(style.height).toBeGreaterThanOrEqual(20);expect(style.height).toBeLessThanOrEqual(26);expect(style.contrast).toBeGreaterThanOrEqual(4.5);expect(style.scroll).toBeLessThanOrEqual(style.client+1);
+  if(solid){expect(style.bg).toBe('rgb(255, 255, 255)');expect(style.ink).toBe(style.parentBg);}
+  if(!await button.evaluate(el=>el.classList.contains('farmi-notifications-trigger'))){expect(style.left).toBeGreaterThanOrEqual(style.pLeft-1);expect(style.right).toBeLessThanOrEqual(style.pRight+1);}
+ };
+ const bell=page.locator('.farmi-notifications-trigger');await check(bell,null);
+ await selectInventoryPage(page,'Productos');const archive=page.locator('.inventory-archived-trigger:visible');await check(archive,108,true);
+ await archive.click();await expect(page.getByRole('dialog',{name:'Productos eliminados'})).toBeVisible();await page.getByRole('dialog',{name:'Productos eliminados'}).getByRole('button',{name:'Cerrar productos eliminados',exact:true}).click();
+ await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
+ await page.getByPlaceholder('Buscar producto para agregar...').fill(active.code);await page.getByRole('button',{name:'Agregar '+active.name+' a la compra',exact:true}).click();
+ await check(page.locator('.cost-comparison-button:visible'),1);await check(page.locator('.purchase-history-button:visible'),12,true);
+ await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
+ const pending=page.getByRole('button',{name:/Pedidos pendientes/});await check(pending,1);
+ await pending.click();await expect(page.getByRole('dialog',{name:'Pedidos pendientes',exact:true})).toBeVisible();await page.getByRole('button',{name:'Cerrar pedidos pendientes',exact:true}).click();
+ await page.locator('.topbar').getByRole('switch').click();await expect(page.locator('.app')).toHaveAttribute('data-theme','dark');
+ await page.setViewportSize({width:390,height:844});await check(pending,1);await check(bell,null);
+ await visualNavigate(page,'Facturación','Cotizaciones','Cotizaciones',true);
+ await check(page.getByRole('button',{name:/Ver cotizaciones/}),1);
+ await visualNavigate(page,'POS Venta',null,'POS Venta',true);
+ await check(page.getByRole('button',{name:/^Por vencer/}),1);
+ await selectInventoryPage(page,'Productos');await check(archive,108,true);
+ await visualNavigate(page,'Asistentes IA','Asistente administrativo','Asistentes IA',true);
+ await check(page.getByRole('button',{name:/Centro de alertas/}),null);
+ expect(backend.commits()).toBe(0);
 });

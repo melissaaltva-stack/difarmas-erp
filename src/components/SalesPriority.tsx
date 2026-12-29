@@ -137,7 +137,7 @@ export function SalesExpiryReminder({onSearch}:{onSearch:(value:string)=>void}){
  const close=()=>ref.current?.close();
  const open=()=>{setRange('all');setQuery('');ref.current?.showModal();};
  return <div className="sales-expiry-control">
-  <button type="button" className={'sales-expiry-trigger'+(counts[0]?' has-urgent':'')} aria-haspopup="dialog" onClick={open} title={productCount+' productos próximos a vencer'}><BellRing size={16} aria-hidden="true"/><span>Por vencer</span><span className="sales-expiry-count">{productCount}</span></button>
+  <button type="button" className={'sales-expiry-trigger'+(counts[0]?' has-urgent':'')} aria-haspopup="dialog" onClick={open} title={productCount+' productos próximos a vencer'}><BellRing size={16} aria-hidden="true"/><span>Por vencer</span><span className="sales-expiry-count farmi-button-count">{productCount}</span></button>
   <dialog ref={ref} className="sales-expiry-dialog" aria-labelledby={id} onClick={e=>{if(e.target===e.currentTarget)close();}}>
    <header className="sales-expiry-header"><div><CalendarClock size={20} aria-hidden="true"/><h3 id={id}>Productos próximos a vencer</h3></div><FarmiButton variant="secondary" size="icon" type="button" className="icon-button" aria-label="Cerrar recordatorio" onClick={close}><X size={18}/></FarmiButton></header>
    <div className="sales-expiry-summary">{productCount} productos · {rows.length} registros de vencimiento</div>
