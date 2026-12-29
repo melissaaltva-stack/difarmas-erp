@@ -53,6 +53,10 @@ jobs:
               docker exec ${{ job.services.postgres.id }} pg_dump -U postgres -Fc -d postgres -f /tmp/farmi-v1-baseline.dump
             fi
           done
+      - name: Verify append-only cash movement correction and closure
+        shell: bash
+        run: docker exec -i ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 -d postgres < supabase/tests/cash_movement_correction.sql
+
       - name: Recover encrypted V1 commercial backup in separate disposable database
         shell: bash
         run: bash supabase/tests/staged_v1_encrypted_restore.sh "${{ job.services.postgres.id }}"

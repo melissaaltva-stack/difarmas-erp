@@ -8621,3 +8621,5 @@ button.icon-btn:focus-visible svg,
  #root .app .orders-pending-rows .orders-pending-total {grid-area:total;}
  #root .app .orders-pending-rows .orders-pending-actions {grid-area:actions;max-width:100%;}
 }
+
+.cash-movement-row-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-shrink:0;flex-wrap:wrap}.cash-movement-row-actions strong{white-space:nowrap}

@@ -6241,6 +6241,34 @@ test('Farmi finance UX: accounts search, status and safe estimated payment balan
  expect(backend.commits()).toBe(0);
 });
 
+test('cash movement accepts lempiras and cents, corrects through immutable history, blocks closed and automatic rows',async({page})=>{
+ const now=new Date().toISOString(),past=new Date(Date.now()-86400000).toISOString();
+ const fixture=structuredClone({...empty,cashMovements:[{id:71,type:'Entrada',description:'Aporte inicial ficticio',category:'Aporte',amount:100.25,date:now},{id:72,type:'Salida',description:'Reembolso automático ficticio',category:'Banco',amount:8,date:now,refundAdjustmentId:4,refundPaymentMethod:'Transferencia'},{id:73,type:'Entrada',description:'Movimiento anterior ficticio',category:'Otros',amount:20,date:past}]});
+ const backend=await setup(page,{fixture});backend.release();await openPos(page);
+ await page.getByRole('button',{name:'Abrir movimiento de caja',exact:true}).click();
+ const panel=page.getByRole('dialog',{name:'Movimiento de caja',exact:true});
+ const desc=panel.getByLabel('Descripción del movimiento',{exact:true}),amount=panel.getByLabel('Monto del movimiento',{exact:true});
+ await desc.fill('Entrada nueva ficticia');await amount.fill('L 1,234.56');await panel.getByRole('button',{name:'Registrar',exact:true}).click();
+ await expect(panel.getByText('Movimiento registrado.',{exact:true})).toBeVisible();
+ expect(backend.patches.at(-1).cashMovements[0].amount).toBe(1234.56);
+ await panel.getByRole('button',{name:'Editar movimiento Aporte inicial ficticio',exact:true}).click();
+ await expect(amount).toHaveValue('100.25');await desc.fill('Aporte corregido ficticio');await amount.fill('L. 99,50');
+ await panel.getByRole('button',{name:'Guardar cambios',exact:true}).click();
+ await expect(panel.getByText('Movimiento corregido. El original queda en el historial.',{exact:true})).toBeVisible();
+ const cash=backend.patches.at(-1).cashMovements;
+ expect(cash.find(x=>x.id===71)).toEqual(fixture.cashMovements[0]);
+ expect(cash.find(x=>x.cashCorrectionOf===71&&x.cashCorrectionKind==='reversal')).toMatchObject({amount:100.25,type:'Salida',category:'Aporte'});
+ expect(cash.find(x=>x.cashCorrectionOf===71&&x.cashCorrectionKind==='replacement')).toMatchObject({amount:99.5,type:'Entrada',description:'Aporte corregido ficticio'});
+ expect(cash).toHaveLength(6);await expect(panel.getByRole('button',{name:'Editar movimiento Aporte inicial ficticio',exact:true})).toHaveCount(0);
+ await expect(panel.getByRole('button',{name:'Editar movimiento Reembolso automático ficticio',exact:true})).toHaveCount(0);
+ await expect(panel.getByRole('button',{name:'Editar movimiento Movimiento anterior ficticio',exact:true})).toHaveCount(0);
+ await expect(panel.getByRole('button',{name:'Editar movimiento Aporte corregido ficticio',exact:true})).toBeVisible();
+ expect(backend.commits()).toBe(2);
+ await page.getByRole('button',{name:'Cerrar movimiento de caja',exact:true}).click();
+ await visualNavigate(page,'Finanzas','Movimientos de caja','Movimientos de caja',false);
+ await expect(page.getByRole('button',{name:'Editar movimiento Aporte corregido ficticio',exact:true}).filter({visible:true})).toBeVisible();
+});
+
 test('Farmi finance UX: closed cash uses saved amounts and searches preserve the draft',async({page})=>{
  test.setTimeout(90000);
  const date=new Date().toISOString(),closure={id:31,date,opening:200,cashSales:400,collections:50,expenses:100,supplierPayments:50,purchasesCash:0,expected:500,counted:480,difference:-20,note:'Arqueo de prueba'};
@@ -6259,6 +6287,7 @@ test('Farmi finance UX: closed cash uses saved amounts and searches preserve the
  await visualNavigate(page,'Finanzas','Movimientos de caja','Movimientos de caja',false);
  const module=page.locator('.farmi-module-panel:not([data-workspace-inactive="true"])').filter({visible:true});
  const description=module.getByRole('textbox',{name:'Descripción del movimiento',exact:true});await description.fill('Borrador de caja');
+ await expect(module.getByRole('button',{name:'Registrar',exact:true})).toBeDisabled();await expect(module.getByRole('button',{name:/Editar movimiento/})).toHaveCount(0);
  const search=module.getByRole('textbox',{name:'Buscar movimientos de caja',exact:true});
  await page.keyboard.press('F2');await expect(search).toBeFocused();await search.fill('maria aporte');
  await expect(module.locator('.farmi-finance-history-search .count')).toHaveText('1 de 2 registros');
