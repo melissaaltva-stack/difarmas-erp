@@ -3,6 +3,7 @@ import {describe,it,expect} from 'vitest';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {DocumentHistory} from './DocumentHistory';
 import {createPosHistoryReader} from '../services/posHistoryPage';
+import {dateKey} from '../utils/dates';
 import type {ErpSettings,SaleRecord,OrderRecord} from '../domain/types';
 const settings:ErpSettings={businessName:'Farmi prueba',businessSubtitle:'',rtn:'',phone:'',address:'',email:'',primaryColor:'#168568',currency:'HNL',templates:[],users:[]};
 const base:SaleRecord={id:1,date:new Date().toISOString(),type:'minorista',invoiceNumber:'POS-TEST-01',customer:'Cliente',payment:'Efectivo',total:23,cost:10,profit:10,items:[]};
@@ -21,13 +22,13 @@ it('keeps a module history scoped to its own saved documents',()=>{
  const common={settings,products:[],customers:[],sales:[base],orders:[order],onClose:()=>{}};
  const orderHtml=renderToStaticMarkup(<DocumentHistory {...common} scope="order"/>);
  expect(orderHtml).toContain('PED-TEST-01');expect(orderHtml).not.toContain('POS-TEST-01');
- const quote={id:1,number:'COT-TEST-01',client:'Cliente Cotizado',date:base.date.slice(0,10),valid:'2099-12-31',discount:0,lines:[],notes:''};
+ const quote={id:1,number:'COT-TEST-01',client:'Cliente Cotizado',date:dateKey(base.date),valid:'2099-12-31',discount:0,lines:[],notes:''};
  const quoteHtml=renderToStaticMarkup(<DocumentHistory {...common} scope="quote" quotes={[quote]} quoteTotal={()=>99} quoteDocument={()=>({title:'Cotización',fiscal:false,rows:[],values:{total:'L 99.00'}})}/>);
  expect(quoteHtml).toContain('COT-TEST-01');expect(quoteHtml).toContain('Cliente Cotizado');expect(quoteHtml).not.toContain('POS-TEST-01');expect(quoteHtml).not.toContain('PED-TEST-01');
 });
 
 it('every history entry keeps its initial type but exposes all permitted document filters',()=>{
- const quote={id:1,number:'COT-SELECT',client:'Cliente Cotizado',date:base.date.slice(0,10),valid:'2099-12-31',discount:0,lines:[],notes:''};
+ const quote={id:1,number:'COT-SELECT',client:'Cliente Cotizado',date:dateKey(base.date),valid:'2099-12-31',discount:0,lines:[],notes:''};
  const sources={access:{pos:true,standard:true,order:true,quote:true},sales:[base],orders:[order],quotes:[quote],userId:'test',remote:false};
  for(const scope of ['order','quote'] as const){
   const html=renderToStaticMarkup(<DocumentHistoryProvider value={sources}><DocumentHistory scope={scope} settings={settings} products={[]} customers={[]} onClose={()=>{}}/></DocumentHistoryProvider>);

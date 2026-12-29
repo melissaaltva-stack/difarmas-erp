@@ -801,14 +801,21 @@
   order:0;flex-basis:auto;font-weight:600;
  }
  #root .app.app nav.farmi-pagination-discreet[data-pagination-position] .pager-controls button.farmi-button[data-farmi-button] {
-  min-width:36px!important;width:auto!important;height:36px!important;min-height:36px!important;
-  padding:0 7px!important;box-shadow:none!important;border:1px solid transparent!important;
-  background:transparent!important;border-radius:5px!important;transform:none!important;
-  color:var(--farmi-ui-ink)!important;line-height:1!important;font-weight:500!important;
+  --farmi-button-bg:transparent;
+  --farmi-button-ink:var(--farmi-ui-ink);
+  --farmi-button-border:transparent;
+  --farmi-button-hover:var(--farmi-ui-secondary-bg);
+  min-width:36px!important;width:auto!important;height:var(--farmi-button-effective-height)!important;
+  min-height:var(--farmi-button-effective-height)!important;
+  padding:0 7px!important;box-shadow:none!important;border:1px solid var(--farmi-button-border)!important;
+  background:var(--farmi-button-bg)!important;border-radius:var(--farmi-control-radius)!important;transform:none!important;
+  color:var(--farmi-button-ink)!important;line-height:1!important;font-weight:500!important;
  }
  #root .app.app nav.farmi-pagination-discreet[data-pagination-position] .pager-controls button.farmi-button[aria-current="page"] {
-  background:color-mix(in srgb,var(--farmi-ui-primary) 14%,var(--farmi-ui-paper))!important;
-  color:var(--farmi-ui-ink)!important;font-weight:700!important;order:0;flex-basis:auto;
+  --farmi-button-bg:color-mix(in srgb,var(--farmi-ui-primary) 14%,var(--farmi-ui-paper));
+  --farmi-button-hover:var(--farmi-button-bg);
+  background:var(--farmi-button-bg)!important;
+  color:var(--farmi-button-ink)!important;font-weight:700!important;order:0;flex-basis:auto;
  }
  #root .app.app nav.farmi-pagination-discreet[data-pagination-position] .pager-controls button.farmi-button:not(:disabled):not([aria-current="page"]):hover {
   background:var(--farmi-ui-secondary-bg)!important;
