@@ -1645,3 +1645,7 @@ Melissa marcó el botón superior “Registrar pérdida” para quitarlo. Se ret
 ### 29 dic 2026 16:21 HN — botón Nuevo proveedor igual a Nuevo cliente (Testing)
 - Ambos selectores comparten ContactRegistrationButton: únicamente icono UserPlus, verde sólido #0c5144, texto accesible y tooltip, 36×36 escritorio/44×44 móvil. Se conserva el campo amplio, el desplegable integrado y la apertura de la ventana de alta; no se cambia la acción ni el borrador de compra.
 - Caso rojo: botón proveedor blanco de 118,7 px con texto vs cliente verde de 36 px. Verde: igualan tamaño, fondo, borde, tinta, radio, icono y ausencia de texto visible en escritorio y 390px; modal abre/cierra y conserva borrador sin escritura. 883 unitarias, TS/Vite, diseño y 5 Chromium aprobados. Producción intacta.
+
+### 29 dic 2026 16:28 HN — quitar título redundante de impuesto de compra (Testing)
+- Se elimina únicamente «Impuesto de compra» y su estilo; se conserva el interruptor Precios con ISV incluido con su ayuda contextual, alineado al final de la fila del proveedor. Sin cambios de cálculo ni de comportamiento.
+- 883 unitarias, Vite/check:design y dos Chromium: título ausente, extracción/adición del ISV y CxP correctos, distribución A y cancelación en cuatro anchos. Producción intacta.

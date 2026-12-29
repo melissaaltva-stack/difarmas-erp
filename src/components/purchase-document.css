@@ -6,8 +6,7 @@
  #root .app #purchase-order :is(.purchase-head,.purchase-search-card,.purchase-detail-card,.purchase-document-notes){margin:0!important;min-width:0;width:100%!important;box-sizing:border-box}
  #root .app #purchases-panel #purchase-order .purchase-inline-header-form.purchase-document-fields{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:8px 10px!important;align-items:start!important}
  #root .app #purchase-order .purchase-document-fields>.purchase-supplier-label{grid-column:1/span 4;min-width:0}
- #root .app #purchase-order .purchase-document-fields>.purchase-tax-setting{grid-column:5;display:flex;flex-direction:column;gap:4px;min-width:0;align-self:start}
- #root .app #purchase-order .purchase-tax-heading{font-size:var(--farmi-ui-meta,12px);font-weight:600;color:var(--farmi-ui-caption);line-height:1.4}
+ #root .app #purchase-order .purchase-document-fields>.purchase-tax-setting{grid-column:5;display:flex;flex-direction:column;gap:4px;min-width:0;align-self:end}
  #root .app #purchase-order .purchase-tax-setting .purchase-tax-included-switch{width:100%;min-height:var(--farmi-control-height,36px);margin:0;gap:7px}
  #root .app #purchase-order .purchase-tax-setting .purchase-tax-included-switch span{min-width:0;overflow-wrap:anywhere}
  #root .app #purchase-order .purchase-tax-setting .purchase-tax-included-switch strong{font-size:var(--farmi-ui-meta,12px);line-height:1.3}

@@ -9176,6 +9176,7 @@ test('Compra con ISV incluido desglosa el impuesto sin duplicarlo ni inflar cost
  await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
  const toggle=page.getByRole('switch',{name:'Precios con ISV incluido',exact:true});
+ await expect(page.getByText('Impuesto de compra',{exact:true})).toHaveCount(0);
  await expect(toggle).not.toBeChecked();
  await toggle.focus();await page.keyboard.press('Space');await expect(toggle).toBeChecked();
  const supplier=page.getByRole('combobox',{name:'Buscar proveedor',exact:true});
