@@ -1,5 +1,10 @@
 import {isValidDateOnly,localDateKey} from '../utils/dates';
-export const purchaseTermsOptions = ['Contado - Efectivo','Contado - Transferencia', ...[7,15,30,45,60].map(days=>'Crédito a '+days+' días')];
+export const supplierPaymentTermsOptions = ['Contado', ...[7,15,30,45,60].map(days=>'Crédito a '+days+' días')];
+const purchaseTermsOptions = ['Contado - Efectivo','Contado - Transferencia', ...supplierPaymentTermsOptions.slice(1)];
+export function supplierPaymentTerm(value?:string):string {
+  const normalized=normalizePurchaseTerms(value);
+  return normalized.startsWith('Crédito')?normalized:'Contado';
+}
 export function normalizePurchaseTerms(value?:string):string {
   const text=(value??'').trim();
   if(/transferencia/i.test(text))return purchaseTermsOptions[1];

@@ -3,6 +3,7 @@ import {FarmiButton} from './FarmiButton';
 import { useEffect, useId, useRef, useState } from 'react';
 import { X, Truck, Save } from 'lucide-react';
 import type { Supplier } from '../domain/types';
+import {supplierPaymentTermsOptions} from '../services/purchaseTerms';
 
 type SupplierDraft = Omit<Supplier, 'id'>;
 
@@ -70,8 +71,7 @@ export function QuickSupplierModal({title='Nuevo proveedor',description,onSave,o
       <label>Correo electrónico<FarmiInput type="email" value={form.email} onChange={e=>setForm({...form,email:e.target.value})} placeholder="correo@empresa.com"/></label>
       <label>RTN<FarmiInput value={form.rtn} onChange={e=>setForm({...form,rtn:e.target.value})} placeholder="RTN"/></label>
       <label>Condiciones de pago<FarmiSelect value={form.paymentTerms} onChange={e=>setForm({...form,paymentTerms:e.target.value})}>
-        <option value="Contado">Contado</option>
-        {[7,15,30,45,60].map(days=><option key={days} value={`Crédito a ${days} días`}>Crédito a {days} días</option>)}
+        {supplierPaymentTermsOptions.map(term=><option key={term} value={term}>{term}</option>)}
       </FarmiSelect></label>
       <label className="purchase-new-supplier-address">Dirección<FarmiInput value={form.address} onChange={e=>setForm({...form,address:e.target.value})} placeholder="Dirección del proveedor"/></label>
     </fieldset>

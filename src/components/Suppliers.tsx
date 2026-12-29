@@ -13,6 +13,7 @@ import { Truck, Pencil, X, Save, CheckCircle2, Ban, FileText, CreditCard } from 
 import type { Product, Supplier, SupplierReturnRecord, PurchaseRecord, PurchaseCostHistoryEntry } from '../domain/types';
 import { SupplierReturns } from './SupplierReturns';
 import { nextSupplierCode } from '../services/supplierCodeService';
+import {supplierPaymentTermsOptions,supplierPaymentTerm} from '../services/purchaseTerms';
 type SupplierForm = Omit<Supplier, 'id' | 'code'>;
 const emptySupplier = (): SupplierForm => ({ name:'', contact:'', phone:'', email:'', rtn:'', address:'', paymentTerms:'Contado', notes:'', active:true });
 export function Suppliers({suppliers,setSuppliers,products,purchases,costHistory,records,setRecords,onDispatch,onResolve}:{suppliers:Supplier[];setSuppliers:Dispatch<SetStateAction<Supplier[]>>;products:Product[];purchases:PurchaseRecord[];costHistory:PurchaseCostHistoryEntry[];records:SupplierReturnRecord[];setRecords:Dispatch<SetStateAction<SupplierReturnRecord[]>>;onDispatch:(record:SupplierReturnRecord)=>boolean;onResolve:(record:SupplierReturnRecord,status:SupplierReturnRecord['status'])=>boolean}) {
@@ -76,7 +77,7 @@ export function Suppliers({suppliers,setSuppliers,products,purchases,costHistory
           </div>
           <aside className="customer-form-sidebar">
             <section className="customer-form-section"><label className="customer-form-field"><span>Estado</span><FarmiSelect aria-label="Estado" value={form.active?'Activo':'Inactivo'} onChange={e=>setForm({...form,active:e.target.value==='Activo'})}><option>Activo</option><option>Inactivo</option></FarmiSelect></label></section>
-            <section className="customer-form-section customer-payment-section"><h3><CreditCard size={17}/> Términos de pago</h3><div className="customer-form-grid"><label className="customer-form-field"><span>Condiciones de pago</span><FarmiSelect aria-label="Condiciones de pago" value={form.paymentTerms==='Contado'?'Contado':'Credito'} onChange={e=>setForm({...form,paymentTerms:e.target.value==='Contado'?'Contado':'Crédito a 30 días'})}><option value="Contado">Contado</option><option value="Credito">Crédito</option></FarmiSelect></label>{form.paymentTerms!=='Contado'&&<label className="customer-form-field"><span>Días de crédito</span><FarmiSelect aria-label="Días de crédito" value={(form.paymentTerms.match(/(7|15|30|45|60)\s*días?/i)||[])[1]||'30'} onChange={e=>setForm({...form,paymentTerms:'Crédito a '+e.target.value+' días'})}><option value="7">7 días</option><option value="15">15 días</option><option value="30">30 días</option><option value="45">45 días</option><option value="60">60 días</option></FarmiSelect></label>}</div></section>
+            <section className="customer-form-section customer-payment-section"><h3><CreditCard size={17}/> Términos de pago</h3><div className="customer-form-grid"><label className="customer-form-field"><span>Condiciones de pago</span><FarmiSelect aria-label="Condiciones de pago" value={supplierPaymentTerm(form.paymentTerms)} onChange={e=>setForm({...form,paymentTerms:e.target.value})}>{supplierPaymentTermsOptions.map(term=><option key={term} value={term}>{term}</option>)}</FarmiSelect></label></div></section>
           </aside>
         </div>
         {error&&<p className="form-error" role="alert">{error}</p>}
