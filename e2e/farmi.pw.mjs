@@ -5988,6 +5988,35 @@ test('Farmi UX navigation searches authorized modules and preserves workspace na
  expect(backend.commits()).toBe(0);
 });
 
+test('Testing local encrypted backup downloads ciphertext and checks saved file without upload',async({page},testInfo)=>{
+ test.skip(process.env.VITE_FARMI_CURRENT_BACKUP_EXPORT!=='true','Local export flag required');
+ const backend=await setup(page,{fixture:structuredClone(empty)});backend.release();
+ const payloadText=JSON.stringify({format:'farmi-logical-backup-v1',erp_state:[],shared_inventory:[],account_workspaces:[],invoice_registry:[],inventory_audit:[],commercial_audit:[],collection_receipts:[],hr_employees:[],hr_attendance:[],hr_leave_requests:[],account_roles:[],marker:'SINTETICO-NO-REAL'});
+ const checksum=createHash('sha256').update(payloadText).digest('hex'),password='Frase ficticia para archivo 2026!';
+ const cors={'access-control-allow-origin':'*','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'*'};
+ let exports=0;
+ await page.route('**/rest/v1/rpc/farmi_backup_history',route=>route.fulfill({status:route.request().method()==='OPTIONS'?204:200,headers:cors, ...(route.request().method()==='OPTIONS'?{body:''}:{json:{backups:[],scheduled:false,lastAutomaticStatus:'failed',storedBytes:0,limitBytes:400*1024*1024}})}));
+ await page.route('**/rest/v1/rpc/farmi_export_current_backup_verified',route=>{
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors,body:''});
+  exports++;expect(route.request().postData()??'').not.toContain(password);
+  return route.fulfill({status:200,headers:cors,json:{format:'farmi-verified-export-v1',id:'11111111-1111-4111-8111-111111111111',checksum,payloadText,payloadFormat:'farmi-logical-backup-v1',createdAt:'2026-12-29T00:00:00Z',invoiceCount:0}});
+ });
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Configuración',null,'Configuración',false);
+ await page.getByRole('navigation',{name:'Secciones de configuración'}).getByRole('button',{name:'Copias de seguridad',exact:true}).click();
+ const area=page.locator('.farmi-backup-settings');
+ await area.getByRole('button',{name:'Descargar copia cifrada'}).click();
+ await area.getByLabel('Frase de cifrado',{exact:true}).fill(password);
+ await area.getByLabel('Repetir frase',{exact:true}).fill(password);
+ const downloading=page.waitForEvent('download');await area.getByRole('button',{name:'Cifrar y descargar'}).click();const download=await downloading;
+ const dest=testInfo.outputPath('synthetic-encrypted.farmi.json');await download.saveAs(dest);
+ const {readFile}=await import('node:fs/promises'),raw=await readFile(dest,'utf8');
+ expect(raw).not.toContain('SINTETICO-NO-REAL');expect(raw).not.toContain(password);expect(JSON.parse(raw).format).toBe('farmi-local-encrypted-backup-v1');
+ await area.getByRole('button',{name:'Verificar copia cifrada'}).click();await area.getByLabel('Archivo cifrado').setInputFiles(dest);await area.getByLabel('Frase de cifrado',{exact:true}).fill(password);await area.getByRole('button',{name:'Comprobar archivo'}).click();
+ await expect(page.getByText('Copia cifrada verificada',{exact:true})).toBeVisible();expect(exports).toBe(1);expect(backend.commits()).toBe(0);
+ // Cross-language verification is performed separately on this synthetic file.
+});
+
 test('POS Venta label is consistent in sidebar, workspace, search and module settings',async({page})=>{
  const backend=await setup(page,{fixture:structuredClone(empty)});backend.release();await page.goto('/');
  await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible({timeout:20000});

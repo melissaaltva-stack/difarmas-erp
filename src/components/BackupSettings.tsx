@@ -1,6 +1,7 @@
 import {FarmiSelect,FarmiInput} from './FarmiFields';
 import {FarmiButton} from './FarmiButton';
 import {readVerifiedBackup,verifiedBackupExportEnabled,readCurrentBackup,currentBackupExportEnabled,type CurrentBackupExport} from '../services/verifiedBackupExport';
+import {encryptCurrentBackup,decryptCurrentBackup,maxEncryptedBackupFileBytes} from '../services/encryptedBackup';
 import {readBackupCapacity,localBackupWarning,type BackupCapacity} from '../services/backupCapacity';
 import {fiscalRegistryEnabled} from '../services/fiscalRegistryClient';
 import {publishFloatingFeedback} from '../services/floatingAlerts';
@@ -39,6 +40,8 @@ export function BackupSettings({userId=''}:{userId?:string}){
  },[userId,enabled,history]);
  const [busy,setBusy]=useState('');
  const [error,setError]=useState('');
+ const [localMode,setLocalMode]=useState<'export'|'verify'|null>(null);
+ const [pass,setPass]=useState(''),[confirmation,setConfirmation]=useState(''),[localFile,setLocalFile]=useState<File|null>(null);
  const [kind,setKind]=useState('all');
  const [from,setFrom]=useState('');
  const [to,setTo]=useState('');
@@ -96,6 +99,32 @@ export function BackupSettings({userId=''}:{userId?:string}){
    publishFloatingFeedback('info','Copia actual preparada','Guarda y verifica el archivo fuera de la base de datos.');
   });
  };
+ const clearLocal=()=>{setLocalMode(null);setPass('');setConfirmation('');setLocalFile(null);};
+ const prepareLocal=(mode:'export'|'verify')=>{clearLocal();setError('');setCurrentExport(null);setLocalMode(mode);};
+ const submitLocal=()=>{
+  if(!localMode||running.current)return;
+  if(Array.from(pass).length<12){setError('Escribe una frase de al menos 12 caracteres.');return;}
+  if(localMode==='export'&&pass!==confirmation){setError('Las frases no coinciden.');return;}
+  if(localMode==='verify'&&(!localFile||localFile.size>maxEncryptedBackupFileBytes)){setError('Selecciona una copia cifrada válida.');return;}
+  const mode=localMode,secret=pass,file=localFile;clearLocal();setCurrentExport(null);
+  void run('local-'+mode,async()=>{
+   if(mode==='verify'){
+    const result=await decryptCurrentBackup(JSON.parse(await file!.text()),secret);
+    if(mounted.current){setCurrentExport({checksum:result.checksum,createdAt:result.createdAt,invoiceCount:result.invoiceCount});publishFloatingFeedback('success','Copia cifrada verificada','Descifrado e integridad SHA-256 comprobados. No acredita restauración.');}
+    return;
+   }
+   const result=await readCurrentBackup(userId);
+   const sealed=await encryptCurrentBackup(result,secret);
+   const session=await requireSupabase().auth.getSession();
+   if(session.error||session.data.session?.user.id!==userId)throw Error('La sesión cambió. No se descargó la copia.');
+   if(!mounted.current)return;
+   const blob=new Blob([JSON.stringify(sealed)],{type:'application/json'}),url=URL.createObjectURL(blob);
+   const anchor=document.createElement('a');anchor.href=url;anchor.download='Farmi-Testing-respaldo-cifrado-'+result.createdAt.slice(0,10)+'-'+result.id+'.farmi.json';
+   document.body.appendChild(anchor);anchor.click();anchor.remove();window.setTimeout(()=>URL.revokeObjectURL(url),60000);
+   setCurrentExport({checksum:result.checksum,createdAt:result.createdAt,invoiceCount:result.invoiceCount});
+   publishFloatingFeedback('info','Copia cifrada preparada','Guárdala en tu computadora. Conserva la frase aparte; verifica el archivo guardado.');
+  });
+ };
  const rows=(history?.backups??[]).filter(row=>{
   const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Tegucigalpa',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(row.created_at));
   return (kind==='all'||row.kind===kind)&&(!from||date>=from)&&(!to||date<=to);
@@ -114,6 +143,10 @@ export function BackupSettings({userId=''}:{userId?:string}){
    <div><small>Última ejecución automática</small><strong>{history.lastAutomaticStatus==='succeeded'?'Completada':history.lastAutomaticStatus==='failed'?'Fallida':history.lastAutomaticStatus??'Sin ejecución programada'}</strong></div>
   </div>
   {latest&&<div className="backup-latest"><div><strong>Último respaldo disponible</strong><small>{formatDate(latest.created_at)} · {formatSize(latest.bytes)}</small></div><FarmiButton variant="secondary" type="button" className="secondary" disabled={!!busy} onClick={()=>download(latest)}><Download size={16}/>{busy===latest.id?'Preparando…':'Descargar último respaldo'}</FarmiButton>{verifiedEnabled&&<details className="backup-checksum"><summary>Checksum SHA-256 del respaldo</summary><code>{latest.checksum}</code></details>}</div>}
+  {currentEnabled&&<div className="backup-latest"><div><strong>Respaldo local cifrado</strong><small>Guarda los datos actuales en tu computadora, sin crear otra copia en la base. Usa una frase exclusiva y consérvala por separado.</small></div><div className="backup-actions"><FarmiButton variant="primary" type="button" disabled={!!busy} onClick={()=>prepareLocal('export')}><Download size={16}/>{busy==='local-export'?'Cifrando copia…':'Descargar copia cifrada'}</FarmiButton><FarmiButton variant="secondary" type="button" disabled={!!busy} onClick={()=>prepareLocal('verify')}><ShieldCheck size={16}/> Verificar copia cifrada</FarmiButton></div>
+   {localMode&&<form className="settings-editor" style={{width:'100%'}} onSubmit={event=>{event.preventDefault();submitLocal();}}><h4>{localMode==='export'?'Proteger respaldo local':'Comprobar archivo local'}</h4>{localMode==='verify'&&<label>Archivo cifrado<FarmiInput type="file" accept=".json" required onChange={event=>setLocalFile(event.target.files?.[0]??null)}/></label>}<label>Frase de cifrado<FarmiInput type="password" autoComplete="new-password" minLength={12} maxLength={1024} required value={pass} onChange={event=>setPass(event.target.value)}/></label>{localMode==='export'&&<label>Repetir frase<FarmiInput type="password" autoComplete="new-password" minLength={12} maxLength={1024} required value={confirmation} onChange={event=>setConfirmation(event.target.value)}/></label>}<p className="settings-hint">La frase no se envía ni se guarda en Farmi. Si la pierdes no podremos recuperar esta copia. No uses tu contraseña de acceso.</p><div className="backup-actions"><FarmiButton variant="secondary" type="button" onClick={clearLocal}>Cancelar</FarmiButton><FarmiButton variant="primary" type="submit">{localMode==='export'?'Cifrar y descargar':'Comprobar archivo'}</FarmiButton></div></form>}
+   <small>El cifrado y la comprobación se hacen en el navegador; no se sube el archivo. La descarga no confirma restauración ni programa copias automáticas.</small>
+  </div>}
   {currentEnabled&&<div className="backup-latest"><div><strong>Exportar datos actuales</strong><small>Sin ocupar espacio en el historial de respaldos. Incluye los correlativos actuales.</small></div><FarmiButton variant="secondary" type="button" className="secondary" disabled={!!busy} onClick={exportCurrent}><Download size={16}/>{busy==='current-export'?'Preparando…':'Descargar copia actual'}</FarmiButton>{currentExport&&<details className="backup-checksum" open><summary>Copia preparada · {currentExport.invoiceCount} correlativos</summary><small>{formatDate(currentExport.createdAt)} · Custodia y restauración no verificadas</small><code>{currentExport.checksum}</code></details>}</div>}
   {localBackupWarning(history.storedBytes,history.limitBytes,history.lastAutomaticStatus)&&<p className="settings-hint" role="alert">{localBackupWarning(history.storedBytes,history.limitBytes,history.lastAutomaticStatus)}</p>}
   {enabled&&<div className="settings-editor"><div className="settings-section-head"><div><h3>Capacidad preventiva</h3></div></div>
