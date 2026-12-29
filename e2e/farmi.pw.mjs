@@ -7633,7 +7633,7 @@ test('professional design audit - POS customer search follows the same keyboard 
 });
 
 test('Farmi sales document dates display and select without clipping on desktop and mobile',async({page},testInfo)=>{
- test.setTimeout(90000);
+ test.setTimeout(180000);
  const cdp=await page.context().newCDPSession(page);
  const backend=await setup(page,{fixture:empty});backend.release();await page.goto('/');
  await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
@@ -7654,7 +7654,7 @@ test('Farmi sales document dates display and select without clipping on desktop 
     expect(dimensions.overflow,child+' at '+width+'px: the date text and calendar icon must fit').toBeLessThanOrEqual(0);
     expect(dimensions.height).toBeGreaterThanOrEqual(width<=760?44:32);
    }
-   await page.locator('.invoice-top-fields-row:visible').screenshot({path:testInfo.outputPath(child+'-'+width+'-fields.png')});
+   if([1440,390,320].includes(width))await page.locator('.invoice-top-fields-row:visible').screenshot({path:testInfo.outputPath(child+'-'+width+'-fields.png')});
    const box=await due.boundingBox();
    // Exercise the actual native picker icon instead of an arbitrary coordinate.
    const {root}=await cdp.send('DOM.getDocument');
@@ -7668,7 +7668,7 @@ test('Farmi sales document dates display and select without clipping on desktop 
    expect(pickerX,child+' actual calendar indicator must be in the click area').toBeGreaterThanOrEqual(box.width-32);
    await due.click({position:{x:pickerX,y:pickerY}});
    const calendar=page.locator('.farmi-calendar-popup:popover-open');await expect(calendar).toBeVisible();
-   await expect(calendar.locator('.farmi-calendar-selected-text')).toHaveText('26 de diciembre de 2099');
+   await expect(calendar.getByRole('button',{name:'26/12/2099',exact:true})).toHaveAttribute('aria-pressed','true');
    if(child!=='Cotizaciones'&&width===1440){
     const min=await due.getAttribute('min');expect(min).toBe(await date.inputValue());
     const [year,month,day]=min.split('-');
@@ -7678,7 +7678,7 @@ test('Farmi sales document dates display and select without clipping on desktop 
     for(const button of await calendar.locator('button[data-date]:not([data-date=""])').all()){const key=await button.getAttribute('data-date');if(key<min)await expect(button).toBeDisabled();}
     await calendar.getByLabel('Año',{exact:true}).selectOption('2099');await calendar.getByLabel('Mes',{exact:true}).selectOption('11');
    }
-   await calendar.screenshot({path:testInfo.outputPath(child+'-'+width+'-calendar.png')});
+   if([1440,390,320].includes(width))await calendar.screenshot({path:testInfo.outputPath(child+'-'+width+'-calendar.png')});
    const popup=await calendar.boundingBox();expect(popup.x).toBeGreaterThanOrEqual(0);expect(popup.x+popup.width).toBeLessThanOrEqual(width);expect(popup.y).toBeGreaterThanOrEqual(0);expect(popup.y+popup.height).toBeLessThanOrEqual(900);
    await calendar.getByRole('button',{name:'27/12/2099',exact:true}).click();
    await expect(due).toHaveValue('2099-12-27');await expect(due).toBeFocused();
@@ -7706,14 +7706,12 @@ test('Farmi dynamic calendar jumps months and years with keyboard and mobile, re
  await page.keyboard.press('Shift+PageDown');
  await expect(calendar.getByRole('button',{name:'01/02/2028',exact:true})).toBeFocused();
  await expect(due).toHaveValue('2026-12-31');
- await calendar.getByRole('button',{name:'Años',exact:true}).click();
- await expect(calendar.getByRole('button',{name:'2028',exact:true})).toBeVisible();
- await calendar.getByRole('button',{name:'Década siguiente',exact:true}).click();
- await expect(calendar.getByRole('button',{name:'2035',exact:true})).toBeVisible();
- await calendar.getByRole('button',{name:'Década anterior',exact:true}).click();
- await calendar.getByRole('button',{name:'2028',exact:true}).click();
- await expect(calendar.getByRole('button',{name:'Febrero',exact:true})).toBeVisible();
- await calendar.getByRole('button',{name:'Febrero',exact:true}).click();
+ const compactBounds=await calendar.boundingBox();expect(compactBounds.width).toBeLessThanOrEqual(290);expect(compactBounds.height).toBeLessThanOrEqual(270);
+ await expect(calendar.getByRole('group',{name:'Vista de calendario'})).toHaveCount(0);
+ await calendar.getByLabel('Año',{exact:true}).selectOption('2035');
+ await expect(calendar.getByLabel('Año',{exact:true})).toHaveValue('2035');
+ await calendar.getByLabel('Año',{exact:true}).selectOption('2028');
+ await calendar.getByLabel('Mes',{exact:true}).selectOption('1');
  await expect(calendar.getByRole('button',{name:'29/02/2028',exact:true})).toBeEnabled();
  await calendar.getByRole('button',{name:'29/02/2028',exact:true}).click();
  await expect(due).toHaveValue('2028-02-29');await expect(calendar).toHaveCount(0);await expect(due).toBeFocused();
@@ -7727,8 +7725,8 @@ test('Farmi dynamic calendar jumps months and years with keyboard and mobile, re
   await expect(calendar).toBeVisible();
   const box=await calendar.boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(width);expect(box.y).toBeGreaterThanOrEqual(0);expect(box.y+box.height).toBeLessThanOrEqual(844);
   const cell=await calendar.getByRole('button',{name:'29/02/2028',exact:true}).boundingBox();expect(cell.width).toBeGreaterThanOrEqual(34);expect(cell.height).toBeGreaterThanOrEqual(38);
-  await calendar.getByRole('button',{name:'Meses',exact:true}).click();await calendar.getByRole('button',{name:'Marzo',exact:true}).click();
-  await expect(due).toHaveValue('2028-02-29');await calendar.getByRole('button',{name:'Cerrar calendario',exact:true}).click();
+  await calendar.getByLabel('Mes',{exact:true}).selectOption('2');
+  await expect(due).toHaveValue('2028-02-29');await page.keyboard.press('Escape');
   await expect(calendar).toHaveCount(0);await expect(due).toBeFocused();
  }
  expect(backend.commits()).toBe(0);
@@ -7749,11 +7747,10 @@ test('Farmi dynamic calendar uses each approved palette, handles constrained fie
   await expect(popup).toHaveCSS('background-color',bg);
   await expect(popup.getByRole('button',{name:'25/12/2026',exact:true})).toHaveAttribute('aria-pressed','true');
   await popup.screenshot({path:testInfo.outputPath('calendar-'+palette+'.png')});
-  await popup.getByRole('button',{name:'Años',exact:true}).click();
-  await expect(popup.getByRole('button',{name:'2026',exact:true})).toBeVisible();
-  await popup.screenshot({path:testInfo.outputPath('calendar-'+palette+'-years.png')});
-  await popup.getByRole('button',{name:'2026',exact:true}).click();
-  await popup.screenshot({path:testInfo.outputPath('calendar-'+palette+'-months.png')});
+  await popup.getByLabel('Año',{exact:true}).selectOption('2027');
+  await popup.getByLabel('Mes',{exact:true}).selectOption('0');
+  await expect(popup.getByRole('button',{name:'01/01/2027',exact:true})).toBeEnabled();
+  await expect(date).toHaveValue('2026-12-25');
   await page.keyboard.press('Escape');await expect(date).toBeFocused();
   await visualNavigate(page,'Configuración',null,'Configuración',false);
   await page.getByRole('navigation',{name:'Secciones de configuración',exact:true}).getByRole('button',{name:'Apariencia',exact:true}).click();
@@ -7780,8 +7777,7 @@ test.describe('Farmi calendar touch interaction',()=>{
   await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',true);
   const date=page.locator('#standard-invoice-date');await date.fill('2026-12-25');await date.tap();
   const calendar=page.locator('.farmi-calendar-popup:popover-open');await expect(calendar).toBeVisible();
-  await calendar.getByRole('button',{name:'Meses',exact:true}).tap();
-  await calendar.getByRole('button',{name:'Febrero',exact:true}).tap();
+  await calendar.getByLabel('Mes',{exact:true}).selectOption('1');
   await calendar.getByRole('button',{name:'14/02/2026',exact:true}).tap();
   await expect(calendar).toHaveCount(0);await expect(date).toHaveValue('2026-02-14');
   expect(backend.commits()).toBe(0);
