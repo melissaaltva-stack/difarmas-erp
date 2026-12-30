@@ -1,4 +1,3 @@
-import { eligibleForPosProductEdit, canPosEditProduct } from '../src/services/posProductEdit.ts';
 import { timingSafeEqual, randomUUID } from 'node:crypto';
 import { createClient, type User } from '@supabase/supabase-js';
 
@@ -29,6 +28,16 @@ const ROLE_PERMISSIONS: Record<Role, string[]> = {
   'Solo lectura': ['dashboard','ventas','redes_sociales','clientes','cotizaciones','inventario','compras','finanzas','cuentas_cobrar','cuentas_pagar','reportes','asistente_ia','proveedores'],
 };
 const ROLES: Role[] = ['Administrador','Supervisor','Ventas','Compras','Finanzas','RRHH','Solo lectura'];
+// The Vercel function executes as standalone compiled JS. Keep the
+// authorization predicate local, not a runtime import of frontend .ts files.
+// tests/adminUsersRuntime.test.ts checks parity with the client predicate.
+export function eligibleForPosProductEdit(role:unknown,permissions:unknown):boolean {
+  return role==='Administrador'||((role==='Ventas'||role==='Supervisor')&&Array.isArray(permissions)&&permissions.includes('ventas'));
+}
+export function canPosEditProduct(meta:Record<string,unknown>):boolean {
+  return meta.farmi_active===true&&eligibleForPosProductEdit(meta.farmi_role,meta.farmi_permissions)
+    &&(meta.farmi_pos_edit_product===true||(meta.farmi_role==='Administrador'&&meta.farmi_pos_edit_product===undefined));
+}
 const isRole = (value: unknown): value is Role => typeof value === 'string' && ROLES.includes(value as Role);
 export const safeRole = (value: unknown): Role => isRole(value) ? value : 'Solo lectura';
 export const isUserBanned = (user: User) => Boolean(user.banned_until && (!Number.isFinite(Date.parse(user.banned_until)) || Date.parse(user.banned_until) > Date.now()));
