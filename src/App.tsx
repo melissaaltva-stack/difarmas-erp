@@ -18,7 +18,7 @@ import {sessionDisplayName} from './services/sessionDisplayName';
 import {hasAdminAssistantScope} from './services/adminAssistantService';
 const CompanySummary=lazy(()=>import('./components/CompanySummary').then(m=>({default:m.CompanySummary})));
 import { Activity as ReactActivity, Fragment, lazy, Suspense, startTransition, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
-import {addWorkspaceTab,removeWorkspaceTab,canonicalWorkspace,canonicalWorkspaceKey,inventoryWorkspace,workspaceInventorySection,workspaceModule,type WorkspaceKey} from './services/workspaceTabs';
+import {addWorkspaceTab,removeWorkspaceTab,moveWorkspaceTab,canonicalWorkspace,canonicalWorkspaceKey,inventoryWorkspace,workspaceInventorySection,workspaceModule,type WorkspaceKey} from './services/workspaceTabs';
 import {PersonalPreferencesProvider} from './components/PersonalPreferences';
 import {normalizePreferences,readPreferences,writePreferences,sortPersonalMenu,preferencesForModule,type PersonalPreferences} from './services/personalPreferences';
 import {readMenuLayout,writeMenuLayout,type MenuLayout} from './services/menuLayout';
@@ -177,6 +177,11 @@ function ActiveApp({ userId, userEmail, userMetadata={}, userAppMetadata, signOu
   const [workspaceTabs,setWorkspaceTabs]=useState<WorkspaceKey[]>(active==='dashboard'?[]:[active]);
   const workspaceRef=useRef(workspaceTabs);
   const workspaceTrackRef=useRef<HTMLDivElement>(null);
+  const draggedWorkspace=useRef<WorkspaceKey|null>(null);
+  const [draggingWorkspace,setDraggingWorkspace]=useState<WorkspaceKey|null>(null);
+  const [workspaceDrop,setWorkspaceDrop]=useState<{target:WorkspaceKey;position:'before'|'after'}|null>(null);
+  const [workspaceAnnouncement,setWorkspaceAnnouncement]=useState('');
+  const keyboardMoveFocus=useRef<WorkspaceKey|null>(null);
   const [invoicePayment,setInvoicePayment]=useState(payment);
   const [workspaceNotice,setWorkspaceNotice]=useState('');
   const isWorkspaceAllowed=(key:WorkspaceKey)=>{const section=workspaceInventorySection(key),module=workspaceModule(key);return (!section||inventoryItems.some(([id])=>id===section))&&(module==='farmi_doctor'?canSee('asistente_ia'):canSee(module));};
@@ -198,6 +203,27 @@ function ActiveApp({ userId, userEmail, userMetadata={}, userAppMetadata, signOu
   },[activeWorkspace,availableTabs.length]);
   const dashboardAllowed=isWorkspaceAllowed('dashboard');
   const workspaceLabel=(key:WorkspaceKey)=>{const section=workspaceInventorySection(key),module=workspaceModule(key);return section?inventoryItems.find(([id])=>id===section)?.[1]??'Inventario':module==='cotizaciones'?'Cotizaciones':module==='farmi_doctor'?'Orientación médica':nav.find(item=>item[0]===module)?.[1]??module;};
+  const reorderWorkspace=(source:WorkspaceKey,target:WorkspaceKey,position:'before'|'after',keyboard=false)=>{
+    const current=workspaceRef.current.filter(isWorkspaceAllowed);
+    const next=moveWorkspaceTab(current,source,target,position);
+    if(next===current)return;
+    if(keyboard)keyboardMoveFocus.current=source;
+    workspaceRef.current=next;setWorkspaceTabs(next);
+    setWorkspaceAnnouncement(workspaceLabel(source)+' se movió a la posición '+(next.indexOf(source)+1)+' de '+next.length+'.');
+  };
+  const finishWorkspaceDrag=()=>{draggedWorkspace.current=null;setDraggingWorkspace(null);setWorkspaceDrop(null);};
+  useLayoutEffect(()=>{
+    const moved=keyboardMoveFocus.current;if(!moved)return;
+    keyboardMoveFocus.current=null;
+    const track=workspaceTrackRef.current;
+    const tab=Array.from(track?.querySelectorAll<HTMLElement>('[data-workspace-key]')??[]).find(node=>node.dataset.workspaceKey===moved);
+    const button=tab?.querySelector<HTMLButtonElement>('.farmi-workspace-select');
+    if(!track||!tab||!button)return;
+    button.focus({preventScroll:true});
+    const view=track.getBoundingClientRect(),bounds=tab.getBoundingClientRect();
+    if(bounds.left<view.left)track.scrollLeft+=bounds.left-view.left;
+    else if(bounds.right>view.right)track.scrollLeft+=bounds.right-view.right;
+  },[workspaceTabs]);
   const canOpenWorkspace=(requested:WorkspaceKey)=>{
     const module=canonicalWorkspaceKey(requested);
     if(!isWorkspaceAllowed(module))return false;
@@ -486,9 +512,25 @@ function ActiveApp({ userId, userEmail, userMetadata={}, userAppMetadata, signOu
       {active!=='pedidos'&&orderWorkspace.loaded&&orderWorkspace.status==='error'&&<div className="form-error" role="alert">Pedidos: {orderWorkspace.error} Conserva esta pestaña abierta si tienes cambios pendientes.</div>}
       {active!=='redes_sociales'&&socialWorkspace.loaded&&socialWorkspace.status==='error'&&<div className="form-error" role="alert">Redes sociales: {socialWorkspace.error} Conserva esta pestaña abierta si tienes cambios pendientes.</div>}
       {availableTabs.length>0&&<nav className="farmi-workspace-tabs" aria-label="Módulos abiertos"><div className="farmi-workspace-track" ref={workspaceTrackRef}>
-        {availableTabs.map(module=>{const section=workspaceInventorySection(module),base=workspaceModule(module);const Icon=(section?inventoryItems.find(([id])=>id===section)?.[2]:nav.find(item=>item[0]===base)?.[2])??Boxes;return <div className={'farmi-workspace-tab'+(activeWorkspace===module?' is-active':'')} key={module} data-module-tone={moduleTone(base)}><button type="button" className="farmi-workspace-select" aria-label={'Ir a pestaña '+workspaceLabel(module)} aria-current={activeWorkspace===module?'page':undefined} onClick={()=>setActive(module)}><Icon size={16} aria-hidden="true"/><span title={workspaceLabel(module)}>{workspaceLabel(module)}</span></button><button type="button" className="farmi-workspace-close" title={'Cerrar '+workspaceLabel(module)} aria-label={'Cerrar pestaña '+workspaceLabel(module)} disabled={availableTabs.length<=1&&!dashboardAllowed} onClick={()=>closeWorkspace(module)}><X size={16}/></button></div>;})}
+        {availableTabs.map(module=>{
+          const section=workspaceInventorySection(module),base=workspaceModule(module);
+          const Icon=(section?inventoryItems.find(([id])=>id===section)?.[2]:nav.find(item=>item[0]===base)?.[2])??Boxes;
+          const positionAt=(element:HTMLElement,x:number)=>{const rect=element.getBoundingClientRect();return x<rect.left+rect.width/2?'before':'after';};
+          return <div className={'farmi-workspace-tab'+(activeWorkspace===module?' is-active':'')+(draggingWorkspace===module?' is-dragging':'')} key={module} data-module-tone={moduleTone(base)} data-workspace-key={module} data-drop-position={workspaceDrop?.target===module?workspaceDrop.position:undefined}
+            onDragOver={event=>{const source=draggedWorkspace.current;if(!source||source===module)return;event.preventDefault();event.dataTransfer.dropEffect='move';const position=positionAt(event.currentTarget,event.clientX);setWorkspaceDrop(current=>current?.target===module&&current.position===position?current:{target:module,position});}}
+            onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setWorkspaceDrop(current=>current?.target===module?null:current);}}
+            onDrop={event=>{const source=draggedWorkspace.current;if(!source)return;event.preventDefault();reorderWorkspace(source,module,positionAt(event.currentTarget,event.clientX));finishWorkspaceDrag();}}>
+            <button type="button" className="farmi-workspace-select" aria-label={'Ir a pestaña '+workspaceLabel(module)} aria-current={activeWorkspace===module?'page':undefined} draggable={availableTabs.length>1} aria-keyshortcuts={availableTabs.length>1?'Shift+ArrowLeft Shift+ArrowRight':undefined} title={availableTabs.length>1?workspaceLabel(module)+' · Arrastra para mover o usa Mayús + flecha':workspaceLabel(module)}
+              onDragStart={event=>{if(availableTabs.length<2){event.preventDefault();return;}draggedWorkspace.current=module;setDraggingWorkspace(module);setWorkspaceDrop(null);event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('application/x-farmi-workspace','move');}}
+              onDragEnd={finishWorkspaceDrag}
+              onKeyDown={event=>{if(!event.shiftKey||event.ctrlKey||event.altKey||event.metaKey||!['ArrowLeft','ArrowRight'].includes(event.key))return;event.preventDefault();event.stopPropagation();const current=workspaceRef.current.filter(isWorkspaceAllowed),index=current.indexOf(module),right=event.key==='ArrowRight';const neighbor=current[index+(right?1:-1)];if(neighbor)reorderWorkspace(module,neighbor,right?'after':'before',true);}}
+              onClick={()=>setActive(module)}><Icon size={16} aria-hidden="true"/><span>{workspaceLabel(module)}</span></button>
+            <button type="button" className="farmi-workspace-close" title={'Cerrar '+workspaceLabel(module)} aria-label={'Cerrar pestaña '+workspaceLabel(module)} disabled={availableTabs.length<=1&&!dashboardAllowed} onClick={()=>closeWorkspace(module)}><X size={16}/></button>
+          </div>;
+        })}
         </div><span className="farmi-workspace-count" aria-label="Cantidad de módulos abiertos" title="Módulos abiertos">{availableTabs.length}/{personal.tabLimit}</span>
       </nav>}
+      <span className="farmi-workspace-announcement" role="status" aria-live="polite">{workspaceAnnouncement}</span>
       {workspaceNotice&&<div className="farmi-workspace-notice" role="status">{workspaceNotice}<button type="button" aria-label="Cerrar aviso de pestañas" onClick={()=>setWorkspaceNotice('')}><X size={14}/></button></div>}
       <div className="farmi-page">
       {availableTabs.map(module=><ReactActivity key={module} mode={activeWorkspace===module?'visible':'hidden'}><div className="farmi-module-panel" data-farmi-workspace={module} data-module-tone={moduleTone(workspaceModule(module))} data-workspace-inactive={activeWorkspace!==module} inert={activeWorkspace!==module}>{renderWorkspace(module)}</div></ReactActivity>)}

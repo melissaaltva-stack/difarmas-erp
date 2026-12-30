@@ -29,3 +29,12 @@ export function removeWorkspaceTab(tabs:WorkspaceKey[],active:WorkspaceKey,modul
  const remaining=tabs.filter(tab=>tab!==module);
  return {tabs:remaining,active:active===module?(remaining[Math.min(index,remaining.length-1)]??home??active):active};
 }
+
+// Reorder only open identities. Never activate, close, or create a workspace.
+export function moveWorkspaceTab(tabs:WorkspaceKey[],source:WorkspaceKey,target:WorkspaceKey,position:'before'|'after'):WorkspaceKey[]{
+ if(source===target||!tabs.includes(source)||!tabs.includes(target))return tabs;
+ const next=tabs.filter(tab=>tab!==source);
+ const index=next.indexOf(target)+(position==='after'?1:0);
+ next.splice(index,0,source);
+ return next.every((tab,i)=>tab===tabs[i])?tabs:next;
+}

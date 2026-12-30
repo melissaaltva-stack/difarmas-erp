@@ -10170,3 +10170,33 @@ test('Facturación estándar y Cotizaciones usan las mismas filas compactas y si
  }
  expect(backend.commits()).toBe(0);
 });
+
+test('Chrome-style workspace tab drag and keyboard reorder preserve active editor and inventory filter',async({page})=>{
+ const backend=await setup(page);backend.release();await page.setViewportSize({width:1440,height:900});await openPos(page);
+ await visualNavigate(page,'Inventario','Productos','Inventario',false);
+ const search=page.getByRole('textbox',{name:'Buscar en inventario',exact:true});await search.fill('AUDIT-001');
+ await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
+ const draft=page.getByRole('textbox',{name:'Nombre de la pestaña del pedido',exact:true}).first();await draft.fill('Pedido sin guardar');
+ const tabs=page.getByRole('navigation',{name:'Módulos abiertos',exact:true});
+ const tab=label=>tabs.getByRole('button',{name:'Ir a pestaña '+label,exact:true});
+ const order=()=>tabs.locator('.farmi-workspace-select').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label').replace('Ir a pestaña ','')));
+ expect(await order()).toEqual(['POS Venta','Productos','Pedidos']);
+ const target=tabs.locator('.farmi-workspace-tab').filter({has:page.getByRole('button',{name:'Ir a pestaña Pedidos',exact:true})});
+ const box=await target.boundingBox();
+ await tab('POS Venta').dragTo(target,{targetPosition:{x:box.width-5,y:box.height/2}});
+ await expect.poll(order).toEqual(['Productos','Pedidos','POS Venta']);
+ await expect(tab('Pedidos')).toHaveAttribute('aria-current','page');await expect(draft).toHaveValue('Pedido sin guardar');
+ await tab('Productos').focus();await page.keyboard.press('Shift+ArrowRight');
+ await expect.poll(order).toEqual(['Pedidos','Productos','POS Venta']);
+ await expect(tab('Productos')).toBeFocused();await expect(tab('Pedidos')).toHaveAttribute('aria-current','page');
+ await tab('Productos').click();await expect(search).toHaveValue('AUDIT-001');
+ await tab('Pedidos').click();await expect(draft).toHaveValue('Pedido sin guardar');
+ const first=tabs.locator('.farmi-workspace-tab').filter({has:page.getByRole('button',{name:'Ir a pestaña Pedidos',exact:true})});
+ await tab('POS Venta').dragTo(first,{targetPosition:{x:4,y:16}});
+ await expect.poll(order).toEqual(['POS Venta','Pedidos','Productos']);
+ await expect(tab('Pedidos')).toHaveAttribute('aria-current','page');
+ await tabs.getByRole('button',{name:'Cerrar pestaña Pedidos',exact:true}).click();
+ await expect(tab('Productos')).toHaveAttribute('aria-current','page');
+ await expect(search).toHaveValue('AUDIT-001');await expect(page.getByLabel('Cantidad de módulos abiertos')).toHaveText('2/5');
+ expect(backend.commits()).toBe(0);
+});
