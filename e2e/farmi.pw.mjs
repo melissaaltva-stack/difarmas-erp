@@ -10032,7 +10032,7 @@ test('POS opens the latest 25 distinct sold products without pagination and refr
  await expect(catalog.getByRole('button',{name:'Página siguiente',exact:true})).toHaveCount(0);
  await catalog.getByRole('button',{name:'Vista de lista',exact:true}).click();await expect(rows).toHaveCount(25);
  await catalog.getByRole('button',{name:'Vista de tarjetas',exact:true}).click();
- await search.fill('Laboratorio reciente');await expect(rows).toHaveCount(32);await expect(catalog.getByRole('button',{name:'Página siguiente',exact:true})).toHaveCount(0);
+ await search.fill('Laboratorio reciente');await expect(rows).toHaveCount(25);await expect(catalog.getByRole('status').filter({hasText:'32 productos'})).toBeVisible();await catalog.locator('.pos-catalog-results').evaluate(el=>{el.scrollTop=el.scrollHeight;});await expect(rows).toHaveCount(32);await expect(catalog.getByRole('button',{name:'Página siguiente',exact:true})).toHaveCount(0);
  await search.fill('REC-32');await expect(rows).toHaveCount(1);await rows.locator('.pos-result-add').click();
  await expect(page.locator('.cart-row')).toHaveCount(1);
  await expect(rows).toHaveCount(25);expect((await codes())[0]).toBe('#REC-30');
@@ -10057,5 +10057,34 @@ test('POS with no sales displays a truthful empty state but can search and scan 
  await expect(catalog.getByText('Aún no hay productos vendidos. Busca o escanea un producto para iniciar.',{exact:true})).toBeVisible();
  await search.fill(product.code);await expect(catalog.locator('.pos-result-row')).toHaveCount(1);await search.press('Enter');await expect(page.locator('.cart-row')).toHaveCount(1);
  await expect(catalog.locator('.pos-result-row')).toHaveCount(0);
+ expect(backend.commits()).toBe(0);
+});
+
+test('POS broad search renders a bounded initial batch and reaches any SKU without pagination',async({page},testInfo)=>{
+ const products=Array.from({length:1765},(_,i)=>({...product,id:i+1,code:'FAST-'+String(i+1).padStart(4,'0'),name:'Medicamento de prueba '+(i+1),laboratory:'Laboratorio masivo',activeIngredients:['Ingrediente de prueba']}));
+ const backend=await setup(page,{fixture:{...structuredClone(empty),products,sales:[recentCatalogFixtureSale(products.slice(0,25))]},extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:false}});backend.release();
+ await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible({timeout:30000});
+ const catalog=page.getByRole('region',{name:'Catálogo de productos'}),search=catalog.getByRole('textbox',{name:'Buscar o escanear código de producto'}),grid=catalog.locator('.pos-catalog-results'),rows=grid.locator('.pos-result-row');
+ await expect(rows).toHaveCount(25);
+ const metrics=await search.evaluate(el=>new Promise(resolve=>{
+  const start=performance.now();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'Laboratorio masivo');
+  el.dispatchEvent(new Event('input',{bubbles:true}));
+  requestAnimationFrame(()=>requestAnimationFrame(()=>resolve({ms:Math.round(performance.now()-start),rows:document.querySelectorAll('.pos-catalog-results .pos-result-row').length,nodes:document.querySelectorAll('.pos-catalog-results *').length})));
+ }));
+ console.log('POS_SEARCH_PERF',JSON.stringify(metrics));
+ await expect(catalog.getByRole('status').filter({hasText:'1765 productos'})).toBeVisible();
+ expect(metrics.rows).toBeLessThanOrEqual(25);
+ await expect(rows).toHaveCount(25);
+ await grid.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+ await expect(rows).toHaveCount(50);
+ await expect(catalog.getByRole('button',{name:'Página siguiente',exact:true})).toHaveCount(0);
+ await search.fill('FAST-1765');await expect(rows).toHaveCount(1);await expect(rows.first()).toContainText('Medicamento de prueba 1765');
+ await search.press('Enter');await expect(page.locator('.cart-row')).toContainText('Medicamento de prueba 1765');
+ await expect(rows).toHaveCount(25);await expect(search).toHaveValue('');
+ await search.fill('Laboratorio masivo');await expect(rows).toHaveCount(25);
+ await catalog.getByRole('button',{name:'Vista de lista',exact:true}).click();await expect(rows).toHaveCount(25);
+ await grid.evaluate(el=>{el.scrollTop=el.scrollHeight;});await expect(rows).toHaveCount(50);
+ await search.fill('FAST-0001');await expect(rows).toHaveCount(1);
+ await page.screenshot({path:testInfo.outputPath('pos-fast-search.png'),timeout:30000});
  expect(backend.commits()).toBe(0);
 });
