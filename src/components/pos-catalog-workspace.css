@@ -217,3 +217,40 @@
  #root .app .pos-catalog-results[data-view=cards] .pos-catalog-price{min-height:29px}
  #root .app .pos-draft-tab [role=tab] small{display:inline-flex;min-width:16px;justify-content:center;background:var(--farmi-ui-primary-soft);color:var(--farmi-ui-primary-dark);border-radius:10px;padding:1px 4px;margin-left:3px;font-size:10px!important}
 }
+
+/* POS desktop: place the checkout at the same starting height as the ribbon.
+   The shared subgrid preserves the original tabpanel and DOM focus order;
+   narrow/mobile screens keep the original single-column presentation. */
+@layer farmi-design-system{
+ @media screen and (min-width:901px){
+  @supports (grid-template-columns:subgrid){
+   #root .app .pos-catalog-workspace{
+    display:grid!important;grid-template-columns:minmax(0,1.38fr) minmax(0,1fr)!important;
+    grid-template-rows:max-content max-content minmax(0,1fr);gap:8px 10px!important;align-content:start;align-items:start;
+   }
+   #root .app .pos-catalog-workspace>.pos-grid{
+    grid-column:1/-1;grid-row:1/4;grid-template-columns:subgrid!important;
+    grid-template-rows:subgrid;gap:8px 10px!important;align-self:stretch;min-width:0;
+   }
+   #root .app .pos-catalog-workspace>.pos-grid>.pos-catalog-panel{grid-column:1;grid-row:3;align-self:start}
+   #root .app .pos-catalog-workspace>.pos-grid>.pos-checkout-compact{grid-column:2;grid-row:1/4;align-self:start;gap:5px!important;padding:8px!important}
+   #root .app .pos-catalog-workspace>.pos-grid>.pos-checkout-compact .pos-checkout-heading{padding-bottom:5px}
+   #root .app .pos-catalog-workspace>.pos-grid>.pos-checkout-compact .pos-customer-fields{gap:4px 8px}
+   #root .app .pos-catalog-workspace>.pos-grid>.pos-checkout-compact .pos-customer-fields :is(input,select){--farmi-field-height:32px;min-height:32px!important;height:32px!important}
+   #root .app .pos-catalog-workspace>.pos-grid>.pos-checkout-compact .pos-sale-summary{padding:3px 0!important;gap:2px 8px!important}
+   #root .app .pos-catalog-workspace>.pos-toolbar{
+    grid-column:1;grid-row:1;align-self:start;z-index:1;min-width:0;
+    margin:0!important;padding:5px;gap:5px!important;flex-wrap:wrap!important;overflow:visible;
+   }
+   #root .app .pos-catalog-workspace>.pos-toolbar>button.pos-ribbon-action[data-farmi-button]{
+    flex:1 1 76px!important;min-width:74px!important;max-width:none!important;
+    --farmi-button-effective-height:44px;--farmi-button-icon-size:16px;--farmi-button-gap:3px;
+    min-height:44px!important;height:44px!important;gap:3px!important;padding:3px!important;
+   }
+   #root .app .pos-catalog-workspace>.pos-toolbar>button.pos-ribbon-action>svg{width:16px;height:16px}
+   #root .app .pos-catalog-workspace>.pos-draft-bar{
+    grid-column:1;grid-row:2;align-self:start;z-index:1;margin:0!important;min-width:0;
+   }
+  }
+ }
+}

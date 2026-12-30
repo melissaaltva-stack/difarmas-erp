@@ -9792,3 +9792,34 @@ test('POS catálogo: tarjetas iniciales, búsqueda por laboratorio sin filtros, 
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  expect(backend.commits()).toBe(0);
 });
+
+test('POS desktop checkout begins beside the compact ribbon without overlap or scrolling to pay',async({page},testInfo)=>{
+ const backend=await setup(page,{fixture:{...empty,products:[product]}});backend.release();
+ await page.setViewportSize({width:1440,height:773});await openPos(page);
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
+ await search.fill(product.code);await search.press('Enter');await expect(page.locator('.cart-row')).toHaveCount(1);
+ const toolbar=page.getByRole('group',{name:'Acciones de venta',exact:true}),detail=page.locator('.pos-checkout-compact'),catalog=page.getByRole('region',{name:'Catálogo de productos'}),tabs=page.getByRole('tablist',{name:'Ventas abiertas'}),pay=page.getByRole('button',{name:'Cobrar',exact:true});
+ for(const collapsed of [false,true]){
+  if(collapsed)await page.getByRole('button',{name:'Ocultar menú lateral',exact:true}).click();
+  await page.evaluate(()=>{window.scrollTo(0,0);document.querySelector('main')?.scrollTo(0,0);});
+  const [t,d,c,b,p]=await Promise.all([toolbar.boundingBox(),detail.boundingBox(),catalog.boundingBox(),tabs.boundingBox(),pay.boundingBox()]);
+  expect(Math.abs(t.y-d.y)).toBeLessThanOrEqual(3);
+  expect(t.x+t.width).toBeLessThanOrEqual(d.x-4);
+  expect(t.height).toBeLessThanOrEqual(64);
+  expect(b.y).toBeGreaterThanOrEqual(t.y+t.height-1);expect(b.y-t.y-t.height).toBeLessThanOrEqual(12);
+  expect(c.y).toBeGreaterThanOrEqual(b.y+b.height-1);expect(c.y-b.y-b.height).toBeLessThanOrEqual(12);
+  const summary=await detail.locator('.pos-sale-summary').boundingBox(),footer=await detail.locator('.pos-checkout-footer').boundingBox();
+  expect(footer.y).toBeGreaterThanOrEqual(summary.y+summary.height-1);
+  expect(p.y+p.height).toBeLessThanOrEqual(773);
+  for(const button of await toolbar.getByRole('button').all()){
+   const r=await button.boundingBox();expect(r.x+r.width).toBeLessThanOrEqual(d.x-4);expect(r.height).toBeLessThanOrEqual(46);
+  }
+  await page.screenshot({path:testInfo.outputPath('pos-compact-'+collapsed+'.png'),timeout:30000});
+ }
+ await toolbar.getByRole('button',{name:'Abrir devoluciones',exact:true}).click();
+ await expect(page.getByRole('dialog',{name:'Devoluciones y anulaciones de facturas'})).toBeVisible();
+ await page.getByRole('button',{name:'Cerrar devoluciones y anulaciones',exact:true}).click();
+ await pay.click();await expect(page.getByRole('dialog',{name:'Cobro y emisión de factura'})).toBeVisible();
+ expect(backend.commits()).toBe(0);
+});
