@@ -10238,7 +10238,8 @@ test('long browser tickets fit the complete printed receipt on one continuous 80
    const document=await PDFDocument.load(pdf);
    expect(document.getPageCount()).toBe(1);
    expect(document.getPage(0).getWidth()).toBeCloseTo(80*72/25.4,0);
-   expect(document.getPage(0).getHeight()).toBeCloseTo(output.height*72/25.4,0);
+   // Chromium quantizes custom page sizes to device units (under 1 pt).
+   expect(Math.abs(document.getPage(0).getHeight()-output.height*72/25.4)).toBeLessThan(1);
   }
  }finally{await printPage.close();}
 });
