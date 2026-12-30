@@ -2018,7 +2018,7 @@ test('POS FEFO recommendations start minimized, expand by keyboard and collapse 
  await expect(panel.getByText('Existencia vencida',{exact:true})).toHaveCount(0);
  await expect(panel.getByText('Composición diferente',{exact:true})).toHaveCount(0);
  await expect(panel).toContainText('No sustituir');
- expect((await page.locator('.cart-card').boundingBox()).y-cartBefore.y).toBeGreaterThan(200);
+ expect(Math.abs((await page.locator('.cart-card').boundingBox()).y-cartBefore.y)).toBeLessThanOrEqual(2); // Independent checkout pane does not move when recommendations open.
  await toggle.press('Space');await expect(panel).not.toHaveAttribute('open','');
  expect(Math.abs((await page.locator('.cart-card').boundingBox()).y-cartBefore.y)).toBeLessThanOrEqual(2);
  await expect(page.getByRole('region',{name:'Próximos vencimientos'})).toBeVisible();
@@ -6789,16 +6789,19 @@ test('Farmi phase 13 consistent fields searches and lists in light desktop and d
  expect(backend.commits()).toBe(0);
 });
 
-test('POS five toolbar shortcuts use the same executive green and preserve correction alerts',async({page},testInfo)=>{
+test('POS ribbon preserves executive green for payment and cash and neutral shortcuts for navigation',async({page},testInfo)=>{
  const sale={id:92,date:'2026-12-01T12:00:00Z',type:'minorista',invoiceNumber:'GREEN-POS-92',customer:'Cliente de auditoría',payment:'Efectivo',total:20,cost:10,profit:10,items:[{productId:product.id,productName:product.name,qty:1,unitPrice:20,unitCost:10,revenue:20,cost:10}]};
  const backend=await setup(page,{fixture:{...empty,products:[product],sales:[sale]}});backend.release();
  await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  const toolbar=page.getByRole('group',{name:'Acciones de venta',exact:true});
- const buttons=toolbar.getByRole('button');await expect(buttons).toHaveCount(5);
+ const buttons=toolbar.getByRole('button');await expect(buttons).not.toHaveCount(5);
+ const green=toolbar.locator('[data-farmi-action=confirm]');await expect(green).toHaveCount(2);
+ const scan=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});await scan.fill(product.code);await scan.press('Enter');await expect(page.locator('.cart-row')).toHaveCount(1);
+ await expect(toolbar.getByRole('button',{name:'Buscar producto desde barra'})).not.toHaveAttribute('data-farmi-action','confirm');
  for(const [width,height,theme] of [[1440,900,'light'],[846,608,'light'],[390,844,'dark']]){
   await page.setViewportSize({width,height});if(await page.locator('html').getAttribute('data-theme')!==theme)await page.locator('.topbar').getByRole('switch').click();
   await page.mouse.move(0,0);
-  for(const button of await buttons.all()){
+  for(const button of await green.all()){
    await expect(button).toHaveAttribute('data-farmi-action','confirm');
    await expect(button).toHaveCSS('background-color','rgb(12, 81, 68)');
    await expect(button).toHaveCSS('color','rgb(255, 255, 255)');
@@ -8980,7 +8983,7 @@ for(const width of [1440,1066,390]){
   await expect(ribbon).toBeVisible();await expect(button).toBeVisible();await expect(cart).toBeVisible();
   const r=await ribbon.boundingBox(),b=await button.boundingBox(),c=await cart.boundingBox();
   expect(b.y-(r.y+r.height)).toBeGreaterThanOrEqual(7.9);
-  expect(c.y-(b.y+b.height)).toBeGreaterThanOrEqual(7.9);
+  if(width<=900)expect(c.y-(b.y+b.height)).toBeGreaterThanOrEqual(7.9);else expect(c.x).toBeGreaterThanOrEqual(b.x+b.width-1);
   if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.locator('.pos-grid>section').first().screenshot({path:test.info().outputPath('pos-expiry-spacing-'+width+'.png'),animations:'disabled'});
   await button.click();await expect(page.getByRole('dialog',{name:'Registrar producto solicitado'})).toBeVisible();
   expect(backend.commits()).toBe(0);
@@ -9728,7 +9731,7 @@ test('POS: vendedor autorizado edita por doble clic sin agregar ni alterar exist
  expect(fixture.products[0]).toMatchObject({name:'Producto corregido POS',laboratory:'Laboratorio corregido',retail:22.5,stock:5,cost:10,expiry:product.expiry,lot:product.lot});
  expect(fixture.sales).toEqual([]);expect(fixture.inventoryMovements).toEqual([]);
  await page.setViewportSize({width:390,height:844});
- await page.getByRole('button',{name:'Editar Producto corregido POS',exact:true}).click();await expect(modal).toBeVisible();
+ await page.locator('.cart-card').getByRole('button',{name:'Editar Producto corregido POS',exact:true}).click();await expect(modal).toBeVisible();
  const bounds=await modal.boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(391);
  await modal.screenshot({path:testInfo.outputPath('pos-editar-producto.png')});
  await modal.getByRole('button',{name:'Guardar producto'}).click();await expect(modal).toBeHidden();
@@ -9778,4 +9781,38 @@ test('Configuración: edición POS se habilita y deshabilita por usuario sin dar
  await page.locator('.admin-managed-user').filter({hasText:reader.name}).getByRole('button',{name:'Editar permisos'}).click();
  await expect(page.locator('.admin-managed-user').filter({hasText:reader.name}).getByRole('checkbox',{name:'Editar productos desde POS Venta'})).toBeDisabled();
  expect(writes).toBe(2);expect(backend.commits()).toBe(0);
+});
+
+test('POS catálogo: tarjetas iniciales, filtro por laboratorio, lista y carrito a la derecha',async({page},testInfo)=>{
+ const catalog=Array.from({length:15},(_,i)=>({...product,id:i+1,code:'CAT-'+String(i+1).padStart(2,'0'),name:'Producto catálogo '+(i+1),laboratory:i%2?'Laboratorio B':'Laboratorio A'}));
+ const backend=await setup(page,{fixture:{...structuredClone(empty),products:catalog},extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:false}});backend.release();
+ await page.setViewportSize({width:1440,height:900});await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const browser=page.getByRole('region',{name:'Catálogo de productos'});
+ await expect(browser).toBeVisible();
+ await expect(browser.locator('.pos-result-add')).toHaveCount(12);
+ await browser.getByRole('button',{name:'Página siguiente',exact:true}).click();
+ await expect(browser.locator('.pos-result-add')).toHaveCount(3);
+ await browser.getByRole('button',{name:'Laboratorio B',exact:true}).click();
+ await expect(browser.locator('.pos-result-add')).toHaveCount(7);
+ await expect(browser.getByRole('button',{name:'Laboratorio B',exact:true})).toHaveAttribute('aria-pressed','true');
+ await browser.getByRole('button',{name:'Vista de lista',exact:true}).click();
+ await expect(browser.locator('.pos-catalog-results')).toHaveAttribute('data-view','list');
+ await browser.getByRole('button',{name:'Vista de tarjetas',exact:true}).click();
+ await browser.locator('.pos-result-add').first().click();
+ const cart=page.locator('.cart-card');await expect(cart.locator('.cart-row')).toHaveCount(1);
+ await expect(cart).toContainText('Laboratorio B');
+ const left=await browser.boundingBox(),right=await cart.boundingBox();
+ expect(right.x).toBeGreaterThanOrEqual(left.x+left.width-1);
+ await page.evaluate(()=>{window.scrollTo(0,0);document.querySelector('main')?.scrollTo(0,0);});
+ const pay=await page.getByRole('button',{name:'Cobrar',exact:true}).boundingBox();expect(pay.y+pay.height).toBeLessThanOrEqual(900);
+ await page.screenshot({path:testInfo.outputPath('pos-catalogo-desktop.png')});
+ const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
+ // A hardware scanner remains authoritative even when another laboratory is selected.
+ await search.fill('CAT-01');await search.press('Enter');await expect(cart.locator('.cart-row')).toHaveCount(2);
+ await page.getByRole('button',{name:'Nueva venta',exact:true}).click();await expect(cart.locator('.cart-row')).toHaveCount(0);
+ await page.getByRole('tab',{name:'Venta 1',exact:true}).click();await expect(cart.locator('.cart-row')).toHaveCount(2);
+ await page.getByRole('button',{name:'Cerrar venta 2',exact:true}).click();await expect(page.getByRole('tab',{name:'Venta 2',exact:true})).toHaveCount(0);await expect(cart.locator('.cart-row')).toHaveCount(2);
+ await page.setViewportSize({width:390,height:844});await expect(page.locator('.pos-result-add').first()).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ expect(backend.commits()).toBe(0);
 });
