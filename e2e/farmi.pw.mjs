@@ -6763,7 +6763,7 @@ test('Farmi phase 13 consistent fields searches and lists in light desktop and d
  expect(backend.commits()).toBe(0);
 });
 
-test('POS ribbon contains only the five retained shortcuts and payment stays in checkout',async({page},testInfo)=>{
+test('POS ribbon has five uniform executive green shortcuts and payment stays in checkout',async({page},testInfo)=>{
  const sale={id:92,date:'2026-12-01T12:00:00Z',type:'minorista',invoiceNumber:'GREEN-POS-92',customer:'Cliente de auditoría',payment:'Efectivo',total:20,cost:10,profit:10,items:[{productId:product.id,productName:product.name,qty:1,unitPrice:20,unitCost:10,revenue:20,cost:10}]};
  const backend=await setup(page,{fixture:{...empty,products:[product],sales:[sale]}});backend.release();
  await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
@@ -6771,21 +6771,20 @@ test('POS ribbon contains only the five retained shortcuts and payment stays in 
  const buttons=toolbar.getByRole('button');await expect(buttons).toHaveCount(5);
  await expect(buttons).toHaveText(['Devoluciones','Historial','Cierre diario','Mov. de caja','Cuentas por cobrar']);
  await expect(page.getByRole('group',{name:'Filtrar por laboratorio'})).toHaveCount(0);
- const green=toolbar.locator('[data-farmi-action=confirm]');await expect(green).toHaveCount(1);
+ await expect(toolbar.locator('[data-farmi-action=confirm]')).toHaveCount(1);
  const scan=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});await scan.fill(product.code);await scan.press('Enter');await expect(page.locator('.cart-row')).toHaveCount(1);
  await expect(page.getByRole('button',{name:'Cobrar',exact:true})).toBeEnabled();
  await expect(page.getByRole('button',{name:'Cobrar',exact:true})).toHaveCSS('background-color','rgb(12, 81, 68)');
  for(const [width,height,theme] of [[1440,900,'light'],[846,608,'light'],[390,844,'dark']]){
   await page.setViewportSize({width,height});if(await page.locator('html').getAttribute('data-theme')!==theme)await page.locator('.topbar').getByRole('switch').click();
   await page.mouse.move(0,0);
-  for(const button of await green.all()){
-   await expect(button).toHaveAttribute('data-farmi-action','confirm');
+  for(const button of await buttons.all()){
    await expect(button).toHaveCSS('background-color','rgb(12, 81, 68)');
    await expect(button).toHaveCSS('color','rgb(255, 255, 255)');
   }
   const boxes=await toolbar.evaluate(el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('button')].map(b=>{const a=b.getBoundingClientRect();return a.left>=r.left-1&&a.right<=r.right+1;});});
   expect(boxes.every(Boolean)).toBe(true);
-  await page.screenshot({path:testInfo.outputPath('pos-toolbar-'+width+'.png')});
+  await page.screenshot({path:testInfo.outputPath('pos-toolbar-'+width+'.png'),timeout:30000});
  }
  await page.setViewportSize({width:1440,height:900});
  await toolbar.getByRole('button',{name:'Abrir devoluciones',exact:true}).click();
