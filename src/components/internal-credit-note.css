@@ -1,0 +1,30 @@
+@media screen{
+ #root .app .farmi-internal-credit-note{width:min(780px,calc(100vw - 20px));max-width:calc(100vw - 20px);max-height:90dvh;overflow:hidden;box-sizing:border-box;margin:auto;padding:14px;min-width:0;background:var(--farmi-ui-paper,#fff);color:var(--farmi-ui-ink,#17252a);border:1px solid var(--farmi-ui-line,#d9e2e4)}
+ #root .app .farmi-internal-credit-note[open]{display:flex;flex-direction:column;gap:8px}
+ #root .app .farmi-internal-credit-note>.modal-head{flex:0 0 auto;margin:0!important}
+ #root .app .farmi-internal-credit-note>.farmi-credit-scroll{min-height:0;overflow:auto;overscroll-behavior:contain;flex:1 1 auto;padding:1px}
+ #root .app .farmi-internal-credit-note>.modal-actions{flex:0 0 auto;margin:0!important;padding-top:8px;border-top:1px solid var(--farmi-ui-line)}
+ #root .app .farmi-internal-credit-note::backdrop{background:rgb(15 32 29 / 58%)}
+ #root .app .farmi-internal-credit-note .farmi-credit-scroll>section,#root .app .farmi-internal-credit-note .farmi-credit-scroll>label{margin-top:10px;display:grid;gap:5px}
+ #root .app .farmi-internal-credit-note h3{margin:12px 0 6px}
+ #root .app .farmi-internal-credit-note .table-wrap{max-width:100%;overflow:auto}
+ #root .app .farmi-internal-credit-note table{min-width:0;width:100%;table-layout:auto}
+ #root .app .farmi-internal-credit-note :is(th,td){padding:6px;overflow-wrap:anywhere;white-space:normal}
+ #root .app .farmi-internal-credit-note .farmi-credit-money{white-space:nowrap;overflow-wrap:normal;font-variant-numeric:tabular-nums}
+ #root .app .farmi-internal-credit-note td input[type=number]{width:75px;max-width:100%}
+ #root .app .farmi-internal-credit-note textarea{width:100%;min-height:48px}
+ #root .app .farmi-credit-amounts{display:grid;grid-template-columns:1fr auto;gap:6px 12px;width:min(100%,390px);margin:10px 0 0 auto;padding:10px;border:1px solid var(--farmi-ui-line);border-radius:8px}
+ #root .app .farmi-credit-amounts strong{text-align:right}
+ #root .app .farmi-internal-credit-note .modal-actions{gap:8px;flex-wrap:wrap}
+ @media(max-width:480px){
+  #root .app .farmi-internal-credit-note{padding:10px}
+  #root .app .farmi-internal-credit-note .modal-actions>*{flex:1 1 auto}
+  #root .app .farmi-internal-credit-note :is(.farmi-credit-history,.farmi-credit-products) thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #root .app .farmi-internal-credit-note :is(.farmi-credit-history,.farmi-credit-products) tbody{display:grid;gap:6px}
+  #root .app .farmi-internal-credit-note :is(.farmi-credit-history,.farmi-credit-products) tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:6px;border:1px solid var(--farmi-ui-line);border-radius:8px}
+  #root .app .farmi-internal-credit-note :is(.farmi-credit-history,.farmi-credit-products) td{display:grid;align-content:start;gap:4px;padding:4px!important;border:0;min-width:0}
+  #root .app .farmi-internal-credit-note td[data-label]::before{content:attr(data-label);font-size:11px!important;color:var(--farmi-ui-caption);font-weight:600}
+  #root .app .farmi-internal-credit-note .farmi-credit-history td:is(:first-child,:nth-child(2)),#root .app .farmi-internal-credit-note .farmi-credit-products td:first-child{grid-column:1/-1}
+  #root .app .farmi-internal-credit-note .farmi-credit-history button{width:100%;white-space:normal}
+ }
+}

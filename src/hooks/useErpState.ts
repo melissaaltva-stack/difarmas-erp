@@ -8,6 +8,7 @@ import {prepareInventoryLoss,inventoryLossSimulationOnly,type InventoryLossInput
 import {preparePhysicalCount,type PhysicalCountLine} from '../services/physicalInventory';
 import {validateStoredMixedPayment,defaultPosPaymentMethods,toCents} from '../services/mixedPaymentService';
 import { prepareReturn, matchesPreparedReturn } from '../services/returnIntegrityService';
+import {pendingInternalCreditAttempt} from '../services/internalCreditNote';
 import type { FinancePatch } from '../services/financeService';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CartItem, CashClosure, CashMovement, CashOpeningBalance, Customer, ErpSettings, Expense, InventoryMovement, Module, Payable, PaymentTransaction, Product, PurchaseCostHistoryEntry, PurchaseItem, PurchaseRecord, PurchaseLogisticsRecord, Receivable, SaleRecord, OrderRecord, OrderPrintDetails, Supplier, MissingProductRequest, SupplierReturnRecord, SaleAdjustmentRecord, QuoteRecord, StandardInvoiceDetails, AccountingAccount, AccountingEntry, HrEmployee, HrAttendanceRecord, HrLeaveRequest, InventoryLot, LotKardexMovement, LotAllocation, InventoryTransfer, SalePayment, PosReceiptDetails } from '../domain/types';
@@ -1025,6 +1026,8 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
 
   const recordSaleAdjustment=async(adjustment:SaleAdjustmentRecord):Promise<boolean>=>{
     if(!canWriteSnapshotNow())return false;
+    // The existing returns path must not bypass an unresolved linked credit attempt.
+    try{const pending=pendingInternalCreditAttempt(localStorage,userId,adjustment.saleId,saleAdjustments);if(pending!==null&&pending!==adjustment.id)return false;}catch{/* No accessible local attempt store; existing adjustment rules still apply. */}
     if(saleAdjustments.some(item=>item.id===adjustment.id)||!sales.some(sale=>sale.id===adjustment.saleId)||!adjustment.items.length||!Number.isFinite(adjustment.amount)||adjustment.amount<=0)return false;
     if(adjustment.items.some(item=>!Number.isInteger(item.quantity)||item.quantity<=0||!Number.isFinite(item.unitPrice)||item.unitPrice<0||!Number.isFinite(item.unitCost)||item.unitCost<0))return false;
     const originalSale=sales.find(sale=>sale.id===adjustment.saleId);

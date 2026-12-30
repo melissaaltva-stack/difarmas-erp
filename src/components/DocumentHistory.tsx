@@ -1,4 +1,5 @@
 import {InvoiceEmail} from './InvoiceEmail';
+import {InternalCreditNote} from './InternalCreditNote';
 import {InvoiceWhatsApp} from './InvoiceWhatsApp';
 import {FarmiSelect,FarmiInput} from './FarmiFields';
 import {FarmiButton} from './FarmiButton';
@@ -39,6 +40,7 @@ export function DocumentHistory({historicalAccess=false,sales:localSales=EMPTY_S
  const reader=externalReader??(sources&&access.pos?fallbackReader:undefined);
  const quoteTotal=useCallback((q:QuoteRecord)=>customQuoteTotal?customQuoteTotal(q):quoteFinancials(q.lines,q.discount,products,settings.billingInfo?.isvRate??15).total,[customQuoteTotal,products,settings.billingInfo?.isvRate]);
  const quoteDocument=useCallback((q:QuoteRecord)=>customQuoteDocument?customQuoteDocument(q):quoteDocumentData(q,settings,products,customers),[customQuoteDocument,settings,products,customers]);
+ const [creditOpen,setCreditOpen]=useState(false);
  const [origin,setOrigin]=useState<'current'|'historical'>('current');
  const showHistorical=!scope&&historicalAccess&&origin==='historical';
  const [requestedFilter,setFilter]=useState<HistoryFilter>(scope??'all');
@@ -136,6 +138,9 @@ export function DocumentHistory({historicalAccess=false,sales:localSales=EMPTY_S
   }
  },[selected?.key]);
  const canAdjust=selected?.kind==='invoice'&&!!onAdjust&&sales.some(s=>s.id===selected.sale.id&&Boolean(s.items?.length));
+ const creditSale=selected?.kind==='invoice'?sales.find(s=>s.id===selected.sale.id&&s.invoiceNumber===selected.sale.invoiceNumber&&Boolean(s.items?.length)):undefined;
+ const creditNotes=sources?.creditNotes;
+ const showCredit=Boolean(!scope&&creditSale?.invoiceNumber&&creditNotes&&(creditNotes.canWrite||creditNotes.adjustments.some(a=>a.saleId===creditSale.id)));
  const linkedInvoice=selected?.kind==='order'&&selected.order.status==='Facturado'&&selected.order.invoiceId!==undefined?(sales.find(s=>s.id===selected.order.invoiceId)?.invoiceNumber??'V-'+selected.order.invoiceId):undefined;
  return <><div className="invoice-history-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!printing&&!orderPrint){if(selected)returnToList();else onClose();}}}>
   <section ref={historyList} className="card invoice-history invoice-history-modal pos-invoice-history-modal unified-document-history is-list" aria-busy={loading} role={selected?undefined:'dialog'} aria-modal={selected?undefined:true} aria-label="Historial de documentos" aria-hidden={selected?true:undefined} inert={!!selected} onKeyDown={e=>{if(e.key==='Escape'&&!selected&&!printing&&!orderPrint&&!e.defaultPrevented){e.stopPropagation();e.preventDefault();onClose();}}}>
@@ -182,6 +187,7 @@ export function DocumentHistory({historicalAccess=false,sales:localSales=EMPTY_S
      <footer className="issued-document-footer">
       {selected.kind==='invoice'&&<div className="issued-document-format-row"><label className="issued-document-format">Formato de impresión<FarmiSelect aria-label="Formato de reimpresión de factura" value={format} onChange={e=>changeFormat(e.target.value as Format|'')} disabled={printing}><option value="">Seleccionar formato</option><option value="ticket">Ticket (80 mm)</option><option value="carta">Tamaño carta</option></FarmiSelect></label>{format&&<FarmiButton variant="secondary" type="button" aria-pressed={showPaper} disabled={printing} onClick={()=>setShowPaper(value=>!value)}><Eye size={15}/>{showPaper?'Detalle original':'Vista de impresión'}</FarmiButton>}</div>}
       <div className="issued-document-actions">
+       {showCredit&&<FarmiButton variant="primary" actionTone="confirm" type="button" disabled={printing||!creditNotes?.ready} onClick={()=>setCreditOpen(true)}><FileText size={16}/>Nota de crédito interna</FarmiButton>}
        {canAdjust&&selected.kind==='invoice'&&<><FarmiButton variant="secondary" type="button" disabled={printing} onClick={()=>onAdjust?.(selected.sale.id,'Anulación')}><CircleMinus size={16}/>Anular</FarmiButton><FarmiButton variant="secondary" type="button" disabled={printing} onClick={()=>onAdjust?.(selected.sale.id,'Devolución parcial')}><RotateCcw size={16}/>Devolver</FarmiButton></>}
        <FarmiButton variant="secondary" type="button" disabled={printing||(selected.kind==='invoice'&&(!format||paperPending))} onClick={()=>void reprint(selected,format)}><Printer size={16}/> Reimprimir {selected.kind==='order'?'pedido':selected.kind==='quote'?'cotización':'factura'}</FarmiButton>
       </div>
@@ -190,5 +196,5 @@ export function DocumentHistory({historicalAccess=false,sales:localSales=EMPTY_S
      </footer>
     </section>
    </div>}
- </div>{orderPrint&&<OrderPrintDialog settings={settings} data={orderPrint} onClose={()=>setOrderPrint(null)}/>}</>;
+ </div>{creditOpen&&creditSale&&creditNotes&&<InternalCreditNote sale={creditSale} history={creditNotes.adjustments} receivable={creditNotes.receivables.find(r=>r.saleId===creditSale.id)} settings={settings} products={products} lots={creditNotes.lots} managed={creditNotes.fefoProductIds} userId={userId} ready={creditNotes.ready} canWrite={creditNotes.canWrite} record={creditNotes.record} onClose={()=>setCreditOpen(false)}/>} {orderPrint&&<OrderPrintDialog settings={settings} data={orderPrint} onClose={()=>setOrderPrint(null)}/>}</>;
 }

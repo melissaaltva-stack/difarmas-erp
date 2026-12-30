@@ -24,6 +24,7 @@ import {spanishTextProps} from '../services/spanishAccents';
 import {SalesExpiryReminder,SalesPriorityMark,SalesExpiryTicker} from './SalesPriority';
 import {prepareMixedPayment,defaultPosPaymentMethods,toCents,type PaymentDraft} from '../services/mixedPaymentService';
 import { prepareReturn } from '../services/returnIntegrityService';
+import {pendingInternalCreditAttempt} from '../services/internalCreditNote';
 import { type SaveFinance } from '../services/financeService';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
@@ -365,6 +366,7 @@ export function POS({historicalAccess=false,orders,products,fefoProductIds=[],cu
     if(confirmingAdjustment)return;
     setAdjustmentNotice('');
     if(selectedSale&&adjustmentSubmissionLocks.current.has(selectedSale.id))return;
+    if(selectedSale){try{if(pendingInternalCreditAttempt(localStorage,userId,selectedSale.id,saleAdjustments)!==null){setAdjustmentNotice('Hay una nota de crédito interna pendiente de verificar en el historial de esta factura. No registres otra devolución.');return;}}catch{/* Existing return safeguards remain active. */}}
     if(!selectedSale||!adjustmentReason.trim()){setAdjustmentNotice('Selecciona una factura e indica el motivo.');return;}
     if(adjustmentType==='Anulación'&&adjustedForSale.length){setAdjustmentNotice('Esta factura ya tiene ajustes. Registra una devolución parcial por el saldo pendiente o revisa el historial.');return;}
     if(!adjustmentItems.length){setAdjustmentNotice('No hay cantidades pendientes para devolver en esta factura.');return;}

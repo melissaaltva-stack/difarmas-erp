@@ -11,7 +11,7 @@ const printFormatFixture=(title,paper='A5')=>({
  paper,margin:paper==='ticket'?4:13,font:'Georgia',orientation:'landscape',logoWidth:30,columns:{},
 });
 const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
-async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,moduleSettingsLimited=false,hrRecords={},socialLeads=[],fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,workspaceLoseAckOnce=false,companyAccountingFixture=false,persistFixture=false,writeLatencyMs=0,writeBandwidthBytesPerMs=0,posHistoryDelay=0,saleLoseAck=false,exhaustInvoiceRange=false,routeScope=page,abandonSaleResponse=false,initialReadDelay=0,initialReadFailure=false,authRefreshDelay=0}={}){
+async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,moduleSettingsLimited=false,hrRecords={},socialLeads=[],fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,workspaceLoseAckOnce=false,companyAccountingFixture=false,persistFixture=false,writeLatencyMs=0,writeBandwidthBytesPerMs=0,posHistoryDelay=0,saleLoseAck=false,returnLoseAck=false,exhaustInvoiceRange=false,routeScope=page,abandonSaleResponse=false,initialReadDelay=0,initialReadFailure=false,authRefreshDelay=0}={}){
  let commits=0;let lostWorkspaceAck=false;let lostSaleCommitted=false;const recoveryReads=[];const patches=[];const writeMetrics=[];const invoiceNumberRequests=[];const imageReads=[];const historyReads=[];const workspaceReads=[],workspaceWrites=[],workspaceSaved=[];const workspaceRows=new Map();let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
  const user={id:'11111111-1111-4111-8111-111111111111',aud:'authenticated',role:'authenticated',email:'audit@farmi.invalid',app_metadata:{farmi_active:true,farmi_role:hr?'RRHH':readOnly?'Solo lectura':moduleSettingsLimited?'Supervisor':'Administrador',farmi_permissions:hr?['rrhh']:moduleSettingsLimited?['dashboard','inventario','configuracion']:['dashboard','ventas','inventario','facturacion_estandar']},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
  const token=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:user.id,aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600,app_metadata:user.app_metadata})+'.test';
@@ -161,6 +161,7 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,moduleS
     await route.abort().catch(()=>{});return;
    }
    if(saleLoseAck&&Array.isArray(patch.sales)){lostSaleCommitted=persistFixture;return json({code:'08006',message:'Simulated lost sale acknowledgement'},503);}
+   if(returnLoseAck&&Array.isArray(patch.saleAdjustments)&&!lostSaleCommitted){lostSaleCommitted=persistFixture;return json({code:'08006',message:'Simulated lost return acknowledgement'},503);}
    return json({inventory_revision:'audit-rev-2',personal_revision:rpc==='farmi_register_inventory_loss'?body.p_personal_revision:'2026-12-01T16:00:00Z'});
   }
   return json(null);
@@ -9489,4 +9490,84 @@ test('Comparación de precios usa verde sólido de Farmi con contador y abre el 
  await page.locator('.topbar').getByRole('switch').click();await expect(page.locator('.app')).toHaveAttribute('data-theme','dark');
  await page.setViewportSize({width:390,height:844});await verify();await comparison.screenshot({path:testInfo.outputPath('comparacion-oscuro.png')});
  expect(backend.commits()).toBe(0);
+});
+
+test('Nota de crédito interna desde historial estándar: ISV original, inventario y saldo en una sola operación',async({page},testInfo)=>{
+ test.setTimeout(90000);
+ const date=new Date().toISOString();
+ const sale={id:501,date,type:'factura_estandar',invoiceNumber:'NC-AUDIT-501',customer:'Cliente prueba',payment:'Crédito',total:230,taxTotal:30,cost:80,profit:120,items:[{productId:product.id,productName:product.name,category:product.category,laboratory:product.laboratory,qty:2,unitPrice:100,unitCost:40,revenue:200,cost:80,profit:120,taxPercent:15,taxAmount:30,lineTotal:230}]};
+ const fixture={...structuredClone(empty),sales:[sale],receivables:[{id:801,saleId:501,customer:sale.customer,date,dueDate:'2099-12-31',total:230,paid:50}],saleAdjustments:[],cashMovements:[],paymentTransactions:[]};
+ const backend=await setup(page,{fixture,persistFixture:true});backend.release();await page.goto('/');
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await visualNavigate(page,'Facturación','Facturación estándar','Facturación estándar',false);
+ await page.getByRole('button',{name:/^Historial de documentos/}).click();
+ const history=page.getByRole('dialog',{name:'Historial de documentos',exact:true});
+ await history.locator('tbody tr').filter({hasText:sale.invoiceNumber}).getByRole('button',{name:'Ver detalle',exact:true}).click();
+ await history.getByRole('button',{name:'Nota de crédito interna',exact:true}).click();
+ const modal=page.getByRole('dialog',{name:'Nota de crédito interna',exact:true});
+ await expect(modal).toBeVisible();await expect(modal).toContainText('Documento interno, no fiscal.');
+ const qty=modal.getByRole('spinbutton',{name:'Cantidad a devolver de '+product.name,exact:true});
+ await qty.fill('1');await modal.getByRole('checkbox',{name:'Reingresar '+product.name+' al inventario',exact:true}).check();
+ await modal.getByPlaceholder('Motivo obligatorio').fill('Devolución parcial ficticia');
+ const summary=modal.getByRole('group',{name:'Resumen de nota'});
+ await expect(summary).toContainText(/115[.,]00/);await expect(summary).toContainText(/15[.,]00/);
+ await page.screenshot({path:testInfo.outputPath('nota-credito-antes.png'),animations:'disabled',timeout:30000});
+ await modal.getByRole('button',{name:'Registrar nota de crédito interna',exact:true}).click();
+ await expect.poll(()=>fixture.saleAdjustments.length).toBe(1);
+ await expect(modal.getByRole('button',{name:'Imprimir nota interna',exact:true})).toBeEnabled();
+ expect(fixture.saleAdjustments[0]).toMatchObject({saleId:501,netAmount:100,taxAmount:15,amount:115,debtReduction:115,cashRefund:0,refundPending:0});
+ expect(fixture.receivables[0].total).toBe(115);expect(fixture.receivables[0].paid).toBe(50);
+ expect(fixture.products[0].stock).toBe(6);expect(fixture.inventoryMovements.length).toBe(1);expect(fixture.paymentTransactions.length).toBe(0);expect(fixture.cashMovements.length).toBe(0);
+ await expect(qty).toHaveAttribute('max','1');await qty.fill('2');await expect(modal.getByRole('button',{name:'Registrar nota de crédito interna',exact:true})).toBeDisabled();
+ await modal.getByRole('button',{name:'Imprimir nota interna',exact:true}).click();
+ const paper=page.locator('iframe[data-farmi-document-print]').last().contentFrame();
+ await expect(paper.locator('body')).toContainText('Documento interno, no fiscal');
+ await expect(paper.locator('body')).toContainText(sale.invoiceNumber);await expect(paper.locator('body')).toContainText('115.00');
+ expect(backend.commits()).toBe(1);
+ await modal.getByRole('button',{name:'Cerrar',exact:true}).click();
+ await history.getByRole('button',{name:'Nota de crédito interna',exact:true}).click();await expect(modal.getByRole('button',{name:'Imprimir nota interna',exact:true})).toBeEnabled();
+ await page.setViewportSize({width:390,height:844});const bounds=await modal.boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(391);const footer=await modal.locator('footer').boundingBox();expect(footer.y+footer.height).toBeLessThanOrEqual(bounds.y+bounds.height+1);expect(footer.y+footer.height).toBeLessThanOrEqual(844);
+ await page.screenshot({path:testInfo.outputPath('nota-credito-movil.png'),animations:'disabled',timeout:30000});expect(backend.commits()).toBe(1);
+});
+
+test('Nota de crédito interna desde POS: efectivo exige confirmación y un intento rechazado no se duplica',async({page})=>{
+ test.setTimeout(90000);
+ const date=new Date().toISOString(),sale={id:502,date,type:'minorista',invoiceNumber:'NC-AUDIT-502',customer:'Cliente prueba',payment:'Efectivo',total:115,taxTotal:15,cost:40,profit:60,items:[{productId:product.id,productName:product.name,category:product.category,laboratory:product.laboratory,qty:1,unitPrice:100,unitCost:40,revenue:100,cost:40,profit:60,taxPercent:15,taxAmount:15,lineTotal:115}]};
+ const fixture={...structuredClone(empty),sales:[sale],saleAdjustments:[],cashMovements:[],paymentTransactions:[]};
+ const backend=await setup(page,{fixture,deny:true});backend.release();await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const openNote=async()=>{await page.getByRole('button',{name:/^Historial de documentos/}).click();const history=page.getByRole('dialog',{name:'Historial de documentos',exact:true});await history.locator('tbody tr').filter({hasText:sale.invoiceNumber}).getByRole('button',{name:'Ver detalle',exact:true}).click();await history.getByRole('button',{name:'Nota de crédito interna',exact:true}).click();};
+ await openNote();const modal=page.getByRole('dialog',{name:'Nota de crédito interna',exact:true});
+ await modal.getByRole('spinbutton',{name:'Cantidad a devolver de '+product.name,exact:true}).fill('1');await modal.getByPlaceholder('Motivo obligatorio').fill('Prueba');
+ const submit=modal.getByRole('button',{name:'Registrar nota de crédito interna',exact:true});await expect(submit).toBeDisabled();
+ await modal.getByRole('checkbox',{name:/Confirmo que entregué/}).check();await expect(submit).toBeEnabled();await submit.click();
+ await expect.poll(backend.commits).toBe(1);await expect(modal.getByText(/Hay un intento pendiente/)).toBeVisible();await expect(submit).toBeDisabled();
+ await expect.poll(()=>page.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('farmi-internal-credit-attempt:')&&k.endsWith(':502')))).toBe(true);
+ expect(backend.patches[0].cashMovements).toHaveLength(1);expect(backend.patches[0].saleAdjustments).toHaveLength(1);
+ await page.reload();await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();await visualNavigate(page,'POS Venta',null,'POS Venta',false);
+ await openNote();await expect(modal.getByText(/Hay un intento pendiente/)).toBeVisible();await expect(submit).toBeDisabled();expect(backend.commits()).toBe(1);
+ await modal.getByRole('button',{name:'Cerrar',exact:true}).click();
+ await page.getByRole('dialog',{name:'Historial de documentos',exact:true}).getByRole('button',{name:'Cerrar historial',exact:true}).click();
+ await page.getByRole('button',{name:'Abrir devoluciones',exact:true}).click();
+ const returns=page.getByRole('dialog',{name:'Devoluciones y anulaciones de facturas',exact:true});
+ await returns.locator('#invoice-return-search').fill(sale.invoiceNumber);await returns.getByRole('button',{name:new RegExp(sale.invoiceNumber)}).click();
+ await returns.getByRole('spinbutton',{name:'Cantidad a devolver de '+product.name,exact:true}).fill('1');await returns.getByPlaceholder('Motivo obligatorio').fill('Repetición bloqueada');
+ await returns.getByRole('button',{name:'Registrar operación',exact:true}).click();
+ await expect(returns.getByText(/nota de crédito interna pendiente de verificar/)).toBeVisible();expect(backend.commits()).toBe(1);
+});
+
+test('Nota de crédito interna conserva ajuste confirmado cuando se pierde la respuesta del servidor',async({page})=>{
+ test.setTimeout(90000);
+ const date=new Date().toISOString(),sale={id:503,date,type:'minorista',invoiceNumber:'NC-AUDIT-503',customer:'Cliente prueba',payment:'Transferencia',total:230,taxTotal:30,cost:80,profit:120,items:[{productId:product.id,productName:product.name,category:product.category,laboratory:product.laboratory,qty:2,unitPrice:100,unitCost:40,revenue:200,cost:80,profit:120,taxPercent:15,taxAmount:30,lineTotal:230}]};
+ const fixture={...structuredClone(empty),sales:[sale],saleAdjustments:[],cashMovements:[],paymentTransactions:[]};
+ const backend=await setup(page,{fixture,persistFixture:true,returnLoseAck:true});backend.release();await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const openNote=async()=>{await page.getByRole('button',{name:/^Historial de documentos/}).click();const history=page.getByRole('dialog',{name:'Historial de documentos',exact:true});await history.locator('tbody tr').filter({hasText:sale.invoiceNumber}).getByRole('button',{name:'Ver detalle',exact:true}).click();await history.getByRole('button',{name:'Nota de crédito interna',exact:true}).click();};
+ await openNote();const modal=page.getByRole('dialog',{name:'Nota de crédito interna',exact:true});
+ const qty=modal.getByRole('spinbutton',{name:'Cantidad a devolver de '+product.name,exact:true});
+ await qty.fill('1');await modal.getByPlaceholder('Motivo obligatorio').fill('Reembolso aún pendiente');
+ await modal.getByRole('button',{name:'Registrar nota de crédito interna',exact:true}).click();
+ await expect.poll(()=>fixture.saleAdjustments.length).toBe(1);
+ expect(fixture.saleAdjustments[0]).toMatchObject({amount:115,refundPending:115,cashRefund:0,debtReduction:0});expect(fixture.cashMovements.length).toBe(0);
+ await page.reload();await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();await visualNavigate(page,'POS Venta',null,'POS Venta',false);
+ await openNote();await expect(modal.getByRole('button',{name:'Imprimir nota interna',exact:true})).toBeEnabled();await expect(qty).toHaveAttribute('max','1');
+ await expect(modal.getByText(/Hay un intento pendiente/)).toHaveCount(0);expect(backend.commits()).toBe(1);
 });
