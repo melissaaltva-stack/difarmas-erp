@@ -10141,3 +10141,32 @@ test('Pedidos al editar informa del lote no vigente sin eliminar la reserva ni g
  expect(backend.commits()).toBe(0);expect(fixture.orders[0].items[0].qty).toBe(1);expect(fixture.products[0].stock).toBe(4);expect(fixture.inventoryLots[0].quantityRemaining).toBe(4);
  await expect(editor.getByRole('spinbutton',{name:'Cantidad de '+product.name})).toHaveValue('2');
 });
+
+test('Facturación estándar y Cotizaciones usan las mismas filas compactas y sin solapar códigos de Pedidos',async({page},testInfo)=>{
+ const items=[{...product,code:'LONGCODE123456789',name:'ACETAN ACETAMINOFEN 750MG X1 CAPLETA',laboratory:'Laboratorio Mc',taxEnabled:false,activeIngredients:['Ingrediente de prueba']},{...product,id:2,code:'LONGCODE234567890',name:'ALKA SELTZER RAPIDO ALIVIO X1 TABLETA',laboratory:'Bayer',taxEnabled:false,activeIngredients:['Ingrediente B']}];
+ const backend=await setup(page,{fixture:{...structuredClone(empty),products:items}});backend.release();await page.setViewportSize({width:1440,height:900});await openPos(page);
+ const sizes=new Map();
+ for(const [module,title] of [['Pedidos','Pedidos guardados'],['Facturación estándar','Facturación estándar'],['Cotizaciones','Cotizaciones']]){
+  await page.setViewportSize({width:1440,height:900});await visualNavigate(page,'Facturación',module,title,false);
+  const editor=page.locator('.sales-document-page:visible'),search=editor.getByRole('textbox',{name:'Buscar producto',exact:true});
+  for(const item of items){await search.fill(item.code);await editor.locator('.invoice-product-add:visible').first().click();}
+  await expect(editor.locator('.sales-document-line:visible')).toHaveCount(2);
+  const rows=editor.locator('.sales-document-line:visible');
+  for(const width of [1440,1066,390]){
+   await page.setViewportSize({width,height:900});
+   const metrics=await rows.evaluateAll(list=>list.map(row=>{const r=row.getBoundingClientRect(),c=row.cells[0].getBoundingClientRect(),range=document.createRange();range.selectNodeContents(row.cells[0]);const code=range.getBoundingClientRect();const name=row.querySelector('.invoice-product-detail-name'),qty=row.querySelector('.invoice-qty').getBoundingClientRect();return {height:Math.round(r.height*10)/10,codeOverflow:code.right-c.right,nameSize:getComputedStyle(name).fontSize,qtyHeight:qty.height,columns:[...row.cells].map(cell=>Math.round(cell.getBoundingClientRect().width))};}));
+   console.log('COMPACT_DOCS',module,width,JSON.stringify(metrics));
+   for(const m of metrics){expect.soft(m.height,module+' '+width).toBeLessThanOrEqual(88);expect.soft(m.codeOverflow,module+' '+width).toBeLessThanOrEqual(-2);expect.soft(m.nameSize).toBe('12px');expect(m.qtyHeight).toBeGreaterThanOrEqual(28);}
+   if(module==='Pedidos')sizes.set(width,metrics);else for(const [i,m] of metrics.entries()){expect.soft(Math.abs(m.height-sizes.get(width)[i].height),module+' '+width+' row '+i).toBeLessThanOrEqual(2);expect.soft(m.columns).toEqual(sizes.get(width)[i].columns);}
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+4)).toBe(true);
+   if(width===1440)await page.screenshot({path:testInfo.outputPath(module.replace(/\s/g,'-')+'.png'),timeout:30000});
+  }
+  await page.setViewportSize({width:1440,height:900});
+  const details=rows.first().getByRole('button',{name:'Ver detalles de '+items[0].name,exact:true});await details.click();await expect(rows.first().locator('.invoice-product-extra-details')).toContainText('Ingrediente de prueba');
+  await rows.first().getByRole('button',{name:'Ocultar detalles de '+items[0].name,exact:true}).click();
+  await expect(rows.first().locator('.invoice-product-extra-details')).toHaveCount(0);
+  const qty=rows.first().getByRole('spinbutton',{name:'Cantidad de '+items[0].name,exact:true});await qty.fill('2');await expect(qty).toHaveValue('2');
+  await rows.last().getByRole('button',{name:'Quitar '+items[1].name,exact:true}).click();await expect(rows).toHaveCount(1);
+ }
+ expect(backend.commits()).toBe(0);
+});
