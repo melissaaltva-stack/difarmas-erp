@@ -370,3 +370,56 @@
  #root .app .pos-catalog-results[data-view=cards] .pos-card-price-label{font-size:10px!important;color:var(--farmi-ui-caption);line-height:1.2;white-space:normal;overflow-wrap:anywhere}
  #root .app .pos-catalog-results[data-view=cards] .pos-catalog-price>b{font-size:16px!important;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 }
+
+/* Uniform compact catalog cards: a stable height regardless of names,
+   extra metadata or lot/presentation selection. Full values remain in the
+   button's accessible text and in its title. Preserve the fixed action row. */
+@media screen{
+ #root .app .pos-catalog-workspace .pos-catalog-results[data-view=cards]{
+  --pos-card-height:190px;grid-auto-rows:var(--pos-card-height);
+ }
+ #root .app .pos-catalog-workspace .pos-catalog-results[data-view=cards]>.pos-result-row{
+  height:var(--pos-card-height)!important;min-height:0!important;max-height:var(--pos-card-height);
+  grid-template-rows:minmax(0,1fr);
+ }
+ #root .app .pos-catalog-workspace .pos-catalog-results[data-view=cards]>.pos-result-row:has(>.pos-unit-picker){
+  grid-template-rows:28px minmax(0,1fr);
+ }
+ #root .app .pos-catalog-workspace .pos-catalog-results[data-view=cards] .pos-unit-picker{
+  display:flex!important;align-items:center;gap:4px;min-width:0!important;font-size:10px!important;
+  margin:0!important;white-space:nowrap;
+ }
+ #root .app .pos-catalog-workspace .pos-catalog-results[data-view=cards] .pos-unit-picker>select{
+  flex:1 1 0;min-width:0!important;min-height:26px!important;height:26px!important;
+  padding-block:2px!important;margin:0!important;font-size:11px!important;
+ }
+ #root .app .pos-catalog-workspace .pos-catalog-results[data-view=cards] .pos-result-add{
+  grid-template-rows:17px minmax(0,1fr) 35px 36px;gap:3px 6px!important;
+  min-height:0!important;height:100%!important;align-self:stretch;
+ }
+ #root .app .pos-catalog-workspace .pos-catalog-results[data-view=cards] .pos-result-add>:is(img,span[aria-hidden=true]):first-child{height:40px!important}
+ #root .app .pos-catalog-workspace .pos-catalog-results[data-view=cards] .pos-catalog-product-meta>span:first-child{
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+ }
+ #root .app .pos-catalog-workspace .pos-catalog-results[data-view=cards] .pos-result-copy{
+  min-height:0;height:100%;overflow:hidden;gap:1px;
+ }
+ #root .app .pos-catalog-workspace .pos-catalog-results[data-view=cards] .pos-result-copy>strong{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+  flex:none;line-height:1.18;font-size:12px!important;
+ }
+ #root .app .pos-catalog-workspace .pos-catalog-results[data-view=cards] .pos-result-copy>small{
+  display:block;flex:none;min-width:0;max-width:100%;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;font-size:10px!important;line-height:1.25;
+ }
+ #root .app .pos-catalog-workspace .pos-catalog-results[data-view=cards] .pos-card-expiry{
+  min-height:0;align-content:center;gap:2px 5px;padding:2px 0 0;
+ }
+ #root .app .pos-catalog-workspace .pos-catalog-results[data-view=cards] .pos-catalog-price{
+  min-height:0!important;height:100%;gap:1px;padding-top:3px!important;
+ }
+ #root .app .pos-catalog-results[data-view=cards] .pos-catalog-price>b{font-size:15px!important;line-height:1.2}
+ @container(max-width:360px){
+  #root .app .pos-catalog-results[data-view=cards] .pos-catalog-price>b{font-size:14px!important}
+ }
+}

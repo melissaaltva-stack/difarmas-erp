@@ -9938,3 +9938,31 @@ test('POS card option B organizes expiry and price without a separate add button
  await catalog.getByRole('button',{name:'Vista de lista',exact:true}).click();await expect(card.locator('.pos-result-add .pos-catalog-add-mark')).toBeVisible();await expect(card.locator('.pos-card-expiry')).toHaveCount(0);
  expect(backend.commits()).toBe(0);
 });
+
+test('POS compact product cards have uniform dimensions regardless of text or unit options',async({page},testInfo)=>{
+ const expiry=new Date(Date.now()+40*86400000).toISOString().slice(0,10);
+ const products=Array.from({length:9},(_,i)=>({...product,id:i+1,code:'UNIFORM-'+(i+1),name:i<3?'Producto corto '+(i+1):'Producto extenso '+(i+1)+' medicamento con denominación y concentración muy larga',laboratory:i<3?'Lab':'Laboratorio de referencia con nombre largo',presentation:i%2?'Tabletas':'Caja',expiry:i<3?'':expiry,activeIngredients:i<3?[]:['Ingrediente de prueba muy largo A','Ingrediente B','Ingrediente C'],...(i===7?{unitInventoryEnabled:true,baseUnitName:'Tableta',unitPresentations:[{id:'pack',name:'Blíster',unitsPerPresentation:2,retailPrice:37,wholesalePrice:32}]}:{})}));
+ const backend=await setup(page,{fixture:{...structuredClone(empty),products},extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:true}});backend.release();await openPos(page);
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const catalog=page.getByRole('region',{name:'Catálogo de productos'}),rows=catalog.locator('.pos-result-row');
+ await expect(rows).toHaveCount(9);
+ for(const width of [1440,1066,390]){
+  await page.setViewportSize({width,height:900});
+  const g=await rows.evaluateAll(items=>items.map(el=>{
+   const r=el.getBoundingClientRect(),body=el.querySelector('.pos-result-add').getBoundingClientRect(),copy=el.querySelector('.pos-result-copy').getBoundingClientRect(),price=el.querySelector('.pos-catalog-price').getBoundingClientRect(),p=el.querySelector('.pos-catalog-price b').getBoundingClientRect(),e=el.querySelector('.pos-product-edit-trigger').getBoundingClientRect(),a=el.querySelector('.pos-drug-mini').getBoundingClientRect(),unit=el.querySelector('.pos-unit-picker')?.getBoundingClientRect();
+   return {h:r.height,w:r.width,top:r.top,bottom:r.bottom,copyBottom:copy.bottom,priceTop:price.top,priceBottom:p.bottom,priceRight:p.right,editLeft:e.left,editBottom:e.bottom,assistantBottom:a.bottom,unitBottom:unit?.bottom,bodyTop:body.top};
+  }));
+  expect(Math.max(...g.map(x=>x.h))-Math.min(...g.map(x=>x.h))).toBeLessThanOrEqual(1);
+  expect(Math.max(...g.map(x=>x.w))-Math.min(...g.map(x=>x.w))).toBeLessThanOrEqual(1);
+  expect(Math.max(...g.map(x=>x.h))).toBeLessThanOrEqual(192);
+  for(const x of g){expect(x.copyBottom).toBeLessThanOrEqual(x.priceTop);expect(x.priceBottom).toBeLessThanOrEqual(x.bottom-2);expect(x.priceRight).toBeLessThanOrEqual(x.editLeft-2);expect(x.assistantBottom).toBeLessThanOrEqual(x.bottom-2);expect(Math.abs(x.editBottom-x.assistantBottom)).toBeLessThanOrEqual(1);if(x.unitBottom!==undefined)expect(x.bodyTop).toBeGreaterThanOrEqual(x.unitBottom-1);}
+  await expect(rows.filter({hasText:'UNIFORM-7'}).locator('.pos-result-copy>strong')).toHaveAttribute('title',products[6].name);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  if(width===1440||width===390)await page.screenshot({path:testInfo.outputPath('uniform-cards-'+width+'.png'),timeout:30000});
+ }
+ await page.setViewportSize({width:1440,height:900});
+ const unitRow=rows.filter({hasText:'UNIFORM-8'}),unit=unitRow.locator('.pos-unit-picker select');
+ await unit.selectOption('Blíster');await expect(unitRow.locator('.pos-catalog-price')).toContainText('L 37.00');
+ await unitRow.locator('.pos-result-add').click();await expect(page.locator('.cart-row')).toHaveCount(1);await expect(page.locator('.cart-row')).toContainText('Blíster');
+ expect(backend.commits()).toBe(0);
+});
