@@ -5210,16 +5210,49 @@ test('physical product locations persist and appear in inventory and POS without
  await expect(page.locator('.pos-result-copy').getByText(/Ubicación: Estante 03/)).toBeVisible();
 });
 
-test('POS no longer shows order shortcuts; Pedidos remains accessible without recording a sale',async({page})=>{
- const backend=await setup(page,{fixture:empty});backend.release();await openPos(page);
- await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+test('POS restores order actions beneath the summary and confirms before printing without duplicate inventory movements',async({page})=>{
+ const backend=await setup(page,{fixture:empty});await openPos(page);
  const toolbar=page.getByRole('group',{name:'Acciones de venta'});
  await expect(toolbar.getByRole('button',{name:'Guardar pedido',exact:true})).toHaveCount(0);
  await expect(toolbar.getByRole('button',{name:'Imprimir pedido',exact:true})).toHaveCount(0);
- await expect(toolbar.getByRole('button',{name:'Reimprimir documento',exact:true})).toHaveCount(0);
+ const actions=page.locator('.pos-checkout-footer .pos-order-actions');
+ const total=page.locator('.checkout-grand-total'),pay=page.getByRole('button',{name:'Cobrar',exact:true});
+ await expect(actions).toBeVisible();await expect(pay).toBeVisible();
+ const [t,r,c]=await Promise.all([total.boundingBox(),actions.boundingBox(),pay.boundingBox()]);
+ expect(r.y).toBeGreaterThanOrEqual(t.y+t.height);expect(c.y).toBeGreaterThanOrEqual(r.y+r.height);expect(Math.abs(c.width-r.width)).toBeLessThanOrEqual(2);
+ const save=actions.getByRole('button',{name:'Guardar pedido',exact:true});
+ const print=actions.getByRole('button',{name:'Imprimir pedido',exact:true});
+ await expect(print).toBeDisabled();
+ await page.locator('.search-pos input').first().fill(product.code);
+ await page.locator('.pos-result-add').first().click();
+ await expect(save).toBeEnabled();await expect(print).toBeEnabled();
+ const a=await save.boundingBox(),b=await print.boundingBox();
+ expect(Math.abs(a.y-b.y)).toBeLessThanOrEqual(1);expect(b.x).toBeGreaterThanOrEqual(a.x+a.width);
+ const dialog=page.getByRole('dialog',{name:'Imprimir pedido',exact:true});
+ try{
+  await print.click();
+  await expect.poll(()=>backend.patches.some(p=>p.orders?.length===1)).toBe(true);
+  await expect(dialog).toHaveCount(0);
+  await expect(print).toBeDisabled();
+ }finally{backend.release();}
+ await expect(dialog).toBeVisible();
+ const saved=backend.patches.flatMap(p=>p.orders??[])[0];
+ expect(saved.number).toMatch(/^PED-\d{6}$/);
+ expect(backend.commits()).toBe(1);
+ expect(backend.patches[0].products.find(p=>p.id===product.id).stock).toBe(product.stock-1);
+ await dialog.getByRole('button',{name:'Imprimir',exact:true}).click();
+ await expect(dialog).toHaveCount(0);
+ const frame=page.locator('iframe[data-farmi-document-print]').last().contentFrame();
+ await expect(frame.locator('.receipt')).toContainText(product.name);
+ await expect(frame.locator('.receipt')).toContainText(saved.number);
+ await expect(frame.locator('.receipt')).not.toContainText('Borrador');
+ await expect(save).toBeDisabled();
  await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
- await expect(page.getByRole('button',{name:'Guardar pedido',exact:true})).toBeVisible();
- expect(backend.commits()).toBe(0);
+ await page.getByRole('button',{name:/Pedidos pendientes/}).click();
+ await page.getByRole('button',{name:'Reimprimir pedido '+saved.number,exact:true}).click();
+ await dialog.getByRole('button',{name:'Imprimir',exact:true}).click();
+ await expect(page.locator('iframe[data-farmi-document-print]').last().contentFrame().locator('.receipt')).toContainText(saved.number);
+ expect(backend.commits()).toBe(1);
 });
 
 test('product location and ingredient panels share identical controls and responsive layout',async({page})=>{
@@ -9809,6 +9842,20 @@ test('POS desktop checkout begins beside the compact ribbon without overlap or s
   expect(t.height).toBeLessThanOrEqual(64);
   expect(b.y).toBeGreaterThanOrEqual(t.y+t.height-1);expect(b.y-t.y-t.height).toBeLessThanOrEqual(12);
   expect(c.y).toBeGreaterThanOrEqual(b.y+b.height-1);expect(c.y-b.y-b.height).toBeLessThanOrEqual(12);
+  const summaryGroup=detail.locator('.pos-sale-summary');
+  const [heading,discount,subtotal,discountTotal,tax,utility]=await Promise.all([
+   summaryGroup.getByRole('heading',{name:'Resumen de venta'}).boundingBox(),
+   summaryGroup.locator('.pos-invoice-discount').boundingBox(),
+   summaryGroup.locator('.summary-line').filter({hasText:'Subtotal'}).boundingBox(),
+   summaryGroup.locator('.summary-line').filter({hasText:'Descuento total'}).boundingBox(),
+   summaryGroup.locator('.summary-line').filter({hasText:'ISV'}).boundingBox(),
+   summaryGroup.locator('.summary-line').filter({hasText:'Utilidad estimada'}).boundingBox()
+  ]);
+  expect(Math.abs(heading.y+heading.height/2-discount.y-discount.height/2)).toBeLessThanOrEqual(3);
+  expect(Math.abs(subtotal.y-discountTotal.y)).toBeLessThanOrEqual(3);
+  expect(Math.abs(tax.y-utility.y)).toBeLessThanOrEqual(3);
+  expect(subtotal.x+subtotal.width).toBeLessThan(discountTotal.x);
+  expect(await summaryGroup.locator('.summary-line').filter({hasText:'Subtotal'}).innerText()).toContain('20.00');
   const summary=await detail.locator('.pos-sale-summary').boundingBox(),footer=await detail.locator('.pos-checkout-footer').boundingBox();
   expect(footer.y).toBeGreaterThanOrEqual(summary.y+summary.height-1);
   expect(p.y+p.height).toBeLessThanOrEqual(773);

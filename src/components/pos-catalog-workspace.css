@@ -237,7 +237,7 @@
    #root .app .pos-catalog-workspace>.pos-grid>.pos-checkout-compact .pos-checkout-heading{padding-bottom:5px}
    #root .app .pos-catalog-workspace>.pos-grid>.pos-checkout-compact .pos-customer-fields{gap:4px 8px}
    #root .app .pos-catalog-workspace>.pos-grid>.pos-checkout-compact .pos-customer-fields :is(input,select){--farmi-field-height:32px;min-height:32px!important;height:32px!important}
-   #root .app .pos-catalog-workspace>.pos-grid>.pos-checkout-compact .pos-sale-summary{padding:3px 0!important;gap:2px 8px!important}
+   #root .app .pos-catalog-workspace>.pos-grid>.pos-checkout-compact .pos-sale-summary{padding:6px 9px!important;gap:3px 14px!important}
    #root .app .pos-catalog-workspace>.pos-toolbar{
     grid-column:1;grid-row:1;align-self:start;z-index:1;min-width:0;
     margin:0!important;padding:5px;gap:5px!important;flex-wrap:wrap!important;overflow:visible;
@@ -252,5 +252,73 @@
     grid-column:1;grid-row:2;align-self:start;z-index:1;margin:0!important;min-width:0;
    }
   }
+ }
+}
+
+/* POS sale recap: invoice discount lives with the heading, followed by
+   aligned pairs of currency values. Restore the original order + checkout
+   controls below the total, keeping them out of the upper ribbon. */
+@layer farmi-design-system{
+ @media screen{
+  #root .app .pos-catalog-workspace .pos-checkout-compact .pos-sale-summary{
+   display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+   grid-template-areas:"heading discount" "subtotal discountTotal" "tax profit";
+   column-gap:14px!important;row-gap:3px!important;align-items:center;
+   border:1px solid var(--farmi-ui-line);border-radius:8px;padding:6px 8px!important;
+  }
+  #root .app .pos-catalog-workspace .pos-sale-summary>h3{
+   grid-area:heading!important;align-self:center;
+   font-size:13px!important;line-height:1.25;margin:0!important;
+  }
+  #root .app .pos-catalog-workspace .pos-sale-summary>.pos-invoice-discount{
+   grid-area:discount;display:flex!important;align-items:center;justify-content:flex-end;
+   gap:5px!important;min-width:0;margin:0!important;font-size:11px!important;line-height:1.2;
+  }
+  #root .app .pos-catalog-workspace .pos-sale-summary>.pos-invoice-discount>span:first-child{font-size:11px!important;line-height:1.2!important;min-width:0;flex:1;overflow-wrap:normal}
+  #root .app .pos-catalog-workspace .pos-sale-summary>.pos-summary-subtotal{grid-area:subtotal}
+  #root .app .pos-catalog-workspace .pos-sale-summary>.pos-summary-discount-total{grid-area:discountTotal}
+  #root .app .pos-catalog-workspace .pos-sale-summary>.pos-summary-tax{grid-area:tax}
+  #root .app .pos-catalog-workspace .pos-sale-summary>.pos-summary-profit{grid-area:profit}
+  #root .app .pos-catalog-workspace .pos-sale-summary>.pos-summary-tax-breakdown{
+   grid-column:1/-1;grid-row:4;min-width:0;margin:0!important;font-size:11px!important;
+  }
+  #root .app .pos-catalog-workspace .pos-sale-summary>.summary-line{
+   display:flex!important;align-items:center;justify-content:space-between;
+   min-width:0;margin:0!important;padding:2px 0!important;font-size:12px!important;line-height:1.25;gap:6px!important;
+  }
+  #root .app .pos-catalog-workspace .pos-sale-summary>.summary-line>strong{
+   font-variant-numeric:tabular-nums;text-align:right;min-width:0;overflow-wrap:anywhere;font-size:12px!important;
+  }
+  #root .app .pos-catalog-workspace .pos-sale-summary .pos-discount-field{
+   display:inline-flex!important;align-items:center;gap:4px;flex:none;width:auto;
+  }
+  #root .app .pos-catalog-workspace .pos-sale-summary .pos-discount-field>input{
+   --farmi-field-height:28px;height:28px!important;min-height:28px!important;width:45px!important;padding:3px!important;
+  }
+  #root .app .pos-catalog-workspace .pos-final-actions{
+   display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:5px!important;
+  }
+  #root .app .pos-catalog-workspace .pos-final-actions>.pos-order-actions{
+   display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px!important;min-width:0;margin:0!important;
+  }
+  #root .app .pos-catalog-workspace .pos-final-actions>.pos-order-actions>button{
+   --farmi-button-effective-height:36px;min-height:36px!important;margin:0!important;min-width:0;
+   width:100%!important;font-size:12px!important;white-space:normal!important;gap:5px!important;
+  }
+  #root .app .pos-catalog-workspace .pos-final-actions>button.checkout-btn{
+   width:100%!important;min-height:40px!important;margin:0!important;font-size:15px!important;
+  }
+  #root .app .pos-catalog-workspace .pos-checkout-footer{gap:5px}
+  @container(max-width:400px){
+   #root .app .pos-catalog-workspace .pos-checkout-compact .pos-sale-summary{
+    grid-template-areas:"heading heading" "discount discount" "subtotal discountTotal" "tax profit";
+    column-gap:8px!important;
+   }
+   #root .app .pos-catalog-workspace .pos-sale-summary>.pos-invoice-discount{justify-content:space-between}
+   #root .app .pos-catalog-workspace .pos-sale-summary>.pos-summary-tax-breakdown{grid-row:5}
+  }
+ }
+ @media screen and (min-width:901px) and (max-height:820px){
+  #root .app .pos-catalog-workspace .pos-cart-table{max-height:clamp(93px,15vh,132px)!important;min-height:86px!important}
  }
 }
