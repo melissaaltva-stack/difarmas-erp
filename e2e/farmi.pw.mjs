@@ -9740,7 +9740,7 @@ test('POS: vendedor autorizado edita por doble clic sin agregar ni alterar exist
  expect(fixture.products[0]).toMatchObject({name:'Producto corregido POS',laboratory:'Laboratorio corregido',retail:22.5,stock:5,cost:10,expiry:product.expiry,lot:product.lot});
  expect(fixture.sales).toEqual([]);expect(fixture.inventoryMovements).toEqual([]);
  await page.setViewportSize({width:390,height:844});
- await page.getByRole('region',{name:'Catálogo de productos'}).getByRole('button',{name:'Editar Producto corregido POS',exact:true}).click();await expect(modal).toBeVisible();
+ await search.fill(product.code);await page.getByRole('region',{name:'Catálogo de productos'}).getByRole('button',{name:'Editar Producto corregido POS',exact:true}).click();await expect(modal).toBeVisible();
  const bounds=await modal.boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(391);
  await modal.screenshot({path:testInfo.outputPath('pos-editar-producto.png')});
  await modal.getByRole('button',{name:'Guardar producto'}).click();await expect(modal).toBeHidden();
@@ -9792,15 +9792,16 @@ test('Configuración: edición POS se habilita y deshabilita por usuario sin dar
  expect(writes).toBe(2);expect(backend.commits()).toBe(0);
 });
 
+const recentCatalogFixtureSale=products=>({id:900000,date:new Date(Date.now()-86400000).toISOString(),type:'minorista',payment:'Efectivo',invoiceNumber:'CATALOG-HISTORY',total:products.length*20,cost:products.length*10,profit:products.length*10,items:products.map(p=>({productId:p.id,productName:p.name,qty:1,unitPrice:20,unitCost:10,revenue:20,cost:10,profit:10}))});
+
 test('POS catálogo: tarjetas iniciales, búsqueda por laboratorio sin filtros, lista y carrito a la derecha',async({page},testInfo)=>{
  const catalog=Array.from({length:15},(_,i)=>({...product,id:i+1,code:'CAT-'+String(i+1).padStart(2,'0'),name:'Producto catálogo '+(i+1),laboratory:i%2?'Laboratorio B':'Laboratorio A'}));
- const backend=await setup(page,{fixture:{...structuredClone(empty),products:catalog},extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:false}});backend.release();
+ const backend=await setup(page,{fixture:{...structuredClone(empty),products:catalog,sales:[recentCatalogFixtureSale(catalog)]},extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:false}});backend.release();
  await page.setViewportSize({width:1440,height:900});await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  const browser=page.getByRole('region',{name:'Catálogo de productos'});
  await expect(browser).toBeVisible();
- await expect(browser.locator('.pos-result-add')).toHaveCount(12);
- await browser.getByRole('button',{name:'Página siguiente',exact:true}).click();
- await expect(browser.locator('.pos-result-add')).toHaveCount(3);
+ await expect(browser.locator('.pos-result-add')).toHaveCount(15);
+ await expect(browser.getByRole('button',{name:'Página siguiente',exact:true})).toHaveCount(0);
  await expect(browser.getByRole('group',{name:'Filtrar por laboratorio'})).toHaveCount(0);
  await browser.getByRole('textbox',{name:'Buscar o escanear código de producto'}).fill('Laboratorio B');
  await expect(browser.locator('.pos-result-add')).toHaveCount(7);
@@ -9873,7 +9874,7 @@ test('POS desktop checkout begins beside the compact ribbon without overlap or s
 
 test('POS checkout fields fit and all added products expand without internal scrolling',async({page},testInfo)=>{
  const products=Array.from({length:15},(_,i)=>({...product,id:i+1,code:'FIT-'+String(i+1).padStart(2,'0'),name:'Producto de prueba '+(i+1),laboratory:'Laboratorio de prueba',activeIngredients:['Ingrediente A','Ingrediente B']}));
- const backend=await setup(page,{fixture:{...structuredClone(empty),products},extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:false}});backend.release();
+ const backend=await setup(page,{fixture:{...structuredClone(empty),products,sales:[recentCatalogFixtureSale(products)]},extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:false}});backend.release();
  await page.setViewportSize({width:1440,height:773});await openPos(page);
  await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  const detail=page.locator('.pos-checkout-compact'),catalog=page.getByRole('region',{name:'Catálogo de productos'}),table=detail.locator('.pos-cart-table'),summary=detail.locator('.pos-sale-summary'),pay=detail.getByRole('button',{name:'Cobrar',exact:true});
@@ -9886,7 +9887,7 @@ test('POS checkout fields fit and all added products expand without internal scr
  const initial=await measure();console.log('POS layout',JSON.stringify(initial));
  for(const f of initial.fields)expect(f.content,JSON.stringify(f)).toBeGreaterThanOrEqual(f.line-1);
  expect(Math.abs(initial.d.y+initial.d.height-initial.c.y-initial.c.height)).toBeLessThanOrEqual(12);
- expect(initial.t.height).toBeGreaterThan(160);
+ expect(initial.t.height).toBeGreaterThanOrEqual(86); // no pagination row below the catalog
  expect(initial.p.y+initial.p.height).toBeLessThanOrEqual(773);
  await page.screenshot({path:testInfo.outputPath('pos-bottom-empty.png'),timeout:30000});
  const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
@@ -9925,7 +9926,7 @@ test('POS checkout fields fit and all added products expand without internal scr
 test('POS card option B organizes expiry and price without a separate add button',async({page},testInfo)=>{
  const near=new Date(Date.now()+30*86400000).toISOString().slice(0,10);
  const products=Array.from({length:8},(_,i)=>({...product,id:i+1,code:'CARD-'+(i+1),name:'Producto de prueba nombre amplio '+(i+1),laboratory:'Laboratorio de referencia',presentation:'Tabletas',expiry:near,activeIngredients:['Ingrediente A','Ingrediente B']}));
- const backend=await setup(page,{fixture:{...structuredClone(empty),products},extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:true}});backend.release();
+ const backend=await setup(page,{fixture:{...structuredClone(empty),products,sales:[recentCatalogFixtureSale(products)]},extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:true}});backend.release();
  await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  const catalog=page.getByRole('region',{name:'Catálogo de productos'}),card=catalog.locator('.pos-result-row').first(),body=card.locator('.pos-result-add'),edit=card.getByRole('button',{name:'Editar '+products[0].name,exact:true}),assistant=card.getByRole('button',{name:'Abrir asistente farmacológico de '+products[0].name,exact:true});
  for(const width of [1440,1066,390]){
@@ -9958,7 +9959,7 @@ test('POS card option B organizes expiry and price without a separate add button
 test('POS compact product cards have uniform dimensions regardless of text or unit options',async({page},testInfo)=>{
  const expiry=new Date(Date.now()+40*86400000).toISOString().slice(0,10);
  const products=Array.from({length:9},(_,i)=>({...product,id:i+1,code:'UNIFORM-'+(i+1),name:i<3?'Producto corto '+(i+1):'Producto extenso '+(i+1)+' medicamento con denominación y concentración muy larga',laboratory:i<3?'Lab':'Laboratorio de referencia con nombre largo',presentation:i%2?'Tabletas':'Caja',expiry:i<3?'':expiry,activeIngredients:i<3?[]:['Ingrediente de prueba muy largo A','Ingrediente B','Ingrediente C'],...(i===7?{unitInventoryEnabled:true,baseUnitName:'Tableta',unitPresentations:[{id:'pack',name:'Blíster',unitsPerPresentation:2,retailPrice:37,wholesalePrice:32}]}:{})}));
- const backend=await setup(page,{fixture:{...structuredClone(empty),products},extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:true}});backend.release();await openPos(page);
+ const backend=await setup(page,{fixture:{...structuredClone(empty),products,sales:[recentCatalogFixtureSale(products)]},extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:true}});backend.release();await openPos(page);
  await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  const catalog=page.getByRole('region',{name:'Catálogo de productos'}),rows=catalog.locator('.pos-result-row');
  await expect(rows).toHaveCount(9);
@@ -9984,7 +9985,7 @@ test('POS compact product cards have uniform dimensions regardless of text or un
 });
 
 test('POS keeps edit and pharmacology actions in catalog only and centers the card icon',async({page},testInfo)=>{
- const backend=await setup(page,{extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:true}});backend.release();
+ const backend=await setup(page,{fixture:{...structuredClone(empty),sales:[recentCatalogFixtureSale([product])]},extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:true}});backend.release();
  await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
  await search.fill(product.code);
@@ -10014,5 +10015,47 @@ test('POS keeps edit and pharmacology actions in catalog only and centers the ca
  await dialog.getByRole('button',{name:'Cerrar asistente farmacológico'}).click();await expect(dialog).toBeHidden();
  await expect(row.locator('.qty b')).toHaveText('2');
  await page.screenshot({path:testInfo.outputPath('pos-carrito-sin-acciones-duplicadas.png'),timeout:30000});
+ expect(backend.commits()).toBe(0);
+});
+
+test('POS opens the latest 25 distinct sold products without pagination and refreshes after confirmed sale',async({page},testInfo)=>{
+ const products=Array.from({length:32},(_,i)=>({...product,id:i+1,code:'REC-'+String(i+1).padStart(2,'0'),name:'Artículo reciente '+(i+1),laboratory:'Laboratorio reciente'}));
+ const sales=products.slice(0,30).map((p,i)=>({id:i+1,date:new Date(Date.now()-(31-i)*86400000).toISOString(),type:'minorista',invoiceNumber:'REC-HIST-'+(i+1),payment:'Efectivo',total:20,cost:10,profit:10,items:[{productId:p.id,productName:p.name,qty:1,unitPrice:20,unitCost:10,revenue:20,cost:10,profit:10}]}));
+ sales.push({...sales[29],id:31,date:new Date(Date.now()-86400000).toISOString(),invoiceNumber:'REC-HIST-31'});
+ const fixture={...structuredClone(empty),products,sales:[...sales].reverse(),saleAdjustments:[]};
+ const backend=await setup(page,{fixture,persistFixture:true,extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:false}});backend.release();
+ await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const catalog=page.getByRole('region',{name:'Catálogo de productos'}),rows=catalog.locator('.pos-result-row'),search=catalog.getByRole('textbox',{name:'Buscar o escanear código de producto'});
+ const codes=()=>rows.locator('.pos-catalog-product-meta>span:first-child').allTextContents();
+ await expect(catalog.getByText('Últimos productos vendidos',{exact:true})).toBeVisible();
+ await expect(rows).toHaveCount(25);expect(await codes()).toEqual(Array.from({length:25},(_,i)=>'#REC-'+String(30-i).padStart(2,'0')));
+ await expect(catalog.getByRole('button',{name:'Página siguiente',exact:true})).toHaveCount(0);
+ await catalog.getByRole('button',{name:'Vista de lista',exact:true}).click();await expect(rows).toHaveCount(25);
+ await catalog.getByRole('button',{name:'Vista de tarjetas',exact:true}).click();
+ await search.fill('Laboratorio reciente');await expect(rows).toHaveCount(32);await expect(catalog.getByRole('button',{name:'Página siguiente',exact:true})).toHaveCount(0);
+ await search.fill('REC-32');await expect(rows).toHaveCount(1);await rows.locator('.pos-result-add').click();
+ await expect(page.locator('.cart-row')).toHaveCount(1);
+ await expect(rows).toHaveCount(25);expect((await codes())[0]).toBe('#REC-30');
+ expect(backend.commits()).toBe(0);
+ await page.getByRole('button',{name:'Cobrar',exact:true}).click();
+ await page.getByRole('spinbutton',{name:'Monto entregado por el cliente'}).fill('20');
+ await page.getByRole('button',{name:'Confirmar cobro',exact:true}).click();
+ await expect.poll(()=>fixture.sales.length,{timeout:15000}).toBe(32);
+ await expect.poll(async()=>(await codes())[0]).toBe('#REC-32');
+ await expect(rows).toHaveCount(25);expect(new Set(await codes()).size).toBe(25);
+ await expect(page.locator('.cart-row')).toHaveCount(0);
+ await page.getByRole('button',{name:'Cerrar ventana de cobro'}).click();
+ await page.screenshot({path:testInfo.outputPath('pos-recientes-25.png'),timeout:30000});
+ expect(backend.commits()).toBe(1);
+});
+
+test('POS with no sales displays a truthful empty state but can search and scan its whole catalog',async({page})=>{
+ const backend=await setup(page,{fixture:{...structuredClone(empty),products:[product],sales:[]}});backend.release();
+ await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const catalog=page.getByRole('region',{name:'Catálogo de productos'}),search=catalog.getByRole('textbox',{name:'Buscar o escanear código de producto'});
+ await expect(catalog.locator('.pos-result-row')).toHaveCount(0);
+ await expect(catalog.getByText('Aún no hay productos vendidos. Busca o escanea un producto para iniciar.',{exact:true})).toBeVisible();
+ await search.fill(product.code);await expect(catalog.locator('.pos-result-row')).toHaveCount(1);await search.press('Enter');await expect(page.locator('.cart-row')).toHaveCount(1);
+ await expect(catalog.locator('.pos-result-row')).toHaveCount(0);
  expect(backend.commits()).toBe(0);
 });

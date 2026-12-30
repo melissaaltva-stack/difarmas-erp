@@ -53,9 +53,6 @@
  #root .app .pos-catalog-results[data-view=list] .pos-catalog-product-meta{flex-direction:column;align-items:start;flex:0 0 72px}
  #root .app .pos-catalog-results[data-view=list] .pos-result-copy{flex:1;min-width:100px}
  #root .app .pos-catalog-results .missing-product-empty{grid-column:1/-1;padding:16px;text-align:center}
- #root .app .pos-catalog-pagination{display:flex;justify-content:flex-end;align-items:center;gap:7px;color:var(--farmi-ui-caption);font-size:11px;min-width:0}
- #root .app .pos-catalog-pagination>span:first-child{margin-right:auto}
- #root .app .pos-catalog-pagination>button{min-height:29px!important;height:29px!important;width:29px!important}
  #root .app .pos-catalog-workspace .pos-checkout-compact{display:flex!important;flex-direction:column;gap:7px!important;height:auto;position:sticky;top:8px;align-self:start;container-type:inline-size}
  #root .app .pos-checkout-heading{justify-content:flex-start;border-bottom:1px solid var(--farmi-ui-line);padding:0 0 7px}
  #root .app .pos-checkout-heading>span{margin-left:auto}
