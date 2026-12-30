@@ -38,7 +38,9 @@ export function purchaseItemsInBaseUnits(items: PurchaseItem[]): PurchaseItem[] 
 }
 
 type ReceivedStock = { quantity: number; value: number; earliestExpiry?: string };
-type PurchasePrices = Pick<Product, 'retail' | 'wholesale'>;
+export type PurchasePrices = Pick<Product, 'retail' | 'wholesale'>;
+export type PurchasePriceOverride=PurchasePrices & {productId:number};
+export const validPurchaseSalePrice=(value:number)=>Number.isFinite(value)&&value>0&&Number.isSafeInteger(Math.round(value*100))&&Math.abs(value*100-Math.round(value*100))<0.000001;
 export const purchasePriceMargins = { retail: 40, wholesale: 20 } as const;
 export type PurchasePriceProposal = {
   product: Product;
@@ -110,13 +112,14 @@ export function purchasePriceProposals(products: Product[], items: PurchaseItem[
   });
 }
 
+export function purchasePricePresentations(product:Product,prices:PurchasePrices):ProductUnitPresentation[]|undefined{
+  if(!product.unitInventoryEnabled)return undefined;
+  return (product.unitPresentations??[]).map(option=>({...option,retailPrice:Number((prices.retail*option.unitsPerPresentation).toFixed(2)),wholesalePrice:Number((prices.wholesale*option.unitsPerPresentation).toFixed(2))}));
+}
+
 function withPurchasePrices(product: Product, prices: PurchasePrices): Product {
   if (!product.unitInventoryEnabled) return { ...product, ...prices };
-  const unitPresentations = (product.unitPresentations ?? []).map(option => ({
-    ...option,
-    retailPrice: Number((prices.retail * option.unitsPerPresentation).toFixed(2)),
-    wholesalePrice: Number((prices.wholesale * option.unitsPerPresentation).toFixed(2)),
-  }));
+  const unitPresentations=purchasePricePresentations(product,prices);
   return { ...product, ...prices, unitPresentations };
 }
 
@@ -125,12 +128,23 @@ export function applyPurchaseToInventory(
   items: PurchaseItem[],
   supplier: string,
   confirmedPriceUpdates: ReadonlySet<number> = new Set(),
+  priceOverrides: readonly PurchasePriceOverride[] = [],
 ): Product[] {
   if (!items.length) throw new Error('La compra debe contener al menos un producto.');
   if (items.some(item => !products.some(product => product.id === item.id))) throw new Error('No se encontró un producto de la compra en el inventario.');
   const received = receivedStockByProduct(items);
   purchaseTotal(items);
   if (products.some(product => !Number.isFinite(product.stock) || product.stock < 0 || !Number.isFinite(product.cost) || product.cost < 0)) throw new Error('El inventario contiene una existencia o costo inválido.');
+  const overrides=new Map<number,PurchasePrices>();
+  for(const {productId,retail,wholesale} of priceOverrides){
+    const product=products.find(p=>p.id===productId),summary=received.get(productId);
+    if(!product||!summary||!confirmedPriceUpdates.has(productId)||overrides.has(productId)||!validPurchaseSalePrice(retail)||!validPurchaseSalePrice(wholesale))throw new Error('El precio elegido debe corresponder a un producto aprobado y tener hasta dos decimales.');
+    const {averageCost,costIncreased}=averagePurchaseCost(product,summary);
+    if(!costIncreased||!suggestedPurchasePrices(product,averageCost))throw new Error('El producto no admite actualización de precio en esta recepción.');
+    const prices={retail,wholesale};
+    if(purchasePricePresentations(product,prices)?.some(p=>!validPurchaseSalePrice(p.retailPrice)||!validPurchaseSalePrice(p.wholesalePrice)))throw new Error('El precio de una presentación queda fuera de rango.');
+    overrides.set(productId,prices);
+  }
 
   return products.map(product => {
     const summary = received.get(product.id);
@@ -142,7 +156,7 @@ export function applyPurchaseToInventory(
     const updated = { ...product, stock: newStock, cost: averageCost, expiry, supplier: supplier.trim() || product.supplier };
 
     if (costIncreased && confirmedPriceUpdates.has(product.id)) {
-      const prices = suggestedPurchasePrices(product, averageCost);
+      const prices = overrides.get(product.id)??suggestedPurchasePrices(product, averageCost);
       if (prices) return withPurchasePrices(updated, prices);
     }
     return updated;

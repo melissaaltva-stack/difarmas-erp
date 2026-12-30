@@ -1,3 +1,4 @@
+import type {PurchasePriceOverride} from '../services/inventoryService';
 import {planProductLots,type ProductLotEntry} from '../services/productLotEntry';
 import { invoiceSequence as getInvoiceSequence } from '../services/invoiceSequence';
 import { validateFiscalAuthorization } from '../services/fiscalService';
@@ -1235,7 +1236,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   const deactivateProduct=(id:number)=>setProductArchived(id,true,'inactive');
   const reactivateProduct=(id:number)=>setProductArchived(id,false);
 
-  const receivePurchase=async(items:PurchaseItem[],paymentMethod:string,dueDate:string,invoiceNumber='',invoiceDate='',notes='',enteredTotal?:number,paymentTerms='Contado - Efectivo',supplierOverride?:string,priceUpdateIds:readonly number[]=[]):Promise<boolean>=>{
+  const receivePurchase=async(items:PurchaseItem[],paymentMethod:string,dueDate:string,invoiceNumber='',invoiceDate='',notes='',enteredTotal?:number,paymentTerms='Contado - Efectivo',supplierOverride?:string,priceUpdateIds:readonly number[]=[],priceOverrides:readonly PurchasePriceOverride[]=[]):Promise<boolean>=>{
     if (purchaseCostsDeferred || !canWriteSnapshotNow() || purchaseInProgress.current) return false;
     if(items.some(item=>!products.some(p=>p.id===item.id&&!p.archivedAt)))return false;
     const receivingSupplier=(supplierOverride??purchaseSupplier).trim();
@@ -1249,7 +1250,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     try {
       inventoryItems = purchaseItemsInBaseUnits(items);
       inventoryItems.forEach(purchaseReceiptTrace);
-      updated = applyPurchaseToInventory(products,inventoryItems,receivingSupplier,new Set(priceUpdateIds));
+      updated = applyPurchaseToInventory(products,inventoryItems,receivingSupplier,new Set(priceUpdateIds),priceOverrides);
     } catch {
       return false;
     }

@@ -1,5 +1,5 @@
 .modal.purchase-pricing-dialog {
-  width: min(920px, calc(100vw - 24px));
+  width: min(1040px, calc(100vw - 24px));
   max-height: min(88dvh, 720px);
   margin: auto;
   border: 1px solid var(--farmi-ui-border, #dce7df);
@@ -91,3 +91,27 @@
 #root .app #purchases-panel .purchase-tax-included-switch input[type="checkbox"]:checked::before{transform:translateX(18px)}
 #root .app #purchases-panel .purchase-tax-included-switch input[type="checkbox"]:focus-visible{outline:2px solid var(--farmi-ui-primary,#0f766e)!important;outline-offset:3px}
 @media(prefers-reduced-motion:reduce){#root .app #purchases-panel .purchase-tax-included-switch input::before{transition:none}}
+
+/* Editable price review: keep receipt actions in sight; use cards on narrow screens. */
+@media screen{
+ #root .app .purchase-pricing-dialog[open]{display:flex;flex-direction:column;gap:8px;overflow:hidden}
+ #root .app .purchase-pricing-dialog>.modal-head,#root .app .purchase-pricing-dialog>.modal-actions{flex:0 0 auto;margin:0!important}
+ #root .app .purchase-pricing-dialog>.purchase-pricing-scroll{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+ #root .app .purchase-pricing-dialog .purchase-price-edit{min-width:160px}
+ #root .app .purchase-pricing-dialog .purchase-price-edit input[type=number]{width:100%;min-width:0;max-width:100%;margin:3px 0;font-variant-numeric:tabular-nums;text-align:right}
+ #root .app .purchase-pricing-dialog .purchase-price-edit small{line-height:1.35}
+ #root .app .purchase-pricing-dialog .purchase-price-warning{color:var(--farmi-ui-ink,#263b33);background:var(--farmi-ux-pending-bg,#fff4d9);border-radius:4px;padding:3px 4px}
+ #root .app .purchase-pricing-dialog .purchase-price-edit input[aria-invalid=true]{border-color:var(--farmi-ui-danger,#982730)!important}
+ @media(max-width:760px){
+  #root .app .purchase-pricing-dialog table{min-width:0!important;width:100%}
+  #root .app .purchase-pricing-dialog thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #root .app .purchase-pricing-dialog tbody{display:grid;gap:8px}
+  #root .app .purchase-pricing-dialog tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;border:1px solid var(--farmi-ui-line);border-radius:8px;padding:8px}
+  #root .app .purchase-pricing-dialog tbody :is(th,td){display:block;min-width:0;padding:4px!important;white-space:normal;overflow-wrap:anywhere;border:0}
+  #root .app .purchase-pricing-dialog tbody :is(th,td):is(:first-child,:nth-child(2),.purchase-price-apply,[colspan]){grid-column:1/-1}
+  #root .app .purchase-pricing-dialog tbody [data-label]::before{content:attr(data-label);display:block;font-size:11px!important;font-weight:600;color:var(--farmi-ui-caption);margin-bottom:3px}
+  #root .app .purchase-pricing-dialog tbody td strong{white-space:normal}
+  #root .app .purchase-pricing-dialog>.modal-actions{display:flex;flex-wrap:wrap;gap:8px;padding-top:8px;background:var(--farmi-ui-paper)}
+  #root .app .purchase-pricing-dialog>.modal-actions>button{flex:1 1 auto}
+ }
+}

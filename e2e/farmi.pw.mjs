@@ -9571,3 +9571,34 @@ test('Nota de crédito interna conserva ajuste confirmado cuando se pierde la re
  await openNote();await expect(modal.getByRole('button',{name:'Imprimir nota interna',exact:true})).toBeEnabled();await expect(qty).toHaveAttribute('max','1');
  await expect(modal.getByText(/Hay un intento pendiente/)).toHaveCount(0);expect(backend.commits()).toBe(1);
 });
+
+test('Precios ponderados editables permiten elegir precio y margen sin límite 40/20 y guardan una sola recepción',async({page},testInfo)=>{
+ test.setTimeout(90000);
+ const a={...product,cost:50,stock:1,retail:84,wholesale:63};
+ const b={...a,id:2,code:'POND-B',name:'Producto ponderado B'};
+ const fixture={...structuredClone(empty),products:[a,b],purchases:[],purchaseCostHistory:[],inventoryMovements:[],payables:[]};
+ const backend=await setup(page,{fixture,persistFixture:true});backend.release();
+ await enterPurchase(page,{submit:false});
+ await page.getByLabel('Costo unitario de '+a.name,{exact:true}).fill('60');
+ await page.getByPlaceholder('Buscar producto para agregar...').fill(b.code);await page.getByRole('button',{name:'Agregar '+b.name+' a la compra',exact:true}).click();
+ await page.getByLabel('Costo unitario de '+b.name,{exact:true}).fill('60');
+ await page.getByRole('button',{name:'Recibir compra',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Confirmar precios ponderados',exact:true});
+ const retail=dialog.getByRole('spinbutton',{name:'Precio minorista de '+a.name,exact:true}),wholesale=dialog.getByRole('spinbutton',{name:'Precio mayorista de '+a.name,exact:true});
+ const flag=dialog.getByRole('checkbox',{name:'Actualizar precios de '+a.name,exact:true}),other=dialog.getByRole('checkbox',{name:'Actualizar precios de '+b.name,exact:true});
+ const submit=dialog.getByRole('button',{name:'Confirmar recepción',exact:true});
+ await expect(retail).toHaveValue('91.67');await expect(wholesale).toHaveValue('68.75');await expect(flag).not.toBeChecked();
+ await retail.fill('120.25');await wholesale.fill('75.50');await expect(flag).toBeChecked();await expect(other).not.toBeChecked();
+ await expect(dialog.getByRole('row',{name:new RegExp(a.name)})).toContainText('54.3%');
+ await retail.fill('0');await expect(submit).toBeDisabled();await retail.fill('120.25');await expect(submit).toBeEnabled();
+ await dialog.getByRole('spinbutton',{name:'Precio minorista de '+b.name,exact:true}).fill('200');await expect(other).toBeChecked();await other.uncheck();
+ expect(backend.commits()).toBe(0);
+ await page.screenshot({path:testInfo.outputPath('ponderado-escritorio.png'),animations:'disabled'});
+ await page.setViewportSize({width:390,height:844});const bounds=await dialog.boundingBox(),footer=await dialog.locator('.modal-actions').boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(391);expect(footer.y+footer.height).toBeLessThanOrEqual(844);
+ await page.screenshot({path:testInfo.outputPath('ponderado-movil.png'),animations:'disabled'});
+ await submit.click();await expect.poll(()=>fixture.purchases.length).toBe(1);
+ expect(fixture.products.find(p=>p.id===1)).toMatchObject({stock:2,cost:55,retail:120.25,wholesale:75.5});
+ expect(fixture.products.find(p=>p.id===2)).toMatchObject({stock:2,cost:55,retail:84,wholesale:63});
+ expect(fixture.purchaseCostHistory.map(p=>p.unitCost)).toEqual([60,60]);expect(fixture.purchases[0].total).toBe(120);expect(fixture.payables[0].total).toBe(120);
+ await expect(dialog).toBeHidden();expect(backend.commits()).toBe(1);
+});

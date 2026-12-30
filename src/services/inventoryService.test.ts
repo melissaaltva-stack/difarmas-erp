@@ -93,6 +93,19 @@ describe('inventoryService', () => {
       .toMatchObject({ stock: 50, cost: 56, retail: 93.34, wholesale: 70 });
   });
 
+  it('applies freely chosen approved prices atomically with weighted cost and preserves unselected prices',()=>{
+    const first={...product,stock:20,cost:50,retail:84,wholesale:63,unitInventoryEnabled:true,unitPresentations:[{id:'box',name:'Caja',unitsPerPresentation:10,retailPrice:840,wholesalePrice:630}]};
+    const second={...product,id:2,stock:20,cost:50,retail:90,wholesale:70};
+    const batch=[purchaseItem(10,60),{...purchaseItem(10,60),id:2}];
+    const result=applyPurchaseToInventory([first,second],batch,'Proveedor',new Set([1]),[{productId:1,retail:105.25,wholesale:77.8}]);
+    expect(result[0]).toMatchObject({stock:30,cost:53.33,retail:105.25,wholesale:77.8,unitPresentations:[{retailPrice:1052.5,wholesalePrice:778}]});
+    expect(result[1]).toMatchObject({stock:30,cost:53.33,retail:90,wholesale:70});
+    expect(()=>applyPurchaseToInventory([first],batch.slice(0,1),'Proveedor',new Set(),[{productId:1,retail:105,wholesale:70}])).toThrow();
+    for(const bad of [0,-1,Infinity,10.001,NaN])expect(()=>applyPurchaseToInventory([first],batch.slice(0,1),'Proveedor',new Set([1]),[{productId:1,retail:bad,wholesale:70}])).toThrow();
+    expect(()=>applyPurchaseToInventory([first],batch.slice(0,1),'Proveedor',new Set([1]),[{productId:1,retail:105,wholesale:70},{productId:1,retail:110,wholesale:75}])).toThrow();
+    expect(()=>applyPurchaseToInventory([{...first,priceIncludesTax:true}],batch.slice(0,1),'Proveedor',new Set([1]),[{productId:1,retail:105,wholesale:70}])).toThrow();
+  });
+
   it('normalizes boxes to base units and updates every presentation after approval', () => {
     const existing: Product = {
       ...product, stock: 20, cost: 50, unitInventoryEnabled: true,

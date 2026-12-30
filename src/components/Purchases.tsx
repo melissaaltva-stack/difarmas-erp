@@ -8,7 +8,7 @@ import {FarmiTable} from './FarmiTable';
 import {publishFloatingFeedback} from '../services/floatingAlerts';
 import {buildCatalogSearchIndex,searchCatalog} from '../services/catalogSearch';
 import {businessValues,printDocument,printDate} from '../services/printLayout';
-import { purchasePriceMargins, purchasePriceProposals } from '../services/inventoryService';
+import { purchasePriceMargins, purchasePriceProposals, purchasePricePresentations, validPurchaseSalePrice, type PurchasePriceOverride, type PurchasePrices } from '../services/inventoryService';
 import './purchase-pricing.css';
 import './purchase-document.css';
 import {DocumentActions} from './SalesDocumentLayout';
@@ -43,7 +43,7 @@ const replacementMargin = (price:number,cost:number) => price>0 ? percent((price
 const purchaseDateKey=(record:Pick<PurchaseRecord,'date'|'invoiceDate'>)=>String(record.invoiceDate||record.date||'').slice(0,10);
 const formatPurchaseDate=(value?:string)=>{if(!value)return '—';const datePart=value.slice(0,10);const parsed=/^\d{4}-\d{2}-\d{2}$/.test(datePart)?new Date(`${datePart}T12:00:00`):new Date(value);return Number.isNaN(parsed.getTime())?'—':parsed.toLocaleDateString('es-HN')};
 
-export function Purchases({historicalAccess=false,historyUserId='',remoteHistory=false,settings,products,sales,adjustments=[],lots=[],purchases,pendingPurchases=[],cart,setCart,pricesIncludeTax,setPricesIncludeTax,search,setSearch,supplier,setSupplier,suppliers=[],setSuppliers,onCreateSupplier,records=[],setRecords,onDispatch,onResolve,showSuppliers=true,costHistory=[],fefoProductIds=[],missingProductRequests=[],requestsReady=false,restockReady=requestsReady,onReceive,onSaveOrder,onAllocateOrder,onReceiveOrder,onOpenNewProduct,onEditProduct,sectionRequest=0 ,requestedSection='compras'}:{historicalAccess?:boolean;historyUserId?:string;remoteHistory?:boolean;settings:ErpSettings;products:Product[];sales:SaleRecord[];adjustments?:SaleAdjustmentRecord[];lots?:InventoryLot[];purchases:PurchaseRecord[];pendingPurchases?:PurchaseLogisticsRecord[];cart:PurchaseItem[];setCart:(c:PurchaseItem[])=>void;pricesIncludeTax:boolean;setPricesIncludeTax:(v:boolean)=>void;search:string;setSearch:(v:string)=>void;supplier:string;setSupplier:(v:string)=>void;suppliers?:Supplier[];setSuppliers:Dispatch<SetStateAction<Supplier[]>>;onCreateSupplier:(draft:Omit<Supplier,'id'>)=>Promise<Supplier>;records?:SupplierReturnRecord[];setRecords:Dispatch<SetStateAction<SupplierReturnRecord[]>>;onDispatch:(record:SupplierReturnRecord)=>boolean;onResolve:(record:SupplierReturnRecord,status:SupplierReturnRecord['status'])=>boolean;showSuppliers?:boolean;costHistory?:PurchaseCostHistoryEntry[];fefoProductIds?:number[];missingProductRequests?:MissingProductRequest[];requestsReady?:boolean;restockReady?:boolean;onReceive:(items:PurchaseItem[],paymentMethod:'Efectivo'|'Transferencia'|'Crédito',dueDate:string,invoiceNumber:string,invoiceDate:string,notes:string,purchaseTotal?:number,paymentTerms?:string,supplierOverride?:string,priceUpdateIds?:readonly number[])=>Promise<boolean>;onSaveOrder?:(record:PurchaseLogisticsRecord)=>Promise<boolean>;onAllocateOrder?:(requestId:string,selections:readonly ProcurementSelection[])=>Promise<boolean>;onReceiveOrder?:(id:string,items:PurchaseItem[])=>Promise<boolean>;onOpenNewProduct:()=>void;onEditProduct:(product:Product)=>void;sectionRequest?:number;requestedSection?:'compras'|'proveedores'|'nueva-compra'|'lista-compras'}) {
+export function Purchases({historicalAccess=false,historyUserId='',remoteHistory=false,settings,products,sales,adjustments=[],lots=[],purchases,pendingPurchases=[],cart,setCart,pricesIncludeTax,setPricesIncludeTax,search,setSearch,supplier,setSupplier,suppliers=[],setSuppliers,onCreateSupplier,records=[],setRecords,onDispatch,onResolve,showSuppliers=true,costHistory=[],fefoProductIds=[],missingProductRequests=[],requestsReady=false,restockReady=requestsReady,onReceive,onSaveOrder,onAllocateOrder,onReceiveOrder,onOpenNewProduct,onEditProduct,sectionRequest=0 ,requestedSection='compras'}:{historicalAccess?:boolean;historyUserId?:string;remoteHistory?:boolean;settings:ErpSettings;products:Product[];sales:SaleRecord[];adjustments?:SaleAdjustmentRecord[];lots?:InventoryLot[];purchases:PurchaseRecord[];pendingPurchases?:PurchaseLogisticsRecord[];cart:PurchaseItem[];setCart:(c:PurchaseItem[])=>void;pricesIncludeTax:boolean;setPricesIncludeTax:(v:boolean)=>void;search:string;setSearch:(v:string)=>void;supplier:string;setSupplier:(v:string)=>void;suppliers?:Supplier[];setSuppliers:Dispatch<SetStateAction<Supplier[]>>;onCreateSupplier:(draft:Omit<Supplier,'id'>)=>Promise<Supplier>;records?:SupplierReturnRecord[];setRecords:Dispatch<SetStateAction<SupplierReturnRecord[]>>;onDispatch:(record:SupplierReturnRecord)=>boolean;onResolve:(record:SupplierReturnRecord,status:SupplierReturnRecord['status'])=>boolean;showSuppliers?:boolean;costHistory?:PurchaseCostHistoryEntry[];fefoProductIds?:number[];missingProductRequests?:MissingProductRequest[];requestsReady?:boolean;restockReady?:boolean;onReceive:(items:PurchaseItem[],paymentMethod:'Efectivo'|'Transferencia'|'Crédito',dueDate:string,invoiceNumber:string,invoiceDate:string,notes:string,purchaseTotal?:number,paymentTerms?:string,supplierOverride?:string,priceUpdateIds?:readonly number[],priceOverrides?:readonly PurchasePriceOverride[])=>Promise<boolean>;onSaveOrder?:(record:PurchaseLogisticsRecord)=>Promise<boolean>;onAllocateOrder?:(requestId:string,selections:readonly ProcurementSelection[])=>Promise<boolean>;onReceiveOrder?:(id:string,items:PurchaseItem[])=>Promise<boolean>;onOpenNewProduct:()=>void;onEditProduct:(product:Product)=>void;sectionRequest?:number;requestedSection?:'compras'|'proveedores'|'nueva-compra'|'lista-compras'}) {
   const [section,setSection]=useState<'compras'|'proveedores'|'lista-compras'>('compras');
   const [purchaseListSearch,setPurchaseListSearch]=useState('');
   const [purchaseListSupplier,setPurchaseListSupplier]=useState('');
@@ -144,6 +144,7 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
   const orderSaveButtonRef=useRef<HTMLButtonElement>(null);
   const purchaseSearchRef=useRef<HTMLInputElement>(null);
   const [priceSelections,setPriceSelections]=useState<Record<number,boolean>>({});
+  const [priceDrafts,setPriceDrafts]=useState<Record<number,{retail:string;wholesale:string}>>({});
   const priceProposals=useMemo(()=>{
     try {
       return purchasePriceProposals(products,netCart).filter(proposal=>proposal.costIncreased);
@@ -151,6 +152,14 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
       return [];
     }
   },[products,netCart]);
+  const approvedPriceDraft=(proposal:typeof priceProposals[number]):PurchasePrices|undefined=>{
+    if(!proposal.prices)return;
+    const draft=priceDrafts[proposal.product.id]??{retail:String(proposal.prices.retail),wholesale:String(proposal.prices.wholesale)};
+    const prices={retail:Number(draft.retail),wholesale:Number(draft.wholesale)};
+    if(!validPurchaseSalePrice(prices.retail)||!validPurchaseSalePrice(prices.wholesale)||purchasePricePresentations(proposal.product,prices)?.some(p=>!validPurchaseSalePrice(p.retailPrice)||!validPurchaseSalePrice(p.wholesalePrice)))return;
+    return prices;
+  };
+  const invalidSelectedPrice=priceProposals.some(p=>priceSelections[p.product.id]&&!approvedPriceDraft(p));
   const purchaseFormRef=useRef<HTMLDivElement>(null);
   useEffect(()=>{const form=purchaseFormRef.current;if(!form)return;form.inert=receiving;return()=>{form.inert=false;};},[receiving]);
   const [dueDate,setDueDate]=useState(()=>purchaseDueDate(initialSupplierTerms(),localDateKey(new Date())));
@@ -158,7 +167,7 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
     if(receivingRef.current||priceReviewOpen)return;
     const dirty=Boolean(cart.length||manualLines.length||supplier.trim()||invoiceNumber.trim()||purchaseNotes.trim()||search.trim()||expectedDelivery||documentType!=='directa'||pricesIncludeTax||manualDueDate||paymentTerms.startsWith('Crédito')||paymentMethod!=='Efectivo'||invoiceDate!==localDateKey());
     if(dirty&&!window.confirm('¿Cancelar y descartar el borrador actual? No se eliminarán compras ni órdenes ya registradas. Si el guardado anterior no fue confirmado, verifica el historial antes de repetir.'))return;
-    setCart([]);setManualLines([]);setManualDraft(null);setPricesIncludeTax(false);setPriceSelections({});setSupplier('');setSearch('');setExpectedDelivery('');
+    setCart([]);setManualLines([]);setManualDraft(null);setPricesIncludeTax(false);setPriceSelections({});setPriceDrafts({});setSupplier('');setSearch('');setExpectedDelivery('');
     setInvoiceNumber('');setInvoiceDate(localDateKey());setPurchaseNotes('');setPaymentMethod('Efectivo');setPaymentTerms('Contado - Efectivo');setDueDate('');setManualDueDate(false);setDocumentType('directa');setError('');setOrderNotice('');
     purchaseSearchRef.current?.focus({preventScroll:true});
   };
@@ -243,12 +252,12 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
     setError(message);
     return !message;
   };
-  const confirmReceipt=async(priceUpdateIds:readonly number[])=>{
+  const confirmReceipt=async(priceUpdateIds:readonly number[],priceOverrides:readonly PurchasePriceOverride[]=[])=>{
     if(!validateReceipt())return;
     receivingRef.current=true;
     setReceiving(true);
     try{
-      const saved=await onReceive(netCart,paymentMethod,dueDate,invoiceNumber.trim(),invoiceDate,purchaseNotes.trim(),total,paymentTerms,undefined,priceUpdateIds);
+      const saved=await onReceive(netCart,paymentMethod,dueDate,invoiceNumber.trim(),invoiceDate,purchaseNotes.trim(),total,paymentTerms,undefined,priceUpdateIds,priceOverrides);
       if(!saved){
         setError('No se confirmó la compra. Conserva el carrito y verifica el historial y la sincronización antes de repetir.');
         return;
@@ -256,7 +265,7 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
       priceReviewRef.current?.close();
       setCart([]);
       setPricesIncludeTax(false);
-      setPriceSelections({});
+      setPriceSelections({});setPriceDrafts({});
       setSupplier('');
       setPaymentMethod('Efectivo');
       setPaymentTerms('Contado - Efectivo');setDueDate('');setManualDueDate(false);
@@ -279,6 +288,7 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
     const dialog=priceReviewRef.current;
     if(dialog&&!dialog.open){
       setPriceSelections({});
+      setPriceDrafts(Object.fromEntries(priceProposals.filter(p=>p.prices).map(p=>[p.product.id,{retail:p.prices!.retail.toFixed(2),wholesale:p.prices!.wholesale.toFixed(2)}])));
       dialog.showModal();
       setPriceReviewOpen(true);
     }
@@ -460,21 +470,31 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
     <div className="modal-head">
       <div>
         <h2 id="purchase-pricing-title">Confirmar precios ponderados</h2>
-        <p id="purchase-pricing-instructions">Subió el costo de estos productos. Marca los que quieras actualizar al recibir la compra.</p>
+        <p id="purchase-pricing-instructions">Subió el costo de estos productos. Edita los precios libremente. Aplicar guarda ambos precios mostrados al recibir la compra. Los márgenes de 40% y 20% son solo una referencia.</p>
       </div>
     </div>
       <div className="purchase-pricing-scroll" role="region" aria-label="Precios sugeridos" tabIndex={0}>
         <FarmiTable>
-          <thead><tr><th scope="col">Producto</th><th scope="col">Costo por unidad</th><th scope="col">Minorista · {purchasePriceMargins.retail}%</th><th scope="col">Mayorista · {purchasePriceMargins.wholesale}%</th><th scope="col">Actualizar</th></tr></thead>
+          <thead><tr><th scope="col">Producto</th><th scope="col">Costo por unidad</th><th scope="col">Nuevo precio minorista</th><th scope="col">Nuevo precio mayorista</th><th scope="col">Actualizar</th></tr></thead>
           <tbody>{priceProposals.map(proposal=>{
-            const {product,prices,presentations,averageCost,incomingCost,receivedUnits,newStock}=proposal;
+            const {product,prices,averageCost,incomingCost,receivedUnits,newStock}=proposal;
+            const draft=priceDrafts[product.id]??{retail:prices?.retail.toFixed(2)??'',wholesale:prices?.wholesale.toFixed(2)??''};
+            const chosen=approvedPriceDraft(proposal),presentations=chosen?purchasePricePresentations(product,chosen):undefined;
+            const changePrice=(field:'retail'|'wholesale',value:string)=>{
+              setPriceDrafts(current=>({...current,[product.id]:{...(current[product.id]??draft),[field]:value}}));
+              setPriceSelections(current=>({...current,[product.id]:true}));
+            };
+            const priceEditor=(field:'retail'|'wholesale',label:string,margin:number)=>{
+              const value=Number(draft[field]),valid=validPurchaseSalePrice(value),old=product[field];
+              return <td className="purchase-price-edit" data-label={label}><small>Actual: {money(old)}</small><FarmiInput type="number" min="0.01" step="0.01" inputMode="decimal" aria-label={label+' de '+product.name} aria-invalid={!valid} value={draft[field]} disabled={receiving} onChange={e=>changePrice(field,e.target.value)}/><small>Sugerido ({margin}%): {money(prices![field])}</small>{valid?<><small>Margen ponderado: <strong>{replacementMargin(value,averageCost)}</strong></small><small className={value<incomingCost?'purchase-price-warning':''}>Reposición: {replacementMargin(value,incomingCost)}{value<incomingCost?' · Bajo costo':''}</small></>:<small role="status" className="purchase-price-warning">Ingresa un precio válido.</small>}{presentations?.map(option=><small key={option.id}>{option.name} {money(field==='retail'?option.retailPrice:option.wholesalePrice)}</small>)}</td>;
+            };
             return <tr key={product.id}>
-              <th scope="row">{product.name}<small>{product.stock} + {receivedUnits} = {newStock} {product.baseUnitName||'unidades'}</small></th>
-              <td><strong>{money(product.cost)} → {money(averageCost)} ponderado</strong><small>{money(incomingCost)} de reposición</small></td>
+              <th scope="row" data-label="Producto">{product.name}<small>{product.stock} + {receivedUnits} = {newStock} {product.baseUnitName||'unidades'}</small></th>
+              <td data-label="Costo por unidad"><strong>{money(product.cost)} → {money(averageCost)} ponderado</strong><small>{money(incomingCost)} de reposición</small></td>
               {prices?<>
-                <td>{money(product.retail)} → <strong>{money(prices.retail)}</strong><small>Margen de reposición {replacementMargin(product.retail,incomingCost)} → {replacementMargin(prices.retail,incomingCost)}</small>{presentations?.map(option=><small key={option.id}>{option.name} {money(option.retailPrice)}</small>)}</td>
-                <td>{money(product.wholesale)} → <strong>{money(prices.wholesale)}</strong><small>Margen de reposición {replacementMargin(product.wholesale,incomingCost)} → {replacementMargin(prices.wholesale,incomingCost)}</small>{presentations?.map(option=><small key={option.id}>{option.name} {money(option.wholesalePrice)}</small>)}</td>
-                <td><label><FarmiInput type="checkbox" aria-label={'Actualizar precios de '+product.name} checked={Boolean(priceSelections[product.id])} disabled={receiving} onChange={event=>{
+                {priceEditor('retail','Precio minorista',purchasePriceMargins.retail)}
+                {priceEditor('wholesale','Precio mayorista',purchasePriceMargins.wholesale)}
+                <td data-label="Actualizar" className="purchase-price-apply"><label><FarmiInput type="checkbox" aria-label={'Actualizar precios de '+product.name} checked={Boolean(priceSelections[product.id])} disabled={receiving} onChange={event=>{
                   const checked=event.target.checked;
                   setPriceSelections(current=>({...current,[product.id]:checked}));
                 }}/> Aplicar</label></td>
@@ -486,9 +506,11 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
     {error&&priceReviewOpen&&<p className="form-error" role="alert">{error}</p>}
     <div className="modal-actions">
       <FarmiButton variant="secondary" type="button" className="secondary" disabled={receiving} onClick={closePriceReview}>Cancelar</FarmiButton>
-      <FarmiButton variant="primary" type="button" className="primary" disabled={receiving} onClick={()=>{
-        const selected=priceProposals.filter(proposal=>proposal.prices&&priceSelections[proposal.product.id]).map(proposal=>proposal.product.id);
-        void confirmReceipt(selected);
+      <FarmiButton variant="primary" type="button" className="primary" disabled={receiving||invalidSelectedPrice} onClick={()=>{
+        const selected=priceProposals.filter(proposal=>proposal.prices&&priceSelections[proposal.product.id]);
+        const overrides=selected.flatMap(p=>{const prices=approvedPriceDraft(p);return prices?[{productId:p.product.id,...prices}]:[];});
+        if(overrides.length!==selected.length)return;
+        void confirmReceipt(selected.map(p=>p.product.id),overrides);
       }}>{receiving?'Confirmando guardado…':'Confirmar recepción'}</FarmiButton>
     </div>
   </dialog>
