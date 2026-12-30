@@ -10,7 +10,7 @@
  #root .app .pos-draft-bar{display:flex;align-items:center;gap:7px;margin-bottom:8px;min-width:0}
  #root .app .pos-draft-tabs{display:flex;gap:5px;align-items:center;min-width:0;overflow-x:auto;scrollbar-width:thin}
  #root .app .pos-draft-tabs>button{flex:0 0 auto;min-height:32px!important;padding:5px 9px!important;white-space:nowrap;font-size:12px!important}
- #root .app .pos-draft-tabs>button[aria-selected=true],#root .app .pos-view-toggle>button[aria-pressed=true],#root .app .pos-lab-filters>button[aria-pressed=true]{background:var(--farmi-ui-primary-soft)!important;color:var(--farmi-ui-primary-dark)!important;border:1px solid var(--farmi-ui-primary)!important}
+ #root .app .pos-draft-tabs>button[aria-selected=true],#root .app .pos-view-toggle>button[aria-pressed=true]{background:var(--farmi-ui-primary-soft)!important;color:var(--farmi-ui-primary-dark)!important;border:1px solid var(--farmi-ui-primary)!important}
  #root .app .pos-catalog-workspace>.pos-grid{display:grid!important;grid-template-columns:minmax(0,1.38fr) minmax(0,1fr)!important;gap:10px!important;align-items:start!important;min-width:0}
  #root .app .pos-catalog-panel,#root .app .pos-catalog-workspace .pos-checkout-compact{background:var(--farmi-ui-surface);border:1px solid var(--farmi-ui-line);padding:10px!important;min-width:0;width:100%;border-radius:var(--farmi-control-radius,8px);box-shadow:none}
  #root .app .pos-catalog-panel{container-type:inline-size;display:flex;flex-direction:column;min-width:0;gap:7px}
@@ -25,9 +25,6 @@
  #root .app .pos-catalog-panel .pos-requested-product-action>button{min-height:32px!important;padding:4px 9px!important}
  #root .app .pos-catalog-panel .expiry-recommendations{margin:0!important}
  #root .app .pos-catalog-panel .scan-help{margin:0!important}
- #root .app .pos-lab-filters{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}
- #root .app .pos-lab-filters>button{white-space:normal;min-height:29px!important;padding:4px 8px!important;font-size:11px!important}
- #root .app .pos-lab-filters>select{width:auto;min-width:116px;max-width:100%;height:32px!important}
  #root .app .pos-catalog-results{margin:0!important;padding:0!important;display:grid;gap:7px;min-width:0;max-height:clamp(300px,49vh,570px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;align-content:start}
  #root .app .pos-catalog-results[data-view=cards]{grid-template-columns:repeat(3,minmax(0,1fr))}
  #root .app .pos-catalog-results[data-view=cards]>.pos-result-row{display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:4px!important;align-content:start;align-items:center!important;min-width:0;padding:7px!important;background:var(--farmi-ui-surface);border:1px solid var(--farmi-ui-line)!important;border-radius:var(--farmi-control-radius,8px)}
@@ -100,8 +97,6 @@
  #root .app .pos-catalog-workspace .pos-sale-summary .summary-line{padding:3px 0!important;margin:0!important;gap:4px;font-size:11px!important}
  #root .app .pos-catalog-workspace .pos-invoice-discount{margin:0!important;padding:0!important;display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:11px!important}
  #root .app .pos-catalog-workspace .pos-invoice-discount input{width:47px!important;min-width:0!important;height:27px!important;min-height:27px!important;margin:0!important;padding:3px!important;font-size:11px!important}
- #root .app .pos-catalog-workspace .pos-order-actions{display:grid!important;grid-template-columns:1fr 1fr;gap:7px!important;margin:0!important}
- #root .app .pos-catalog-workspace .pos-order-actions>button{min-height:33px!important;padding:5px!important;font-size:11px!important;margin:0!important}
  #root .app .pos-catalog-workspace .checkout-grand-total{background:var(--farmi-ui-primary-soft);border-radius:var(--farmi-control-radius,8px);padding:8px 10px!important;margin:0!important}
  #root .app .pos-final-actions{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}
  #root .app .pos-final-actions>button{min-height:40px!important;margin:0!important}
@@ -139,12 +134,9 @@
  #root .app .pos-catalog-panel{gap:8px}
 }
 @media screen{
- #root .app .pos-catalog-workspace>.pos-toolbar>.pos-order-actions{display:flex!important;flex:2 1 158px;align-items:stretch;gap:6px!important;min-width:0;margin:0!important}
- #root .app .pos-catalog-workspace>.pos-toolbar>.pos-order-actions>button.pos-ribbon-action,
  #root .app .pos-catalog-workspace>.pos-toolbar>button.pos-ribbon-action:not([data-farmi-action]){
   display:flex!important;flex:1 1 75px;flex-direction:column;justify-content:center;align-items:center;gap:5px!important;min-width:0!important;min-height:52px!important;height:auto!important;padding:6px 5px!important;white-space:normal!important;text-align:center;font-size:11px!important;line-height:1.15!important;background:var(--farmi-ui-surface)!important;color:var(--farmi-ui-ink)!important;border:1px solid var(--farmi-ui-line)!important;box-shadow:none!important
  }
- #root .app .pos-catalog-workspace>.pos-toolbar>.pos-order-actions>button.pos-ribbon-action>svg{width:19px;height:19px}
  #root .app .pos-catalog-workspace>.pos-toolbar :is(button.pos-ribbon-action:not([data-farmi-action])):hover:not(:disabled){background:var(--farmi-ui-hover)!important}
  #root .app .pos-catalog-workspace .pos-customer-fields{gap:5px 8px}
  #root .app .pos-catalog-workspace .pos-sale-summary .summary-line{font-size:11px!important;line-height:1.2}
@@ -160,8 +152,7 @@
  #root .app .pos-catalog-workspace .pos-catalog-results[data-view=cards] .pos-catalog-price:has(+*){padding-right:64px}
  #root .app .pos-catalog-results[data-view=cards] .pos-result-row:has(.pos-product-edit-trigger) .pos-catalog-price{padding-right:65px}
  @media(max-width:560px){
-  #root .app .pos-catalog-workspace>.pos-toolbar>.pos-order-actions{flex:2 1 56%}
-  #root .app .pos-catalog-workspace>.pos-toolbar>.pos-order-actions>button.pos-ribbon-action,#root .app .pos-catalog-workspace>.pos-toolbar>button.pos-ribbon-action:not([data-farmi-action]){min-height:44px!important}
+  #root .app .pos-catalog-workspace>.pos-toolbar>button.pos-ribbon-action:not([data-farmi-action]){min-height:44px!important}
   #root .app .pos-catalog-workspace .pos-cart-table{max-height:340px}
   #root .app .pos-catalog-workspace .pos-catalog-results[data-view=cards] .pos-catalog-price{padding:0 0 28px!important}
  }
@@ -175,14 +166,13 @@
   #root .app .pos-catalog-workspace .pos-toolbar button.pos-ribbon-action[data-farmi-button]:not([data-farmi-action]){
    --farmi-button-bg:var(--farmi-ui-surface);--farmi-button-ink:var(--farmi-ui-ink);--farmi-button-border:var(--farmi-ui-line);--farmi-button-hover:var(--farmi-ui-hover)
   }
-  #root .app .pos-catalog-workspace .pos-lab-filters>button[aria-pressed=true][data-farmi-button],#root .app .pos-catalog-workspace .pos-view-toggle>button[aria-pressed=true][data-farmi-button]{
+  #root .app .pos-catalog-workspace .pos-view-toggle>button[aria-pressed=true][data-farmi-button]{
    --farmi-button-bg:var(--farmi-ui-primary-soft);--farmi-button-ink:var(--farmi-ui-primary-dark);--farmi-button-border:var(--farmi-ui-primary)
   }
   #root .app .pos-catalog-workspace .pos-draft-tab>button[data-farmi-button]{
    --farmi-button-bg:transparent;--farmi-button-border:transparent;--farmi-button-ink:var(--farmi-ui-ink)
   }
   #root .app .pos-catalog-workspace .pos-draft-tab[data-active=true]>button[data-farmi-button]{--farmi-button-ink:var(--farmi-ui-primary-dark)}
-  #root .app .pos-catalog-workspace .pos-lab-filters>button[data-farmi-button]{--farmi-ui-font:11px;--farmi-button-effective-height:29px}
  }
  @media(max-width:560px){
   #root .app .pos-catalog-workspace .pos-toolbar button.pos-ribbon-action[data-farmi-button]{--farmi-button-effective-height:44px;min-height:44px!important}
@@ -193,16 +183,14 @@
  @media(min-width:901px){
   #root .app .pos-catalog-workspace .pos-checkout-footer{position:sticky;bottom:4px;z-index:3;padding:5px 0;background:var(--farmi-ui-surface)}
  }
- #root .app .pos-catalog-workspace>.pos-toolbar,#root .app .pos-catalog-workspace>.pos-toolbar>.pos-order-actions{gap:8px!important}
+ #root .app .pos-catalog-workspace>.pos-toolbar{gap:8px!important}
 }
 /* One compact, readable ribbon at desktop widths. Scroll the ribbon only
    on narrow workstations rather than splitting words or creating a lone row. */
 @layer farmi-design-system{
  @media screen and (min-width:901px){
   #root .app .pos-catalog-workspace>.pos-toolbar{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:thin;align-items:stretch!important}
-  #root .app .pos-catalog-workspace>.pos-toolbar>button.pos-ribbon-action[data-farmi-button]{flex:1 0 72px!important;min-width:72px!important;min-height:58px!important;max-width:none!important;padding:5px 3px!important}
-  #root .app .pos-catalog-workspace>.pos-toolbar>.pos-order-actions{flex:2 0 152px!important;min-width:152px!important}
-  #root .app .pos-catalog-workspace>.pos-toolbar>.pos-order-actions>button.pos-ribbon-action[data-farmi-button]{flex:1 0 72px!important;min-width:72px!important;min-height:58px!important;padding:5px 3px!important}
+  #root .app .pos-catalog-workspace>.pos-toolbar>button.pos-ribbon-action[data-farmi-button]{flex:1 1 130px!important;min-width:86px!important;min-height:52px!important;max-width:160px!important;padding:5px 3px!important}
  }
  @media screen{
   #root .app .pos-catalog-workspace .pos-toolbar button.pos-ribbon-action[data-farmi-button],

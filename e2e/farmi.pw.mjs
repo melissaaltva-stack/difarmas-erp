@@ -5210,42 +5210,16 @@ test('physical product locations persist and appear in inventory and POS without
  await expect(page.locator('.pos-result-copy').getByText(/Ubicación: Estante 03/)).toBeVisible();
 });
 
-test('POS confirms an order before printing and reprints without another stock movement',async({page})=>{
- const backend=await setup(page,{fixture:empty});await openPos(page);
- const actions=page.locator('.pos-order-actions');
- const save=actions.getByRole('button',{name:'Guardar pedido',exact:true});
- const print=actions.getByRole('button',{name:'Imprimir pedido',exact:true});
- await expect(print).toBeDisabled();
- await page.locator('.search-pos input').first().fill(product.code);
- await page.locator('.pos-result-add').first().click();
- await expect(save).toBeEnabled();await expect(print).toBeEnabled();
- const a=await save.boundingBox(),b=await print.boundingBox();
- expect(Math.abs(a.y-b.y)).toBeLessThanOrEqual(1);expect(b.x).toBeGreaterThanOrEqual(a.x+a.width);
- const dialog=page.getByRole('dialog',{name:'Imprimir pedido',exact:true});
- try{
-  await print.click();
-  await expect.poll(()=>backend.patches.some(p=>p.orders?.length===1)).toBe(true);
-  await expect(dialog).toHaveCount(0);
-  await expect(print).toBeDisabled();
- }finally{backend.release();}
- await expect(dialog).toBeVisible();
- const saved=backend.patches.flatMap(p=>p.orders??[])[0];
- expect(saved.number).toMatch(/^PED-\d{6}$/);
- expect(backend.commits()).toBe(1);
- expect(backend.patches[0].products.find(p=>p.id===product.id).stock).toBe(product.stock-1);
- await dialog.getByRole('button',{name:'Imprimir',exact:true}).click();
- await expect(dialog).toHaveCount(0);
- const frame=page.locator('iframe[data-farmi-document-print]').last().contentFrame();
- await expect(frame.locator('.receipt')).toContainText(product.name);
- await expect(frame.locator('.receipt')).toContainText(saved.number);
- await expect(frame.locator('.receipt')).not.toContainText('Borrador');
- await expect(save).toBeDisabled();
+test('POS no longer shows order shortcuts; Pedidos remains accessible without recording a sale',async({page})=>{
+ const backend=await setup(page,{fixture:empty});backend.release();await openPos(page);
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const toolbar=page.getByRole('group',{name:'Acciones de venta'});
+ await expect(toolbar.getByRole('button',{name:'Guardar pedido',exact:true})).toHaveCount(0);
+ await expect(toolbar.getByRole('button',{name:'Imprimir pedido',exact:true})).toHaveCount(0);
+ await expect(toolbar.getByRole('button',{name:'Reimprimir documento',exact:true})).toHaveCount(0);
  await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
- await page.getByRole('button',{name:/Pedidos pendientes/}).click();
- await page.getByRole('button',{name:'Reimprimir pedido '+saved.number,exact:true}).click();
- await dialog.getByRole('button',{name:'Imprimir',exact:true}).click();
- await expect(page.locator('iframe[data-farmi-document-print]').last().contentFrame().locator('.receipt')).toContainText(saved.number);
- expect(backend.commits()).toBe(1);
+ await expect(page.getByRole('button',{name:'Guardar pedido',exact:true})).toBeVisible();
+ expect(backend.commits()).toBe(0);
 });
 
 test('product location and ingredient panels share identical controls and responsive layout',async({page})=>{
@@ -6789,15 +6763,18 @@ test('Farmi phase 13 consistent fields searches and lists in light desktop and d
  expect(backend.commits()).toBe(0);
 });
 
-test('POS ribbon preserves executive green for payment and cash and neutral shortcuts for navigation',async({page},testInfo)=>{
+test('POS ribbon contains only the five retained shortcuts and payment stays in checkout',async({page},testInfo)=>{
  const sale={id:92,date:'2026-12-01T12:00:00Z',type:'minorista',invoiceNumber:'GREEN-POS-92',customer:'Cliente de auditoría',payment:'Efectivo',total:20,cost:10,profit:10,items:[{productId:product.id,productName:product.name,qty:1,unitPrice:20,unitCost:10,revenue:20,cost:10}]};
  const backend=await setup(page,{fixture:{...empty,products:[product],sales:[sale]}});backend.release();
  await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  const toolbar=page.getByRole('group',{name:'Acciones de venta',exact:true});
- const buttons=toolbar.getByRole('button');await expect(buttons).not.toHaveCount(5);
- const green=toolbar.locator('[data-farmi-action=confirm]');await expect(green).toHaveCount(2);
+ const buttons=toolbar.getByRole('button');await expect(buttons).toHaveCount(5);
+ await expect(buttons).toHaveText(['Devoluciones','Historial','Cierre diario','Mov. de caja','Cuentas por cobrar']);
+ await expect(page.getByRole('group',{name:'Filtrar por laboratorio'})).toHaveCount(0);
+ const green=toolbar.locator('[data-farmi-action=confirm]');await expect(green).toHaveCount(1);
  const scan=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});await scan.fill(product.code);await scan.press('Enter');await expect(page.locator('.cart-row')).toHaveCount(1);
- await expect(toolbar.getByRole('button',{name:'Buscar producto desde barra'})).not.toHaveAttribute('data-farmi-action','confirm');
+ await expect(page.getByRole('button',{name:'Cobrar',exact:true})).toBeEnabled();
+ await expect(page.getByRole('button',{name:'Cobrar',exact:true})).toHaveCSS('background-color','rgb(12, 81, 68)');
  for(const [width,height,theme] of [[1440,900,'light'],[846,608,'light'],[390,844,'dark']]){
   await page.setViewportSize({width,height});if(await page.locator('html').getAttribute('data-theme')!==theme)await page.locator('.topbar').getByRole('switch').click();
   await page.mouse.move(0,0);
@@ -9783,7 +9760,7 @@ test('Configuración: edición POS se habilita y deshabilita por usuario sin dar
  expect(writes).toBe(2);expect(backend.commits()).toBe(0);
 });
 
-test('POS catálogo: tarjetas iniciales, filtro por laboratorio, lista y carrito a la derecha',async({page},testInfo)=>{
+test('POS catálogo: tarjetas iniciales, búsqueda por laboratorio sin filtros, lista y carrito a la derecha',async({page},testInfo)=>{
  const catalog=Array.from({length:15},(_,i)=>({...product,id:i+1,code:'CAT-'+String(i+1).padStart(2,'0'),name:'Producto catálogo '+(i+1),laboratory:i%2?'Laboratorio B':'Laboratorio A'}));
  const backend=await setup(page,{fixture:{...structuredClone(empty),products:catalog},extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:false}});backend.release();
  await page.setViewportSize({width:1440,height:900});await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
@@ -9792,9 +9769,9 @@ test('POS catálogo: tarjetas iniciales, filtro por laboratorio, lista y carrito
  await expect(browser.locator('.pos-result-add')).toHaveCount(12);
  await browser.getByRole('button',{name:'Página siguiente',exact:true}).click();
  await expect(browser.locator('.pos-result-add')).toHaveCount(3);
- await browser.getByRole('button',{name:'Laboratorio B',exact:true}).click();
+ await expect(browser.getByRole('group',{name:'Filtrar por laboratorio'})).toHaveCount(0);
+ await browser.getByRole('textbox',{name:'Buscar o escanear código de producto'}).fill('Laboratorio B');
  await expect(browser.locator('.pos-result-add')).toHaveCount(7);
- await expect(browser.getByRole('button',{name:'Laboratorio B',exact:true})).toHaveAttribute('aria-pressed','true');
  await browser.getByRole('button',{name:'Vista de lista',exact:true}).click();
  await expect(browser.locator('.pos-catalog-results')).toHaveAttribute('data-view','list');
  await browser.getByRole('button',{name:'Vista de tarjetas',exact:true}).click();
@@ -9807,7 +9784,7 @@ test('POS catálogo: tarjetas iniciales, filtro por laboratorio, lista y carrito
  const pay=await page.getByRole('button',{name:'Cobrar',exact:true}).boundingBox();expect(pay.y+pay.height).toBeLessThanOrEqual(900);
  await page.screenshot({path:testInfo.outputPath('pos-catalogo-desktop.png')});
  const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
- // A hardware scanner remains authoritative even when another laboratory is selected.
+ // The same search accepts laboratory names and exact scanner codes.
  await search.fill('CAT-01');await search.press('Enter');await expect(cart.locator('.cart-row')).toHaveCount(2);
  await page.getByRole('button',{name:'Nueva venta',exact:true}).click();await expect(cart.locator('.cart-row')).toHaveCount(0);
  await page.getByRole('tab',{name:'Venta 1',exact:true}).click();await expect(cart.locator('.cart-row')).toHaveCount(2);
