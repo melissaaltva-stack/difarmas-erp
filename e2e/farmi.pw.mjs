@@ -9871,7 +9871,7 @@ test('POS desktop checkout begins beside the compact ribbon without overlap or s
  expect(backend.commits()).toBe(0);
 });
 
-test('POS checkout fields fit and sale summary follows the catalog bottom',async({page},testInfo)=>{
+test('POS checkout fields fit and all added products expand without internal scrolling',async({page},testInfo)=>{
  const products=Array.from({length:15},(_,i)=>({...product,id:i+1,code:'FIT-'+String(i+1).padStart(2,'0'),name:'Producto de prueba '+(i+1),laboratory:'Laboratorio de prueba',activeIngredients:['Ingrediente A','Ingrediente B']}));
  const backend=await setup(page,{fixture:{...structuredClone(empty),products},extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:false}});backend.release();
  await page.setViewportSize({width:1440,height:773});await openPos(page);
@@ -9896,13 +9896,29 @@ test('POS checkout fields fit and sale summary follows the catalog bottom',async
  await pay.scrollIntoViewIfNeeded();
  const full=await measure();console.log('POS full layout',JSON.stringify(full));
  expect(full.t.y+full.t.height).toBeLessThan(full.s.y);
- expect(full.p.y+full.p.height).toBeLessThanOrEqual(773);
- await expect.poll(()=>table.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
- await page.screenshot({path:testInfo.outputPath('pos-bottom-full.png'),timeout:30000});
- await page.setViewportSize({width:390,height:844});
- for(const f of await read())expect(f.content,JSON.stringify(f)).toBeGreaterThanOrEqual(f.line-1);
- expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
- await pay.scrollIntoViewIfNeeded();await expect(pay).toBeVisible();
+ for(const width of [1440,1066,390]){
+  await page.setViewportSize({width,height:773});
+  await pay.scrollIntoViewIfNeeded();
+  const g=await table.evaluate(el=>{
+   const r=el.getBoundingClientRect(),rows=[...el.querySelectorAll('.cart-row')].map(x=>x.getBoundingClientRect()),s=getComputedStyle(el);
+   return {height:el.clientHeight,scrollHeight:el.scrollHeight,overflow:s.overflowY,top:r.top,bottom:r.bottom,first:rows[0].top,last:rows.at(-1).bottom};
+  });
+  expect.soft(g.overflow,JSON.stringify(g)).toBe('visible');
+  expect.soft(g.scrollHeight,JSON.stringify(g)).toBeLessThanOrEqual(g.height+1);
+  expect.soft(g.first).toBeGreaterThanOrEqual(g.top);
+  expect.soft(g.last,JSON.stringify(g)).toBeLessThanOrEqual(g.bottom+1);
+  const [t,s,p]=await Promise.all([table.boundingBox(),summary.boundingBox(),pay.boundingBox()]);
+  expect(t.y+t.height).toBeLessThan(s.y);expect(s.y+s.height).toBeLessThan(p.y);
+  for(const f of await read())expect(f.content,JSON.stringify(f)).toBeGreaterThanOrEqual(f.line-1);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  await expect(pay).toBeVisible();
+  await page.screenshot({path:testInfo.outputPath('pos-table-expanded-'+width+'.png'),timeout:30000});
+ }
+ await page.setViewportSize({width:1440,height:900});
+ const last=detail.locator('.cart-row').last();
+ await last.getByRole('button',{name:'Quitar Producto de prueba 8'}).click();
+ await expect(detail.locator('.cart-row')).toHaveCount(7);
+ await pay.click();await expect(page.getByRole('dialog',{name:'Cobro y emisión de factura'})).toBeVisible();
  expect(backend.commits()).toBe(0);
 });
 

@@ -69,10 +69,10 @@
  #root .app .pos-catalog-workspace .cart-card{border:0;background:transparent;margin:0!important;padding:0!important;min-height:0!important;box-shadow:none;width:100%;min-width:0}
  #root .app .pos-catalog-workspace .cart-card>.card-title{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 0 5px!important}
  #root .app .pos-clear-cart{min-height:28px!important;padding:4px 7px!important;font-size:11px!important}
- #root .app .pos-cart-table{max-height:clamp(130px,23vh,330px);min-height:105px;overflow:auto;overscroll-behavior:contain;border:1px solid var(--farmi-ui-line);border-radius:var(--farmi-control-radius,8px);scrollbar-width:thin}
+ #root .app .pos-cart-table{height:auto;max-height:none;min-height:105px;overflow:visible;border:1px solid var(--farmi-ui-line);border-radius:var(--farmi-control-radius,8px)}
  #root .app .pos-cart-table-head,#root .app .pos-catalog-workspace .cart-row{display:grid!important;grid-template-columns:minmax(0,1fr) 63px 55px minmax(58px,auto) 25px!important;gap:5px!important;align-items:center}
- #root .app .pos-cart-table-head{position:sticky;top:0;z-index:1;background:var(--farmi-pro-head,var(--farmi-ui-primary-soft));padding:7px 6px;font-size:10px!important;font-weight:600}
- #root .app .pos-cart-table-head>span:not(:first-child){text-align:center}
+ #root .app .pos-cart-table-head{position:static;background:var(--farmi-pro-head,var(--farmi-ui-primary-soft));padding:5px 6px;font-size:10px!important;line-height:1.2;font-weight:600}
+ #root .app .pos-cart-table-head>span:not(:first-child){text-align:center;white-space:nowrap}
  #root .app .pos-catalog-workspace .cart-row{padding:6px!important;min-width:0}
  #root .app .pos-catalog-workspace .cart-product-info{min-width:0;gap:4px!important}
  #root .app .pos-catalog-workspace .cart-product-info>:is(img,div[aria-label="Producto sin imagen"]){display:none!important}
@@ -112,7 +112,6 @@
   #root .app .pos-catalog-workspace>.pos-grid{grid-template-columns:minmax(0,1fr)!important}
   #root .app .pos-catalog-workspace .pos-checkout-compact{position:static!important}
   #root .app .pos-catalog-results{max-height:420px}
-  #root .app .pos-cart-table{max-height:340px}
  }
  @media(max-width:560px){
   #root .app .pos-catalog-workspace>.pos-toolbar>button.pos-ribbon-action{flex:1 1 28%;min-height:44px!important}
@@ -136,7 +135,7 @@
  #root .app .pos-catalog-workspace .pos-customer-fields{gap:5px 8px}
  #root .app .pos-catalog-workspace .pos-sale-summary .summary-line{font-size:11px!important;line-height:1.2}
  #root .app .pos-catalog-workspace .pos-sale-summary{gap:2px 8px!important}
- #root .app .pos-catalog-workspace .pos-cart-table{max-height:clamp(105px,19vh,265px);min-height:86px}
+ #root .app .pos-catalog-workspace .pos-cart-table{min-height:86px}
  #root .app .pos-catalog-workspace .pos-catalog-results[data-view=cards] .pos-drug-mini>span{display:none}
  #root .app .pos-catalog-workspace .pos-catalog-results[data-view=cards] .pos-drug-mini{width:28px!important;padding:0!important;justify-content:center!important;align-items:center!important;gap:0!important}
  #root .app .pos-catalog-workspace .pos-catalog-results[data-view=cards]>.pos-result-row{position:relative}
@@ -148,7 +147,6 @@
  #root .app .pos-catalog-results[data-view=cards] .pos-result-row:has(.pos-product-edit-trigger) .pos-catalog-price{padding-right:65px}
  @media(max-width:560px){
   #root .app .pos-catalog-workspace>.pos-toolbar>button.pos-ribbon-action:not([data-farmi-action]){min-height:44px!important}
-  #root .app .pos-catalog-workspace .pos-cart-table{max-height:340px}
  }
 }
 @layer farmi-design-system{
@@ -223,7 +221,7 @@
   @supports (grid-template-columns:subgrid){
    #root .app .pos-catalog-workspace{
     display:grid!important;grid-template-columns:minmax(0,1.38fr) minmax(0,1fr)!important;
-    grid-template-rows:max-content max-content minmax(0,1fr);gap:8px 10px!important;align-content:start;align-items:start;
+    grid-template-rows:max-content max-content minmax(auto,1fr);gap:8px 10px!important;align-content:start;align-items:start;
    }
    #root .app .pos-catalog-workspace>.pos-grid{
     grid-column:1/-1;grid-row:1/4;grid-template-columns:subgrid!important;
@@ -328,13 +326,13 @@
   @supports (grid-template-columns:subgrid){
    /* Leave room for the summary at desktop viewport heights. */
    #root .app .pos-catalog-workspace .pos-catalog-results{max-height:clamp(280px,45vh,570px)!important}
-   /* Stretch the right column to the catalog's bottom. Only the product
-      table grows and scrolls; keep the complete recap and actions together. */
+   /* Stretch the right column to the catalog's bottom for short sales.
+      Longer sales grow in document flow, never inside a nested scroller. */
    #root .app .pos-catalog-workspace .pos-checkout-compact>.cart-card{
-    display:flex!important;flex-direction:column;flex:1 1 0;min-height:132px!important;
+    display:flex!important;flex-direction:column;flex:1 0 auto;min-height:132px!important;
    }
    #root .app .pos-catalog-workspace .cart-card>.pos-cart-table{
-    flex:1 1 0;min-height:86px!important;max-height:none!important;
+    flex:1 0 auto;min-height:86px!important;max-height:none!important;
    }
    #root .app .pos-catalog-workspace .pos-checkout-compact>.pos-checkout-footer{
     position:static!important;flex-shrink:0;
