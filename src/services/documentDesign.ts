@@ -1,3 +1,4 @@
+import {fitBrowserThermalPage} from './thermalPage';
 import type {ErpSettings,PrintDesignKey,PrintDesignStyle,StandardPrintFormat,InvoicePrintFormatConfig,QuotePrintFormatConfig} from '../domain/types';
 export const standardDefaults:StandardPrintFormat={title:'FACTURA',subtitle:'',footer:'¡Gracias por su preferencia!',showLogo:true,showSignatures:false,marginsMm:4,paperSize:'ticket'};
 const footer='Gracias por su compra. ¡En DIFARMÁS estamos para servirle!';
@@ -38,6 +39,8 @@ export function printSheetHtml(html:string,frameTitle='Impresión de factura',th
     if(!doc||!win)throw new Error('No se pudo cargar la hoja.');
     await Promise.all([doc.fonts.ready,...Array.from(doc.images,image=>image.decode())]);
     if(finished)return;
+    // Measure after decoding fonts and images, in this same 80 mm frame.
+    if(thermal)fitBrowserThermalPage(doc);
     win.addEventListener('afterprint',cleanup,{once:true});
     win.focus();
     onDispatch?.();

@@ -43,11 +43,27 @@ export function prepareThermalPage(html:string,signal?:AbortSignal):Promise<{hei
 }
 
 // Chromium may center a CSS-defined short page on the longer media selected in
-// the printer driver. For the browser dialog, use that media directly and
-// anchor the receipt at its top. Direct QZ printing keeps the measured length.
+// the printer driver. Start with its media and anchor the receipt at the top.
+// fitBrowserThermalPage requests the measured size for long browser tickets;
+// direct QZ printing always uses the measured length.
 export function thermalBrowserPageHtml(html:string):string{
  const pageRule=/@page\{size:80mm\s+200mm;margin:0\}/;
  if(!pageRule.test(html))throw new Error('El formato térmico no es válido.');
  return html.replace(pageRule,'@page{size:auto;margin:0}')
   .replace('</style>','@media print{html,body{display:block!important;width:100%!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;position:static!important}main.receipt{display:block!important;position:static!important;margin:0 auto!important;padding:0!important;max-width:100%;height:auto!important;min-height:0!important;break-before:auto}}'+'</style>');
+}
+
+/** Browser roll mode: measure the loaded document in the actual print frame.
+ * Preserve driver-selected media for short tickets (otherwise Chromium may
+ * vertically center the receipt), but request a full-length page for tickets
+ * exceeding the baseline 200 mm format. The driver must support that length.
+ */
+export function fitBrowserThermalPage(doc:Document):number{
+ const receipt=doc.querySelector<HTMLElement>('.receipt');
+ const style=doc.querySelector<HTMLStyleElement>('head style');
+ const rule='@page{size:auto;margin:0}';
+ if(!receipt||!style?.textContent?.includes(rule))throw new Error('El formato térmico no es válido.');
+ const heightMm=receiptHeightMm(Math.max(receipt.getBoundingClientRect().height,receipt.scrollHeight));
+ if(heightMm>200)style.textContent=style.textContent.replace(rule,'@page{size:80mm '+heightMm+'mm;margin:0}');
+ return heightMm;
 }

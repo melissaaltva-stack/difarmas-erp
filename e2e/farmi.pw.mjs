@@ -10200,3 +10200,45 @@ test('Chrome-style workspace tab drag and keyboard reorder preserve active edito
  await expect(search).toHaveValue('AUDIT-001');await expect(page.getByLabel('Cantidad de módulos abiertos')).toHaveText('2/5');
  expect(backend.commits()).toBe(0);
 });
+
+test('long browser tickets fit the complete printed receipt on one continuous 80 mm page',async({page},testInfo)=>{
+ const date=new Date().toISOString();
+ const sales=[['minorista',15],['factura_estandar',40]].map(([type,count],index)=>({
+  id:950+index,invoiceNumber:'LONG-ROLL-'+count,date,type,customer:'Cliente prueba',payment:'Efectivo',total:count*20,cost:count*10,profit:count*10,discountTotal:0,taxTotal:0,
+  items:Array.from({length:count},(_,i)=>({productId:i+1,productName:'ARTICULO'+String(i+1).padStart(3,'0')+' Medicamento de prueba de nombre largo',laboratory:'Laboratorio de prueba',qty:1,unit:'Unidad',unitPrice:20,baseUnitPrice:20,revenue:20,discountPercent:0,taxPercent:0,taxAmount:0,lineTotal:20}))
+ }));
+ const backend=await setup(page,{fixture:{...empty,sales}});backend.release();await openPos(page);
+ await page.getByRole('button',{name:/Historial de documentos/}).click();
+ const history=page.getByRole('dialog',{name:'Historial de documentos',exact:true});
+ const outputs=[];
+ for(const [index,sale] of sales.entries()){
+  await history.locator('tbody tr').filter({hasText:sale.invoiceNumber}).getByRole('button',{name:'Ver detalle',exact:true}).click();
+  await history.getByLabel('Formato de reimpresión de factura').selectOption('ticket');
+  await history.getByRole('button',{name:'Reimprimir factura',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>window.__auditPrints)).toBe(index+1);
+  const frame=page.locator('iframe[data-print-called="yes"]').last().contentFrame();
+  const receipt=frame.locator('.receipt');
+  await expect(receipt.locator('.fl-ticket-line')).toHaveCount(sale.items.length);
+  await expect(receipt.locator('.fl-ticket-name').last()).toContainText('ARTICULO'+String(sale.items.length).padStart(3,'0'));
+  await expect(receipt.locator('[data-layout-id="total"]')).toContainText(sale.total.toFixed(2));
+  await expect(receipt.locator('.fl-invoice-tax')).toContainText('Importe exonerado');
+  const print=await receipt.evaluate(el=>({html:el.ownerDocument.documentElement.outerHTML,height:Math.ceil(Math.max(el.scrollHeight,el.getBoundingClientRect().height)*25.4/96+1)}));
+  expect(print.height).toBeGreaterThan(200);expect(print.html).toContain('@page{size:80mm '+print.height+'mm;margin:0}');
+  outputs.push({...print,count:sale.items.length});
+  await history.getByRole('button',{name:'Volver al historial',exact:true}).click();
+ }
+ expect(backend.commits()).toBe(0);
+ const printPage=await page.context().newPage();
+ try{
+  const {PDFDocument}=await import('pdf-lib');
+  for(const output of outputs){
+   await printPage.setViewportSize({width:303,height:Math.ceil(output.height*96/25.4)});
+   await printPage.setContent(output.html,{waitUntil:'load'});
+   const pdf=await printPage.pdf({width:'80mm',height:'200mm',preferCSSPageSize:true,printBackground:true,path:testInfo.outputPath('long-ticket-'+output.count+'.pdf')});
+   const document=await PDFDocument.load(pdf);
+   expect(document.getPageCount()).toBe(1);
+   expect(document.getPage(0).getWidth()).toBeCloseTo(80*72/25.4,0);
+   expect(document.getPage(0).getHeight()).toBeCloseTo(output.height*72/25.4,0);
+  }
+ }finally{await printPage.close();}
+});
