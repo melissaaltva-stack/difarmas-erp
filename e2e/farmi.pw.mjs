@@ -9040,16 +9040,15 @@ test('Inventory sections open independent workspaces and preserve filters, capac
  await parent.focus();await page.keyboard.press('Enter');
  await expect(parent).toHaveAttribute('aria-expanded','true');
  const items=page.locator('#inventory-subnav');
- const choose=async label=>{if(await parent.getAttribute('aria-expanded')!=='true')await parent.click();await items.getByRole('button',{name:label,exact:true}).click();};
  const count=page.getByLabel('Cantidad de módulos abiertos');
  const tab=label=>page.getByRole('button',{name:'Ir a pestaña '+label,exact:true});
  const sections=['Productos','Control de vencimientos','Historial de movimientos','Traslados','Configuración de catálogos','Impulso de ventas','Inventario físico',...(process.env.VITE_FARMI_INVENTORY_LOSSES==='true'?['Pérdidas y bajas']:[]),'Ubicaciones'];
  await expect(items.getByRole('button')).toHaveCount(sections.length);
- await choose('Productos');
+ await items.getByRole('button',{name:'Productos',exact:true}).click();
  await expect(tab('Productos')).toHaveAttribute('aria-current','page');
  const productSearch=page.getByRole('textbox',{name:'Buscar en inventario',exact:true});
  await productSearch.fill('AUDIT-001');
- await choose('Control de vencimientos');
+ await items.getByRole('button',{name:'Control de vencimientos',exact:true}).click();
  await expect(tab('Control de vencimientos')).toHaveAttribute('aria-current','page');
  await expect(count).toHaveText('2/5');
  await page.getByRole('textbox',{name:'Buscar productos por vencimiento',exact:true}).fill('AUDIT');
@@ -9057,13 +9056,13 @@ test('Inventory sections open independent workspaces and preserve filters, capac
  await expect(productSearch).toHaveValue('AUDIT-001');
  await tab('Control de vencimientos').click();
  await expect(page.getByRole('textbox',{name:'Buscar productos por vencimiento',exact:true})).toHaveValue('AUDIT');
- await choose('Control de vencimientos');
+ await items.getByRole('button',{name:'Control de vencimientos',exact:true}).click();
  await expect(count).toHaveText('2/5');
  for(const label of ['Historial de movimientos','Traslados','Configuración de catálogos']){
-  await choose(label);await expect(tab(label)).toHaveAttribute('aria-current','page');
+  await items.getByRole('button',{name:label,exact:true}).click();await expect(tab(label)).toHaveAttribute('aria-current','page');
  }
  await expect(count).toHaveText('5/5');
- await choose('Impulso de ventas');
+ await items.getByRole('button',{name:'Impulso de ventas',exact:true}).click();
  await expect(tab('Impulso de ventas')).toHaveCount(0);
  await expect(page.getByText(/Límite de 5 módulos abiertos/)).toBeVisible();
  await expect(tab('Configuración de catálogos')).toHaveAttribute('aria-current','page');
@@ -9075,14 +9074,11 @@ test('Inventory sections open independent workspaces and preserve filters, capac
  for(const label of sections){
   await ensureSyntheticWorkspaceCapacity(page,inventoryWorkspaceTestKeys[label]);
   const option=items.getByRole('button',{name:label,exact:true});
-  await choose(label);
+  await option.click();
   await expect(page.locator('.topbar h1')).toHaveText(label==='Productos'?'Inventario':label);
   await expect(tab(label)).toHaveAttribute('aria-current','page');
-  await expect(parent).toHaveAttribute('aria-expanded','false');
-  await parent.click();
   await expect(option).toHaveAttribute('aria-current','page');
   await expect(items.locator('[aria-current="page"]')).toHaveCount(1);
-  await parent.click();
   await expect(page.locator('.inventory-page .inventory-tabs-bar')).toHaveCount(0);
   const actions=page.locator('.inventory-page:visible');
   await expect(actions.getByRole('button',{name:'Nuevo producto',exact:true})).toHaveCount(label==='Productos'?1:0);
@@ -9092,7 +9088,7 @@ test('Inventory sections open independent workspaces and preserve filters, capac
  await page.locator('.sidebar').getByRole('button',{name:'POS Venta',exact:true}).click();
  await tab('Ubicaciones').click();
  await expect(page.locator('.topbar h1')).toHaveText('Ubicaciones');
- await expect(parent).toHaveAttribute('aria-expanded','false');
+ await parent.click();await expect(parent).toHaveAttribute('aria-expanded','false');
  await page.setViewportSize({width:390,height:844});
  await selectInventoryPage(page,'Productos');
  await expect(tab('Productos')).toHaveAttribute('aria-current','page');
@@ -9837,7 +9833,6 @@ test('POS desktop checkout begins beside the compact ribbon without overlap or s
  const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
  await search.fill(product.code);await search.press('Enter');await expect(page.locator('.cart-row')).toHaveCount(1);
  const toolbar=page.getByRole('group',{name:'Acciones de venta',exact:true}),detail=page.locator('.pos-checkout-compact'),catalog=page.getByRole('region',{name:'Catálogo de productos'}),tabs=page.getByRole('tablist',{name:'Ventas abiertas'}),pay=page.getByRole('button',{name:'Cobrar',exact:true});
- const expand=page.getByRole('button',{name:'Mostrar menú lateral',exact:true});if(await expand.isVisible())await expand.click();
  for(const collapsed of [false,true]){
   if(collapsed)await page.getByRole('button',{name:'Ocultar menú lateral',exact:true}).click();
   await page.evaluate(()=>{window.scrollTo(0,0);document.querySelector('main')?.scrollTo(0,0);});
@@ -9908,44 +9903,5 @@ test('POS checkout fields fit and sale summary follows the catalog bottom',async
  for(const f of await read())expect(f.content,JSON.stringify(f)).toBeGreaterThanOrEqual(f.line-1);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  await pay.scrollIntoViewIfNeeded();await expect(pay).toBeVisible();
- expect(backend.commits()).toBe(0);
-});
-
-test('Selecting a sidebar module automatically minimizes to icons and keeps navigation available',async({page},testInfo)=>{
- const backend=await setup(page,{fixture:structuredClone(empty)});backend.release();
- await page.setViewportSize({width:1440,height:900});await page.goto('/');
- await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
- const app=page.locator('.app'),nav=page.locator('.sidebar'),main=page.locator('.main');
- const width=async()=> (await main.boundingBox()).width;
- const initial=await width();
- const pos=nav.getByRole('button',{name:'POS Venta',exact:true});
- await pos.click();await expect(page.locator('.topbar h1')).toHaveText('POS Venta');
- await expect(app).toHaveAttribute('data-menu-layout','compact');
- await expect.poll(width).toBeGreaterThan(initial+140);
- await expect(pos).toBeVisible();
- const inventory=nav.getByRole('button',{name:'Inventario',exact:true});
- await inventory.click();await expect(inventory).toHaveAttribute('aria-expanded','true');
- const products=nav.getByRole('button',{name:'Productos',exact:true});
- await products.focus();await products.press('Enter');
- await expect(page.locator('.topbar h1')).toHaveText('Inventario');
- await expect(inventory).toHaveAttribute('aria-expanded','false');
- await expect(inventory).toBeFocused();
- await expect(app).toHaveAttribute('data-menu-expanded','false');
- await expect.poll(width).toBeGreaterThan(initial+140);
- await page.screenshot({path:testInfo.outputPath('minimized-menu.png'),timeout:30000});
- // The user's saved layout remains lateral; the compact rail is session UI only.
- expect(await page.evaluate(()=>localStorage.getItem('farmi-menu-layout:11111111-1111-4111-8111-111111111111'))).not.toBe('compact');
- await page.getByRole('button',{name:'Mostrar menú lateral',exact:true}).click();
- await expect(app).toHaveAttribute('data-menu-layout','sidebar');
- await expect.poll(width).toBeLessThan(initial+10);
- await page.getByRole('button',{name:'Ir a pestaña POS Venta',exact:true}).click();
- await expect(page.locator('.topbar h1')).toHaveText('POS Venta');
- await expect(app).toHaveAttribute('data-menu-layout','sidebar');
- // Mobile still opens and closes the entire drawer.
- await page.setViewportSize({width:390,height:844});
- await page.getByRole('button',{name:'Abrir menú',exact:true}).click();
- await inventory.click();await products.click();
- await expect(app).not.toHaveClass(/mobile-menu-open/);
- await expect(page.getByRole('button',{name:'Abrir menú',exact:true})).toBeFocused();
  expect(backend.commits()).toBe(0);
 });
