@@ -417,3 +417,38 @@
   #root .app .pos-catalog-results[data-view=cards] .pos-catalog-price>b{font-size:14px!important}
  }
 }
+
+/* Compact percentages need the entire text box: the native spinner plus
+   shared 10px horizontal insets used to conceal decimal digits. Keep native
+   numeric semantics and ArrowUp/ArrowDown while removing only the spinners. */
+@layer farmi-design-system{
+ @media screen{
+  #root .app .pos-catalog-workspace :is(.pos-cart-discount,.pos-discount-field)>input[type="number"][data-farmi-control="field"]{
+   --farmi-entry-font:12px;--farmi-field-padding:5px;--farmi-field-height:30px;
+   appearance:textfield!important;-moz-appearance:textfield!important;
+   box-sizing:border-box!important;padding:3px 5px!important;
+   height:30px!important;min-height:30px!important;
+   font-size:12px!important;line-height:1.3!important;text-align:center;font-variant-numeric:tabular-nums;
+  }
+  #root .app .pos-catalog-workspace :is(.pos-cart-discount,.pos-discount-field)>input[type="number"]::-webkit-inner-spin-button,
+  #root .app .pos-catalog-workspace :is(.pos-cart-discount,.pos-discount-field)>input[type="number"]::-webkit-outer-spin-button{
+   -webkit-appearance:none!important;margin:0!important;
+  }
+  #root .app .pos-catalog-workspace .pos-sale-summary .pos-discount-field{
+   width:auto!important;flex:0 0 auto;gap:4px;
+  }
+  #root .app .pos-catalog-workspace .pos-sale-summary .pos-discount-field>input[type="number"][data-farmi-control="field"]{
+   width:60px!important;flex:0 0 60px;
+  }
+  @container(max-width:380px){
+   #root .app .pos-catalog-workspace .pos-cart-discount{max-width:none;min-width:0;}
+   #root .app .pos-catalog-workspace .pos-cart-discount>input[type="number"][data-farmi-control="field"]{width:55px!important;flex:0 0 55px;}
+  }
+  @media(max-width:760px){
+   #root .app .pos-catalog-workspace :is(.pos-cart-discount,.pos-discount-field)>input[type="number"][data-farmi-control="field"]{
+    --farmi-entry-font:16px;--farmi-field-height:44px;
+    font-size:16px!important;height:44px!important;min-height:44px!important;line-height:1.3!important;
+   }
+  }
+ }
+}

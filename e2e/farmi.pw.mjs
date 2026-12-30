@@ -10243,3 +10243,34 @@ test('long browser tickets fit the complete printed receipt on one continuous 80
   }
  }finally{await printPage.close();}
 });
+
+test('POS percentage discounts show all digits with room for decimals in compact rows and summary',async({page},testInfo)=>{
+ const backend=await setup(page,{fixture:{...empty,products:[{...product,taxEnabled:false}]}});backend.release();
+ await page.setViewportSize({width:1440,height:900});await openPos(page);
+ const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
+ await search.fill(product.code);await search.press('Enter');
+ const line=page.getByRole('spinbutton',{name:'Porcentaje de descuento para '+product.name,exact:true});
+ const invoice=page.getByRole('spinbutton',{name:'Porcentaje de descuento al total de la factura',exact:true});
+ await expect(line).toBeVisible();await expect(invoice).toBeVisible();
+ for(const width of [1440,1066,390,320]){
+  await page.setViewportSize({width,height:900});
+  for(const value of ['99.9','100']){
+   for(const field of [line,invoice]){
+    await field.fill(value);await expect(field).toHaveValue(value);
+    const m=await field.evaluate(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect(),parent=el.parentElement.getBoundingClientRect(),canvas=document.createElement('canvas').getContext('2d');canvas.font=[s.fontStyle,s.fontWeight,s.fontSize,s.fontFamily].join(' ');const needed=canvas.measureText(el.value).width;return {value:el.value,width:r.width,height:r.height,contentWidth:r.width-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)-parseFloat(s.borderLeftWidth)-parseFloat(s.borderRightWidth),needed,appearance:s.appearance,lineHeight:parseFloat(s.lineHeight),contentHeight:r.height-parseFloat(s.paddingTop)-parseFloat(s.paddingBottom)-parseFloat(s.borderTopWidth)-parseFloat(s.borderBottomWidth),parentOverflow:r.right-parent.right}});
+    console.log('POS_DISCOUNT',width,JSON.stringify(m));
+    expect.soft(m.appearance,JSON.stringify(m)).toBe('textfield');
+    expect.soft(m.contentWidth,JSON.stringify(m)).toBeGreaterThanOrEqual(m.needed+6);
+    expect.soft(m.contentHeight,JSON.stringify(m)).toBeGreaterThanOrEqual(m.lineHeight-1);
+    expect.soft(m.parentOverflow,JSON.stringify(m)).toBeLessThanOrEqual(1);
+   }
+  }
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+4)).toBe(true);
+ }
+ await page.setViewportSize({width:1440,height:900});
+ await line.fill('12.5');await invoice.fill('5.5');
+ await expect(page.locator('.checkout-grand-total strong')).toContainText('16.54');
+ await line.focus();await line.press('ArrowUp');await expect(line).toHaveValue('12.6');
+ if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('pos-descuentos.png'),timeout:30000});
+ expect(backend.commits()).toBe(0);
+});
