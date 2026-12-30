@@ -9905,3 +9905,36 @@ test('POS checkout fields fit and sale summary follows the catalog bottom',async
  await pay.scrollIntoViewIfNeeded();await expect(pay).toBeVisible();
  expect(backend.commits()).toBe(0);
 });
+
+test('POS card option B organizes expiry and price without a separate add button',async({page},testInfo)=>{
+ const near=new Date(Date.now()+30*86400000).toISOString().slice(0,10);
+ const products=Array.from({length:8},(_,i)=>({...product,id:i+1,code:'CARD-'+(i+1),name:'Producto de prueba nombre amplio '+(i+1),laboratory:'Laboratorio de referencia',presentation:'Tabletas',expiry:near,activeIngredients:['Ingrediente A','Ingrediente B']}));
+ const backend=await setup(page,{fixture:{...structuredClone(empty),products},extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:true}});backend.release();
+ await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const catalog=page.getByRole('region',{name:'Catálogo de productos'}),card=catalog.locator('.pos-result-row').first(),body=card.locator('.pos-result-add'),edit=card.getByRole('button',{name:'Editar '+products[0].name,exact:true}),assistant=card.getByRole('button',{name:'Abrir asistente farmacológico de '+products[0].name,exact:true});
+ for(const width of [1440,1066,390]){
+  await page.setViewportSize({width,height:900});
+  await expect(body.locator('.pos-card-expiry')).toContainText('Vencimiento');
+  await expect(body.locator('.pos-card-expiry')).toContainText(near);
+  await expect(body.locator('.pos-catalog-price')).toContainText('L 20.00');
+  await expect(body.locator('.pos-catalog-price')).toContainText('Precio de venta');
+  await expect(body.locator('.pos-catalog-add-mark')).toHaveCount(0);
+  await expect(card.getByRole('button')).toHaveCount(3);
+  await expect(edit.locator('svg.lucide-pencil')).toBeVisible();
+  const g=await card.evaluate(el=>{
+   const r=el.getBoundingClientRect(),p=el.querySelector('.pos-catalog-price b').getBoundingClientRect(),expiry=el.querySelector('.pos-card-expiry').getBoundingClientRect(),copy=el.querySelector('.pos-result-copy').getBoundingClientRect(),e=el.querySelector('.pos-product-edit-trigger').getBoundingClientRect(),a=el.querySelector('.pos-drug-mini').getBoundingClientRect();
+   return {p:{right:p.right,top:p.top,bottom:p.bottom},e:{left:e.left,bottom:e.bottom},a:{left:a.left,right:a.right,bottom:a.bottom},card:{right:r.right,bottom:r.bottom},after:expiry.top-copy.bottom};
+  });
+  expect(g.after).toBeGreaterThanOrEqual(-1);
+  expect(g.p.right).toBeLessThanOrEqual(g.e.left-2);
+  expect(g.a.right).toBeLessThanOrEqual(g.card.right-2);
+  expect(Math.abs(g.e.bottom-g.a.bottom)).toBeLessThanOrEqual(1);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  if(width===1440||width===390)await page.screenshot({path:testInfo.outputPath('tarjeta-b-'+width+'.png'),timeout:30000});
+ }
+ await page.setViewportSize({width:1440,height:900});
+ await body.click();await expect(page.locator('.cart-row')).toHaveCount(1);await expect(page.locator('.qty b')).toHaveText('1');
+ await edit.click();const modal=page.getByRole('dialog',{name:'Editar producto'});await expect(modal).toHaveClass(/product-edit-modal/);await page.keyboard.press('Escape');await expect(modal).toBeHidden();await expect(page.locator('.qty b')).toHaveText('1');
+ await catalog.getByRole('button',{name:'Vista de lista',exact:true}).click();await expect(card.locator('.pos-result-add .pos-catalog-add-mark')).toBeVisible();await expect(card.locator('.pos-card-expiry')).toHaveCount(0);
+ expect(backend.commits()).toBe(0);
+});
