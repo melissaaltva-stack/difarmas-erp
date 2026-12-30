@@ -60,3 +60,29 @@
 @media screen{
  #root .app :is(#purchase-order,.purchase-pricing-dialog) .purchase-laboratory{display:block;max-width:100%;margin:3px 0 0;font-size:12px;line-height:1.35;font-weight:600;color:var(--farmi-ui-ink,#263b33);white-space:normal;overflow-wrap:anywhere}
 }
+
+
+/* Direct receipt: a plus inside the lot field, with separately editable lot lines. */
+@media screen{
+ #root .app #purchase-detail .purchase-lot-group{min-width:0;display:grid;gap:0}
+ #root .app #purchase-detail .purchase-lot-input{position:relative;min-width:0;width:100%}
+ #root .app #purchase-detail .purchase-lot-input-action>input[data-farmi-control="field"]{padding-inline-end:34px!important;padding-right:34px!important}
+ #root .app #purchase-detail .purchase-lot-input-action>button.farmi-button.purchase-add-lot[data-farmi-button-size="icon"]{--farmi-button-effective-height:26px;position:absolute;inset-inline-end:3px;inset-block:0;transform:none!important;width:26px!important;min-width:26px!important;max-width:26px!important;height:26px!important;min-height:26px!important;max-height:26px!important;padding:0!important;margin:auto 0!important;border-radius:5px!important;display:inline-flex;align-items:center;justify-content:center;z-index:1}
+ #root .app #purchase-detail .purchase-add-lot:focus-visible{outline:2px solid var(--farmi-ui-ink);outline-offset:1px}
+ #root .app #purchase-detail .purchase-lot-group-multiple>.purchase-row-expiry{border-radius:0!important;border-bottom:0!important}
+ #root .app #purchase-detail .purchase-lot-group-multiple>.purchase-row-expiry:first-child{border-radius:9px 9px 0 0!important}
+ #root .app #purchase-detail .purchase-lot-group-summary{display:flex;justify-content:flex-end;align-items:center;gap:12px;flex-wrap:wrap;text-align:right;padding:7px 10px;border:1px solid var(--farmi-ui-line);border-radius:0 0 9px 9px;background:var(--farmi-ui-secondary-bg);color:var(--farmi-ui-ink);font-size:12px}
+ #root .app #purchase-detail .purchase-lot-group-summary strong{font-variant-numeric:tabular-nums;color:var(--farmi-ui-secondary-ink)}
+ #root .app #purchase-detail .purchase-lot-position{font-weight:600;color:var(--farmi-ui-caption)}
+ @media(min-width:701px){#root .app #purchase-detail .purchase-lot-group-summary{min-width:756px}}
+ @media(max-width:760px){#root .app #purchase-detail .purchase-lot-input-action>button.farmi-button.purchase-add-lot[data-farmi-button-size="icon"]{--farmi-button-effective-height:34px;width:34px!important;min-width:34px!important;max-width:34px!important;height:34px!important;min-height:34px!important;max-height:34px!important}#root .app #purchase-detail .purchase-lot-input-action>input[data-farmi-control="field"]{padding-inline-end:42px!important;padding-right:42px!important}}
+}
+
+/* The design system uses layered !important padding; reserve the trailing icon
+   inside the same layer so the lot text can never extend behind the control. */
+@layer farmi-design-system{
+ @media screen{
+  #root .app #purchase-detail .purchase-lot-input-action>input[data-farmi-control="field"]{padding-inline-end:34px!important}
+  @media(max-width:760px){#root .app #purchase-detail .purchase-lot-input-action>input[data-farmi-control="field"]{padding-inline-end:42px!important}}
+ }
+}

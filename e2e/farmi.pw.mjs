@@ -9632,3 +9632,53 @@ test('Nueva compra distingue productos del mismo nombre por laboratorio y conser
  await expect(page.locator('.purchase-detail-product')).toContainText(b.code);
  expect(backend.commits()).toBe(0);
 });
+
+for(const tracked of [true,false])test('Nueva compra agrega lotes desde el campo y registra una recepción '+(tracked?'FEFO':'con trazabilidad sin activar FEFO'),async({page},testInfo)=>{
+ test.setTimeout(120000);
+ const opening={id:'direct-open',productId:1,lotCode:'AUDIT-OPEN',expiry:'2099-12-31',receivedAt:'2026-12-01T12:00:00Z',supplier:'CI',unitCost:10,quantityReceived:5,quantityRemaining:5,sourceReference:'CI-OPEN',opening:true};
+ const movement={id:'direct-open-kardex',lotId:opening.id,productId:1,productName:product.name,lotCode:opening.lotCode,expiry:opening.expiry,type:'Apertura',quantity:5,stockBefore:0,stockAfter:5,unitCost:10,reference:'CI-OPEN',date:opening.receivedAt};
+ const fixture={...structuredClone(empty),products:[{...product}],inventoryLots:tracked?[opening]:[],lotKardex:tracked?[movement]:[],fefoProductIds:tracked?[1]:[],purchaseCostHistory:[],purchases:[],payables:[]};
+ const backend=await setup(page,{fixture,persistFixture:true});backend.release();
+ await enterPurchase(page,{submit:false});
+ const first=page.getByLabel('Número de lote de '+product.name,{exact:true});
+ const add=page.getByRole('button',{name:'Agregar otro lote de '+product.name,exact:true});
+ await expect(add).toBeVisible();
+ const bounds=await first.boundingBox(),buttonBounds=await add.boundingBox();
+ expect(buttonBounds.x).toBeGreaterThan(bounds.x);expect(buttonBounds.x+buttonBounds.width).toBeLessThanOrEqual(bounds.x+bounds.width+1);
+ const assertLotControl=async(input,button)=>{const a=await input.boundingBox(),b=await button.boundingBox();expect(b.y).toBeGreaterThanOrEqual(a.y+1);expect(b.y+b.height).toBeLessThanOrEqual(a.y+a.height-1);expect(await input.evaluate(e=>parseFloat(getComputedStyle(e).paddingRight))).toBeGreaterThanOrEqual(b.width+5);};
+ await assertLotControl(first,add);
+ await add.click();
+ const group=page.getByRole('group',{name:'Lotes de '+product.name,exact:true});
+ await expect(group.locator('.purchase-product-edit-link')).toHaveCount(1);
+ await expect(group.locator('.purchase-row-expiry')).toHaveCount(2);
+ const second=group.getByLabel('Número de lote de '+product.name+' lote 2',{exact:true});
+ await expect(second).toBeFocused();await expect(second).toHaveValue('');
+ await expect(first).toHaveValue('AUDIT-LOTE');
+ const receive=page.getByRole('button',{name:'Recibir compra',exact:true});await expect(receive).toBeDisabled();
+ await second.fill('AUDIT-LOTE-B');
+ await group.getByLabel('Fecha de vencimiento de '+product.name+' lote 2',{exact:true}).fill('2098-06-30');
+ await group.getByRole('button',{name:'Aumentar cantidad de '+product.name+' lote 2',exact:true}).click();
+ await expect(group.locator('.purchase-lot-group-summary')).toContainText('2 lotes');await expect(group.locator('.purchase-lot-group-summary')).toContainText('3 unidades');
+ await expect(page.locator('.purchase-detail-heading-count')).toHaveText('1 producto');
+ await expect(page.locator('#purchase-reception .grand')).toContainText('30.00');
+ await group.getByRole('button',{name:'Agregar otro lote de '+product.name+' lote 2',exact:true}).click();
+ await expect(group.locator('.purchase-row-expiry')).toHaveCount(3);
+ await group.getByRole('button',{name:'Quitar lote 3 de '+product.name,exact:true}).click();
+ await expect(group.locator('.purchase-row-expiry')).toHaveCount(2);
+ await expect(receive).toBeEnabled();expect(backend.commits()).toBe(0);
+ if(tracked){
+  await page.locator('#purchase-detail').screenshot({path:testInfo.outputPath('varios-lotes-escritorio.png')});
+  await page.setViewportSize({width:390,height:844});
+  await expect(group.locator('.purchase-row-expiry')).toHaveCount(2);
+  await assertLotControl(second,group.getByRole('button',{name:'Agregar otro lote de '+product.name+' lote 2',exact:true}));
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+  await group.screenshot({path:testInfo.outputPath('varios-lotes-movil.png')});
+ }
+ await receive.click();await expect.poll(()=>fixture.purchases.length).toBe(1);
+ expect(backend.commits()).toBe(1);
+ expect(fixture.products[0]).toMatchObject({stock:8,cost:10});
+ expect(fixture.purchases[0].total).toBe(30);expect(fixture.payables).toHaveLength(1);expect(fixture.payables[0].total).toBe(30);
+ expect(fixture.purchaseCostHistory.map(l=>[l.lotCode,l.expiry,l.quantity]).sort()).toEqual([['AUDIT-LOTE','2099-12-31',1],['AUDIT-LOTE-B','2098-06-30',2]]);
+ if(tracked){expect(fixture.inventoryLots.filter(l=>!l.opening).map(l=>[l.lotCode,l.quantityRemaining])).toEqual([['AUDIT-LOTE',1],['AUDIT-LOTE-B',2]]);expect(fixture.lotKardex.filter(l=>l.type==='Compra')).toHaveLength(2);}
+ else{expect(fixture.inventoryLots).toHaveLength(0);expect(fixture.fefoProductIds).toEqual([]);}
+});

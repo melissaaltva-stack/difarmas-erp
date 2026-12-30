@@ -97,7 +97,15 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
   const manualRef=useRef<HTMLDialogElement>(null);
   const hasManual=isOrder&&manualLines.length>0;
   const isQuotation=documentType==='solicitud'||hasManual;
-  const documentCount=cart.length+(isOrder?manualLines.length:0);
+  const purchaseGroups=useMemo(()=>{
+    if(isOrder)return cart.map(item=>[item]);
+    const groups=new Map<number,PurchaseItem[]>();
+    for(const item of cart){const group=groups.get(item.id);if(group)group.push(item);else groups.set(item.id,[item]);}
+    return [...groups.values()];
+  },[cart,isOrder]);
+  const documentCount=purchaseGroups.length+(isOrder?manualLines.length:0);
+  const pendingLotFocus=useRef<string|null>(null);
+  useEffect(()=>{if(!pendingLotFocus.current)return;const field=document.getElementById(pendingLotFocus.current);if(field instanceof HTMLInputElement){pendingLotFocus.current=null;field.focus();}},[cart]);
   const openManual=()=>setManualDraft({...procurementLine(),name:search.trim()});
   const importedRequestIds=manualLines.filter(l=>l.id.startsWith('requested-')).map(l=>Number(l.id.slice('requested-'.length)));
   const addRequestedToOrder=(requests:MissingProductRequest[])=>{
@@ -212,12 +220,22 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
     if(!manualDueDate)setDueDate(purchaseDueDate(paymentTerms,value));
   };
   const add=(p:Product)=>{const option=defaultPurchaseOption(p);setCart([...cart,{...p,purchaseLineId:crypto.randomUUID(),expiry:'',lot:'',qty:1,unitCost:purchaseInputAmountFromNet(Number((p.cost*option.unitsPerPresentation).toFixed(2)),p.taxEnabled?Number(p.taxRate??15):0,pricesIncludeTax),purchaseUnit:option.name,baseUnitsPerPurchase:option.unitsPerPresentation,purchaseTaxRate:p.taxEnabled?Number(p.taxRate??15):0}]);setSearch('');setError('');purchaseSearchRef.current?.focus({preventScroll:true});};
+  const addAnotherLot=(item:PurchaseItem)=>{
+    if(isOrder||receivingRef.current)return;
+    const id=crypto.randomUUID();
+    const last=cart.reduce((index,row,n)=>row.id===item.id?n:index,-1);
+    if(last<0)return;
+    pendingLotFocus.current=productSearchId+'-lot-'+id;
+    const next={...item,purchaseLineId:id,lot:'',expiry:'',qty:1};
+    setCart([...cart.slice(0,last+1),next,...cart.slice(last+1)]);setError('');
+  };
   const change=(lineId:string,delta:number)=>setCart(cart.map(i=>purchaseLineId(i)===lineId?{...i,qty:Math.max(1,i.qty+delta)}:i));
   const updateCost=(lineId:string,value:number)=>setCart(cart.map(i=>purchaseLineId(i)===lineId?{...i,unitCost:value}:i));
   const updatePurchaseTax=(lineId:string,rate:number)=>setCart(cart.map(i=>purchaseLineId(i)===lineId?{...i,purchaseTaxRate:rate}:i));
   const updateExpiry=(lineId:string,value:string)=>{setCart(cart.map(i=>purchaseLineId(i)===lineId?{...i,expiry:value}:i));setError('');};
   const updateLot=(lineId:string,value:string)=>setCart(cart.map(i=>purchaseLineId(i)===lineId?{...i,lot:value}:i));
-  const lotItems=cart.filter(item=>fefoProductIds.includes(item.id));
+  const multiLotProductIds=new Set(purchaseGroups.filter(group=>group.length>1).map(group=>group[0].id));
+  const lotItems=cart.filter(item=>fefoProductIds.includes(item.id)||(!isOrder&&multiLotProductIds.has(item.id)));
   const incompleteLot=lotItems.some(item=>!item.lot?.trim()||!isValidDateOnly(item.expiry));
   const selectedVendor=suppliers.find(v=>v.active&&v.name.trim().toLocaleLowerCase('es-HN')===supplier.trim().toLocaleLowerCase('es-HN'));
   const canReceive=Boolean(!isOrder&&cart.length&&supplier.trim()&&(!suppliers.length||selectedVendor)&&!receiving&&!incompleteLot&&(!creditTerm||isValidDateOnly(dueDate)));
@@ -392,38 +410,41 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
             <span>Producto</span><span>Lote</span><span>Vencimiento</span><span>{pricesIncludeTax?'Costo c/ISV':'Costo unitario'}</span><span>ISV</span><span>Cantidad</span><span>Total c/ISV</span><span></span>
           </div>
           <div className="purchase-detail-list">
-            {cart.map(i=><div className="purchase-row purchase-row-expiry" key={purchaseLineId(i)}>
+            {purchaseGroups.map(group=><div className={'purchase-lot-group'+(group.length>1?' purchase-lot-group-multiple':'')} role="group" aria-label={'Lotes de '+group[0].name} key={isOrder?purchaseLineId(group[0]):group[0].id}>
+             {group.map((i,index)=>{const rowName=i.name+(index?' lote '+(index+1):'');const lotFieldId=productSearchId+'-lot-'+purchaseLineId(i);return <div className="purchase-row purchase-row-expiry" key={purchaseLineId(i)}>
               <div className="purchase-detail-product">
-                <button type="button" className="purchase-product-edit-link" onClick={()=>onEditProduct(products.find(product=>product.id===i.id)??i)} title={`Editar ${i.name}`}><strong>{i.name}</strong></button>
-                <small className="purchase-laboratory">{purchaseLaboratoryText(i)}</small>
+                {index===0?<><button type="button" className="purchase-product-edit-link" onClick={()=>onEditProduct(products.find(product=>product.id===i.id)??i)} title={`Editar ${i.name}`}><strong>{i.name}</strong></button>
+                <small className="purchase-laboratory">{purchaseLaboratoryText(i)}</small></>:<small className="purchase-lot-position">Lote {index+1}</small>}
                 <small className="purchase-product-meta">{i.code||'Sin código'} · {i.baseUnitsPerPurchase&&i.baseUnitsPerPurchase>1?`${i.baseUnitsPerPurchase} ${i.baseUnitName||'unidades'} por empaque`:i.purchaseUnit||i.presentation}</small>
 
-                {i.unitInventoryEnabled&&<label className="purchase-compact-field"><span>Presentación</span><FarmiSelect value={i.purchaseUnit??i.baseUnitName??'Unidad'} onChange={e=>changePurchaseUnit(purchaseLineId(i),e.target.value)} aria-label={`Presentación de compra de ${i.name}`}>{purchaseOptions(i).map(option=><option key={option.name} value={option.name}>{option.name} · {option.unitsPerPresentation} {i.baseUnitName||'unidades'}</option>)}</FarmiSelect></label>}
+                {i.unitInventoryEnabled&&<label className="purchase-compact-field"><span>Presentación</span><FarmiSelect value={i.purchaseUnit??i.baseUnitName??'Unidad'} onChange={e=>changePurchaseUnit(purchaseLineId(i),e.target.value)} aria-label={`Presentación de compra de ${rowName}`}>{purchaseOptions(i).map(option=><option key={option.name} value={option.name}>{option.name} · {option.unitsPerPresentation} {i.baseUnitName||'unidades'}</option>)}</FarmiSelect></label>}
               </div>
-              <label className="purchase-lot-field"><span className="purchase-mobile-caption">Lote</span><FarmiInput maxLength={80} value={i.lot??''} onChange={e=>updateLot(purchaseLineId(i),e.target.value)} placeholder="N.º de lote" aria-label={`Número de lote de ${i.name}`}/></label>
+              <div className="purchase-lot-field"><label className="purchase-mobile-caption" htmlFor={lotFieldId}>Lote</label><div className={'purchase-lot-input'+(!isOrder?' purchase-lot-input-action':'')}><FarmiInput id={lotFieldId} maxLength={80} value={i.lot??''} onChange={e=>updateLot(purchaseLineId(i),e.target.value)} placeholder="N.º de lote" aria-label={`Número de lote de ${rowName}`}/>{!isOrder&&<FarmiButton variant="primary" actionTone="confirm" size="icon" type="button" className="purchase-add-lot" title="Agregar otro lote al mismo producto" aria-label={`Agregar otro lote de ${rowName}`} onClick={()=>addAnotherLot(i)}><Plus size={15} aria-hidden="true"/></FarmiButton>}</div></div>
               <div className="purchase-detail-expiry-cell">
                 <label className="purchase-expiry-label">
                   <span className="purchase-mobile-caption">Vencimiento</span>
-                  <FarmiInput type="date" value={i.expiry||''} onChange={e=>updateExpiry(purchaseLineId(i),e.target.value)} aria-label={`Fecha de vencimiento de ${i.name}`}/>
+                  <FarmiInput type="date" value={i.expiry||''} onChange={e=>updateExpiry(purchaseLineId(i),e.target.value)} aria-label={`Fecha de vencimiento de ${rowName}`}/>
                 </label>
               </div>
               <label className="purchase-cost-label">
                 <span className="purchase-mobile-caption">{pricesIncludeTax?'Costo c/ISV':'Costo unitario'}</span>
-                <FarmiInput type="number" min="0" step="0.01" value={i.unitCost} onChange={e=>updateCost(purchaseLineId(i),Number(e.target.value))} aria-label={`Costo unitario de ${i.name}`}/>
+                <FarmiInput type="number" min="0" step="0.01" value={i.unitCost} onChange={e=>updateCost(purchaseLineId(i),Number(e.target.value))} aria-label={`Costo unitario de ${rowName}`}/>
               </label>
               <label className="purchase-isv-label">
                 <span className="purchase-mobile-caption">ISV</span>
-                <FarmiSelect value={purchaseTaxRate(i)} onChange={e=>updatePurchaseTax(purchaseLineId(i),Number(e.target.value))} aria-label={`ISV de compra de ${i.name}`}>
+                <FarmiSelect value={purchaseTaxRate(i)} onChange={e=>updatePurchaseTax(purchaseLineId(i),Number(e.target.value))} aria-label={`ISV de compra de ${rowName}`}>
                   <option value={0}>Exento</option><option value={15}>15%</option><option value={18}>18%</option>
                 </FarmiSelect>
               </label>
-              <div className="qty purchase-detail-qty" aria-label={`Cantidad de ${i.name}`}>
-                <button type="button" aria-label={`Disminuir cantidad de ${i.name}`} onClick={()=>change(purchaseLineId(i),-1)}>-</button>
+              <div className="qty purchase-detail-qty" aria-label={`Cantidad de ${rowName}`}>
+                <button type="button" aria-label={`Disminuir cantidad de ${rowName}`} onClick={()=>change(purchaseLineId(i),-1)}>-</button>
                 <b>{i.qty}</b>
-                <button type="button" aria-label={`Aumentar cantidad de ${i.name}`} onClick={()=>change(purchaseLineId(i),1)}>+</button>
+                <button type="button" aria-label={`Aumentar cantidad de ${rowName}`} onClick={()=>change(purchaseLineId(i),1)}>+</button>
               </div>
               <div className="purchase-detail-total-cell"><strong className="purchase-detail-line-total">{money(lineAmounts(i).total)}</strong><small>ISV: {money(linePurchaseTax(i))}</small></div>
-              <button data-farmi-action="danger" type="button" className="purchase-remove-item" aria-label={`Quitar ${i.name} de la compra`} title="Quitar producto" onClick={()=>setCart(cart.filter(item=>purchaseLineId(item)!==purchaseLineId(i)))}><Trash2 size={16}/></button>
+              <button data-farmi-action="danger" type="button" className="purchase-remove-item" aria-label={group.length>1?`Quitar lote ${index+1} de ${i.name}`:`Quitar ${i.name} de la compra`} title={group.length>1?"Quitar este lote":"Quitar producto"} onClick={()=>setCart(cart.filter(item=>purchaseLineId(item)!==purchaseLineId(i)))}><Trash2 size={16}/></button>
+            </div>;})}
+            {group.length>1&&<div className="purchase-lot-group-summary"><span>{group.length} lotes · {group.reduce((sum,line)=>sum+line.qty*(line.baseUnitsPerPurchase??1),0)} unidades</span><strong>{money(group.reduce((sum,line)=>sum+lineAmounts(line).total,0))}</strong></div>}
             </div>)}
             {isOrder&&manualLines.map(l=><div className="purchase-row purchase-row-expiry purchase-manual-line" key={l.id}>
               <div className="purchase-detail-product"><button type="button" className="purchase-product-edit-link" onClick={()=>setManualDraft({...l})}><strong>{lineDescription(l)}</strong></button><small className="purchase-product-meta">No registrado · {l.unit}</small></div>
@@ -449,7 +470,7 @@ export function Purchases({historicalAccess=false,historyUserId='',remoteHistory
         <div className="summary-line"><span>ISV</span><strong>{isQuotation?'Por confirmar':money(purchaseTaxTotal)}</strong></div>
         <div className="grand farmi-operation-total"><span>{isQuotation?'Total por cotizar':isOrder?'Total orden':'Total factura'}</span><strong>{isQuotation?'Pendiente':money(total)}</strong></div>
       </div>
-      {!isOrder&&incompleteLot&&<p className="form-error purchase-document-warning" role="alert">Completa el número de lote y la fecha de vencimiento de los productos con control FEFO.</p>}
+      {!isOrder&&incompleteLot&&<p className="form-error purchase-document-warning" role="alert">Completa el número de lote y la fecha de vencimiento de cada lote de productos con control FEFO o con varios lotes.</p>}
       {error&&!priceReviewOpen&&<p className="form-error purchase-document-warning" role="alert">{error}</p>}
       <DocumentActions>
         {!isOrder&&<FarmiButton variant="secondary" type="button" className="secondary" disabled={!cart.length||!supplier.trim()||receiving} onClick={printPurchaseOrder}><Printer size={16}/> Imprimir orden de compra</FarmiButton>}
