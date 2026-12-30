@@ -55,3 +55,8 @@
   #root .app #purchases-panel #purchase-order .purchase-inline-header-form.purchase-document-fields{grid-template-columns:minmax(0,1fr)!important}
  }
 }
+
+/* Distinguish identical names by registered laboratory in purchase flows. */
+@media screen{
+ #root .app :is(#purchase-order,.purchase-pricing-dialog) .purchase-laboratory{display:block;max-width:100%;margin:3px 0 0;font-size:12px;line-height:1.35;font-weight:600;color:var(--farmi-ui-ink,#263b33);white-space:normal;overflow-wrap:anywhere}
+}

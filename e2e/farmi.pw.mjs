@@ -9590,6 +9590,7 @@ test('Precios ponderados editables permiten elegir precio y margen sin límite 4
  await expect(retail).toHaveValue('91.67');await expect(wholesale).toHaveValue('68.75');await expect(flag).not.toBeChecked();
  await retail.fill('120.25');await wholesale.fill('75.50');await expect(flag).toBeChecked();await expect(other).not.toBeChecked();
  await expect(dialog.getByRole('row',{name:new RegExp(a.name)})).toContainText('54.3%');
+ await expect(dialog.getByRole('row',{name:new RegExp(a.name)})).toContainText('Laboratorio: '+a.laboratory);
  await retail.fill('0');await expect(submit).toBeDisabled();await retail.fill('120.25');await expect(submit).toBeEnabled();
  await dialog.getByRole('spinbutton',{name:'Precio minorista de '+b.name,exact:true}).fill('200');await expect(other).toBeChecked();await other.uncheck();
  expect(backend.commits()).toBe(0);
@@ -9601,4 +9602,33 @@ test('Precios ponderados editables permiten elegir precio y margen sin límite 4
  expect(fixture.products.find(p=>p.id===2)).toMatchObject({stock:2,cost:55,retail:84,wholesale:63});
  expect(fixture.purchaseCostHistory.map(p=>p.unitCost)).toEqual([60,60]);expect(fixture.purchases[0].total).toBe(120);expect(fixture.payables[0].total).toBe(120);
  await expect(dialog).toBeHidden();expect(backend.commits()).toBe(1);
+});
+
+test('Nueva compra distingue productos del mismo nombre por laboratorio y conserva su identificación en el detalle',async({page},testInfo)=>{
+ test.setTimeout(90000);
+ const a={...product,name:'Producto homónimo',code:'LAB-A',laboratory:'Laboratorio Alfa'};
+ const b={...a,id:2,code:'LAB-B',laboratory:'Laboratorio Beta'};
+ const c={...a,id:3,code:'LAB-C',laboratory:''};
+ const backend=await setup(page,{fixture:{...structuredClone(empty),products:[a,b,c]}});backend.release();
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible({timeout:30000});
+ await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
+ const search=page.getByPlaceholder('Buscar producto para agregar...');
+ const results=page.locator('.purchase-product-option');
+ await search.fill(a.name);await expect(results).toHaveCount(3);
+ await expect(results.filter({hasText:a.code})).toContainText('Laboratorio: '+a.laboratory);
+ await expect(results.filter({hasText:b.code})).toContainText('Laboratorio: '+b.laboratory);
+ await expect(results.filter({hasText:c.code})).toContainText('Sin laboratorio registrado');
+ await expect(results.filter({hasText:b.code})).toHaveAccessibleDescription('Laboratorio: '+b.laboratory);
+ for(const width of [1440,390,320]){
+  await page.setViewportSize({width,height:900});
+  const bounds=await results.filter({hasText:b.code}).boundingBox();
+  expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(width+1);
+  await expect(results.filter({hasText:b.code}).getByText('Laboratorio: '+b.laboratory,{exact:true})).toBeVisible();
+  if(width===390)await page.locator('.purchase-product-results').screenshot({path:testInfo.outputPath('busqueda-laboratorios.png')});
+ }
+ await search.fill(b.laboratory);await expect(results).toHaveCount(1);await expect(results.first()).toContainText(b.code);
+ await results.first().click();
+ await expect(page.locator('.purchase-detail-product')).toContainText(b.laboratory);
+ await expect(page.locator('.purchase-detail-product')).toContainText(b.code);
+ expect(backend.commits()).toBe(0);
 });
