@@ -1,3 +1,4 @@
+import { eligibleForPosProductEdit, canPosEditProduct } from '../src/services/posProductEdit.ts';
 import { timingSafeEqual, randomUUID } from 'node:crypto';
 import { createClient, type User } from '@supabase/supabase-js';
 
@@ -87,6 +88,7 @@ function safeUser(user: User) {
     role: safeRole(metadata.farmi_role),
     permissions: safePermissions(safeRole(metadata.farmi_role), metadata.farmi_permissions),
     active: isUserActive(user),
+    posEditProduct: isUserActive(user) && canPosEditProduct(metadata),
     status: isUserBanned(user) ? 'suspended' : isUserActive(user) ? 'active' : isPendingActivation(user) ? 'pending' : 'disabled',
     isAdmin: isAdmin(user),
   };
@@ -280,6 +282,18 @@ export default async function handler(req: Req, res: Res) {
       const { data: targetData, error: targetError } = await adminClient.auth.admin.getUserById(targetId);
       if (targetError || !targetData.user) return reply(res, 404, { error: 'No se encontró ese usuario.' });
       const target = targetData.user;
+      // A POS operation permission update must not silently rewrite role, active
+      // status, other permissions or ban duration from an older browser view.
+      if (body.posEditProduct !== undefined) {
+        if (typeof body.posEditProduct !== 'boolean' || body.role!==undefined || body.permissions!==undefined || body.active!==undefined)
+          return reply(res,400,{error:'Actualiza el permiso POS de forma independiente.'});
+        const currentRole=safeRole(target.app_metadata?.farmi_role);
+        if (body.posEditProduct && (!isUserActive(target) || !eligibleForPosProductEdit(currentRole,target.app_metadata?.farmi_permissions)))
+          return reply(res,400,{error:'El usuario debe tener acceso activo a POS Venta.'});
+        const {data,error}=await adminClient.auth.admin.updateUserById(targetId,{app_metadata:{...target.app_metadata,farmi_pos_edit_product:body.posEditProduct}});
+        if(error||!data.user)return reply(res,400,{error:'No se pudo guardar el permiso POS.'});
+        return reply(res,200,{user:safeUser(data.user)});
+      }
       const oldRole = safeRole(target.app_metadata?.farmi_role);
       const role = isRole(body.role) ? body.role : oldRole;
       const preservePending = isPendingActivation(target) && body.active !== true;
@@ -293,6 +307,8 @@ export default async function handler(req: Req, res: Res) {
         return reply(res, 409, { error: 'No puedes desactivar o quitar permisos de administrador a la última cuenta administradora.' });
       }
       const metadata: Record<string, unknown> = { ...(target.app_metadata ?? {}), ...claimForRole(role, permissions, active) };
+      if (!active || !eligibleForPosProductEdit(role,permissions)) metadata.farmi_pos_edit_product=false;
+      else if (oldRole!==role) metadata.farmi_pos_edit_product=role==='Administrador';
       if (preservePending) metadata.farmi_active = null;
       const { data, error } = await adminClient.auth.admin.updateUserById(targetId, {
         app_metadata: metadata,

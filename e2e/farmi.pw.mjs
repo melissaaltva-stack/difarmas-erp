@@ -11,9 +11,9 @@ const printFormatFixture=(title,paper='A5')=>({
  paper,margin:paper==='ticket'?4:13,font:'Georgia',orientation:'landscape',logoWidth:30,columns:{},
 });
 const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
-async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,moduleSettingsLimited=false,hrRecords={},socialLeads=[],fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,workspaceLoseAckOnce=false,companyAccountingFixture=false,persistFixture=false,writeLatencyMs=0,writeBandwidthBytesPerMs=0,posHistoryDelay=0,saleLoseAck=false,returnLoseAck=false,exhaustInvoiceRange=false,routeScope=page,abandonSaleResponse=false,initialReadDelay=0,initialReadFailure=false,authRefreshDelay=0}={}){
+async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,moduleSettingsLimited=false,hrRecords={},socialLeads=[],fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,workspaceLoseAckOnce=false,companyAccountingFixture=false,persistFixture=false,writeLatencyMs=0,writeBandwidthBytesPerMs=0,posHistoryDelay=0,saleLoseAck=false,returnLoseAck=false,exhaustInvoiceRange=false,routeScope=page,abandonSaleResponse=false,initialReadDelay=0,initialReadFailure=false,authRefreshDelay=0,extraAppMetadata={}}={}){
  let commits=0;let lostWorkspaceAck=false;let lostSaleCommitted=false;const recoveryReads=[];const patches=[];const writeMetrics=[];const invoiceNumberRequests=[];const imageReads=[];const historyReads=[];const workspaceReads=[],workspaceWrites=[],workspaceSaved=[];const workspaceRows=new Map();let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
- const user={id:'11111111-1111-4111-8111-111111111111',aud:'authenticated',role:'authenticated',email:'audit@farmi.invalid',app_metadata:{farmi_active:true,farmi_role:hr?'RRHH':readOnly?'Solo lectura':moduleSettingsLimited?'Supervisor':'Administrador',farmi_permissions:hr?['rrhh']:moduleSettingsLimited?['dashboard','inventario','configuracion']:['dashboard','ventas','inventario','facturacion_estandar']},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
+ const user={id:'11111111-1111-4111-8111-111111111111',aud:'authenticated',role:'authenticated',email:'audit@farmi.invalid',app_metadata:{farmi_active:true,farmi_role:hr?'RRHH':readOnly?'Solo lectura':moduleSettingsLimited?'Supervisor':'Administrador',farmi_permissions:hr?['rrhh']:moduleSettingsLimited?['dashboard','inventario','configuracion']:['dashboard','ventas','inventario','facturacion_estandar'],...extraAppMetadata},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
  const token=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:user.id,aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600,app_metadata:user.app_metadata})+'.test';
  const session={access_token:token,refresh_token:'test-refresh-token',token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user};
  const storedSession=authRefreshDelay?{...session,expires_at:Math.floor(Date.now()/1000)-10}:session;
@@ -114,7 +114,7 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,moduleS
    const sequence=fixture.settings?.documentNumbering?.factura?.nextNumber??1;
    return json({number:'FAC-'+String(sequence).padStart(8,'0'),sequence,kind});
   }
-  if(['/rest/v1/rpc/farmi_shared_inventory_commit','/rest/v1/rpc/farmi_save_catalog_delta','/rest/v1/rpc/farmi_save_purchase_delta','/rest/v1/rpc/farmi_save_shared_product_delta','/rest/v1/rpc/farmi_save_pos_sale_delta','/rest/v1/rpc/farmi_candidate_purchase_incremental','/rest/v1/rpc/farmi_register_inventory_loss'].includes(url.pathname)){
+  if(['/rest/v1/rpc/farmi_shared_inventory_commit','/rest/v1/rpc/farmi_save_catalog_delta','/rest/v1/rpc/farmi_save_purchase_delta','/rest/v1/rpc/farmi_save_shared_product_delta','/rest/v1/rpc/farmi_save_pos_sale_delta','/rest/v1/rpc/farmi_candidate_purchase_incremental','/rest/v1/rpc/farmi_register_inventory_loss','/rest/v1/rpc/farmi_edit_pos_product'].includes(url.pathname)){
    const body=route.request().postDataJSON();
    const requestAt=Date.now();
    const requestBytes=Buffer.byteLength(route.request().postData()??'');
@@ -133,7 +133,11 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,moduleS
      patch[key]=['purchases','purchaseCostHistory'].includes(key)?[...rows,...before]:[...before,...rows];
     }
    }
-   if(rpc==='farmi_register_inventory_loss'){
+   if(rpc==='farmi_edit_pos_product'){
+    if(user.app_metadata.farmi_role!=='Administrador'&&user.app_metadata.farmi_pos_edit_product!==true)return json({code:'42501',message:'POS edit forbidden'},403);
+    if(!body.p_changes||Object.keys(body.p_changes).some(k=>!['name','code','laboratory','category','presentation','retail','wholesale'].includes(k)))return json({code:'22023',message:'Invalid POS edit'},400);
+    patch={products:fixture.products.map(p=>p.id===body.p_product_id?{...p,...body.p_changes}:p)};
+   }else if(rpc==='farmi_register_inventory_loss'){
     const m=body.p_movement,lm=body.p_lot_movement;
     if(!m?.loss||body.p_patch||body.p_changed_products||m.stockBefore-m.stockAfter!==m.quantity)return json({code:'22023',message:'Invalid loss'},400);
     patch={products:fixture.products.map(p=>p.id===m.productId?{...p,stock:m.stockAfter}:p),inventoryMovements:[...(fixture.inventoryMovements??[]),m]};
@@ -162,7 +166,7 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,moduleS
    }
    if(saleLoseAck&&Array.isArray(patch.sales)){lostSaleCommitted=persistFixture;return json({code:'08006',message:'Simulated lost sale acknowledgement'},503);}
    if(returnLoseAck&&Array.isArray(patch.saleAdjustments)&&!lostSaleCommitted){lostSaleCommitted=persistFixture;return json({code:'08006',message:'Simulated lost return acknowledgement'},503);}
-   return json({inventory_revision:'audit-rev-2',personal_revision:rpc==='farmi_register_inventory_loss'?body.p_personal_revision:'2026-12-01T16:00:00Z'});
+   return json({inventory_revision:'audit-rev-2',personal_revision:['farmi_register_inventory_loss','farmi_edit_pos_product'].includes(rpc)?body.p_personal_revision:'2026-12-01T16:00:00Z'});
   }
   return json(null);
  });
@@ -9681,4 +9685,82 @@ for(const tracked of [true,false])test('Nueva compra agrega lotes desde el campo
  expect(fixture.purchaseCostHistory.map(l=>[l.lotCode,l.expiry,l.quantity]).sort()).toEqual([['AUDIT-LOTE','2099-12-31',1],['AUDIT-LOTE-B','2098-06-30',2]]);
  if(tracked){expect(fixture.inventoryLots.filter(l=>!l.opening).map(l=>[l.lotCode,l.quantityRemaining])).toEqual([['AUDIT-LOTE',1],['AUDIT-LOTE-B',2]]);expect(fixture.lotKardex.filter(l=>l.type==='Compra')).toHaveLength(2);}
  else{expect(fixture.inventoryLots).toHaveLength(0);expect(fixture.fefoProductIds).toEqual([]);}
+});
+
+test('POS: vendedor autorizado edita por doble clic sin agregar ni alterar existencias y conserva la venta',async({page},testInfo)=>{
+ test.setTimeout(120000);
+ const fixture={...structuredClone(empty)};
+ const backend=await setup(page,{fixture,persistFixture:true,extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:true}});backend.release();
+ await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible({timeout:30000});
+ const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
+ await search.fill(product.code);await page.locator('.pos-result-add').dblclick();
+ const modal=page.getByRole('dialog',{name:'Editar producto'});await expect(modal).toBeVisible();
+ await expect(page.locator('.cart-row')).toHaveCount(0);
+ await expect(modal.getByLabel('Nombre del producto')).toHaveValue(product.name);
+ await page.keyboard.press('Escape');await expect(modal).toBeHidden();
+ await search.fill(product.code);await search.press('Enter');await expect(page.locator('.cart-row')).toHaveCount(1);
+ await page.getByRole('button',{name:'Aumentar cantidad de '+product.name}).click();
+ await page.locator('.cart-product-title strong').dblclick();await expect(modal).toBeVisible();
+ await modal.getByLabel('Nombre del producto').fill('Producto corregido POS');
+ await modal.getByLabel('Laboratorio',{exact:true}).fill('Laboratorio corregido');
+ await modal.getByLabel('Precio minorista (L)').fill('22.50');
+ await modal.getByRole('button',{name:'Guardar cambios'}).click();
+ await expect(modal).toBeHidden({timeout:15000});
+ await expect(page.locator('.cart-row')).toContainText('Producto corregido POS');
+ await expect(page.locator('.cart-row')).toContainText('Laboratorio corregido');
+ await expect(page.locator('.qty b')).toHaveText('2');
+ await expect(page.locator('.cart-row')).toContainText(/22[.,]50/);
+ expect(backend.commits()).toBe(1);expect(backend.writeMetrics[0].rpc).toBe('farmi_edit_pos_product');
+ expect(fixture.products[0]).toMatchObject({name:'Producto corregido POS',laboratory:'Laboratorio corregido',retail:22.5,stock:5,cost:10,expiry:product.expiry,lot:product.lot});
+ expect(fixture.sales).toEqual([]);expect(fixture.inventoryMovements).toEqual([]);
+ await page.setViewportSize({width:390,height:844});
+ await page.getByRole('button',{name:'Editar Producto corregido POS',exact:true}).click();await expect(modal).toBeVisible();
+ const bounds=await modal.boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(391);
+ await modal.screenshot({path:testInfo.outputPath('pos-editar-producto.png')});
+ await modal.getByRole('button',{name:'Cancelar'}).click();await expect(modal).toBeHidden();
+ expect(backend.commits()).toBe(1);
+ await page.setViewportSize({width:1440,height:900});
+ await page.getByRole('button',{name:'Cobrar',exact:true}).click();
+ await page.getByRole('spinbutton',{name:'Monto entregado por el cliente'}).fill('45');
+ await page.getByRole('button',{name:'Confirmar cobro',exact:true}).click();
+ await expect.poll(()=>fixture.sales.length,{timeout:15000}).toBe(1);
+ expect(fixture.sales[0].total).toBe(45);expect(fixture.products[0].stock).toBe(3);
+ expect(backend.commits()).toBe(2);
+});
+test('POS: usuario sin permiso conserva búsqueda y carrito pero no puede abrir edición',async({page})=>{
+ const backend=await setup(page,{extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:false}});backend.release();
+ await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible({timeout:30000});
+ const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
+ await search.fill(product.code);await page.locator('.pos-result-add').click();
+ await expect(page.locator('.cart-row')).toHaveCount(1);
+ await page.locator('.cart-product-title strong').dblclick();
+ await expect(page.getByRole('dialog',{name:'Editar producto'})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Editar '+product.name,exact:true})).toHaveCount(0);
+ expect(backend.commits()).toBe(0);
+});
+
+test('Configuración: edición POS se habilita y deshabilita por usuario sin dar acceso a inventario',async({page})=>{
+ const backend=await setup(page);backend.release();
+ let writes=0;
+ const seller={id:'11111111-2222-4333-8444-555555555555',email:'vendedor-prueba@users.farmi.invalid',name:'Vendedor prueba',role:'Ventas',permissions:['ventas'],active:true,createdAt:'2026-12-01',lastSignInAt:null,emailConfirmed:true,isAdmin:false,posEditProduct:false};
+ const reader={...seller,id:'22222222-2222-4333-8444-555555555555',name:'Solo lectura prueba',role:'Solo lectura'};
+ await page.route('**/api/admin-users',async route=>{
+  const body=route.request().postDataJSON();
+  if(body.action==='status')return route.fulfill({json:{isAdmin:true}});
+  if(body.action==='list')return route.fulfill({json:{users:[seller,reader]}});
+  if(body.action==='update'){writes++;expect(body.userId).toBe(seller.id);expect(body.permissions).toBeUndefined();expect(body.role).toBeUndefined();expect(body.active).toBeUndefined();expect(typeof body.posEditProduct).toBe('boolean');seller.posEditProduct=body.posEditProduct;return route.fulfill({json:{user:seller}});}
+  return route.fulfill({status:400,json:{error:'Unexpected write'}});
+ });
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible({timeout:30000});
+ await page.getByRole('button',{name:'Configuración',exact:true}).click();
+ await page.getByRole('button',{name:'Usuarios y permisos',exact:true}).click();
+ const row=page.locator('.admin-managed-user').filter({hasText:seller.name});
+ await row.getByRole('button',{name:'Editar permisos'}).click();
+ const permission=row.getByRole('checkbox',{name:'Editar productos desde POS Venta'});
+ await expect(permission).not.toBeChecked();await permission.click();await expect(permission).toBeChecked();await expect(permission).toBeEnabled();
+ await expect(row.getByRole('checkbox',{name:'Inventario',exact:true})).not.toBeChecked();
+ await permission.click();await expect(permission).not.toBeChecked();await expect(permission).toBeEnabled();
+ await page.locator('.admin-managed-user').filter({hasText:reader.name}).getByRole('button',{name:'Editar permisos'}).click();
+ await expect(page.locator('.admin-managed-user').filter({hasText:reader.name}).getByRole('checkbox',{name:'Editar productos desde POS Venta'})).toBeDisabled();
+ expect(writes).toBe(2);expect(backend.commits()).toBe(0);
 });

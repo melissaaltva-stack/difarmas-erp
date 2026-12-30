@@ -1,3 +1,4 @@
+import {eligibleForPosProductEdit} from '../services/posProductEdit';
 import {FarmiInput,FarmiSelect} from './FarmiFields';
 import {BranchDirectoryButton} from './BranchDirectory';
 import {branchDirectoryEnabled} from '../services/branchDirectory';
@@ -43,7 +44,7 @@ const rolePermissions:Record<UserAccess['role'],Module[]> = {
 };
 const roleOptions:UserAccess['role'][]=['Administrador','Supervisor','Ventas','Compras','Finanzas','RRHH','Solo lectura'];
 type SettingsTab='modules'|'empresa'|'documentos'|'usuarios'|'sistema'|'monedas'|'locations'|'backups'|'preferences'|'appearance';
-type ManagedUser = {id:string;email:string;username?:string;name:string;role:UserAccess['role'];permissions:Module[];active:boolean;createdAt:string;lastSignInAt:string|null;emailConfirmed:boolean;isAdmin:boolean};
+type ManagedUser = {id:string;email:string;username?:string;name:string;role:UserAccess['role'];permissions:Module[];active:boolean;createdAt:string;lastSignInAt:string|null;emailConfirmed:boolean;isAdmin:boolean;posEditProduct?:boolean};
 type AdminApiResult = {isAdmin?:boolean;canBootstrap?:boolean;users?:ManagedUser[];user?:ManagedUser;message?:string;error?:string};
 function formatFiscalSeries(value:string):string {
   const digits=value.replace(/\D/g,'').slice(0,8);
@@ -262,13 +263,14 @@ export function Settings({settings,setSettings,saveDocumentSettings,userEmail,us
     }catch(error){fail(error instanceof Error?error.message:'No se pudo crear la cuenta.');}
     finally{setAdminBusy(false);}
   };
-  const updateManagedUser=async(user:ManagedUser,patch:Partial<Pick<ManagedUser,'role'|'active'|'permissions'>>)=>{
+  const updateManagedUser=async(user:ManagedUser,patch:Partial<Pick<ManagedUser,'role'|'active'|'permissions'|'posEditProduct'>>)=>{
     const next={...user,...patch};
     setAdminBusy(true);setNotice('');
     try{
-      const result=await callAdminApi({action:'update',userId:user.id,role:next.role,active:next.active,permissions:next.permissions});
-      if(result.user)setManagedUsers(current=>current.map(currentUser=>currentUser.id===user.id?result.user!:currentUser));
-      setSettings({...settings,users:settings.users.map(currentUser=>currentUser.id===user.id?{...currentUser,role:next.role,active:next.active,permissions:next.permissions}:currentUser)});
+      const result=await callAdminApi(patch.posEditProduct===undefined?{action:'update',userId:user.id,role:next.role,active:next.active,permissions:next.permissions}:{action:'update',userId:user.id,posEditProduct:patch.posEditProduct});
+      if(!result.user)throw Error('El servidor no confirmó el permiso. Actualiza la lista.');
+      setManagedUsers(current=>current.map(currentUser=>currentUser.id===user.id?result.user!:currentUser));
+      if(patch.role!==undefined||patch.active!==undefined||patch.permissions!==undefined)setSettings({...settings,users:settings.users.map(currentUser=>currentUser.id===user.id?{...currentUser,role:result.user!.role,active:result.user!.active,permissions:result.user!.permissions}:currentUser)});
       publishFloatingFeedback('success','Acceso actualizado','Los cambios de acceso se guardaron en Supabase.');
     }catch(error){setNotice(error instanceof Error?error.message:'No se pudieron guardar los cambios del usuario.');}
     finally{setAdminBusy(false);}
@@ -352,7 +354,7 @@ export function Settings({settings,setSettings,saveDocumentSettings,userEmail,us
             <div className="access-user-head"><div className="access-avatar">{(user.name||user.username||user.email).slice(0,1).toUpperCase()}</div><div className="access-user-identity"><strong>{user.name}</strong><small>{user.username?'Usuario de acceso: '+user.username:user.email}</small><small>{user.username?'Inicio de sesión con usuario y contraseña':user.emailConfirmed?'Correo confirmado':'Invitación/confirmación pendiente'}{user.lastSignInAt?' · Último acceso: '+new Date(user.lastSignInAt).toLocaleString('es-HN'):' · Sin acceso registrado'}</small></div><span className={user.active?'stock':'stock low'}>{user.active?'Activo':'Inactivo'}</span>{user.isAdmin&&<span className="pill">Administrador</span>}</div>
             <div className="access-user-controls"><label className="managed-account-role">Rol<FarmiSelect value={user.role} disabled={adminBusy||user.id===userId} onChange={e=>{const role=e.target.value as UserAccess['role'];void updateManagedUser(user,{role,permissions:[...rolePermissions[role]]});}}>{roleOptions.map(role=><option key={role}>{role}</option>)}</FarmiSelect></label><label className="access-active"><FarmiInput type="checkbox" checked={user.active} disabled={adminBusy||user.id===userId} onChange={e=>void updateManagedUser(user,{active:e.target.checked})}/> Acceso activo</label><FarmiButton variant="secondary" className="secondary" type="button" onClick={()=>setManagedUserEdit(managedUserEdit===user.id?null:user.id)}>{managedUserEdit===user.id?'Ocultar permisos':'Editar permisos'}</FarmiButton>{user.username?<FarmiButton variant="secondary" className="secondary" type="button" disabled={adminBusy} onClick={()=>{setManagedPasswordEdit(managedPasswordEdit===user.id?null:user.id);setManagedPassword('');}}><KeyRound size={14}/>{managedPasswordEdit===user.id?'Cerrar cambio':'Asignar contraseña nueva'}</FarmiButton>:<FarmiButton variant="secondary" className="secondary" type="button" disabled={adminBusy} onClick={()=>void sendRecovery(user)}><Mail size={14}/> Recuperar contraseña</FarmiButton>}</div>
             {managedPasswordEdit===user.id&&<div className="settings-form-grid"><label className="admin-password-field">Nueva contraseña para {user.username}<FarmiInput type="password" autoComplete="new-password" minLength={12} value={managedPassword} onChange={e=>setManagedPassword(e.target.value)} placeholder="Mínimo 12 caracteres"/></label><div className="settings-form-action"><FarmiButton variant="primary" className="primary" type="button" disabled={adminBusy||managedPassword.length<12} onClick={()=>void resetManagedPassword(user)}><KeyRound size={15}/>{adminBusy?'Guardando…':'Guardar contraseña nueva'}</FarmiButton></div></div>}
-            {managedUserEdit===user.id&&<div className="access-permissions">{modules.map(module=><label key={module.id}><FarmiInput type="checkbox" checked={user.permissions.includes(module.id)} disabled={adminBusy||user.role==='Administrador'||user.id===userId} onChange={e=>void updateManagedUser(user,{permissions:e.target.checked?[...user.permissions,module.id]:user.permissions.filter(permission=>permission!==module.id)})}/>{module.label}</label>)}</div>}
+            {managedUserEdit===user.id&&<><div className="access-permissions">{modules.map(module=><label key={module.id}><FarmiInput type="checkbox" checked={user.permissions.includes(module.id)} disabled={adminBusy||user.role==='Administrador'||user.id===userId} onChange={e=>void updateManagedUser(user,{permissions:e.target.checked?[...user.permissions,module.id]:user.permissions.filter(permission=>permission!==module.id)})}/>{module.label}</label>)}</div><div className="admin-permission-editor"><strong>Permisos de operación</strong><div className="access-permissions"><label><FarmiInput type="checkbox" checked={user.posEditProduct??user.role==='Administrador'} disabled={adminBusy||!user.active||!eligibleForPosProductEdit(user.role,user.permissions)} onChange={e=>void updateManagedUser(user,{posEditProduct:e.target.checked})}/> Editar productos desde POS Venta</label></div><p className="settings-hint">Permite modificar los datos del catálogo y precios normales, sin acceso a ajustes de inventario. El cambio se aplica al renovar la sesión; el servidor valida el permiso al guardar.</p></div></>}
           </div>)}
         </section>
       </>}

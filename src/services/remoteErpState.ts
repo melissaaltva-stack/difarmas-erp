@@ -1,3 +1,4 @@
+import type {PosProductEdit} from './posProductEdit';
 import type {
   CashClosure, CashMovement, CashOpeningBalance, Customer, Supplier, ErpSettings, Expense, InventoryMovement, Payable, PaymentTransaction, Product, PurchaseCostHistoryEntry, PurchaseRecord, PurchaseLogisticsRecord,
   Receivable, SaleRecord, OrderRecord, MissingProductRequest, SupplierReturnRecord, SaleAdjustmentRecord, QuoteRecord, AccountingAccount, AccountingEntry, HrEmployee, HrAttendanceRecord, HrLeaveRequest, InventoryLot, LotKardexMovement, InventoryTransfer,
@@ -362,6 +363,29 @@ export function saveInventoryLoss(userId:string,nextSnapshot:ErpSnapshot,movemen
   if(error?.code==='23505')throw new Error('La referencia de la baja ya existe. Verifica el historial.');
   if(error)throw new Error(error.message);
   if(!isRecord(data)||typeof data.inventory_revision!=='string'||data.inventory_revision===revision.inventory_revision||data.personal_revision!==revision.personal_revision)throw new Error('No se confirmó la revisión de la baja.');
+  sharedRevisions.set(userId,{inventory_revision:data.inventory_revision,personal_revision:data.personal_revision as string|null});
+  sharedBaselines.set(userId,structuredClone(nextSnapshot));
+ });
+ saveQueues.set(userId,next);
+ void next.finally(()=>{if(saveQueues.get(userId)===next)saveQueues.delete(userId);}).catch(()=>undefined);
+ return next;
+}
+
+/** Dedicated POS permission is verified by the server on every write. Never fall back. */
+export function savePosProductEdit(userId:string,productId:number,changes:PosProductEdit,nextSnapshot:ErpSnapshot):Promise<void>{
+ const previous=saveQueues.get(userId)??Promise.resolve();
+ const next=previous.catch(()=>undefined).then(async()=>{
+  if(!sharedInventoryEnabled())throw new Error('Se requiere el inventario compartido.');
+  assertDeferredWriteSafe(userId,nextSnapshot);
+  const revision=sharedRevisions.get(userId),baseline=sharedBaselines.get(userId);
+  if(!revision||!baseline)throw new Error('No se ha cargado el inventario compartido.');
+  const patch=buildSnapshotPatch(baseline,nextSnapshot);
+  if(!patch.products||Object.keys(patch).some(key=>key!=='products'))throw new Error('La edición debe guardarse de forma independiente.');
+  const {data,error}=await requireSupabase().rpc('farmi_edit_pos_product',{p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision,p_product_id:productId,p_changes:changes});
+  if(error?.code==='42501')throw new Error('No tienes permiso vigente para editar productos desde POS Venta.');
+  if(error?.code==='40001')throw new Error('Otra sesión modificó el inventario. Recarga antes de guardar.');
+  if(error)throw new Error(error.message);
+  if(!isRecord(data)||typeof data.inventory_revision!=='string'||data.personal_revision!==revision.personal_revision)throw new Error('No se confirmó el guardado del producto.');
   sharedRevisions.set(userId,{inventory_revision:data.inventory_revision,personal_revision:data.personal_revision as string|null});
   sharedBaselines.set(userId,structuredClone(nextSnapshot));
  });
