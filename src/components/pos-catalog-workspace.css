@@ -233,9 +233,9 @@
     grid-template-rows:subgrid;gap:8px 10px!important;align-self:stretch;min-width:0;
    }
    #root .app .pos-catalog-workspace>.pos-grid>.pos-catalog-panel{grid-column:1;grid-row:3;align-self:start}
-   #root .app .pos-catalog-workspace>.pos-grid>.pos-checkout-compact{grid-column:2;grid-row:1/4;align-self:start;gap:5px!important;padding:8px!important}
+   #root .app .pos-catalog-workspace>.pos-grid>.pos-checkout-compact{grid-column:2;grid-row:1/4;align-self:stretch!important;position:static!important;gap:5px!important;padding:8px!important}
    #root .app .pos-catalog-workspace>.pos-grid>.pos-checkout-compact .pos-checkout-heading{padding-bottom:5px}
-   #root .app .pos-catalog-workspace>.pos-grid>.pos-checkout-compact .pos-customer-fields{gap:4px 8px}
+   #root .app .pos-catalog-workspace>.pos-grid>.pos-checkout-compact .pos-customer-fields{gap:5px 8px;margin-bottom:5px}
    #root .app .pos-catalog-workspace>.pos-grid>.pos-checkout-compact .pos-customer-fields :is(input,select){--farmi-field-height:32px;min-height:32px!important;height:32px!important}
    #root .app .pos-catalog-workspace>.pos-grid>.pos-checkout-compact .pos-sale-summary{padding:6px 9px!important;gap:3px 14px!important}
    #root .app .pos-catalog-workspace>.pos-toolbar{
@@ -318,7 +318,31 @@
    #root .app .pos-catalog-workspace .pos-sale-summary>.pos-summary-tax-breakdown{grid-row:5}
   }
  }
- @media screen and (min-width:901px) and (max-height:820px){
-  #root .app .pos-catalog-workspace .pos-cart-table{max-height:clamp(93px,15vh,132px)!important;min-height:86px!important}
+ /* Field height includes its border and padding: leave one full text line
+    inside every compact checkout control instead of inheriting large
+    global vertical padding. The select's horizontal chevron inset stays. */
+ @media screen{
+  #root .app .pos-catalog-workspace .pos-checkout-compact .pos-customer-fields :is(input,select)[data-farmi-control="field"]{
+   --farmi-field-height:32px;box-sizing:border-box!important;
+   min-height:32px!important;height:32px!important;padding-block:4px!important;
+  }
+ }
+ @media screen and (min-width:901px){
+  @supports (grid-template-columns:subgrid){
+   /* Leave room for the summary at desktop viewport heights. */
+   #root .app .pos-catalog-workspace .pos-catalog-results{max-height:clamp(280px,45vh,570px)!important}
+   /* Stretch the right column to the catalog's bottom. Only the product
+      table grows and scrolls; keep the complete recap and actions together. */
+   #root .app .pos-catalog-workspace .pos-checkout-compact>.cart-card{
+    display:flex!important;flex-direction:column;flex:1 1 0;min-height:132px!important;
+   }
+   #root .app .pos-catalog-workspace .cart-card>.pos-cart-table{
+    flex:1 1 0;min-height:86px!important;max-height:none!important;
+   }
+   #root .app .pos-catalog-workspace .pos-checkout-compact>.pos-checkout-footer{
+    position:static!important;flex-shrink:0;
+   }
+   #root .app .pos-catalog-workspace .pos-checkout-compact>.pos-sale-summary{flex-shrink:0}
+  }
  }
 }

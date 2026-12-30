@@ -9870,3 +9870,38 @@ test('POS desktop checkout begins beside the compact ribbon without overlap or s
  await pay.click();await expect(page.getByRole('dialog',{name:'Cobro y emisión de factura'})).toBeVisible();
  expect(backend.commits()).toBe(0);
 });
+
+test('POS checkout fields fit and sale summary follows the catalog bottom',async({page},testInfo)=>{
+ const products=Array.from({length:15},(_,i)=>({...product,id:i+1,code:'FIT-'+String(i+1).padStart(2,'0'),name:'Producto de prueba '+(i+1),laboratory:'Laboratorio de prueba',activeIngredients:['Ingrediente A','Ingrediente B']}));
+ const backend=await setup(page,{fixture:{...structuredClone(empty),products},extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:false}});backend.release();
+ await page.setViewportSize({width:1440,height:773});await openPos(page);
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const detail=page.locator('.pos-checkout-compact'),catalog=page.getByRole('region',{name:'Catálogo de productos'}),table=detail.locator('.pos-cart-table'),summary=detail.locator('.pos-sale-summary'),pay=detail.getByRole('button',{name:'Cobrar',exact:true});
+ const read=()=>detail.locator('.pos-customer-fields :is(input,select)').evaluateAll(fields=>fields.map(el=>{
+  const s=getComputedStyle(el),r=el.getBoundingClientRect();
+  return {label:el.closest('label')?.textContent,height:r.height,content:r.height-parseFloat(s.paddingTop)-parseFloat(s.paddingBottom)-parseFloat(s.borderTopWidth)-parseFloat(s.borderBottomWidth),line:parseFloat(s.lineHeight),top:s.paddingTop,bottom:s.paddingBottom};
+ }));
+ const measure=async()=>({d:await detail.boundingBox(),c:await catalog.boundingBox(),t:await table.boundingBox(),s:await summary.boundingBox(),p:await pay.boundingBox(),fields:await read()});
+ await pay.scrollIntoViewIfNeeded();
+ const initial=await measure();console.log('POS layout',JSON.stringify(initial));
+ for(const f of initial.fields)expect(f.content,JSON.stringify(f)).toBeGreaterThanOrEqual(f.line-1);
+ expect(Math.abs(initial.d.y+initial.d.height-initial.c.y-initial.c.height)).toBeLessThanOrEqual(12);
+ expect(initial.t.height).toBeGreaterThan(160);
+ expect(initial.p.y+initial.p.height).toBeLessThanOrEqual(773);
+ await page.screenshot({path:testInfo.outputPath('pos-bottom-empty.png'),timeout:30000});
+ const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
+ for(let i=1;i<=8;i++){await search.fill('FIT-'+String(i).padStart(2,'0'));await search.press('Enter');}
+ await expect(detail.locator('.cart-row')).toHaveCount(8);
+ await search.fill('');
+ await pay.scrollIntoViewIfNeeded();
+ const full=await measure();console.log('POS full layout',JSON.stringify(full));
+ expect(full.t.y+full.t.height).toBeLessThan(full.s.y);
+ expect(full.p.y+full.p.height).toBeLessThanOrEqual(773);
+ await expect.poll(()=>table.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
+ await page.screenshot({path:testInfo.outputPath('pos-bottom-full.png'),timeout:30000});
+ await page.setViewportSize({width:390,height:844});
+ for(const f of await read())expect(f.content,JSON.stringify(f)).toBeGreaterThanOrEqual(f.line-1);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ await pay.scrollIntoViewIfNeeded();await expect(pay).toBeVisible();
+ expect(backend.commits()).toBe(0);
+});
