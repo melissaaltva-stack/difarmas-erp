@@ -9740,7 +9740,7 @@ test('POS: vendedor autorizado edita por doble clic sin agregar ni alterar exist
  expect(fixture.products[0]).toMatchObject({name:'Producto corregido POS',laboratory:'Laboratorio corregido',retail:22.5,stock:5,cost:10,expiry:product.expiry,lot:product.lot});
  expect(fixture.sales).toEqual([]);expect(fixture.inventoryMovements).toEqual([]);
  await page.setViewportSize({width:390,height:844});
- await page.locator('.cart-card').getByRole('button',{name:'Editar Producto corregido POS',exact:true}).click();await expect(modal).toBeVisible();
+ await page.getByRole('region',{name:'Catálogo de productos'}).getByRole('button',{name:'Editar Producto corregido POS',exact:true}).click();await expect(modal).toBeVisible();
  const bounds=await modal.boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(391);
  await modal.screenshot({path:testInfo.outputPath('pos-editar-producto.png')});
  await modal.getByRole('button',{name:'Guardar producto'}).click();await expect(modal).toBeHidden();
@@ -9964,5 +9964,39 @@ test('POS compact product cards have uniform dimensions regardless of text or un
  const unitRow=rows.filter({hasText:'UNIFORM-8'}),unit=unitRow.locator('.pos-unit-picker select');
  await unit.selectOption('Blíster');await expect(unitRow.locator('.pos-catalog-price')).toContainText('L 37.00');
  await unitRow.locator('.pos-result-add').click();await expect(page.locator('.cart-row')).toHaveCount(1);await expect(page.locator('.cart-row')).toContainText('Blíster');
+ expect(backend.commits()).toBe(0);
+});
+
+test('POS keeps edit and pharmacology actions in catalog only and centers the card icon',async({page},testInfo)=>{
+ const backend=await setup(page,{extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:true}});backend.release();
+ await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
+ await search.fill(product.code);
+ const card=page.getByRole('region',{name:'Catálogo de productos'}).locator('.pos-result-row').first();
+ const assistant=card.getByRole('button',{name:'Abrir asistente farmacológico de '+product.name,exact:true});
+ const edit=card.getByRole('button',{name:'Editar '+product.name,exact:true});
+ for(const width of [1440,1066,390]){
+  await page.setViewportSize({width,height:900});
+  await expect(assistant).toBeVisible();await expect(edit).toBeEnabled();
+  const metrics=await assistant.evaluate(el=>{
+   const b=el.getBoundingClientRect(),s=el.querySelector('svg').getBoundingClientRect(),c=getComputedStyle(el);
+   return {dx:s.left+s.width/2-b.left-b.width/2,dy:s.top+s.height/2-b.top-b.height/2,display:c.display,align:c.alignItems,justify:c.justifyContent,svgWidth:s.width,svgHeight:s.height};
+  });
+  expect.soft(Math.abs(metrics.dx),JSON.stringify(metrics)).toBeLessThanOrEqual(1);
+  expect.soft(Math.abs(metrics.dy),JSON.stringify(metrics)).toBeLessThanOrEqual(1);
+ }
+ await page.setViewportSize({width:1440,height:900});
+ await card.locator('.pos-result-add').click();
+ const row=page.locator('.cart-row');
+ await expect(row).toHaveCount(1);
+ await expect.soft(row.locator('.pos-product-edit-trigger,.pos-drug-mini')).toHaveCount(0,{timeout:1500});
+ await expect(row.locator('.qty b')).toHaveText('1');
+ await row.getByRole('button',{name:'Aumentar cantidad de '+product.name}).click();
+ await expect(row.locator('.qty b')).toHaveText('2');
+ await edit.click();const editor=page.getByRole('dialog',{name:'Editar producto'});await expect(editor).toBeVisible();await page.keyboard.press('Escape');await expect(editor).toBeHidden();
+ await assistant.click();const dialog=page.getByRole('dialog').filter({hasText:'ASISTENTE FARMACOLÓGICO'});await expect(dialog).toBeVisible();
+ await dialog.getByRole('button',{name:'Cerrar asistente farmacológico'}).click();await expect(dialog).toBeHidden();
+ await expect(row.locator('.qty b')).toHaveText('2');
+ await page.screenshot({path:testInfo.outputPath('pos-carrito-sin-acciones-duplicadas.png'),timeout:30000});
  expect(backend.commits()).toBe(0);
 });
