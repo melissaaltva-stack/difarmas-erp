@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {canPosEditProduct,eligibleForPosProductEdit,normalizePosProductEdit,mergePosProductEdit} from './posProductEdit';
+import {canPosEditProduct,eligibleForPosProductEdit,normalizePosProductEdit,mergePosProductEdit,posProductEditFromForm} from './posProductEdit';
 import type {Product} from '../domain/types';
 const product:Product={id:1,name:'Original',code:'A',category:'Medicamentos',laboratory:'Lab',presentation:'Caja',cost:5,retail:10,wholesale:8,stock:6,minStock:2,expiry:'2099-01-01',lot:'L1',supplier:'Proveedor'};
 const active={farmi_active:true,farmi_role:'Ventas',farmi_permissions:['ventas']};
@@ -17,6 +17,13 @@ describe('permisos específicos de edición en POS',()=>{
  });
 });
 describe('edición de catálogo desde POS',()=>{
+ it('extracts only allowed changes from the original full inventory editor, never stock, lot, cost or tax',()=>{
+   const form={...product,name:'Nuevo',retail:12,stock:0,cost:99,expiry:'2030-01-01',taxRate:18,archivedAt:'2026-01-01'};
+   expect(posProductEditFromForm(product,form)).toEqual({name:'Nuevo',retail:12});
+   expect(posProductEditFromForm(product,{...product,activeIngredientDetails:[]})).toEqual({});
+   expect(()=>posProductEditFromForm(product,{...product,retail:-1})).toThrow();
+ });
+
  it('solo admite descripción, código, laboratorio, categoría, presentación y precios normales',()=>{
   const patch=normalizePosProductEdit(product,{name:' Nuevo ',code:' B ',retail:12});
   expect(patch).toEqual({name:'Nuevo',code:'B',retail:12});

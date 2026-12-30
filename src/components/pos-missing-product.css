@@ -20,3 +20,7 @@
 .pos-missing-success>span{flex:1}
 .pos-missing-success>svg{flex:none}
 @media(max-width:480px){.pos-missing-fields{grid-template-columns:minmax(0,1fr)}.pos-missing-footer>button{flex:1 1 auto}}
+@layer farmi-components {
+ .pos-product-edit-trigger {flex:none;}
+ .pos-product-edit-target {cursor:pointer;}
+}

@@ -35,3 +35,13 @@ export function normalizePosProductEdit(product:Product,changes:object,products:
 export function mergePosProductEdit(product:Product,patch:PosProductEdit):Product {
  return {...product,...normalizePosProductEdit(product,patch)};
 }
+
+/** Extract only the permitted changes from the shared Inventario product form.
+ * The restricted form is not a full product write even if other form state changes.
+ */
+export function posProductEditFromForm(original:Product,form:Product,products:Product[]=[]):PosProductEdit {
+ const changes:PosProductEdit={};
+ for(const key of posProductTextFields)if(String(form[key]??'')!==String(original[key]??''))changes[key]=String(form[key]??'');
+ for(const key of posProductPriceFields)if(form[key]!==original[key])changes[key]=form[key];
+ return normalizePosProductEdit(original,changes,products);
+}
