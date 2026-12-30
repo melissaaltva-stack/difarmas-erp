@@ -41,17 +41,18 @@ export function DocumentActions({children}:{children:ReactNode}){return <div cla
 
 type DocumentLineProduct=Pick<Product,'name'>&Partial<Pick<Product,'code'|'presentation'|'expiry'|'laboratory'|'stock'|'minStock'|'unitInventoryEnabled'|'baseUnitName'|'category'|'activeIngredients'>>;
 const displayExpiry=(value:string)=>{const match=value.match(/^(\d{4})-(\d{2})-(\d{2})$/);return match?`${match[3]}/${match[2]}/${match[1]}`:value;};
-export function DocumentProductLine({product,unit,quantity,price,discount,tax,total,net,onRemove,removeDisabled=false,promotion,expanded,onToggle,lotManaged=false}:{lotManaged?:boolean;product:DocumentLineProduct;unit?:string;quantity:ReactNode;price:ReactNode;discount:ReactNode;tax:ReactNode;total:string;net:string;onRemove:()=>void;removeDisabled?:boolean;promotion?:ReactNode;expanded?:boolean;onToggle?:()=>void}){
+export function DocumentProductLine({product,unit,quantity,price,discount,tax,total,net,onRemove,removeDisabled=false,promotion,expanded,onToggle,lotManaged=false,stockLabel='Existencia',stockTitle,lineIssue}:{stockLabel?:string;stockTitle?:string;lineIssue?:string;lotManaged?:boolean;product:DocumentLineProduct;unit?:string;quantity:ReactNode;price:ReactNode;discount:ReactNode;tax:ReactNode;total:string;net:string;onRemove:()=>void;removeDisabled?:boolean;promotion?:ReactNode;expanded?:boolean;onToggle?:()=>void}){
  const [localExpanded,setLocalExpanded]=useState(false);
  const show=expanded??localExpanded;
  const toggle=onToggle??(()=>setLocalExpanded(v=>!v));
  const stock=product.stock;
- return <tr className="sales-document-line">
-  <td>{product.code||'—'}</td>
+ return <tr className="sales-document-line" data-line-issue={lineIssue?true:undefined}>
+  <td title={product.code}>{product.code||'—'}</td>
   <td><div className="invoice-product-detail">
    <strong className="invoice-product-detail-name">{product.name}</strong>
    <div className="invoice-product-meta invoice-product-meta-primary">{(unit||product.presentation)&&<span>{unit||product.presentation}</span>}{lotManaged?<span>Vencimiento: controlado por lotes FEFO</span>:product.expiry&&<span>Vence: {displayExpiry(product.expiry)}</span>}</div>
-   <div className="invoice-product-meta invoice-product-meta-secondary">{product.laboratory?.trim()&&<span>{product.laboratory.trim()}</span>}<span className={'invoice-product-stock'+(stock!==undefined&&product.minStock!==undefined&&stock<=product.minStock?' is-low':'')}>Existencia: {stock??'—'}{product.unitInventoryEnabled?' '+(product.baseUnitName||'unidades'):''}</span><button type="button" className="invoice-product-details-toggle" aria-expanded={show} aria-label={(show?'Ocultar':'Ver')+' detalles de '+product.name} onClick={toggle}>{show?'Ocultar detalles':'Ver detalles'}<ChevronDown size={14} style={{transform:show?'rotate(180deg)':'none',transition:'transform .18s ease'}}/></button></div>
+   <div className="invoice-product-meta invoice-product-meta-secondary">{product.laboratory?.trim()&&<span>{product.laboratory.trim()}</span>}<span className={'invoice-product-stock'+(stock!==undefined&&product.minStock!==undefined&&stock<=product.minStock?' is-low':'')} title={stockTitle}>{stockLabel}: {stock??'—'}{product.unitInventoryEnabled?' '+(product.baseUnitName||'unidades'):''}</span><button type="button" className="invoice-product-details-toggle" aria-expanded={show} aria-label={(show?'Ocultar':'Ver')+' detalles de '+product.name} onClick={toggle}>{show?'Ocultar detalles':'Ver detalles'}<ChevronDown size={14} style={{transform:show?'rotate(180deg)':'none',transition:'transform .18s ease'}}/></button></div>
+   {lineIssue&&<small className="order-stock-issue">{lineIssue}</small>}
    {promotion}
    {show&&<div className="invoice-product-extra-details">{product.category&&<span>Categoría:<strong>{product.category}</strong></span>}{Boolean(product.activeIngredients?.length)&&<span>Principio activo:<strong>{product.activeIngredients?.join(', ')}</strong></span>}</div>}
   </div></td>

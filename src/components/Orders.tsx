@@ -9,6 +9,8 @@ import {CustomerCodeField} from './CustomerCodeField';
 import {FarmiTable,useColumnFilters,ColumnFilterHeading} from './FarmiTable';
 import {OrderPrintDialog} from './OrderPrintDialog';
 import {productLocationLabel} from '../services/productLocations';
+import {orderAvailability,OrderSaveValidationError} from '../services/orderAvailability';
+import {publishFloatingFeedback} from '../services/floatingAlerts';
 import { orderAmounts, printDocument, savedOrderPrintData, type LayoutData } from '../services/printLayout';
 import {DocumentProductSearch,DocumentProductResult,DocumentLinesHeading,DocumentLineColumns,DocumentTotals,DocumentActions,DocumentProductLine,DocumentNotes} from './SalesDocumentLayout';
 import {draftKey,tabTitleKey,type OrderDraft,type useOrderWorkspace} from '../hooks/useSessionWorkspaces';
@@ -48,12 +50,13 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
  const [maxDate,setMaxDate]=useState(initialPrintDetails?.due??invoiceDate);
  useEffect(()=>{onDraftChange?.(items,customer,customerRtn,priceList,customerCode);},[items,customer,customerRtn,priceList,customerCode]);
  const results=useMemo(()=>products.filter(product=>!product.archivedAt&&product.stock>0&&[product.code,product.name,product.laboratory,product.category,product.presentation,productLocationLabel(product),...(product.activeIngredients??[])].join(' ').toLocaleLowerCase('es').includes(query.trim().toLocaleLowerCase('es'))).slice(0,8),[products,query]);
+ const availability=useMemo(()=>orderAvailability(products,items,orderNumber?initialItems:[]),[products,items,orderNumber,initialItems]);
  const {subtotal,taxTotal,total}=orderAmounts(items);
  const priceForOrder=(product:Product,level=priceList,units=1,unitName?:string)=>catalogPriceForLevel(product,level,units,unitName);
  const changePriceList=(level:string)=>{if(isAdditionalPriceLevel(level)&&!additionalPricingEnabled()){setNotice('Este nivel de precio adicional aún no está habilitado para pedidos.');return false;}const repriced=items.map(item=>{const product=products.find(p=>p.id===item.id);return {item,price:product?priceForOrder(product,level,item.baseUnitsPerSale??1,item.saleUnit):null};});if(repriced.some(row=>row.price===null)){setNotice('Un producto del detalle no tiene precio válido en este nivel. Retira la línea antes de cambiar.');return false;}if(level!==priceList){setPriceList(level);setItems(repriced.map(({item,price})=>({...item,price:price!,promotionApplied:false})));}return true;};
  const applyCustomerPriceList=(selected?:Customer|null)=>orderNumber?true:changePriceList(selected?.priceList||RETAIL_LEVEL);
  const addProduct=(product:Product)=>{const price=priceForOrder(product);if(price===null){setNotice('No hay un precio válido para '+product.name+' en este nivel.');return;}setItems(current=>{const found=current.find(item=>item.id===product.id&&item.saleUnit===undefined);if(found)return current.map(item=>item===found?{...item,qty:item.qty+1}:item);return [...current,{...product,qty:1,price}];});setQuery('');};
- const updateLine=(index:number,patch:Partial<CartItem>)=>setItems(current=>current.map((item,i)=>i===index?{...item,...patch}:item));
+ const updateLine=(index:number,patch:Partial<CartItem>)=>{setNotice('');setItems(current=>current.map((item,i)=>i===index?{...item,...patch}:item));};
  const selectedCustomer=resolveDocumentCustomer(customers,customer,customerRtn,customerCode);
  const originalCustomer=customer.trim()===initialCustomer.trim()&&customerRtn.trim()===initialRtn.trim();
  const contact=originalCustomer&&initialPrintDetails?initialPrintDetails:{
@@ -64,13 +67,16 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
   priceList,date:invoiceDate,due:maxDate,payment,seller,notes,includeNotes,
   customerPhone:contact.customerPhone??'',customerAddress:contact.customerAddress??'',
  };
+ const reportSaveIssue=(message:string)=>{setNotice(message);publishFloatingFeedback('error','No se pudo guardar el pedido',message);};
  const saveAndMaybePrint=async(print:boolean)=>{
   if(savingOrderRef.current||!items.length)return;
-  if(!orderNumber){const typed=resolveDocumentCustomer(customers.filter(c=>c.active!==false),customerSearch);if(typed&&!customer.trim()){setNotice('Selecciona el cliente de la lista antes de guardar el pedido.');return;}if(isAdditionalPriceLevel(priceList)&&!typed&&!customerPriceLevelMatches(undefined,priceList)){setNotice('Selecciona un cliente con este nivel antes de guardar el pedido.');return;}}
-  if(!orderNumber&&isAdditionalPriceLevel(priceList)&&items.some(item=>{const p=products.find(x=>x.id===item.id);const expected=p&&priceForOrder(p,priceList,item.baseUnitsPerSale??1,item.saleUnit);return !expected||Math.abs(item.price-expected)>0.000001;})){setNotice('Revisa los precios del nivel adicional antes de guardar el pedido.');return;}
+  const blocked=[...availability.values()].filter(line=>line.issue);
+  if(blocked.length){reportSaveIssue('No se puede guardar: '+blocked.map(line=>line.name+' — '+line.issue).join(' '));return;}
+  if(!orderNumber){const typed=resolveDocumentCustomer(customers.filter(c=>c.active!==false),customerSearch);if(typed&&!customer.trim()){reportSaveIssue('Selecciona el cliente de la lista antes de guardar el pedido.');return;}if(isAdditionalPriceLevel(priceList)&&!typed&&!customerPriceLevelMatches(undefined,priceList)){reportSaveIssue('Selecciona un cliente con este nivel antes de guardar el pedido.');return;}}
+  if(!orderNumber&&isAdditionalPriceLevel(priceList)&&items.some(item=>{const p=products.find(x=>x.id===item.id);const expected=p&&priceForOrder(p,priceList,item.baseUnitsPerSale??1,item.saleUnit);return !expected||Math.abs(item.price-expected)>0.000001;})){reportSaveIssue('Revisa los precios del nivel adicional antes de guardar el pedido.');return;}
   savingOrderRef.current=true;setSavingOrder(true);setNotice('');
-  try{if(!await onSave(items,customer,customerRtn.trim(),total,printDetails,print))setNotice('No se confirmó el pedido. Revisa existencias, sincronización e historial antes de repetir.');}
-  catch{setNotice('No se confirmó el pedido. Revisa el historial antes de repetir.');}
+  try{if(!await onSave(items,customer,customerRtn.trim(),total,printDetails,print))reportSaveIssue('No se confirmó el pedido. Revisa existencias, sincronización e historial antes de repetir.');}
+  catch(error){reportSaveIssue(error instanceof OrderSaveValidationError?error.message:'No se confirmó el pedido. Revisa el historial antes de repetir.');}
   finally{savingOrderRef.current=false;setSavingOrder(false);}
  };
 
@@ -106,7 +112,7 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
   </div>
   <section className="card invoice-cart">
    <DocumentLinesHeading title="Detalle del pedido" count={items.length}/>
-   {!items.length?<p className="muted">Busca un producto arriba y selecciónalo para agregarlo al pedido.</p>:<div className="table-wrap"><table className="standard-invoice-lines"><DocumentLineColumns/><tbody>{items.map((item,index)=><DocumentProductLine key={item.cartLineId??item.id+"-"+index} product={item} unit={item.saleUnit||item.baseUnitName||item.presentation||'Unidad'} quantity={<FarmiInput className="invoice-qty" aria-label={"Cantidad de "+item.name} type="number" min="1" step="1" value={item.qty} onChange={e=>updateLine(index,{qty:Math.max(1,Math.floor(Number(e.target.value)||1))})}/>} price={<FarmiInput className="invoice-line-price" aria-label={"Precio de venta de "+item.name} type="number" min="0" step="0.01" value={item.price} onChange={e=>updateLine(index,{price:Math.max(0,Number(e.target.value)||0)})}/>} discount={<FarmiInput className="invoice-line-percent" aria-label={"Descuento de "+item.name} type="number" value={0} readOnly/>} tax={<FarmiInput className="invoice-line-percent" aria-label={"Impuesto de "+item.name} type="text" value={item.taxEnabled===false?0:Number(item.taxRate??15)} readOnly/>} total={money(item.price*item.qty+(item.taxEnabled?(item.priceIncludesTax?(item.price*item.qty*Number(item.taxRate??15)/(100+Number(item.taxRate??15))):(item.price*item.qty*Number(item.taxRate??15)/100)):0))} net={money(item.price*item.qty)} onRemove={()=>setItems(current=>current.filter((_,i)=>i!==index))}/>)}</tbody></table></div>}
+   {!items.length?<p className="muted">Busca un producto arriba y selecciónalo para agregarlo al pedido.</p>:<div className="table-wrap"><table className="standard-invoice-lines"><DocumentLineColumns/><tbody>{items.map((item,index)=><DocumentProductLine key={item.cartLineId??item.id+"-"+index} product={{...item,stock:availability.get(item.id)?.available??0}} stockLabel={orderNumber?'Disponible':'Existencia'} stockTitle={orderNumber?'Incluye las unidades ya reservadas en este pedido':'Existencia actual del inventario'} lineIssue={availability.get(item.id)?.issue} unit={item.saleUnit||item.baseUnitName||item.presentation||'Unidad'} quantity={<FarmiInput className="invoice-qty" aria-label={"Cantidad de "+item.name} aria-invalid={Boolean(availability.get(item.id)?.issue)||undefined} type="number" min="1" step="1" value={item.qty} onChange={e=>updateLine(index,{qty:Math.max(1,Math.floor(Number(e.target.value)||1))})}/>} price={<FarmiInput className="invoice-line-price" aria-label={"Precio de venta de "+item.name} type="number" min="0" step="0.01" value={item.price} onChange={e=>updateLine(index,{price:Math.max(0,Number(e.target.value)||0)})}/>} discount={<FarmiInput className="invoice-line-percent" aria-label={"Descuento de "+item.name} type="number" value={0} readOnly/>} tax={<FarmiInput className="invoice-line-percent" aria-label={"Impuesto de "+item.name} type="text" value={item.taxEnabled===false?0:Number(item.taxRate??15)} readOnly/>} total={money(item.price*item.qty+(item.taxEnabled?(item.priceIncludesTax?(item.price*item.qty*Number(item.taxRate??15)/(100+Number(item.taxRate??15))):(item.price*item.qty*Number(item.taxRate??15)/100)):0))} net={money(item.price*item.qty)} onRemove={()=>{setNotice('');setItems(current=>current.filter((_,i)=>i!==index));}}/>)}</tbody></table></div>}
    <DocumentTotals subtotal={money(subtotal)} discount={money(0)} tax={money(taxTotal)} total={money(total)} title="Total del pedido"/>
    <DocumentActions>
     <FarmiButton variant="secondary" type="button" className="secondary" onClick={()=>{if(items.length&&window.confirm('¿Vaciar todos los productos del detalle?'))setItems([]);else if(!items.length)setItems([]);}}><Eraser size={15}/>Vaciar detalle</FarmiButton>
@@ -114,7 +120,8 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
     <FarmiButton variant="secondary" type="button" className="secondary" disabled={!items.length||savingOrder} onClick={()=>void saveAndMaybePrint(true)}><Printer size={15}/>Imprimir pedido</FarmiButton>
     <FarmiButton ref={primaryActionRef} variant="primary" type="button" className="primary" disabled={!items.length||savingOrder} onClick={()=>void saveAndMaybePrint(false)}><Save size={15}/>{saveLabel}</FarmiButton>
    </DocumentActions>
-   {notice&&<p className="helper" role="status">{notice}</p>}
+   {savingOrder&&<p className="order-save-progress" role="status">Guardando pedido… Espera la confirmación.</p>}
+   {notice&&<div className="order-save-notice" role="alert">{notice}</div>}
   </section>
  
  <DocumentNotes documentLabel="el pedido" notes={notes} onChange={setNotes} includeNotes={includeNotes} onIncludeChange={setIncludeNotes}/>

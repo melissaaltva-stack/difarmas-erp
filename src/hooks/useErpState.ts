@@ -1,3 +1,4 @@
+import {OrderSaveValidationError} from '../services/orderAvailability';
 import {normalizePosProductEdit,mergePosProductEdit,type PosProductEdit} from '../services/posProductEdit';
 import type {PurchasePriceOverride} from '../services/inventoryService';
 import {planProductLots,type ProductLotEntry} from '../services/productLotEntry';
@@ -662,18 +663,21 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     try{const ok=await confirmSaleSnapshot({...snapshot,orders:nextOrders,products:p.updated,inventoryMovements:nextMovements,inventoryLots:p.workingLots,lotKardex:nextKardex},()=>{setOrders(nextOrders);setProducts(p.updated);setInventoryMovements(nextMovements);setInventoryLots(p.workingLots);setLotKardex(nextKardex);},undefined,{title:'Pedido guardado',description:p.order.number+' guardado correctamente.'});if(ok)rememberOrderSequence(p.orderSequence);return ok?p.order:null;}finally{orderSaveInProgress.current=false;}
   };
   const saveWebOrder=(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails,webRequestId:string)=>saveConfirmedOrder(items,customer,rtn,total,details,webRequestId);
-  const planOrderUpdate=(orderId:number,items:CartItem[],customer='',customerRtn='',total=0,printDetails?:OrderPrintDetails)=>{
-    if(orderMutationInProgress.current.has(orderId))return null;
-    if(!canWriteSnapshotNow()||!items.length||items.some(item=>!Number.isInteger(item.qty)||item.qty<1||!Number.isFinite(item.price)||item.price<0))return null;
-    const order=orders.find(item=>item.id===orderId&&item.status==='Pendiente');if(!order)return null;
+  const planOrderUpdate=(orderId:number,items:CartItem[],customer='',customerRtn='',total=0,printDetails?:OrderPrintDetails,explain=false)=>{
+    const fail=(message:string):null=>{if(explain)throw new OrderSaveValidationError(message);return null;};
+    if(orderMutationInProgress.current.has(orderId))return fail('Este pedido ya está procesando un cambio. Espera la confirmación.');
+    if(!canWriteSnapshotNow())return fail('Farmi no está listo para guardar. Revisa la sesión y el estado de sincronización, y verifica el historial antes de repetir.');
+    if(!items.length)return fail('El pedido necesita al menos un producto.');
+    const invalid=items.find(item=>!Number.isInteger(item.qty)||item.qty<1||!Number.isFinite(item.price)||item.price<0);if(invalid)return fail('Revisa la cantidad y el precio de '+invalid.name+'.');
+    const order=orders.find(item=>item.id===orderId&&item.status==='Pendiente');if(!order)return fail('Este pedido ya no está pendiente. Revisa su estado en el historial.');
     const before=new Map<number,number>(),after=new Map<number,number>();
-    if(items.some(item=>!validBaseMultiplier(item.baseUnitsPerSale)))return null;
+    const invalidUnit=items.find(item=>!validBaseMultiplier(item.baseUnitsPerSale));if(invalidUnit)return fail('Revisa la presentación de '+invalidUnit.name+'.');
     order.items.forEach(item=>before.set(item.id,(before.get(item.id)??0)+baseQuantityOf(item)));items.forEach(item=>after.set(item.id,(after.get(item.id)??0)+baseQuantityOf(item)));
-    for(const productId of new Set([...before.keys(),...after.keys()])){const product=products.find(item=>item.id===productId);if(!product||(product.archivedAt&&(after.get(productId)??0)>(before.get(productId)??0))||product.stock+(before.get(productId)??0)<(after.get(productId)??0))return null;}
+    for(const productId of new Set([...before.keys(),...after.keys()])){const product=products.find(item=>item.id===productId);if(!product)return fail('Un producto del pedido ya no está registrado en Inventario. Revisa el detalle.');if(product.archivedAt&&(after.get(productId)??0)>(before.get(productId)??0))return fail(product.name+' está archivado y no admite nuevas unidades.');if(product.stock+(before.get(productId)??0)<(after.get(productId)??0))return fail('Existencia insuficiente de '+product.name+': solicitas '+(after.get(productId)??0)+'; disponibles '+(product.stock+(before.get(productId)??0))+'.');}
     const updated=products.map(product=>{const delta=(before.get(product.id)??0)-(after.get(product.id)??0);return delta?{...product,stock:product.stock+delta}:product;});
     let workingLots=inventoryLots;const nextAllocations:LotAllocation[]=[];const lotMovements:LotKardexMovement[]=[];
     const released=releaseLotAllocations(workingLots,order.lotAllocations??[],'PED-'+order.number);workingLots=released.lots;lotMovements.push(...released.movements);
-    for(const [productId,qty] of after){if(!fefoProductIds.includes(productId))continue;const allocated=allocateFefo(workingLots,productId,qty,'PED-'+order.number,'Reserva');if(!allocated)return null;workingLots=allocated.lots;nextAllocations.push(...allocated.allocations);lotMovements.push(...allocated.movements);}
+    for(const [productId,qty] of after){if(!fefoProductIds.includes(productId))continue;const allocated=allocateFefo(workingLots,productId,qty,'PED-'+order.number,'Reserva');if(!allocated)return fail('No hay lotes vigentes suficientes para '+(products.find(p=>p.id===productId)?.name??'este producto')+'. Revisa los lotes y la cantidad solicitada.');workingLots=allocated.lots;nextAllocations.push(...allocated.allocations);lotMovements.push(...allocated.movements);}
     const date=new Date().toISOString();
     const movements:InventoryMovement[]=[...new Set([...before.keys(),...after.keys()])].flatMap(productId=>{const oldQty=before.get(productId)??0,newQty=after.get(productId)??0,delta=newQty-oldQty;if(!delta)return [];const product=products.find(item=>item.id===productId)!;return [{id:nextInventoryMovementId(),productId,productName:product.name,type:'Ajuste' as const,quantity:Math.abs(delta),stockBefore:product.stock,stockAfter:product.stock-delta,unitCost:product.cost,referenceId:orderId,date,note:'Actualización de reserva del pedido '+order.number}];});
     const nextOrder:OrderRecord={...order,items:items.map(line=>({...line})),lotAllocations:nextAllocations,customer:customer.trim()||undefined,customerRtn:customerRtn.trim()||undefined,total,updatedAt:date,printDetails:printDetails??order.printDetails};
@@ -685,7 +689,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     setProducts(p.updated);setInventoryMovements(current=>[...current,...p.movements]);if(p.lotMovements.length){setInventoryLots(p.workingLots);setLotKardex(current=>[...current,...p.lotMovements]);}setOrders(current=>current.map(item=>item.id===orderId?p.nextOrder:item));return true;
   };
   const updateConfirmedOrder=async(orderId:number,items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails):Promise<OrderRecord|null>=>{
-    const p=planOrderUpdate(orderId,items,customer,rtn,total,details);if(!p)return null;
+    const p=planOrderUpdate(orderId,items,customer,rtn,total,details,true);if(!p)return null;
     const nextOrders=orders.map(o=>o.id===orderId?p.nextOrder:o),nextMovements=[...inventoryMovements,...p.movements],nextKardex=[...lotKardex,...p.lotMovements];
     orderMutationInProgress.current.add(orderId);
     try{const ok=await confirmSaleSnapshot({...snapshot,orders:nextOrders,products:p.updated,inventoryMovements:nextMovements,inventoryLots:p.workingLots,lotKardex:nextKardex},()=>{setOrders(nextOrders);setProducts(p.updated);setInventoryMovements(nextMovements);setInventoryLots(p.workingLots);setLotKardex(nextKardex);},undefined,{title:'Pedido actualizado',description:p.nextOrder.number+' guardado correctamente.'});return ok?p.nextOrder:null;}finally{orderMutationInProgress.current.delete(orderId);}

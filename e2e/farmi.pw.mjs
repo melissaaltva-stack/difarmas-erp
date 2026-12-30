@@ -10088,3 +10088,56 @@ test('POS broad search renders a bounded initial batch and reaches any SKU witho
  await page.screenshot({path:testInfo.outputPath('pos-fast-search.png'),timeout:30000});
  expect(backend.commits()).toBe(0);
 });
+
+test('Pedidos compacta las filas y explica la existencia real de un borrador con productos ya reservados',async({page},testInfo)=>{
+ const unavailable={...product,code:'DFMX50Q81W7JR',name:'ACETAN ACETAMINOFEN 750MG X1 CAPLETA',stock:0,laboratory:'Laboratorio Mc'};
+ const other={...product,id:2,code:'DFMX50Q820IDZ',name:'ALKA SELTZER RAPIDO ALIVIO X1 TABLETA',stock:12,laboratory:'Bayer'};
+ const reserved={...unavailable,stock:5,qty:5,price:5};
+ const saved={id:3,number:'PED-000003',date:'2026-12-30',updatedAt:'2026-12-30',status:'Pendiente',total:25,items:[reserved]};
+ const fixture={...structuredClone(empty),products:[unavailable,other],orders:[saved]};
+ const backend=await setup(page,{fixture,persistFixture:true,workspaceMissing:true});backend.release();
+ await page.addInitScript(({unavailable,other})=>localStorage.setItem('farmi_orders_create_drafts_11111111-1111-4111-8111-111111111111',JSON.stringify([{id:'stale-order',customer:'',customerRtn:'',items:[{...unavailable,stock:5,qty:5,price:5},{...other,qty:2,price:10}]}])),{unavailable,other});
+ await openPos(page);await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const editor=page.locator('.orders-tab-panel:visible .order-editor'),rows=editor.locator('.sales-document-line');
+ await expect(rows).toHaveCount(2);
+ const first=rows.first(),qty=first.getByRole('spinbutton',{name:'Cantidad de '+unavailable.name});
+ await expect.soft(first).toContainText('Existencia: 0');await expect.soft(qty).toHaveAttribute('aria-invalid','true');
+ await expect.soft(first).toContainText('Solicitas 5; disponibles 0');
+ for(const width of [1440,1066]){
+  await page.setViewportSize({width,height:900});
+  const metrics=await rows.evaluateAll(list=>list.map(row=>{const r=row.getBoundingClientRect(),c=row.cells[0].getBoundingClientRect(),n=row.cells[1].getBoundingClientRect();const range=document.createRange();range.selectNodeContents(row.cells[0]);const code=range.getBoundingClientRect();return {height:r.height,codeRight:code.right,descLeft:n.left,cellRight:c.right};}));
+  console.log('ORDER_ROW_GEOMETRY',JSON.stringify(metrics));
+  for(const [index,m] of metrics.entries()){expect.soft(m.codeRight).toBeLessThanOrEqual(m.cellRight-2);expect.soft(m.height).toBeLessThanOrEqual(index===0?100:75);}
+ }
+ await editor.getByRole('button',{name:'Guardar pedido',exact:true}).click();
+ await expect.soft(editor.getByRole('alert').filter({hasText:/No se puede guardar:.*ACETAN.*solicitas 5.*disponibles 0/i})).toBeVisible();
+ expect(backend.commits()).toBe(0);
+ await page.getByRole('button',{name:/Pedidos pendientes/}).click();
+ await page.getByRole('button',{name:'Abrir PED-000003',exact:true}).click();
+ await expect(editor.locator('.invoice-field-number input')).toHaveValue('PED-000003');
+ await expect(editor.locator('.sales-document-line')).toHaveCount(1);
+ await expect(editor.locator('.sales-document-line')).toContainText('Disponible: 5');
+ await editor.getByRole('textbox',{name:'Buscar producto',exact:true}).fill(other.code);await editor.locator('.invoice-product-add').click();
+ await editor.getByRole('button',{name:'Guardar cambios',exact:true}).click();
+ await expect.poll(()=>fixture.orders.find(o=>o.number==='PED-000003')?.items.length).toBe(2);
+ expect(fixture.orders).toHaveLength(1);expect(fixture.products.find(p=>p.id===1).stock).toBe(0);expect(fixture.products.find(p=>p.id===2).stock).toBe(11);
+ expect(backend.commits()).toBe(1);
+ await page.screenshot({path:testInfo.outputPath('pedido-compacto.png'),timeout:30000});
+});
+
+test('Pedidos al editar informa del lote no vigente sin eliminar la reserva ni guardar dos veces',async({page})=>{
+ const current={...product,stock:4,expiry:'2026-01-01'};
+ const lot={id:'order-expired-lot',productId:1,lotCode:'EXP-ORDER',expiry:'2026-01-01',receivedAt:'2025-12-01T12:00:00Z',supplier:'Proveedor',unitCost:10,quantityReceived:5,quantityRemaining:4,sourceReference:'AUDIT',opening:true};
+ const saved={id:3,number:'PED-000003',date:'2026-12-30',updatedAt:'2026-12-30',status:'Pendiente',total:20,items:[{...current,qty:1,price:20}],lotAllocations:[{lotId:lot.id,lotCode:lot.lotCode,expiry:lot.expiry,quantity:1,unitCost:10}]};
+ const fixture={...structuredClone(empty),products:[current],inventoryLots:[lot],fefoProductIds:[1],orders:[saved]};
+ const backend=await setup(page,{fixture,persistFixture:true});backend.release();await openPos(page);await visualNavigate(page,'Facturación','Pedidos','Pedidos guardados',false);
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:/Pedidos pendientes/}).click();await page.getByRole('button',{name:'Abrir PED-000003',exact:true}).click();
+ const editor=page.locator('.orders-tab-panel:visible .order-editor');
+ await editor.getByRole('spinbutton',{name:'Cantidad de '+product.name}).fill('2');
+ await editor.getByRole('button',{name:'Guardar cambios',exact:true}).click();
+ await expect(editor.getByRole('alert').filter({hasText:/No hay lotes vigentes suficientes para Producto de auditoría/})).toBeVisible();
+ expect(backend.commits()).toBe(0);expect(fixture.orders[0].items[0].qty).toBe(1);expect(fixture.products[0].stock).toBe(4);expect(fixture.inventoryLots[0].quantityRemaining).toBe(4);
+ await expect(editor.getByRole('spinbutton',{name:'Cantidad de '+product.name})).toHaveValue('2');
+});
