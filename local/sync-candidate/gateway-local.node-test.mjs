@@ -41,3 +41,10 @@ test('cloud login bridge requires a verified local session and never returns tok
  assert.deepEqual((await send({action:'online.status'})).body,{configured:true,connected:true,authority:'cloud'});
  assert.deepEqual((await send({action:'online.disconnect'})).body,{connected:false});assert.equal(disconnected,true);
 });
+test('local sync health exposes only queue counts and worker status after verified identity',async()=>{
+ const handle=module.createLocalMutationGateway({device,cloudPublicKey:keys.publicKey,cloudFingerprint:publicFingerprint(keys.publicKey),verifyUser:async token=>token==='local-session'?{id:actor}:null,rpc:async(name,args)=>{assert.equal(name,'farmi_sync_local_queue_health_candidate');assert.equal(args.p_actor,actor);return {pendingWrites:2,pendingAcks:1,handoffPending:false}}});
+ const request={method:'POST',authorization:'Bearer local-session',body:{action:'sync.health'}};
+ assert.equal((await handle({...request,authorization:'Bearer fake'})).status,403);
+ const result=await handle(request,null,{state:'retrying',lastChecked:'2026-12-31T20:00:00.000Z'});
+ assert.deepEqual(result,{status:200,body:{pendingWrites:2,pendingAcks:1,handoffPending:false,workerState:'retrying',lastChecked:'2026-12-31T20:00:00.000Z'}});
+});

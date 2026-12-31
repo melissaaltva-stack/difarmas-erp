@@ -152,7 +152,7 @@ export async function createBoundLocalRuntime({identity,cloudOrigin,cloudFingerp
  const online=typeof getCloudAccessToken==='function'?{local,cloud,worker,getCloudAccessToken,vault,cloudFingerprint}:undefined;
  // The online bridge, handoff, and normal pulls share a single trusted
  // process queue. SQL still fences cross-process races independently.
- let tail=Promise.resolve();
+ let tail=Promise.resolve(),health={state:'checking',lastChecked:null};
  async function exclusive(fn){
   const before=tail;let release;tail=new Promise(resolve=>{release=resolve});
   await before;try{return await fn()}finally{release()}
@@ -164,11 +164,23 @@ export async function createBoundLocalRuntime({identity,cloudOrigin,cloudFingerp
    running=true;
    try{
     await checkBinding();
-    return await runSyncWorkerLoop({...options,worker:{runOnce:()=>exclusive(async()=>{await checkBinding();return worker.runOnce()})}});
+    return await runSyncWorkerLoop({...options,worker:{runOnce:()=>exclusive(async()=>{await checkBinding();return worker.runOnce()})},report:async summary=>{health={state:summary.state,lastChecked:new Date().toISOString()};await options.report?.(summary)}});
    }finally{running=false;}
   },
   async mutate(request){
-   try{return await exclusive(async()=>{await checkBinding();return mutation(request,online)})}
+   try{
+    // Once the machine genuinely holds exclusive authority, the durable DB
+    // transaction is the mutex. Do not make a checkout wait behind an
+    // Internet pull/retry. Pass null to prevent a race from falling through
+    // to a cloud-authoritative write outside the process queue.
+    if(request?.body?.action==='operation.enqueue'){
+     await checkBinding();const status=await local.status();
+     if(status?.device===identity.device&&status.authorityHolder===identity.device&&status.sealed===null)return await mutation(request,null);
+    }
+    if(request?.body?.action==='operation.status'){await checkBinding();return await mutation(request,null);}
+    if(['online.status','sync.health'].includes(request?.body?.action)){await checkBinding();return await mutation(request,online,health);}
+    return await exclusive(async()=>{await checkBinding();return mutation(request,online)});
+   }
    catch{return {status:503,body:{error:'No se confirmó la protección del equipo local.'}}}
   }
  };

@@ -21,7 +21,7 @@ test('vault only retains protected refresh material for the same verified actor 
  try{
   assert.equal(typeof module.createCloudSessionVault,'function');
   const vault=await module.createCloudSessionVault(options);
-  assert.equal(await vault.getAccessToken(actor),null);
+  assert.equal(await vault.getAccessToken(actor),null);assert.equal(await vault.hasSession(actor),false);
   await assert.rejects(vault.authenticate(other,'synthetic@invalid.test','one-time-password'),/account|actor/i);
   assert.equal(await vault.authenticate(actor,'synthetic@invalid.test','one-time-password'),true);
   const p=join(dir,'cloud-session-'+actor+'.json'),raw=await readFile(p,'utf8');
@@ -29,7 +29,7 @@ test('vault only retains protected refresh material for the same verified actor 
   assert.equal(await vault.getAccessToken(actor),'short-token');assert.equal(refreshCount,0);
   assert.equal(await vault.getAccessToken(other),null);
   const restarted=await module.createCloudSessionVault(options);
-  assert.equal(await restarted.getAccessToken(actor),'rotated-1');
+  assert.equal(await restarted.hasSession(actor),true);assert.equal(refreshCount,0);assert.equal(await restarted.getAccessToken(actor),'rotated-1');
   assert.equal(await restarted.getAccessToken(actor),'rotated-1');
   assert.equal(refreshCount,1);
   time+=3600000;

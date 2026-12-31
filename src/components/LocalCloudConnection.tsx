@@ -2,18 +2,18 @@ import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {Cloud,RefreshCw,X} from 'lucide-react';
 import {FarmiButton} from './FarmiButton';
 import {FarmiInput} from './FarmiFields';
-import {localCloudConnection,type ConnectionStatus} from '../services/localCloudConnection';
+import {localCloudConnection,type ConnectionStatus,type ConnectionHealth} from '../services/localCloudConnection';
 
 export function LocalCloudConnection({userEmail,admin}:{userEmail:string;admin:boolean}){
  const [open,setOpen]=useState(false);
  return <><FarmiButton variant="secondary" type="button" className="secondary" title="Sincronización Farmi Testing y Local" onClick={()=>setOpen(true)} aria-label="Sincronización"><Cloud size={18} aria-hidden="true"/><span>Sincronización</span></FarmiButton>{open&&<ConnectionDialog userEmail={userEmail} admin={admin} onClose={()=>setOpen(false)}/>}</>;
 }
 function ConnectionDialog({userEmail,admin,onClose}:{userEmail:string;admin:boolean;onClose:()=>void}){
- const ref=useRef<HTMLDialogElement>(null),titleId=useId(),[status,setStatus]=useState<ConnectionStatus|null>(null),[email,setEmail]=useState(userEmail.includes('@')?userEmail:''),[password,setPassword]=useState(''),[busy,setBusy]=useState(true),[error,setError]=useState(''),[confirmation,setConfirmation]=useState<'acquire'|'authorize'|'return'|null>(null),[notice,setNotice]=useState('');
+ const ref=useRef<HTMLDialogElement>(null),titleId=useId(),[status,setStatus]=useState<ConnectionStatus|null>(null),[health,setHealth]=useState<ConnectionHealth|null>(null),[email,setEmail]=useState(userEmail.includes('@')?userEmail:''),[password,setPassword]=useState(''),[busy,setBusy]=useState(true),[error,setError]=useState(''),[confirmation,setConfirmation]=useState<'acquire'|'authorize'|'return'|null>(null),[notice,setNotice]=useState('');
  const close=()=>{if(busy)return;setPassword('');ref.current?.close();onClose()};
  async function refresh(){
   setBusy(true);setError('');
-  try{setStatus(await localCloudConnection.status())}
+  try{setStatus(await localCloudConnection.status());try{setHealth(await localCloudConnection.health())}catch{setHealth(null)}}
   catch{setStatus(null);setError('No se confirmó el estado de sincronización.')}
   finally{setBusy(false)}
  }
@@ -21,7 +21,7 @@ function ConnectionDialog({userEmail,admin,onClose}:{userEmail:string;admin:bool
  async function connect(event:FormEvent){
   event.preventDefault();if(busy||!email.trim()||!password)return;
   setBusy(true);setError('');const submitted=password;setPassword('');
-  try{await localCloudConnection.authenticate(email.trim(),submitted);setStatus(await localCloudConnection.status())}
+  try{await localCloudConnection.authenticate(email.trim(),submitted);setStatus(await localCloudConnection.status());try{setHealth(await localCloudConnection.health())}catch{setHealth(null)}}
   catch(e){setError(e instanceof Error?e.message:'No se confirmó la conexión.')}
   finally{setBusy(false)}
  }
@@ -50,6 +50,7 @@ function ConnectionDialog({userEmail,admin,onClose}:{userEmail:string;admin:bool
   <div role="status" className="card" aria-busy={busy}>
    {status?<><p><strong>Autoridad de registro:</strong> {status.authority==='cloud'?'Farmi Testing':status.authority==='local'?'Este equipo':'Devolución en curso'}</p><p><strong>Cuenta Testing:</strong> {status.connected?'Vinculada':status.configured?'Sin conectar':'Pendiente de configuración'}</p></>:<p>{busy?'Verificando…':'Estado no disponible'}</p>}
   </div>
+  {health&&<div className="card" role="status"><p><strong>Operaciones por confirmar:</strong> {health.pendingWrites} · <strong>Recibos pendientes:</strong> {health.pendingAcks}</p><p>{health.handoffPending?'Transferencia en revisión':health.workerState==='blocked'?'Conciliación o permiso pendiente':health.workerState==='retrying'?'Reintentando conexión':health.workerState==='connected'?'Último ciclo completado':'Verificando sincronización'}{health.lastChecked?' · '+new Date(health.lastChecked).toLocaleTimeString('es-HN',{hour:'2-digit',minute:'2-digit'}):''}</p></div>}
   {status?.configured&&!status.connected&&<form onSubmit={connect}>
    <p>Inicia sesión con la misma cuenta en Farmi Testing. La contraseña de esta cuenta puede ser distinta a la local.</p>
    <fieldset className="purchase-new-supplier-form" disabled={busy}>

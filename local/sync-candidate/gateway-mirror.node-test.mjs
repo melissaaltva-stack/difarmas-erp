@@ -113,6 +113,7 @@ test('one gateway mirrors cloud sales-side commands, catches up, then receives o
   assert.equal(await q(cloud,'SELECT count(*)::int result FROM sync_transport_candidate.outbox WHERE acknowledged_at IS NOT NULL'),1);
   assert.equal((await localAdapter.status()).applied,1);
   const delayedAck=(await localAdapter.pendingMirrorAcks(10))[0];assert.ok(delayedAck);
+  assert.deepEqual(await service(local,'SELECT public.farmi_sync_local_queue_health_candidate($1) result',[ADMIN]),{pendingWrites:0,pendingAcks:1,handoffPending:false});
   // Transfer is already legal on the cloud: the previous ACK committed.
   // We still drain the device's durable confirmation before new work.
   const second=await worker.runOnce();assert.equal(second.confirmed,1);assert.equal(second.applied,0);
@@ -144,6 +145,7 @@ test('one gateway mirrors cloud sales-side commands, catches up, then receives o
   const appliedByLocalGateway=await localMutation({method:'POST',authorization:'Bearer synthetic-local-session',body:mutationBody});
   assert.equal(appliedByLocalGateway.status,200);
   const offline=(await localAdapter.pendingOffline(10))[0];assert.equal(offline.operationId,operationId);
+  assert.deepEqual(await service(local,'SELECT public.farmi_sync_local_queue_health_candidate($1) result',[ADMIN]),{pendingWrites:1,pendingAcks:0,handoffPending:false});
   assert.deepEqual((await localMutation({method:'POST',authorization:'Bearer synthetic-local-session',body:mutationBody})).body,appliedByLocalGateway.body);
   assert.notEqual((await localMutation({method:'POST',authorization:'Bearer synthetic-local-session',body:{...mutationBody,operationId:randomUUID(),payload:customer(98)}})).status,200);
   assert.equal((await localAdapter.pendingOffline(10)).length,1);

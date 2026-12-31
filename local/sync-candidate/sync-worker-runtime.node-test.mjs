@@ -37,3 +37,18 @@ test('expired or missing replay grant renews only with same-actor cloud auth and
  token='cloud-account-token';assert.equal(await get(packet),renewed);assert.equal(issued,1);assert.equal(saved,true);
  existing=renewed;assert.equal(await get(packet),renewed);assert.equal(issued,1);
 });
+test('exclusive offline POS writes do not wait behind a stalled network retry',async()=>{
+ let networkStarted,releaseNetwork;
+ const started=new Promise(r=>networkStarted=r),network=new Promise(r=>releaseNetwork=r);
+ const packet={device,actor:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',epoch:1,sequence:1,operationId:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',kind:'customer.create',postDigest:'a'.repeat(64)};
+ const binding={device,deviceFingerprint:identity.fingerprint,cloudFingerprint,cloudOrigin};
+ const local={binding:async()=>binding,status:async()=>({device,epoch:1,applied:0,authorityHolder:device,sealed:null}),pendingMirrorAcks:async()=>[],pendingOffline:async()=>[packet],getGrant:async()=>({}),confirmOffline:async()=>{}};
+ const cloud={receiveOffline:async()=>{networkStarted();return network}};
+ const runtime=await module.createBoundLocalRuntime({identity,cloudOrigin,cloudFingerprint,local,cloud,mutation:async(_request,online)=>{assert.equal(online,null);return {status:200}},audit:async()=>true});
+ const controller=new AbortController(),running=runtime.run({signal:controller.signal,sleep:async()=>controller.abort()});
+ try{
+  await started;
+  const result=await Promise.race([runtime.mutate({body:{action:'operation.enqueue'}}),new Promise(r=>setTimeout(()=>r({status:504}),150))]);
+  assert.equal(result.status,200,'Local write waited for external network retry');
+ }finally{controller.abort();releaseNetwork({device,epoch:1,sequence:1,operationId:packet.operationId,postDigest:packet.postDigest});await running}
+});

@@ -53,6 +53,8 @@ export async function createCloudSessionVault({directory,device,authOrigin,signI
    ensure(typeof email==='string'&&email.length>=3&&email.length<=320&&typeof password==='string'&&password.length>=1&&password.length<=2048,'Invalid cloud authentication input');
    const session=await signIn({email,password});await persist(actor,session);return true;
   }),
+  // UI status must not refresh over the network or block an offline sale.
+  hasSession:async actor=>{try{return await read(actor)!==null}catch{return false}},
   getAccessToken:actor=>serial(actor,async()=>{
    const cached=cache.get(actor);if(cached&&cached.expiresAt>clock()+60000)return cached.accessToken;
    cache.delete(actor);const refreshToken=await read(actor);if(refreshToken===null)return null;

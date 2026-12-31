@@ -315,3 +315,20 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.farmi_sync_local_require_admin_candidate(uuid),public.farmi_sync_local_allowed_kinds_candidate(uuid),public.farmi_sync_local_seal_actor_candidate(uuid) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.farmi_sync_local_require_admin_candidate(uuid),public.farmi_sync_local_allowed_kinds_candidate(uuid),public.farmi_sync_local_seal_actor_candidate(uuid) TO service_role;
+
+-- Local health endpoint returns only aggregate outstanding counts, never
+-- operation details or identifiers from another user's queue.
+CREATE FUNCTION public.farmi_sync_local_queue_health_candidate(p_actor uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE previous text[];cfg sync_gate_candidate.control%rowtype;outgoing bigint;online_pending bigint;acks bigint;handoff boolean;
+BEGIN
+ previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM sync_candidate.require_actor(NULL);PERFORM sync_identity_candidate.leave_service_actor(previous);
+ cfg:=sync_worker_candidate.require_local_config();
+ SELECT count(*) INTO outgoing FROM sync_transport_candidate.outbox WHERE device=cfg.mirror_device AND acknowledged_at IS NULL AND packet->>'direction' IS NULL;
+ SELECT count(*) INTO online_pending FROM sync_transport_candidate.online_local_intents WHERE NOT cancelled AND outcome IS NULL;
+ SELECT count(*) INTO acks FROM sync_transport_candidate.inbox i WHERE i.device=cfg.mirror_device AND i.packet->>'direction'='cloud-to-local' AND NOT EXISTS(SELECT 1 FROM sync_worker_candidate.mirror_ack_confirmations c WHERE c.operation_id=i.operation_id);
+ SELECT EXISTS(SELECT 1 FROM sync_handoff_candidate.local_pending_requests WHERE device=cfg.mirror_device AND accepted_at IS NULL AND cancelled_at IS NULL) INTO handoff;
+ RETURN jsonb_build_object('pendingWrites',outgoing+online_pending,'pendingAcks',acks,'handoffPending',handoff);
+END $$;
+REVOKE ALL ON FUNCTION public.farmi_sync_local_queue_health_candidate(uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.farmi_sync_local_queue_health_candidate(uuid) TO service_role;

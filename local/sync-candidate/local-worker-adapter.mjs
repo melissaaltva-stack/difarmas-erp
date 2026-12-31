@@ -143,8 +143,19 @@ async function offlineControl(runtime,actor,action,device){
 export function createLocalMutationGateway({device,cloudPublicKey,cloudFingerprint,clock=Date.now,verifyUser,rpc,online}){
  const pinned=cloudPublicKey?.type==='public'?cloudPublicKey:createPublicKey(cloudPublicKey);
  if(!uuid(device)||pinned.asymmetricKeyType!=='ed25519'||publicFingerprint(pinned)!==cloudFingerprint||typeof verifyUser!=='function'||typeof rpc!=='function')throw Error('Invalid local mutation configuration');
- return async function handle({method,authorization,body},runtimeOnline=online){
+ return async function handle({method,authorization,body},runtimeOnline=online,runtimeHealth){
   if(method!=='POST')return reject(405);
+  if(body?.action==='sync.health'){
+   if(!fields(body,['action']))return reject(400);
+   if(typeof authorization!=='string'||!/^Bearer [A-Za-z0-9._~-]{1,8192}$/.test(authorization))return reject(403);
+   try{
+    const principal=await verifyUser(authorization.slice(7));if(!uuid(principal?.id))return reject(403);
+    const counts=await rpc('farmi_sync_local_queue_health_candidate',{p_actor:principal.id});
+    if(!fields(counts,['pendingWrites','pendingAcks','handoffPending'])||![counts.pendingWrites,counts.pendingAcks].every(x=>Number.isSafeInteger(x)&&x>=0)||typeof counts.handoffPending!=='boolean')return reject(503);
+    const workerState=['connected','retrying','blocked','busy'].includes(runtimeHealth?.state)?runtimeHealth.state:'checking',lastChecked=typeof runtimeHealth?.lastChecked==='string'&&Number.isFinite(Date.parse(runtimeHealth.lastChecked))?runtimeHealth.lastChecked:null;
+    return {status:200,body:{...counts,workerState,lastChecked}};
+   }catch(e){return reject(e?.status===403?403:503)}
+  }
   if(['offline.acquire','offline.authorize','offline.return'].includes(body?.action)){
    if(!fields(body,['action','confirmation'])||body.confirmation!==true)return reject(400);
    if(typeof authorization!=='string'||!/^Bearer [A-Za-z0-9._~-]{1,8192}$/.test(authorization))return reject(403);
@@ -164,7 +175,7 @@ export function createLocalMutationGateway({device,cloudPublicKey,cloudFingerpri
     if(body.action==='online.status'){
      const status=await rpc('farmi_sync_local_status_candidate',{});
      if(status?.device!==device||status.authorityHolder!==null&&status.authorityHolder!==device)return reject(503);
-     let connected=false;if(configured){try{connected=!!await runtimeOnline.getCloudAccessToken(principal.id)}catch{}}
+     let connected=false;if(configured){try{connected=typeof runtimeOnline.vault.hasSession==='function'?await runtimeOnline.vault.hasSession(principal.id):!!await runtimeOnline.getCloudAccessToken(principal.id)}catch{}}
      return {status:200,body:{configured,connected,authority:status.authorityHolder===null?'cloud':status.sealed===null?'local':'returning'}};
     }
     if(!configured)return reject(409);
