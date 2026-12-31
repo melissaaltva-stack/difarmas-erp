@@ -83,6 +83,14 @@ try{
   for(const sql of common)db(project,sql);
   db(project,"SELECT set_config('request.jwt.claims','{\"sub\":\""+ADMIN+"\",\"role\":\"authenticated\"}',false); SELECT set_config('request.jwt.claim.sub','"+ADMIN+"',false); SELECT sync_transport_candidate.prepare_existing_workspaces();");
   if(project===localProject)db(project,"UPDATE sync_gate_candidate.control SET node_kind='local' WHERE singleton;");
+  else {
+   // Both profiles were initialized from the synthetic snapshot, but
+   // restore intentionally keeps LOCAL public settings disabled and local
+   // method timestamps independent. Reconstitute the synthetic SOURCE policy
+   // on the cloud fixture only, from its verified retained snapshot section.
+   db(project,`WITH s AS (SELECT jsonb_populate_recordset(NULL::private.farmi_store_settings,(source_policy->'private.farmi_store_settings'->>'rowsText')::jsonb) r FROM farmi_restore_target_v1.source_policy WHERE singleton) UPDATE private.farmi_store_settings t SET enabled=(s.r).enabled,requests_enabled=(s.r).requests_enabled,wholesale_enabled=(s.r).wholesale_enabled,promotions_enabled=(s.r).promotions_enabled,customer_portal_enabled=(s.r).customer_portal_enabled FROM s WHERE t.singleton;
+   WITH s AS (SELECT jsonb_populate_recordset(NULL::private.farmi_web_payment_methods,(source_policy->'private.farmi_web_payment_methods'->>'rowsText')::jsonb) r FROM farmi_restore_target_v1.source_policy WHERE singleton) UPDATE private.farmi_web_payment_methods t SET enabled=(s.r).enabled,updated_at=(s.r).updated_at,updated_by=(s.r).updated_by FROM s WHERE t.code=(s.r).code;`);
+  }
   db(project,"SELECT sync_external_candidate.initialize_policy_shadow(); NOTIFY pgrst, 'reload schema';");
  }
  await Promise.all([waitApi(c),waitApi(l)]);
