@@ -35,13 +35,13 @@ function bodyCheck(b,o){
  if(!int(b.epoch))throw Error('Invalid frame body epoch');
  if(o.kind==='operation'){
   const expected=['operationId','device','epoch','sequence','actor','kind','payload','preDigest','postDigest',...(!forward?['direction']:[])];
-  if(!fields(b,expected)||(!forward&&b.direction!=='cloud-to-local')||!uuid(b.operationId)||!uuid(b.actor)||!int(b.sequence,1)||!['pos.sale','customer.create','purchase.receive','cash.open','cash.close','cash.movement','inventory.loss','settlement.record','sale.return'].includes(b.kind)||!b.payload||typeof b.payload!=='object'||Array.isArray(b.payload)||!hex(b.preDigest)||!hex(b.postDigest))throw Error('Invalid frame body operation');
+  if(!fields(b,expected)||(!forward&&b.direction!=='cloud-to-local')||!uuid(b.operationId)||!uuid(b.actor)||!int(b.sequence,1)||!['pos.sale','customer.create','purchase.receive','cash.open','cash.close','cash.movement','inventory.loss','settlement.record','sale.return','workspace.records','catalog.save','pos.product.edit','document.commit','inventory.transfer'].includes(b.kind)||!b.payload||typeof b.payload!=='object'||Array.isArray(b.payload)||!hex(b.preDigest)||!hex(b.postDigest))throw Error('Invalid frame body operation');
  }else if(o.kind==='receipt'){
   if(!fields(b,['operationId','device','epoch','sequence','packetHash','postDigest'])||!uuid(b.operationId)||!int(b.sequence,1)||!hex(b.packetHash)||!hex(b.postDigest))throw Error('Invalid frame body receipt');
  }else if(o.kind==='grant'){
-  if(!forward||!fields(b,['device','epoch','baselineDigest','lastSequence'])||!hex(b.baselineDigest)||!int(b.lastSequence))throw Error('Invalid frame body grant');
+  if(!forward||!fields(b,['device','epoch','requestId','admin','baselineDigest','lastSequence'])||!uuid(b.requestId)||!uuid(b.admin)||!hex(b.baselineDigest)||!int(b.lastSequence))throw Error('Invalid frame body grant');
  }else if(o.kind==='seal'){
-  if(!forward||!fields(b,['device','epoch','lastSequence','packetDigest','stateDigests'])||!int(b.lastSequence)||!hex(b.packetDigest)||!b.stateDigests||Object.entries(b.stateDigests).some(([k,v])=>!uuid(k)||!hex(v)))throw Error('Invalid frame body seal');
+  if(!forward||!fields(b,['device','epoch','lastSequence','packetDigest','stateDigests','globalDigest'])||!int(b.lastSequence)||!hex(b.packetDigest)||!hex(b.globalDigest)||!b.stateDigests||Object.entries(b.stateDigests).some(([k,v])=>!uuid(k)||!hex(v)))throw Error('Invalid frame body seal');
  }else if(!forward||!fields(b,['device','epoch','releasedEpoch','sealHash'])||!int(b.releasedEpoch)||b.releasedEpoch!==b.epoch+1||!hex(b.sealHash))throw Error('Invalid frame body release');
 }
 export function signFrame(body,opts,privateKey){

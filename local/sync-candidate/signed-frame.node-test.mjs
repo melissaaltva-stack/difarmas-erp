@@ -25,7 +25,7 @@ test('cloud receipt and grant are separately signed, signatures cannot be replay
  const trust={...receiptOpts,publicKey:cloud.publicKey,fingerprint:publicFingerprint(cloud.publicKey)};
  assert.deepEqual(verifyFrame(f,trust),receipt);
  assert.throws(()=>verifyFrame(f,{...trust,kind:'grant'}),/context mismatch/i);
- const grant={device,epoch:1,baselineDigest:'4'.repeat(64),lastSequence:0};
+ const grant={device,epoch:1,requestId:op,admin:actor,baselineDigest:'4'.repeat(64),lastSequence:0};
  const g=signFrame(grant,{...receiptOpts,kind:'grant'},cloud.privateKey);
  assert.deepEqual(verifyFrame(g,{...trust,kind:'grant'}),grant);
  assert.throws(()=>verifyFrame({...g,body:{...grant,device:actor}},{...trust,kind:'grant'}),/signature/i);

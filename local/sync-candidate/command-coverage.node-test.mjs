@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
+import {replaySchema} from './replay-schema.mjs';
+import {seedIdentities,seedOperations,q,ADMIN} from './restore-fixture.mjs';
+import {restoreToSyntheticTarget} from './bootstrap-restore-fixture.mjs';
+const device='00000000-0000-4000-8000-000000000001',read=n=>readFile(new URL(n,import.meta.url),'utf8');
+const state=db=>q(db,'select public.farmi_shared_inventory_read() result');
+test('actual ERP validates supplier, quotation, product maintenance and order reservation during replay',async()=>{
+ const cloud=await replaySchema(),local=await replaySchema();
+ try{
+  await seedIdentities(cloud);await seedOperations(cloud);await cloud.exec(await read('./bootstrap-export.sql'));
+  const envelope=await q(cloud,'select sync_bootstrap_candidate.export_snapshot() result');
+  await seedIdentities(local);await local.exec(await read('./bootstrap-export.sql'));await restoreToSyntheticTarget(local,envelope,envelope.checksum);
+  for(const db of [cloud,local]){for(const f of ['protocol.sql','write-gate.sql','transport.sql'])await db.exec(await read('./'+f));await q(db,'select sync_candidate.grant_offline($1,0) result',[device]);}
+  await cloud.exec("update sync_gate_candidate.control set enabled=true where singleton");await local.exec("update sync_gate_candidate.control set enabled=true,node_kind='local' where singleton");
+  const journal=(kind,payload)=>q(local,'select sync_transport_candidate.enqueue($1,1,$2,$3,$4::jsonb) result',[device,randomUUID(),kind,JSON.stringify(payload)]);
+  const sync=async(kind,payload)=>{const packet=await journal(kind,payload);const receipt=await q(cloud,'select sync_transport_candidate.receive($1::jsonb) result',[JSON.stringify(packet)]);await q(local,'select sync_transport_candidate.acknowledge($1::jsonb) result',[JSON.stringify(receipt)]);return packet};
+  const p=(await state(local)).state.products[0],now=new Date().toISOString();
+  const supplier={id:880012,name:'Synthetic supplier',contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true};
+  const quote={id:880013,number:'COT-000001',client:'Consumidor final',date:now,valid:'7 días',discount:0,notes:'',lines:[{id:1,name:p.name,code:p.code,qty:1,price:20,discountPercent:0}]};
+  await sync('workspace.records',{patch:{suppliers:[supplier],quotes:[quote]}});
+  assert.equal((await state(cloud)).state.suppliers[0].name,supplier.name);
+  await assert.rejects(journal('workspace.records',{patch:{sales:[]}}),/unsupported workspace/i);
+  await sync('catalog.save',{product:{...p,name:'Synthetic corrected product'},isNew:false,movement:null});
+  assert.equal((await state(cloud)).state.products[0].name,'Synthetic corrected product');
+  const edited=(await state(local)).state.products[0];
+  const order={id:880014,number:'PED-000001',date:now,updatedAt:now,status:'Pendiente',total:23,items:[{...edited,qty:1,price:20,baseUnitsPerSale:1}]};
+  const movement={id:880015,productId:edited.id,productName:edited.name,type:'Ajuste',quantity:1,stockBefore:3,stockAfter:2,unitCost:10,referenceId:order.id,date:now,note:'Reserva de pedido'};
+  const movements=(await state(local)).state.inventoryMovements;
+  await sync('document.commit',{patch:{orders:[order],inventoryMovements:[...movements,movement]},changedProducts:[{...edited,stock:2}]});
+  const c=await state(cloud),l=await state(local);assert.equal(c.state.orders[0].number,order.number);assert.equal(c.state.products[0].stock,2);assert.deepEqual(c.state,l.state);
+  await assert.rejects(journal('document.commit',{patch:{orders:[order]},changedProducts:[{...edited,stock:2,name:'Not authorized'}]}),/catalog metadata/i);
+  const number=await q(local,"select public.farmi_next_invoice_number('standard') result");
+  const date=new Date(now.slice(0,10)+'T12:00:00Z').toISOString();
+  const invoice={id:880016,type:'factura_estandar',invoiceNumber:number.number,date,invoiceDate:now.slice(0,10),customer:'Consumidor final',priceList:'Precio de venta 1',payment:'Efectivo',total:23,cost:10,profit:10,taxTotal:3,discountTotal:0,lotAllocations:[],items:[{productId:edited.id,qty:1,unit:'Unidad',baseUnitsPerSale:1,baseUnitPrice:20,unitPrice:20,unitCost:10,revenue:20,cost:10,profit:10,discountPercent:0,discountAmount:0,taxPercent:15,taxAmount:3,lineTotal:23}]};
+  const settings={...l.state.settings,documentNumbering:{...l.state.settings.documentNumbering,factura:{...l.state.settings.documentNumbering.factura,nextNumber:number.sequence+1}}};
+  await sync('document.commit',{patch:{sales:[...l.state.sales,invoice],orders:[{...order,status:'Facturado',invoiceId:invoice.id,updatedAt:now}],settings},changedProducts:[]});
+  const billed=await state(cloud);assert.equal(billed.state.orders[0].status,'Facturado');assert.equal(billed.state.sales.length,2);assert.equal(billed.state.products[0].stock,2);assert.deepEqual(billed.state,(await state(local)).state);
+  const baseProduct=billed.state.products[0],transfer={id:'synthetic-transfer',number:'TR-000001',origin:'A',destination:'B',productId:baseProduct.id,productName:baseProduct.name,quantity:1,lotAllocations:[],note:'',status:'En tránsito',createdAt:now};
+  const dispatch={id:880017,productId:baseProduct.id,productName:baseProduct.name,type:'Ajuste',quantity:1,stockBefore:2,stockAfter:1,unitCost:10,date:now,note:'Traslado TR-000001 salida'};
+  await sync('inventory.transfer',{patch:{inventoryTransfers:[transfer],inventoryMovements:[...billed.state.inventoryMovements,dispatch]},changedProducts:[{...baseProduct,stock:1}]});
+  const transit=await state(local);assert.equal(transit.state.products[0].stock,1);
+  const arrival={...dispatch,id:880018,stockBefore:1,stockAfter:2,note:'Traslado TR-000001 recibido'};
+  await sync('inventory.transfer',{patch:{inventoryTransfers:[{...transfer,status:'Recibido',receivedAt:now}],inventoryMovements:[...transit.state.inventoryMovements,arrival]},changedProducts:[{...transit.state.products[0],stock:2}]});
+  const final=await state(cloud);assert.equal(final.state.inventoryTransfers[0].status,'Recibido');assert.equal(final.state.products[0].stock,2);assert.deepEqual(final.state,(await state(local)).state);
+  await sync('pos.product.edit',{productId:baseProduct.id,changes:{laboratory:'Synthetic laboratory',retail:21}});
+  const posEdited=await state(cloud);assert.equal(posEdited.state.products[0].laboratory,'Synthetic laboratory');assert.equal(posEdited.state.products[0].retail,21);assert.equal(posEdited.state.products[0].stock,2);
+  await assert.rejects(journal('pos.product.edit',{productId:baseProduct.id,changes:{stock:100}}),/campos de producto/i);
+  assert.deepEqual(posEdited.state,(await state(local)).state);
+
+
+
+ }finally{await cloud.close();await local.close()}
+});

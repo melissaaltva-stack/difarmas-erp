@@ -40,7 +40,9 @@ function localAdapter(replica){
    farmi_sync_local_receive_cloud_candidate:['$1::jsonb',[JSON.stringify(args.p_packet)]],
    farmi_sync_local_confirm_mirror_ack_candidate:['$1::jsonb',[JSON.stringify(args.p_receipt)]],
    farmi_sync_local_pending_offline_candidate:['$1',[args.p_limit]],
-   farmi_sync_local_confirm_offline_receipt_candidate:['$1::jsonb',[JSON.stringify(args.p_receipt)]]
+   farmi_sync_local_confirm_offline_receipt_candidate:['$1::jsonb',[JSON.stringify(args.p_receipt)]],
+   farmi_sync_local_grant_candidate:['$1,$2,$3',[args.p_actor,args.p_epoch,args.p_kind]],
+   farmi_sync_local_save_grant_candidate:['$1::jsonb,$2',[JSON.stringify(args.p_envelope),args.p_cloud_fingerprint]]
   };assert.ok(map[name]);return localService(replica,'SELECT public.'+name+'('+map[name][0]+') result',map[name][1]);
  });
 }
@@ -62,9 +64,8 @@ try{
  }
  db(['BEGIN;',await read('./bootstrap-restore-marker.sql'),await read('./bootstrap-export.sql'),await read('./bootstrap-restore.sql'),'COMMIT;'].join('\n'));
  assert.equal(JSON.parse(db(restoreSnapshotPsqlInput(envelope.payloadText,envelope.checksum,ADMIN))).restored,true);
- const common=['protocol.sql','write-gate.sql','transport.sql','mirror.sql','device-registry.sql','gateway-service.sql','gateway-mirror.sql'];
+ const common=['protocol.sql','write-gate.sql','transport.sql','mirror.sql','device-registry.sql','gateway-service.sql','gateway-mirror.sql','worker-local.sql','gateway-handoff.sql','worker-grants.sql'];
  for(const file of common){const sql=await read('./'+file);db(sql);await replica.exec(sql);}
- await replica.exec(await read('./worker-local.sql'));
  db("NOTIFY pgrst, 'reload schema';");
  let ready=false;
  for(let i=0;i<30;i++){const r=await adminClient.rpc('farmi_sync_service_device_candidate',{p_device:device});if(!r.error){ready=true;break;}await delay(500);}
@@ -94,25 +95,34 @@ try{
  assert.equal((await machineClient.pairDevice(ADMIN,logins.get(ADMIN).token)).device,device);
  db("UPDATE sync_gate_candidate.control SET enabled=true,online_journal=true,mirror_device='"+device+"'::uuid WHERE singleton;");
  await replica.query("UPDATE sync_gate_candidate.control SET enabled=true,node_kind='local',online_journal=true,mirror_device=$1 WHERE singleton",[device]);
+ assert.equal(await localService(replica,'SELECT public.farmi_sync_local_bind_device_candidate($1,$2,$3,$4) result',[ADMIN,device,machine.publicKey.export({format:'der',type:'spki'}).toString('hex'),publicFingerprint(cloudKey.publicKey)]),publicFingerprint(machine.publicKey));
  const response=await fetch(origin+'/api/farmi-sync-candidate',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+logins.get(ADMIN).token},body:JSON.stringify({action:'mirror.enqueue',operationId:randomUUID(),kind:'customer.create',payload:customer(1)})});
  assert.equal(response.status,200,'Actual authenticated cloud command failed');
- const local=localAdapter(replica);let grant=null;
- const worker=createSyncWorker({local,cloud:machineClient,device,getGrant:async()=>grant});
+ const local=localAdapter(replica);
+ const worker=createSyncWorker({local,cloud:machineClient,device,getGrant:p=>local.getGrant(p)});
  await assert.rejects(worker.runOnce(),/unavailable/i);assert.equal((await local.pendingMirrorAcks(10)).length,1);
  assert.equal((await worker.runOnce()).confirmed,1);assert.equal((await local.pendingMirrorAcks(10)).length,0);
- // Candidate handoff still internal; actual device grant endpoints are a
- // separate gate. Both datasets have caught up before this synthetic change.
- db("SELECT sync_candidate.grant_offline('"+device+"',0);");
- await q(replica,'SELECT sync_candidate.grant_offline($1,0) result',[device]);
- grant=await machineClient.createGrant(ADMIN,1,['customer.create'],logins.get(ADMIN).token);
- await claims(replica,ADMIN);const offline=await q(replica,'SELECT sync_transport_candidate.enqueue($1,1,$2,$3,$4::jsonb) result',[device,randomUUID(),'customer.create',JSON.stringify(customer(2))]);
+ // Real signed handoff over HTTPS. Request persisted before cloud acquisition.
+ const baseline=await localService(replica,'SELECT public.farmi_sync_local_baseline_candidate() result');
+ const pending=machineClient.prepareHandoff(ADMIN,baseline);
+ await localService(replica,'SELECT public.farmi_sync_local_store_handoff_request_candidate($1::jsonb) result',[JSON.stringify(pending)]);
+ const authority=await machineClient.acquireHandoff(pending,logins.get(ADMIN).token);
+ assert.deepEqual(await machineClient.recoverHandoff(pending.body.requestId),authority);
+ assert.equal(await localService(replica,'SELECT public.farmi_sync_local_accept_grant_candidate($1::jsonb) result',[JSON.stringify(authority)]),1);
+ const grant=await machineClient.createGrant(ADMIN,1,['customer.create'],logins.get(ADMIN).token);
+ assert.equal(await local.saveGrant(grant,publicFingerprint(cloudKey.publicKey)),grant.body.grantId);
+ const offline=await localService(replica,'SELECT public.farmi_sync_local_enqueue_candidate($1,$2,$3,$4::jsonb,$5::jsonb) result',[ADMIN,randomUUID(),'customer.create',JSON.stringify(customer(2)),JSON.stringify(grant.body)]);
  await assert.rejects(worker.runOnce(),/unavailable/i);assert.equal((await local.pendingOffline(10)).length,1);
  assert.equal((await worker.runOnce()).confirmed,1);assert.equal((await local.pendingOffline(10)).length,0);
  assert.equal(db("SELECT count(*) FROM sync_transport_candidate.inbox WHERE operation_id='"+offline.operationId+"';"),'1');
  await claims(replica,ADMIN);const localState=await q(replica,'SELECT public.farmi_shared_inventory_read() result');
  const remote=await logins.get(ADMIN).client.rpc('farmi_shared_inventory_read');assert.equal(remote.error,null);
  assert.equal(remote.data.state.customers.length,2);assert.deepEqual(remote.data.state,localState.state);
- console.log('Actual HTTPS, Supabase Auth and PostgREST: paired device, signed two-way operations, durable retry after lost acknowledgments, exact state; ordinary user denied server RPC. Synthetic fixture only.');
+ const seal=await localService(replica,'SELECT public.farmi_sync_local_seal_candidate() result');
+ const release=await machineClient.releaseHandoff(seal);assert.deepEqual(await machineClient.releaseHandoff(seal),release);
+ await localService(replica,'SELECT public.farmi_sync_local_complete_return_candidate($1::jsonb) result',[JSON.stringify(release)]);
+ assert.equal((await local.status()).epoch,2);assert.equal((await local.status()).authorityHolder,null);
+ console.log('Actual HTTPS, Supabase Auth and PostgREST: paired device, signed two-way operations, durable retry after lost acknowledgments, signed authority transfer and return, exact state; ordinary user denied server RPC. Synthetic fixture only.');
  for(const a of logins.values())await a.client.auth.signOut();
 }finally{
  if(httpsServer)await new Promise(r=>httpsServer.close(r));

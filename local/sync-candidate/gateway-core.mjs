@@ -6,10 +6,11 @@ import {canonical,publicFingerprint,signFrame,verifyFrame} from './signed-frame.
 import {issuePairingChallenge,verifyPairingResponse} from './device-pairing.mjs';
 import {signRegisteredActorGrant,verifyActorGrantSignature} from './actor-grant.mjs';
 import {verifyMirrorPull} from './mirror-request.mjs';
+import {verifyHandoffRequest} from './handoff-request.mjs';
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const fields=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join('\0')===keys.slice().sort().join('\0');
-const knownKinds=['pos.sale','customer.create','purchase.receive','cash.open','cash.close','cash.movement','inventory.loss','sale.return','settlement.record'];
+const knownKinds=['pos.sale','customer.create','purchase.receive','cash.open','cash.close','cash.movement','inventory.loss','sale.return','settlement.record','workspace.records','catalog.save','pos.product.edit','document.commit','inventory.transfer'];
 export class SyncGatewayError extends Error{
  constructor(status){super('Sync gateway rejected request');this.status=status;}
 }
@@ -59,7 +60,7 @@ export function createSyncGateway({issuer,cloudPrivateKey,verifyUser,rpc,clock=D
     requireThat(fingerprint===proof.fingerprint,503);return response(200,{device,fingerprint});
    }
    if(body.action==='grant.create'){
-    requireThat(fields(body,['action','device','epoch','allowedKinds'])&&uuid(body.device)&&Number.isSafeInteger(body.epoch)&&body.epoch>=1&&Array.isArray(body.allowedKinds)&&body.allowedKinds.length>=1&&body.allowedKinds.length<=9&&new Set(body.allowedKinds).size===body.allowedKinds.length&&body.allowedKinds.every(k=>knownKinds.includes(k)));
+    requireThat(fields(body,['action','device','epoch','allowedKinds'])&&uuid(body.device)&&Number.isSafeInteger(body.epoch)&&body.epoch>=1&&Array.isArray(body.allowedKinds)&&body.allowedKinds.length>=1&&body.allowedKinds.length<=knownKinds.length&&new Set(body.allowedKinds).size===body.allowedKinds.length&&body.allowedKinds.every(k=>knownKinds.includes(k)));
     const actor=await user(authorization),grantId=randomUUID();
     const registered=await call('farmi_sync_service_grant_candidate',{p_actor:actor,p_grant:grantId,p_device:body.device,p_epoch:body.epoch,p_kinds:body.allowedKinds});
     requireThat(registered?.grantId===grantId&&registered.actor===actor&&registered.device===body.device&&registered.epoch===body.epoch&&Array.isArray(registered.allowedKinds)&&canonical([...body.allowedKinds].sort())===canonical(registered.allowedKinds),503);
@@ -100,6 +101,30 @@ export function createSyncGateway({issuer,cloudPrivateKey,verifyUser,rpc,clock=D
     const receipt=verifyFrame(body.receipt,{issuer:device,audience:issuer,kind:'receipt',direction:'cloud-to-local',publicKey:registered.key,fingerprint:registered.fingerprint});
     await call('farmi_sync_service_mirror_ack_candidate',{p_receipt:receipt,p_fingerprint:registered.fingerprint});
     return response(200,{acknowledged:true,operationId:receipt.operationId});
+   }
+   if(body.action==='handoff.acquire'||body.action==='handoff.recover'){
+    requireThat(fields(body,['action','request'])&&uuid(body.request?.body?.device));
+    const device=body.request.body.device,registered=await paired(device);
+    const request=verifyHandoffRequest(body.request,{device,audience:issuer,publicKey:registered.key,fingerprint:registered.fingerprint,now:clock()});
+    let grant;
+    if(body.action==='handoff.acquire'){
+     requireThat(request.action==='acquire',403);const admin=await user(authorization);requireThat(request.admin===admin,403);
+     grant=await call('farmi_sync_service_acquire_offline_candidate',{p_admin:admin,p_request:request,p_fingerprint:registered.fingerprint});
+     requireThat(grant?.admin===admin&&grant.epoch===request.epoch+1&&grant.lastSequence===request.lastSequence&&grant.baselineDigest===request.baselineDigest,503);
+    }else{
+     requireThat(request.action==='recover',403);
+     grant=await call('farmi_sync_service_recover_grant_candidate',{p_device:device,p_request:request.requestId,p_fingerprint:registered.fingerprint});
+    }
+    requireThat(grant?.device===device&&grant.requestId===request.requestId,503);
+    return response(200,{grant:signFrame(grant,{issuer,audience:device,kind:'grant',direction:'local-to-cloud'},cloudPrivateKey)});
+   }
+   if(body.action==='handoff.release'){
+    requireThat(fields(body,['action','seal'])&&uuid(body.seal?.body?.device));
+    const device=body.seal.body.device,registered=await paired(device);
+    const seal=verifyFrame(body.seal,{issuer:device,audience:issuer,kind:'seal',direction:'local-to-cloud',publicKey:registered.key,fingerprint:registered.fingerprint});
+    const receipt=await call('farmi_sync_service_release_candidate',{p_seal:seal,p_fingerprint:registered.fingerprint});
+    requireThat(receipt?.device===device&&receipt.epoch===seal.epoch&&receipt.releasedEpoch===seal.epoch+1,503);
+    return response(200,{release:signFrame(receipt,{issuer,audience:device,kind:'release',direction:'local-to-cloud'},cloudPrivateKey)});
    }
    throw new SyncGatewayError(400);
   }catch(e){

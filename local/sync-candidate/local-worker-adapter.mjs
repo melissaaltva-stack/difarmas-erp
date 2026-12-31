@@ -9,7 +9,9 @@ export function createLocalWorkerAdapter(rpc){
   receiveCloud:packet=>rpc('farmi_sync_local_receive_cloud_candidate',{p_packet:packet}),
   confirmMirrorAck:receipt=>rpc('farmi_sync_local_confirm_mirror_ack_candidate',{p_receipt:receipt}),
   pendingOffline:limit=>rpc('farmi_sync_local_pending_offline_candidate',{p_limit:limit}),
-  confirmOffline:receipt=>rpc('farmi_sync_local_confirm_offline_receipt_candidate',{p_receipt:receipt})
+  confirmOffline:receipt=>rpc('farmi_sync_local_confirm_offline_receipt_candidate',{p_receipt:receipt}),
+  getGrant:packet=>rpc('farmi_sync_local_grant_candidate',{p_actor:packet.actor,p_epoch:packet.epoch,p_kind:packet.kind}),
+  saveGrant:(envelope,cloudFingerprint)=>rpc('farmi_sync_local_save_grant_candidate',{p_envelope:envelope,p_cloud_fingerprint:cloudFingerprint})
  };
 }
 export function openLocalWorkerAdapter(apiUrl,serviceKey){

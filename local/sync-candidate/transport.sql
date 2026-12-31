@@ -157,6 +157,36 @@ BEGIN
   UPDATE sync_gate_candidate.replay_context SET command_kind='inventory.loss',event_time=occurred WHERE backend=pg_backend_pid() AND tx=txid_current() AND actor=auth.uid();
   IF NOT FOUND THEN RAISE EXCEPTION 'Authenticated sync loss context required';END IF;
   PERFORM public.farmi_register_inventory_loss(inv.revision,own.updated_at,p_payload->'movement',nullif(p_payload->'lotMovement','null'::jsonb));
+ ELSIF p_kind='workspace.records' THEN
+  patch:=p_payload->'patch';
+  IF (p_payload-'patch')<>'{}' OR jsonb_typeof(patch) IS DISTINCT FROM 'object' OR patch='{}'::jsonb OR (patch-array['customers','quotes','suppliers','expenses','monthlyGoal','fixedExpenses','accountingAccounts','accountingEntries','missingProductRequests','purchaseLogistics','settings'])<>'{}'::jsonb THEN RAISE EXCEPTION 'Unsupported workspace record patch';END IF;
+  IF patch?'settings' AND (nullif(btrim(patch#>>'{settings,billingInfo,cai}'),'') IS NOT NULL OR nullif(btrim(own.state#>>'{settings,billingInfo,cai}'),'') IS NOT NULL) THEN RAISE EXCEPTION 'Fiscal settings are not supported by sync';END IF;
+  PERFORM public.farmi_shared_inventory_commit(inv.revision,own.updated_at,patch);
+ ELSIF p_kind='catalog.save' THEN
+  IF NOT(p_payload?&array['product','isNew','movement']) OR (p_payload-array['product','isNew','movement'])<>'{}'::jsonb OR jsonb_typeof(p_payload->'product') IS DISTINCT FROM 'object' OR jsonb_typeof(p_payload->'isNew') IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'Invalid catalog command';END IF;
+  PERFORM public.farmi_save_shared_product_delta(inv.revision,own.updated_at,p_payload->'product',(p_payload->>'isNew')::boolean,nullif(p_payload->'movement','null'::jsonb));
+ ELSIF p_kind='pos.product.edit' THEN
+  IF NOT(p_payload?&array['productId','changes']) OR (p_payload-array['productId','changes'])<>'{}'::jsonb OR jsonb_typeof(p_payload->'productId') IS DISTINCT FROM 'number' OR jsonb_typeof(p_payload->'changes') IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Invalid POS product edit';END IF;
+  PERFORM public.farmi_edit_pos_product(inv.revision,own.updated_at,(p_payload->>'productId')::bigint,p_payload->'changes');
+ ELSIF p_kind='inventory.transfer' THEN
+  patch:=p_payload->'patch';
+  IF NOT(p_payload?&array['patch','changedProducts']) OR (p_payload-array['patch','changedProducts'])<>'{}'::jsonb OR jsonb_typeof(patch) IS DISTINCT FROM 'object' OR jsonb_typeof(p_payload->'changedProducts') IS DISTINCT FROM 'array' OR NOT(patch?'inventoryTransfers') OR (patch-array['inventoryTransfers','inventoryMovements','inventoryLots','lotKardex'])<>'{}'::jsonb THEN RAISE EXCEPTION 'Unsupported inventory transfer command';END IF;
+  products:=private.farmi_expand_inventory_images(inv.state)->'products';
+  IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_payload->'changedProducts') n WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(products) o WHERE o->'id'=n->'id' AND o-'stock'=n-'stock')) THEN RAISE EXCEPTION 'Transfer cannot change catalog metadata';END IF;
+  IF jsonb_array_length(p_payload->'changedProducts')>0 THEN
+   PERFORM public.farmi_save_catalog_delta(inv.revision,own.updated_at,p_payload->'changedProducts',patch);
+  ELSE PERFORM public.farmi_shared_inventory_commit(inv.revision,own.updated_at,patch);END IF;
+ ELSIF p_kind='document.commit' THEN
+  patch:=p_payload->'patch';
+  IF NOT(p_payload?&array['patch','changedProducts']) OR (p_payload-array['patch','changedProducts'])<>'{}'::jsonb OR jsonb_typeof(patch) IS DISTINCT FROM 'object' OR jsonb_typeof(p_payload->'changedProducts') IS DISTINCT FROM 'array' OR NOT(patch?|array['orders','sales']) OR (patch-array['orders','sales','quotes','inventoryMovements','inventoryLots','lotKardex','fefoProductIds','receivables','settings','cashMovements'])<>'{}'::jsonb THEN RAISE EXCEPTION 'Unsupported document command';END IF;
+  IF nullif(btrim(own.state#>>'{settings,billingInfo,cai}'),'') IS NOT NULL OR nullif(btrim(patch#>>'{settings,billingInfo,cai}'),'') IS NOT NULL OR EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(patch->'sales','[]'::jsonb)) n WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(own.state->'sales','[]'::jsonb)) o WHERE o=n) AND (n->>'type' IS DISTINCT FROM 'factura_estandar' OR n?'fiscalAuthorization')) THEN RAISE EXCEPTION 'Unsupported fiscal or nonstandard invoice command';END IF;
+  products:=private.farmi_expand_inventory_images(inv.state)->'products';
+  IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_payload->'changedProducts') n WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(products) o WHERE o->'id'=n->'id' AND o-'stock'=n-'stock')) THEN RAISE EXCEPTION 'Document cannot change catalog metadata';END IF;
+  IF jsonb_array_length(p_payload->'changedProducts')>0 THEN
+   PERFORM public.farmi_save_catalog_delta(inv.revision,own.updated_at,p_payload->'changedProducts',patch);
+  ELSE
+   PERFORM public.farmi_shared_inventory_commit(inv.revision,own.updated_at,patch);
+  END IF;
  ELSIF p_kind='purchase.receive' THEN
   IF NOT(p_payload ?& array['changedProducts','patch','additions']) OR (p_payload-array['changedProducts','patch','additions'])<>'{}' THEN RAISE EXCEPTION 'Invalid purchase command';END IF;
   PERFORM public.farmi_candidate_purchase_incremental(inv.revision,own.updated_at,p_payload->'changedProducts',p_payload->'patch',p_payload->'additions');
@@ -251,7 +281,7 @@ BEGIN
  IF n<>last_seq OR (a.sealed IS NOT NULL AND a.sealed IS DISTINCT FROM last_seq) THEN RAISE EXCEPTION 'Local receipt sequence mismatch';END IF;
  SELECT coalesce(jsonb_object_agg(actor::text,sync_transport_candidate.state_digest(actor)),'{}'::jsonb) INTO states FROM (SELECT DISTINCT actor FROM sync_transport_candidate.outbox WHERE device=p_device AND epoch=p_epoch) x;
  UPDATE sync_candidate.authority SET sealed=last_seq WHERE singleton;
- RETURN jsonb_build_object('device',p_device,'epoch',p_epoch,'lastSequence',last_seq,'packetDigest',packet_hash,'stateDigests',states);
+ RETURN jsonb_build_object('device',p_device,'epoch',p_epoch,'lastSequence',last_seq,'packetDigest',packet_hash,'stateDigests',states,'globalDigest',sync_transport_candidate.state_digest('00000000-0000-4000-8000-000000000000'::uuid));
 END $$;
 CREATE FUNCTION sync_transport_candidate.release_cloud(p_seal jsonb) RETURNS jsonb
 LANGUAGE plpgsql SET search_path='' AS $$
@@ -269,7 +299,7 @@ BEGIN
  INTO n,packet_hash FROM sync_transport_candidate.inbox WHERE device=holder AND epoch=generation;
  IF n<>last_seq OR a.applied<>last_seq OR packet_hash IS DISTINCT FROM p_seal->>'packetDigest' THEN RAISE EXCEPTION 'Receipt sequence or digest mismatch';END IF;
  SELECT coalesce(jsonb_object_agg(actor::text,sync_transport_candidate.state_digest(actor)),'{}'::jsonb) INTO states FROM (SELECT DISTINCT actor FROM sync_transport_candidate.inbox WHERE device=holder AND epoch=generation) x;
- IF states IS DISTINCT FROM p_seal->'stateDigests' THEN RAISE EXCEPTION 'Handoff state mismatch';END IF;
+ IF states IS DISTINCT FROM p_seal->'stateDigests' OR sync_transport_candidate.state_digest('00000000-0000-4000-8000-000000000000'::uuid) IS DISTINCT FROM p_seal->>'globalDigest' THEN RAISE EXCEPTION 'Handoff state mismatch';END IF;
  receipt:=jsonb_build_object('device',holder,'epoch',generation,'releasedEpoch',generation+1,'sealHash',sync_transport_candidate.hash_json(p_seal));
  INSERT INTO sync_transport_candidate.handoff_receipts VALUES(holder,generation,p_seal,receipt);
  UPDATE sync_candidate.authority SET device=NULL,epoch=epoch+1,sealed=NULL,applied=0 WHERE singleton;

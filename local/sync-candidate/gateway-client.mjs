@@ -6,6 +6,7 @@ import {canonical,publicFingerprint,signFrame,verifyFrame} from './signed-frame.
 import {answerPairingChallenge} from './device-pairing.mjs';
 import {verifyActorGrantSignature} from './actor-grant.mjs';
 import {signMirrorPull} from './mirror-request.mjs';
+import {signHandoffAcquire,signHandoffRecovery} from './handoff-request.mjs';
 const max=2*1024*1024;
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const ensure=(ok,message)=>{if(!ok)throw Error(message)};
@@ -72,5 +73,23 @@ export function createGatewayClient({origin,issuer,device,devicePrivateKey,cloud
   const result=await post('operation.receive',{frame,grant}),receipt=verifyFrame(result.receipt,serverTrust('receipt','local-to-cloud'));
   ensure(receipt.operationId===packet.operationId&&receipt.device===device&&receipt.epoch===packet.epoch&&receipt.sequence===packet.sequence&&receipt.postDigest===packet.postDigest,'Cloud receipt mismatch');return receipt;
  }
- return {pairDevice,createGrant,pull,ackMirror,receiveOffline};
+ function prepareHandoff(admin,baseline){
+  ensure(baseline.device===device,'Handoff baseline device mismatch');
+  return signHandoffAcquire({device,audience:issuer,admin,epoch:baseline.epoch,lastSequence:baseline.lastSequence,baselineDigest:baseline.baselineDigest},devicePrivateKey,clock());
+ }
+ async function acquireHandoff(request,accessToken){
+  const result=await post('handoff.acquire',{request},accessToken),b=verifyFrame(result.grant,serverTrust('grant','local-to-cloud'));
+  ensure(b.device===device&&b.requestId===request.body.requestId&&b.admin===request.body.admin&&b.epoch===request.body.epoch+1&&b.lastSequence===request.body.lastSequence&&b.baselineDigest===request.body.baselineDigest,'Handoff grant mismatch');return b;
+ }
+ async function recoverHandoff(requestId){
+  const request=signHandoffRecovery({device,audience:issuer,requestId},devicePrivateKey,clock());
+  const result=await post('handoff.recover',{request}),b=verifyFrame(result.grant,serverTrust('grant','local-to-cloud'));
+  ensure(b.device===device&&b.requestId===requestId,'Recovered grant mismatch');return b;
+ }
+ async function releaseHandoff(seal){
+  const signed=signFrame(seal,{issuer:device,audience:issuer,kind:'seal',direction:'local-to-cloud'},devicePrivateKey);
+  const result=await post('handoff.release',{seal:signed}),receipt=verifyFrame(result.release,serverTrust('release','local-to-cloud'));
+  ensure(receipt.device===device&&receipt.epoch===seal.epoch&&receipt.releasedEpoch===seal.epoch+1,'Release receipt mismatch');return receipt;
+ }
+ return {pairDevice,createGrant,pull,ackMirror,receiveOffline,prepareHandoff,acquireHandoff,recoverHandoff,releaseHandoff};
 }
