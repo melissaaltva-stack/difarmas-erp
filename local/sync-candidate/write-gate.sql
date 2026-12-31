@@ -4,7 +4,7 @@
 -- not acquire business-row locks while holding the authority mutex.
 CREATE SCHEMA sync_gate_candidate;
 REVOKE ALL ON SCHEMA sync_gate_candidate FROM PUBLIC,anon,authenticated,service_role;
-CREATE TABLE sync_gate_candidate.control(singleton boolean PRIMARY KEY CHECK(singleton),enabled boolean NOT NULL DEFAULT false,node_kind text NOT NULL DEFAULT 'cloud' CHECK(node_kind IN ('cloud','local')));
+CREATE TABLE sync_gate_candidate.control(singleton boolean PRIMARY KEY CHECK(singleton),enabled boolean NOT NULL DEFAULT false,node_kind text NOT NULL DEFAULT 'cloud' CHECK(node_kind IN ('cloud','local')),online_journal boolean NOT NULL DEFAULT false,mirror_device uuid,CHECK(NOT online_journal OR mirror_device IS NOT NULL));
 INSERT INTO sync_gate_candidate.control(singleton,enabled) VALUES(true,false);
 -- Only an internal fixed-command receiver can establish this transaction-bound
 -- context. Browser roles cannot write or read it; no user-modifiable GUC bypass.
@@ -14,14 +14,18 @@ CREATE TABLE sync_gate_candidate.replay_context(
 );
 CREATE FUNCTION sync_gate_candidate.require_cloud_authority() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
-DECLARE active boolean; holder uuid; generation bigint; mode text;
+DECLARE active boolean; holder uuid; generation bigint; mode text; journal_required boolean; paired uuid;
 BEGIN
- SELECT enabled,node_kind INTO STRICT active,mode FROM sync_gate_candidate.control WHERE singleton FOR SHARE;
+ SELECT enabled,node_kind,online_journal,mirror_device INTO STRICT active,mode,journal_required,paired FROM sync_gate_candidate.control WHERE singleton FOR SHARE;
  IF active THEN
   -- SHARE conflicts with grant_offline's FOR UPDATE. A mutation that began
   -- before the handoff commits completes first; later mutations fail closed.
   SELECT device,epoch INTO STRICT holder,generation FROM sync_candidate.authority WHERE singleton FOR SHARE;
-  IF mode='local' AND holder IS NULL THEN RAISE EXCEPTION 'Local writes require confirmed authority' USING ERRCODE='55000';END IF;
+  IF holder IS NULL AND (mode='local' OR journal_required) AND NOT EXISTS(
+   SELECT 1 FROM sync_gate_candidate.replay_context x WHERE x.backend=pg_backend_pid() AND x.tx=txid_current() AND x.device=paired AND x.epoch=generation AND x.actor=auth.uid()
+  ) THEN
+   IF mode='local' THEN RAISE EXCEPTION 'Local writes require confirmed authority' USING ERRCODE='55000';ELSE RAISE EXCEPTION 'Online journal required' USING ERRCODE='55000';END IF;
+  END IF;
   IF holder IS NOT NULL AND NOT EXISTS(SELECT 1 FROM sync_gate_candidate.replay_context x WHERE x.backend=pg_backend_pid() AND x.tx=txid_current() AND x.device=holder AND x.epoch=generation AND x.actor=auth.uid()) THEN RAISE EXCEPTION 'Local authority holds commercial writes' USING ERRCODE='55000';END IF;
  END IF;
  RETURN NULL;

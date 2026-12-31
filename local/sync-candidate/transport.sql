@@ -52,6 +52,7 @@ BEGIN
   IF (existing.device,existing.epoch,existing.actor,existing.packet->>'kind',existing.packet->'payload') IS DISTINCT FROM (p_device,p_epoch,actor,p_kind,p_payload) THEN RAISE EXCEPTION 'Operation mismatch';END IF;
   RETURN existing.packet;
  END IF;
+ IF EXISTS(SELECT 1 FROM sync_transport_candidate.inbox WHERE operation_id=p_operation) THEN RAISE EXCEPTION 'Operation already exists in other direction';END IF;
  SELECT coalesce(max(o.sequence),0)+1 INTO seq FROM sync_transport_candidate.outbox o WHERE o.device=p_device AND o.epoch=p_epoch;
  IF NOT (SELECT enabled AND node_kind='local' FROM sync_gate_candidate.control WHERE singleton) THEN RAISE EXCEPTION 'Local write fence required';END IF;
  before_hash:=sync_transport_candidate.state_digest(actor);
@@ -78,6 +79,7 @@ BEGIN
   IF old.packet IS DISTINCT FROM p_packet THEN RAISE EXCEPTION 'Operation mismatch';END IF;
   RETURN old.receipt;
  END IF;
+ IF EXISTS(SELECT 1 FROM sync_transport_candidate.outbox WHERE operation_id=operation) THEN RAISE EXCEPTION 'Operation already exists in other direction';END IF;
  IF a.device IS NULL OR a.device IS DISTINCT FROM device OR a.epoch IS DISTINCT FROM epoch OR operation IS NULL THEN RAISE EXCEPTION 'Cloud authority mismatch';END IF;
  IF seq IS DISTINCT FROM a.applied+1 OR (a.sealed IS NOT NULL AND seq>a.sealed) THEN RAISE EXCEPTION 'Sequence gap';END IF;
  IF NOT (SELECT enabled AND node_kind='cloud' FROM sync_gate_candidate.control WHERE singleton) THEN RAISE EXCEPTION 'Cloud write fence required';END IF;
