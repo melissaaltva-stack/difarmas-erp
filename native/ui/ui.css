@@ -73,3 +73,68 @@
 #debt-trial-history-dialog{width:min(920px,95vw);max-height:92vh;overflow:auto;border:1px solid #d4e2de;border-radius:12px;padding:20px;color:#17252a}#debt-trial-history-dialog::backdrop{background:#102f2f88}#debt-trial-history-dialog td,#debt-trial-history-dialog th{padding:7px 6px;font-size:12px}#debt-trial-history-dialog .toolbar{flex-wrap:wrap}#debt-trial-history-detail{margin-top:12px}#debt-trial-history-party,#debt-trial-history-values dd{overflow-wrap:anywhere}#debt-trial-history-values dd{white-space:normal;text-align:right}
 
 #debt-trial-receipt-dialog{width:min(920px,95vw);max-height:92vh;overflow:auto;border:1px solid #d4e2de;border-radius:12px;padding:20px;color:#17252a}#debt-trial-receipt-dialog::backdrop{background:#102f2f88}#debt-trial-receipt-preview{margin-top:12px;overflow-wrap:anywhere}.debt-trial-receipt-paper .procurement-identity{overflow-wrap:anywhere}.debt-trial-receipt-paper table td:last-child{text-align:right}
+
+/* Actualización de pantalla compatible con la identidad Farmi. Impresión y
+   documentos no fiscales conservan sus estilos y leyendas originales. */
+@media screen{
+ :root{color:#203a33;background:#f2f5f4}
+ .workspace{grid-template-columns:210px minmax(0,1fr)}
+ .workspace aside{background:#113c34;padding:18px 14px;gap:16px}
+ .workspace nav button{background:transparent;border-radius:8px;font-weight:600;padding:10px 12px}
+ .workspace nav button:hover,.workspace nav button[aria-current="page"]{background:#24594c}
+ .content header{padding:15px 20px}.content h1{font-size:22px}
+ .panel{margin:14px 20px;padding:15px;border-radius:10px}
+ .toolbar{margin-bottom:12px;gap:10px}.toolbar h2{font-size:16px}
+ .primary,.secondary{padding:7px 12px;min-height:36px;border-radius:8px}
+ .primary{background:#0c5144;border-color:#0c5144;margin-top:0}.primary:not(:disabled):hover{background:#104438}
+ .secondary:not(:disabled):hover{background:#e7f3ee;border-color:#9bbfb0}
+ .account{gap:8px}.notice{margin:12px 20px;padding:9px 12px}
+ table th,table td{padding:8px 9px}table th{background:#eef3f0}
+ .table-wrap tbody tr:nth-child(even){background:#f8faf9}
+ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #0c5144;outline-offset:2px}
+ #pos-dialog{padding:14px;width:min(1240px,96vw)}
+ #pos-dialog>.toolbar .account>button:not(:last-child){background:#0c5144;color:#fff;border-color:#0c5144}
+ #pos-dialog .pos-layout{grid-template-columns:minmax(220px,1fr) minmax(0,3fr);gap:10px}
+ #pos-dialog .buy-section{padding:10px}
+ #pos-dialog .pos-results{gap:5px;margin:6px 0}
+ #pos-dialog .pos-results button{min-height:38px;line-height:1.3}
+ #pos-dialog .pos-table td,#pos-dialog .pos-table th{padding:6px 5px}
+ #pos-dialog .pos-table input,#pos-dialog .pos-table select{padding:5px;min-height:32px}
+ #pos-dialog .buy-footer{gap:10px;margin-top:8px;padding-top:8px}
+ .pos-cash-banner{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px;margin:0 0 10px;border:1px solid #e0bd74;border-radius:8px;background:#fff5e1;color:#624410}
+ .pos-cash-banner[data-state="open"]{background:#e7f4ec;border-color:#b9d9c7;color:#0c5144}
+ .pos-cash-banner[data-state="error"]{background:#fff0f0;border-color:#e2aeae;color:#932d2d}
+ .pos-cash-banner[data-state="checking"]{background:#f4f7f5;border-color:#dce7e1;color:#365b51}
+ .pos-cash-banner>div{display:grid;gap:3px;min-width:0}
+ .pos-cash-banner small{font-size:11px}
+ .pos-cash-banner button{white-space:nowrap}
+ #cash-dialog.cash-opening-compact{width:min(500px,95vw);padding:16px}
+ #cash-dialog.cash-opening-compact .toolbar{flex-wrap:wrap}
+ #cash-dialog.cash-opening-compact .product-fields{grid-template-columns:1fr;margin:10px 0}
+ #cash-dialog.cash-opening-compact .cash-confirm{margin:10px 0}
+ @media(max-width:850px){.workspace{grid-template-columns:1fr}#pos-dialog .pos-layout{grid-template-columns:1fr}.pos-cash-banner{flex-wrap:wrap}.pos-cash-banner button{min-height:44px}}
+}
+@media screen{
+ .cash-denomination-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:7px}
+ .cash-denomination-fields{background:#f3f8f5;border:1px solid #dce8e1;border-radius:8px;padding:10px;margin-bottom:10px}
+ .cash-denomination-grid label{display:grid;gap:4px;min-width:0;font-size:12px;font-weight:650;color:#365b51}
+ .cash-denomination-grid input{width:100%;min-height:35px;min-width:0;padding:6px;border:1px solid #c6d9cf;border-radius:6px;background:white}
+ .cash-denomination-fields>.subtitle{margin-top:7px;font-size:11px}
+}
+@media screen{
+ .native-alerts{position:relative}
+ #native-alerts-trigger{display:grid;place-items:center;color:#0c5144;background:#e7f4ee;padding:7px;width:38px;height:38px}
+ .native-alerts-panel{position:absolute;z-index:10;top:calc(100% + 8px);right:0;width:min(380px,calc(100vw - 24px));max-height:70vh;overflow:auto;background:white;border:1px solid #dce7e1;border-radius:10px;box-shadow:0 12px 30px #123b3430;padding:10px}
+ .native-alerts-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+ .native-alerts-title button{padding:0 10px;height:34px;min-height:34px;font-size:20px}
+ #native-alerts-groups{display:grid;gap:10px;margin:9px 0}
+ .native-alert-group{display:grid;gap:5px;--alert-tone:#0c5144;--alert-soft:#e7f4ee}
+ .native-alert-group.high{--alert-tone:#8c590e;--alert-soft:#fff2d9}
+ .native-alert-group-head{display:flex;align-items:center;justify-content:space-between;color:var(--alert-tone);font-size:12px}
+ .native-alert-group-head>span{padding:2px 7px;border-radius:5px;background:var(--alert-soft);font-weight:bold}
+ .native-alert-row{border:1px solid #dce7e1;border-left:3px solid var(--alert-tone);border-radius:7px;padding:8px;display:grid;gap:3px;overflow-wrap:anywhere}
+ .native-alert-row small{color:#536f65;font-size:11px}
+ .native-alert-action{justify-self:end;font-size:12px}
+ .native-alerts-scope{border-top:1px solid #dce7e1;padding-top:8px;font-size:11px}
+ @media(max-width:650px){.native-alerts-panel{position:fixed;top:72px;right:12px;left:auto;width:min(380px,calc(100vw - 24px))}}
+}

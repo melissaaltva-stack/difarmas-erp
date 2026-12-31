@@ -240,6 +240,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Install locked browser test dependencies
         run: npm run local:install
+      - name: Verify refreshed UI with isolated synthetic API
+        run: node native/ui-refresh-ci.mjs
       - name: Verify native UI in Windows Edge
         run: node native/auth-service-ci.mjs
       - name: Verify native local logical backup (synthetic database only)
