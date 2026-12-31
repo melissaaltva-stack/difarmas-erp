@@ -7,7 +7,7 @@ import {answerPairingChallenge} from './device-pairing.mjs';
 import {verifyActorGrantSignature} from './actor-grant.mjs';
 import {signOnlineIntent,verifyOnlineCancellation} from './online-request.mjs';
 import {signMirrorPull} from './mirror-request.mjs';
-import {signHandoffAcquire,signHandoffRecovery} from './handoff-request.mjs';
+import {signHandoffAcquire,signHandoffRecovery,refreshHandoffAcquire,signHandoffCancel} from './handoff-request.mjs';
 const max=2*1024*1024;
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const ensure=(ok,message)=>{if(!ok)throw Error(message)};
@@ -89,9 +89,20 @@ export function createGatewayClient({origin,issuer,device,devicePrivateKey,cloud
   ensure(baseline.device===device,'Handoff baseline device mismatch');
   return signHandoffAcquire({device,audience:issuer,admin,epoch:baseline.epoch,lastSequence:baseline.lastSequence,baselineDigest:baseline.baselineDigest},devicePrivateKey,clock());
  }
+ function refreshHandoff(request){
+  ensure(request?.body?.device===device&&request.body.audience===issuer,'Stored handoff context mismatch');
+  return refreshHandoffAcquire(request,devicePrivateKey,clock());
+ }
  async function acquireHandoff(request,accessToken){
   const result=await post('handoff.acquire',{request},accessToken),b=verifyFrame(result.grant,serverTrust('grant','local-to-cloud'));
   ensure(b.device===device&&b.requestId===request.body.requestId&&b.admin===request.body.admin&&b.epoch===request.body.epoch+1&&b.lastSequence===request.body.lastSequence&&b.baselineDigest===request.body.baselineDigest,'Handoff grant mismatch');return b;
+ }
+ async function cancelHandoff(previous,accessToken){
+  ensure(previous?.body?.device===device&&previous.body.audience===issuer,'Stored handoff context mismatch');
+  const request=signHandoffCancel(previous,devicePrivateKey,clock()),result=await post('handoff.cancel',{request},accessToken),granted=!!result.grant;
+  const b=verifyFrame(granted?result.grant:result.cancellation,serverTrust(granted?'grant':'handoff-cancel','local-to-cloud'));
+  ensure(b.device===device&&b.requestId===request.body.requestId&&b.admin===request.body.admin&&b.epoch===request.body.epoch+(granted?1:0)&&b.lastSequence===request.body.lastSequence&&b.baselineDigest===request.body.baselineDigest,'Handoff decision mismatch');
+  return granted?{status:'granted',grant:b}:{status:'cancelled',cancellation:b};
  }
  async function recoverHandoff(requestId){
   const request=signHandoffRecovery({device,audience:issuer,requestId},devicePrivateKey,clock());
@@ -103,5 +114,5 @@ export function createGatewayClient({origin,issuer,device,devicePrivateKey,cloud
   const result=await post('handoff.release',{seal:signed}),receipt=verifyFrame(result.release,serverTrust('release','local-to-cloud'));
   ensure(receipt.device===device&&receipt.epoch===seal.epoch&&receipt.releasedEpoch===seal.epoch+1,'Release receipt mismatch');return receipt;
  }
- return {pairDevice,createGrant,enqueueOnline,cancelOnline,pull,ackMirror,receiveOffline,prepareHandoff,acquireHandoff,recoverHandoff,releaseHandoff};
+ return {pairDevice,createGrant,enqueueOnline,cancelOnline,pull,ackMirror,receiveOffline,prepareHandoff,refreshHandoff,acquireHandoff,cancelHandoff,recoverHandoff,releaseHandoff};
 }

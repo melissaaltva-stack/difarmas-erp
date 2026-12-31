@@ -11,7 +11,7 @@ const fields=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x)
 const common=['device','audience','requestId','action','issuedAt','expiresAt'];
 function validate(b){
  if(!b||!uuid(b.device)||!uuid(b.requestId)||typeof b.audience!=='string'||!(/^[A-Za-z0-9._-]{3,100}$/).test(b.audience)||!int(b.issuedAt)||!int(b.expiresAt)||b.expiresAt<=b.issuedAt||b.expiresAt-b.issuedAt>60000)throw Error('Invalid handoff request');
- if(b.action==='acquire'){
+ if(b.action==='acquire'||b.action==='cancel'){
   if(!fields(b,[...common,'admin','epoch','lastSequence','baselineDigest'])||!uuid(b.admin)||!int(b.epoch)||!int(b.lastSequence)||!hex(b.baselineDigest))throw Error('Invalid handoff acquisition');
  }else if(b.action==='recover'){if(!fields(b,common))throw Error('Invalid handoff recovery');}
  else throw Error('Invalid handoff action');
@@ -28,4 +28,18 @@ export function verifyHandoffRequest(frame,trust){
  if(b.device!==trust.device||b.audience!==trust.audience)throw Error('Handoff context mismatch');
  if(!int(trust.now)||trust.now<b.issuedAt||trust.now>=b.expiresAt)throw Error('Handoff request expired');
  return b;
+}
+
+// Re-sign only the exact previously authenticated, durable acquisition.
+// No changed request ID or baseline and no automatic new grant.
+export function refreshHandoffAcquire(frame,key,now){
+ const b=verifyHandoffRequest(frame,{device:frame?.body?.device,audience:frame?.body?.audience,publicKey:createPublicKey(key),fingerprint:publicFingerprint(createPublicKey(key)),now:frame?.body?.issuedAt});
+ if(b.action!=='acquire')throw Error('Expected stored acquisition');
+ return signed({...b,issuedAt:now,expiresAt:now+60000},key);
+}
+
+export function signHandoffCancel(frame,key,now){
+ const b=verifyHandoffRequest(frame,{device:frame?.body?.device,audience:frame?.body?.audience,publicKey:createPublicKey(key),fingerprint:publicFingerprint(createPublicKey(key)),now:frame?.body?.issuedAt});
+ if(b.action!=='acquire')throw Error('Expected stored acquisition');
+ return signed({...b,action:'cancel',issuedAt:now,expiresAt:now+60000},key);
 }

@@ -15,6 +15,9 @@ on:
       - 'local/sync-candidate/active-preview.mjs'
       - 'local/http-server*'
       - 'src/services/syncCandidateRpc*'
+      - 'src/services/localCloudConnection*'
+      - 'src/components/LocalCloudConnection.tsx'
+      - 'src/App.tsx'
       - 'src/services/remoteErpState.ts'
       - 'src/services/cashShifts.ts'
       - 'src/services/accountWorkspace.ts'
@@ -53,7 +56,7 @@ jobs:
         with:
           node-version: 22
       - run: npm run local:install
-      - run: npx vitest run api/farmi-sync-candidate.test.ts src/services/remoteErpState.test.ts src/services/syncCandidateRpc.test.ts
+      - run: npx vitest run api/farmi-sync-candidate.test.ts src/services/remoteErpState.test.ts src/services/syncCandidateRpc.test.ts src/services/localCloudConnection.test.ts
       - run: npx tsc -b
       - run: node --test local/http-server.node-test.mjs local/sync-candidate/browser-journal.node-test.mjs
       - name: Install candidate fixtures and local Supabase CLI

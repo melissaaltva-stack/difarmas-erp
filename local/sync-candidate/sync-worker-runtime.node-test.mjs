@@ -26,3 +26,14 @@ test('machine trust configuration permits only an exact HTTPS origin and pinned 
  assert.equal(parseMachineTrust(record).cloudOrigin,cloudOrigin);
  for(const bad of [{...record,cloudOrigin:'http://farmi-testing.example.invalid'},{...record,cloudOrigin:cloudOrigin+'/other'},{...record,cloudOrigin:'https://secret@farmi-testing.example.invalid'},{...record,cloudFingerprint:'0'.repeat(64)},{...record,privateKey:'never'}])assert.throws(()=>parseMachineTrust(bad));
 });
+test('expired or missing replay grant renews only with same-actor cloud auth and saves signed grant first',async()=>{
+ const actor='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',packet={actor,device,epoch:4,kind:'customer.create'};
+ let token=null,saved=false,issued=0,existing=null;
+ const renewed={body:{grantId:'cccccccc-cccc-4ccc-8ccc-cccccccccccc'}};
+ const local={getGrant:async p=>{assert.deepEqual(p,packet);return existing},saveGrant:async(g,pin)=>{assert.equal(g,renewed);assert.equal(pin,cloudFingerprint);saved=true;return renewed.body.grantId}};
+ const cloud={createGrant:async(a,e,k,t)=>{assert.equal(a,actor);assert.equal(e,4);assert.deepEqual(k,['customer.create']);assert.equal(t,'cloud-account-token');issued++;return renewed}};
+ const get=module.createReplayGrantResolver({local,cloud,cloudFingerprint,getCloudAccessToken:async a=>{assert.equal(a,actor);return token}});
+ assert.equal(await get(packet),null);assert.equal(issued,0);
+ token='cloud-account-token';assert.equal(await get(packet),renewed);assert.equal(issued,1);assert.equal(saved,true);
+ existing=renewed;assert.equal(await get(packet),renewed);assert.equal(issued,1);
+});

@@ -10,8 +10,11 @@ CREATE TABLE sync_handoff_candidate.local_grants(
  request_id uuid PRIMARY KEY,device uuid NOT NULL,epoch bigint NOT NULL,admin uuid NOT NULL,grant_body jsonb NOT NULL,UNIQUE(device,epoch)
 );
 CREATE TABLE sync_handoff_candidate.local_pending_requests(
- request_id uuid PRIMARY KEY,device uuid NOT NULL,epoch bigint NOT NULL,admin uuid NOT NULL,frame jsonb NOT NULL,accepted_at timestamptz,UNIQUE(device,epoch)
+ request_id uuid PRIMARY KEY,device uuid NOT NULL,epoch bigint NOT NULL,admin uuid NOT NULL,frame jsonb NOT NULL,accepted_at timestamptz,cancelled_at timestamptz
 );
+CREATE UNIQUE INDEX farmi_handoff_active_request ON sync_handoff_candidate.local_pending_requests(device,epoch) WHERE cancelled_at IS NULL;
+CREATE TABLE sync_handoff_candidate.cloud_cancelled_requests(request_id uuid PRIMARY KEY,device uuid NOT NULL,admin uuid NOT NULL,request jsonb NOT NULL);
+ALTER TABLE sync_handoff_candidate.cloud_cancelled_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE sync_handoff_candidate.local_pending_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE sync_handoff_candidate.cloud_grants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE sync_handoff_candidate.local_grants ENABLE ROW LEVEL SECURITY;
@@ -31,6 +34,7 @@ BEGIN
  SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR UPDATE;
  SELECT x.* INTO d FROM sync_identity_candidate.devices x WHERE x.id=target_device FOR SHARE;
  IF NOT FOUND OR d.revoked_at IS NOT NULL OR d.fingerprint IS DISTINCT FROM p_fingerprint THEN RAISE EXCEPTION 'Device revoked or fingerprint mismatch';END IF;
+ IF EXISTS(SELECT 1 FROM sync_handoff_candidate.cloud_cancelled_requests x WHERE x.request_id=(p_request->>'requestId')::uuid) THEN RAISE EXCEPTION 'Handoff request cancelled' USING ERRCODE='40001';END IF;
  SELECT g.* INTO old FROM sync_handoff_candidate.cloud_grants g WHERE g.request_id=(p_request->>'requestId')::uuid;
  IF FOUND THEN
   IF (old.request-array['issuedAt','expiresAt']) IS DISTINCT FROM (p_request-array['issuedAt','expiresAt']) OR old.admin IS DISTINCT FROM p_admin OR a.device IS DISTINCT FROM old.device OR a.epoch IS DISTINCT FROM old.epoch THEN RAISE EXCEPTION 'Grant request mismatch or stale authority';END IF;
@@ -81,9 +85,9 @@ BEGIN
  baseline:=public.farmi_sync_local_baseline_candidate();id:=(b->>'requestId')::uuid;admin:=(b->>'admin')::uuid;
  IF id IS NULL OR admin IS NULL OR (b->>'device')::uuid IS DISTINCT FROM cfg.mirror_device OR (b->>'epoch')::bigint IS DISTINCT FROM a.epoch OR (b->>'lastSequence')::bigint IS DISTINCT FROM a.applied OR b->>'baselineDigest' IS DISTINCT FROM baseline->>'baselineDigest' THEN RAISE EXCEPTION 'Handoff request baseline mismatch';END IF;
  previous:=sync_identity_candidate.enter_service_actor(admin);PERFORM private.farmi_require_backup_admin();
- SELECT * INTO pending FROM sync_handoff_candidate.local_pending_requests WHERE device=cfg.mirror_device AND epoch=a.epoch FOR UPDATE;
+ SELECT * INTO pending FROM sync_handoff_candidate.local_pending_requests WHERE device=cfg.mirror_device AND epoch=a.epoch AND cancelled_at IS NULL FOR UPDATE;
  IF FOUND THEN
-  IF pending.request_id IS DISTINCT FROM id OR pending.accepted_at IS NOT NULL OR (pending.frame->'body'-array['issuedAt','expiresAt']) IS DISTINCT FROM (b-array['issuedAt','expiresAt']) THEN RAISE EXCEPTION 'Another handoff request is pending';END IF;
+  IF pending.request_id IS DISTINCT FROM id OR pending.accepted_at IS NOT NULL OR ((pending.frame->'body')-array['issuedAt','expiresAt']) IS DISTINCT FROM (b-array['issuedAt','expiresAt']) THEN RAISE EXCEPTION 'Another handoff request is pending';END IF;
   UPDATE sync_handoff_candidate.local_pending_requests SET frame=p_frame WHERE request_id=id;
  ELSE
   INSERT INTO sync_handoff_candidate.local_pending_requests(request_id,device,epoch,admin,frame) VALUES(id,cfg.mirror_device,a.epoch,admin,p_frame);
@@ -96,7 +100,7 @@ DECLARE cfg sync_gate_candidate.control%rowtype; a sync_candidate.authority%rowt
 BEGIN
  cfg:=sync_worker_candidate.require_local_config();SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR SHARE;
  IF a.device IS NOT NULL THEN RETURN NULL;END IF;
- SELECT frame INTO result FROM sync_handoff_candidate.local_pending_requests WHERE device=cfg.mirror_device AND epoch=a.epoch AND accepted_at IS NULL;
+ SELECT frame INTO result FROM sync_handoff_candidate.local_pending_requests WHERE device=cfg.mirror_device AND epoch=a.epoch AND accepted_at IS NULL AND cancelled_at IS NULL;
  RETURN result;
 END $$;
 CREATE FUNCTION public.farmi_sync_local_accept_grant_candidate(p_grant jsonb) RETURNS bigint
@@ -116,7 +120,7 @@ BEGIN
  baseline:=public.farmi_sync_local_baseline_candidate();
  IF new_epoch IS DISTINCT FROM a.epoch+1 OR (p_grant->>'lastSequence')::bigint IS DISTINCT FROM a.applied OR p_grant->>'baselineDigest' IS DISTINCT FROM baseline->>'baselineDigest' THEN RAISE EXCEPTION 'Local grant baseline mismatch';END IF;
  SELECT r.* INTO pending FROM sync_handoff_candidate.local_pending_requests r WHERE r.request_id=(p_grant->>'requestId')::uuid FOR UPDATE;
- IF NOT FOUND OR pending.device IS DISTINCT FROM target_device OR pending.epoch IS DISTINCT FROM a.epoch OR pending.admin IS DISTINCT FROM admin OR pending.accepted_at IS NOT NULL OR pending.frame#>>'{body,baselineDigest}' IS DISTINCT FROM p_grant->>'baselineDigest' THEN RAISE EXCEPTION 'No matching durable handoff request';END IF;
+ IF NOT FOUND OR pending.device IS DISTINCT FROM target_device OR pending.epoch IS DISTINCT FROM a.epoch OR pending.admin IS DISTINCT FROM admin OR pending.accepted_at IS NOT NULL OR pending.cancelled_at IS NOT NULL OR pending.frame#>>'{body,baselineDigest}' IS DISTINCT FROM p_grant->>'baselineDigest' THEN RAISE EXCEPTION 'No matching durable handoff request';END IF;
  previous:=sync_identity_candidate.enter_service_actor(admin);PERFORM private.farmi_require_backup_admin();
  PERFORM sync_candidate.grant_offline(target_device,a.epoch);
  INSERT INTO sync_handoff_candidate.local_grants VALUES(request_id,target_device,new_epoch,admin,p_grant);
@@ -179,3 +183,50 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.farmi_sync_local_read_seal_candidate(bigint) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.farmi_sync_local_read_seal_candidate(bigint) TO service_role;
+
+-- A failed acquisition must not freeze the mirror indefinitely. Only the
+-- cloud, under the authority lock, can certify that a particular signed
+-- request did not acquire authority; the tombstone forbids later acquisition.
+CREATE FUNCTION public.farmi_sync_service_cancel_handoff_candidate(p_admin uuid,p_request jsonb,p_fingerprint text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE previous text[];cfg sync_gate_candidate.control%rowtype;a sync_candidate.authority%rowtype;d sync_identity_candidate.devices%rowtype;old sync_handoff_candidate.cloud_grants%rowtype;cancelled sync_handoff_candidate.cloud_cancelled_requests%rowtype;core jsonb;target uuid;id uuid;generation bigint;
+BEGIN
+ IF jsonb_typeof(p_request) IS DISTINCT FROM 'object' OR octet_length(p_request::text)>4096 OR NOT(p_request?&array['device','audience','requestId','action','issuedAt','expiresAt','admin','epoch','lastSequence','baselineDigest']) OR (p_request-array['device','audience','requestId','action','issuedAt','expiresAt','admin','epoch','lastSequence','baselineDigest'])<>'{}'::jsonb OR p_request->>'action' IS DISTINCT FROM 'cancel' OR p_request->>'admin' IS DISTINCT FROM p_admin::text THEN RAISE EXCEPTION 'Invalid cancellation request';END IF;
+ previous:=sync_identity_candidate.enter_service_actor(p_admin);PERFORM private.farmi_require_backup_admin();PERFORM sync_identity_candidate.leave_service_actor(previous);
+ target:=(p_request->>'device')::uuid;id:=(p_request->>'requestId')::uuid;generation:=(p_request->>'epoch')::bigint;
+ IF id IS NULL OR target IS NULL OR generation IS NULL THEN RAISE EXCEPTION 'Invalid cancellation context';END IF;
+ core:=p_request-array['action','issuedAt','expiresAt','audience'];
+ SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR SHARE;
+ IF NOT cfg.enabled OR cfg.node_kind<>'cloud' OR NOT cfg.online_journal OR cfg.mirror_device IS DISTINCT FROM target THEN RAISE EXCEPTION 'Cloud fence required';END IF;
+ SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR UPDATE;
+ SELECT x.* INTO d FROM sync_identity_candidate.devices x WHERE x.id=target FOR SHARE;
+ IF NOT FOUND OR d.revoked_at IS NOT NULL OR d.fingerprint IS DISTINCT FROM p_fingerprint THEN RAISE EXCEPTION 'Device revoked' USING ERRCODE='42501';END IF;
+ SELECT * INTO old FROM sync_handoff_candidate.cloud_grants g WHERE g.request_id=id;
+ IF FOUND THEN
+  IF (old.request-array['action','issuedAt','expiresAt','audience']) IS DISTINCT FROM core OR old.admin IS DISTINCT FROM p_admin OR a.device IS DISTINCT FROM target OR a.epoch IS DISTINCT FROM old.epoch THEN RAISE EXCEPTION 'Existing grant mismatch';END IF;
+  RETURN jsonb_build_object('status','granted','grant',old.grant_body);
+ END IF;
+ SELECT * INTO cancelled FROM sync_handoff_candidate.cloud_cancelled_requests c WHERE c.request_id=id;
+ IF FOUND THEN
+  IF cancelled.request IS DISTINCT FROM core OR cancelled.admin IS DISTINCT FROM p_admin THEN RAISE EXCEPTION 'Cancellation mismatch';END IF;
+ ELSE
+  IF a.device IS NOT NULL OR a.epoch IS DISTINCT FROM generation THEN RAISE EXCEPTION 'Cloud authority changed';END IF;
+  INSERT INTO sync_handoff_candidate.cloud_cancelled_requests VALUES(id,target,p_admin,core);
+ END IF;
+ RETURN jsonb_build_object('status','cancelled','cancellation',core);
+END $$;
+CREATE FUNCTION public.farmi_sync_local_cancel_handoff_candidate(p_admin uuid,p_cancellation jsonb) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE previous text[];cfg sync_gate_candidate.control%rowtype;a sync_candidate.authority%rowtype;pending sync_handoff_candidate.local_pending_requests%rowtype;
+BEGIN
+ previous:=sync_identity_candidate.enter_service_actor(p_admin);PERFORM private.farmi_require_backup_admin();PERFORM sync_identity_candidate.leave_service_actor(previous);
+ cfg:=sync_worker_candidate.require_local_config();SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR UPDATE;
+ SELECT * INTO pending FROM sync_handoff_candidate.local_pending_requests p WHERE p.request_id=(p_cancellation->>'requestId')::uuid AND p.admin=p_admin FOR UPDATE;
+ IF NOT FOUND OR pending.device IS DISTINCT FROM cfg.mirror_device OR ((pending.frame->'body')-array['action','issuedAt','expiresAt','audience']) IS DISTINCT FROM p_cancellation OR pending.accepted_at IS NOT NULL THEN RAISE EXCEPTION 'Cancellation does not match pending acquisition';END IF;
+ IF pending.cancelled_at IS NOT NULL THEN RETURN true;END IF;
+ IF a.device IS NOT NULL OR a.epoch IS DISTINCT FROM pending.epoch THEN RAISE EXCEPTION 'Local acquisition already changed authority';END IF;
+ UPDATE sync_handoff_candidate.local_pending_requests SET cancelled_at=clock_timestamp() WHERE request_id=pending.request_id;
+ RETURN true;
+END $$;
+REVOKE ALL ON FUNCTION public.farmi_sync_service_cancel_handoff_candidate(uuid,jsonb,text),public.farmi_sync_local_cancel_handoff_candidate(uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.farmi_sync_service_cancel_handoff_candidate(uuid,jsonb,text),public.farmi_sync_local_cancel_handoff_candidate(uuid,jsonb) TO service_role;

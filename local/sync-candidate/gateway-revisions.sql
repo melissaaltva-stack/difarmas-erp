@@ -131,7 +131,7 @@ BEGIN
  END IF;
  IF a.device IS NOT NULL OR a.sealed IS NOT NULL THEN RAISE EXCEPTION 'Cloud authority required';END IF;
  IF EXISTS(SELECT 1 FROM sync_transport_candidate.online_local_intents l WHERE NOT l.cancelled AND (l.outcome IS NULL OR NOT EXISTS(SELECT 1 FROM sync_worker_candidate.mirror_ack_confirmations c WHERE c.operation_id=l.operation_id))) THEN RAISE EXCEPTION 'Another online operation is pending';END IF;
- IF EXISTS(SELECT 1 FROM sync_handoff_candidate.local_pending_requests WHERE accepted_at IS NULL) THEN RAISE EXCEPTION 'Handoff pending';END IF;
+ IF EXISTS(SELECT 1 FROM sync_handoff_candidate.local_pending_requests WHERE accepted_at IS NULL AND cancelled_at IS NULL) THEN RAISE EXCEPTION 'Handoff pending';END IF;
  IF EXISTS(SELECT 1 FROM sync_transport_candidate.inbox WHERE operation_id=p_operation) OR EXISTS(SELECT 1 FROM sync_transport_candidate.outbox WHERE operation_id=p_operation) THEN RAISE EXCEPTION 'Operation already exists';END IF;
  IF EXISTS(SELECT 1 FROM sync_transport_candidate.inbox i WHERE i.device=cfg.mirror_device AND i.packet->>'direction'='cloud-to-local' AND NOT EXISTS(SELECT 1 FROM sync_worker_candidate.mirror_ack_confirmations c WHERE c.operation_id=i.operation_id)) THEN RAISE EXCEPTION 'Mirror acknowledgements pending';END IF;
  SELECT revision INTO STRICT inv FROM private.farmi_shared_inventory WHERE singleton FOR UPDATE;
@@ -281,3 +281,31 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION sync_transport_candidate.block_cancelled_outbox(),public.farmi_sync_service_cancel_online_candidate(uuid,jsonb,text),public.farmi_sync_local_cancel_online_candidate(uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.farmi_sync_service_cancel_online_candidate(uuid,jsonb,text),public.farmi_sync_local_cancel_online_candidate(uuid,jsonb) TO service_role;
+
+-- Browser authority controls remain service-only. The local session actor
+-- is verified at the machine boundary and the current ERP policy is checked
+-- inside the database before every administrator action.
+CREATE FUNCTION public.farmi_sync_local_require_admin_candidate(p_actor uuid) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE previous text[];
+BEGIN
+ PERFORM sync_worker_candidate.require_local_config();
+ previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM private.farmi_require_backup_admin();PERFORM sync_identity_candidate.leave_service_actor(previous);RETURN true;
+END $$;
+CREATE FUNCTION public.farmi_sync_local_allowed_kinds_candidate(p_actor uuid) RETURNS text[]
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE previous text[];meta jsonb;allowed text[];
+BEGIN
+ PERFORM sync_worker_candidate.require_local_config();
+ previous:=sync_identity_candidate.enter_service_actor(p_actor);meta:=private.farmi_current_erp_access();
+ SELECT coalesce(array_agg(k ORDER BY k),array[]::text[]) INTO allowed FROM unnest(array['pos.sale','customer.create','purchase.receive','cash.open','cash.close','cash.movement','inventory.loss','sale.return','settlement.record','workspace.records','catalog.save','pos.product.edit','document.commit','inventory.transfer','inventory.maintenance','supplier.return','company.settlement','inventory.lots','catalog.batch','finance.patch','workspace.personal']) k WHERE coalesce(sync_identity_candidate.permits(meta,k),false);
+ PERFORM sync_identity_candidate.leave_service_actor(previous);RETURN allowed;
+END $$;
+CREATE FUNCTION public.farmi_sync_local_seal_actor_candidate(p_actor uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ PERFORM public.farmi_sync_local_require_admin_candidate(p_actor);
+ RETURN public.farmi_sync_local_seal_candidate();
+END $$;
+REVOKE ALL ON FUNCTION public.farmi_sync_local_require_admin_candidate(uuid),public.farmi_sync_local_allowed_kinds_candidate(uuid),public.farmi_sync_local_seal_actor_candidate(uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.farmi_sync_local_require_admin_candidate(uuid),public.farmi_sync_local_allowed_kinds_candidate(uuid),public.farmi_sync_local_seal_actor_candidate(uuid) TO service_role;

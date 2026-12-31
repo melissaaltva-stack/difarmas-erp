@@ -122,6 +122,20 @@ export async function runSyncWorkerLoop({worker,signal,intervalMs=2000,maxBackof
  }
 }
 
+// Renewal does not bypass revocation: an existing grant is used normally,
+// and only a missing/expired local grant can be reissued under a newly
+// verified cloud session and the cloud's current live command policy.
+export function createReplayGrantResolver({local,cloud,cloudFingerprint,getCloudAccessToken}){
+ return async packet=>{
+  const existing=await local.getGrant(packet);if(existing)return existing;
+  if(typeof getCloudAccessToken!=='function')return null;
+  const token=await getCloudAccessToken(packet.actor);if(!token)return null;
+  const renewed=await cloud.createGrant(packet.actor,packet.epoch,[packet.kind],token);
+  ensure(await local.saveGrant(renewed,cloudFingerprint)===renewed?.body?.grantId,'Renewed actor grant not stored');
+  return renewed;
+ }
+}
+
 // Trusted machine runtime. The DPAPI-protected identity, cloud fingerprint,
 // and registered local database binding must agree before any write or pull.
 export async function createBoundLocalRuntime({identity,cloudOrigin,cloudFingerprint,local,cloud,mutation,audit,getCloudAccessToken,vault}){
@@ -134,8 +148,8 @@ export async function createBoundLocalRuntime({identity,cloudOrigin,cloudFingerp
   ensure(b?.device===identity.device&&b.deviceFingerprint===identity.fingerprint&&b.cloudFingerprint===cloudFingerprint&&b.cloudOrigin===cloudOrigin,'Local device binding differs from protected identity');
  }
  await checkBinding();
- const worker=createSyncWorker({local,cloud,device:identity.device,getGrant:p=>local.getGrant(p)});
- const online=typeof getCloudAccessToken==='function'?{local,cloud,worker,getCloudAccessToken,vault}:undefined;
+ const worker=createSyncWorker({local,cloud,device:identity.device,getGrant:createReplayGrantResolver({local,cloud,cloudFingerprint,getCloudAccessToken})});
+ const online=typeof getCloudAccessToken==='function'?{local,cloud,worker,getCloudAccessToken,vault,cloudFingerprint}:undefined;
  // The online bridge, handoff, and normal pulls share a single trusted
  // process queue. SQL still fences cross-process races independently.
  let tail=Promise.resolve();

@@ -27,7 +27,7 @@ export function canonical(value){
 function edPublic(k){const p=k?.type==='public'?k:createPublicKey(k);if(p.asymmetricKeyType!=='ed25519')throw Error('Expected Ed25519 key');return p;}
 export function publicFingerprint(k){return createHash('sha256').update(edPublic(k).export({format:'der',type:'spki'})).digest('hex')}
 function context(o){
- if(!o||!['operation','receipt','grant','seal','release'].includes(o.kind)||!['cloud-to-local','local-to-cloud'].includes(o.direction)||!['issuer','audience'].every(k=>typeof o[k]==='string'&&/^[A-Za-z0-9._-]{3,100}$/.test(o[k]))||o.issuer===o.audience)throw Error('Invalid frame context');
+ if(!o||!['operation','receipt','grant','seal','release','handoff-cancel'].includes(o.kind)||!['cloud-to-local','local-to-cloud'].includes(o.direction)||!['issuer','audience'].every(k=>typeof o[k]==='string'&&/^[A-Za-z0-9._-]{3,100}$/.test(o[k]))||o.issuer===o.audience)throw Error('Invalid frame context');
  return {format,issuer:o.issuer,audience:o.audience,kind:o.kind,direction:o.direction};
 }
 function bodyCheck(b,o){
@@ -39,7 +39,7 @@ function bodyCheck(b,o){
   if(!fields(b,expected)||(!forward&&b.direction!=='cloud-to-local')||!uuid(b.operationId)||!uuid(b.actor)||!int(b.sequence,1)||!commandKinds.includes(b.kind)||!b.payload||typeof b.payload!=='object'||Array.isArray(b.payload)||!hex(b.preDigest)||!hex(b.postDigest))throw Error('Invalid frame body operation');
  }else if(o.kind==='receipt'){
   if(!fields(b,['operationId','device','epoch','sequence','packetHash','postDigest'])||!uuid(b.operationId)||!int(b.sequence,1)||!hex(b.packetHash)||!hex(b.postDigest))throw Error('Invalid frame body receipt');
- }else if(o.kind==='grant'){
+ }else if(o.kind==='grant'||o.kind==='handoff-cancel'){
   if(!forward||!fields(b,['device','epoch','requestId','admin','baselineDigest','lastSequence'])||!uuid(b.requestId)||!uuid(b.admin)||!hex(b.baselineDigest)||!int(b.lastSequence))throw Error('Invalid frame body grant');
  }else if(o.kind==='seal'){
   if(!forward||!fields(b,['device','epoch','lastSequence','packetDigest','stateDigests','globalDigest'])||!int(b.lastSequence)||!hex(b.packetDigest)||!hex(b.globalDigest)||!b.stateDigests||Object.entries(b.stateDigests).some(([k,v])=>!uuid(k)||!hex(v)))throw Error('Invalid frame body seal');

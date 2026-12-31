@@ -31,6 +31,7 @@ function adapter(db){
   farmi_sync_service_mirror_pull_candidate:['$1,$2,$3,$4,$5',a=>[a.p_device,a.p_epoch,a.p_after,a.p_limit,a.p_fingerprint]],
   farmi_sync_service_mirror_ack_candidate:['$1::jsonb,$2',a=>[JSON.stringify(a.p_receipt),a.p_fingerprint]],
   farmi_sync_service_receive_candidate:['$1::jsonb,$2::jsonb,$3',a=>[JSON.stringify(a.p_packet),JSON.stringify(a.p_grant),a.p_fingerprint]],
+  farmi_sync_service_cancel_handoff_candidate:['$1,$2::jsonb,$3',a=>[a.p_admin,JSON.stringify(a.p_request),a.p_fingerprint]],
   farmi_sync_service_acquire_offline_candidate:['$1,$2::jsonb,$3',a=>[a.p_admin,JSON.stringify(a.p_request),a.p_fingerprint]],
   farmi_sync_service_recover_grant_candidate:['$1,$2,$3',a=>[a.p_device,a.p_request,a.p_fingerprint]],
   farmi_sync_service_release_candidate:['$1::jsonb,$2',a=>[JSON.stringify(a.p_seal),a.p_fingerprint]]
@@ -93,6 +94,11 @@ test('one gateway mirrors cloud sales-side commands, catches up, then receives o
     farmi_sync_local_confirm_offline_receipt_candidate:['$1::jsonb',[JSON.stringify(args.p_receipt)]],
     farmi_sync_local_grant_candidate:['$1,$2,$3',[args.p_actor,args.p_epoch,args.p_kind]],
     farmi_sync_local_enqueue_revision_candidate:['$1,$2,$3,$4::jsonb,$5,$6,$7::jsonb',[args.p_actor,args.p_operation,args.p_kind,JSON.stringify(args.p_payload),args.p_inventory,args.p_personal,JSON.stringify(args.p_grant)]],
+    farmi_sync_local_baseline_candidate:['',[]],
+    farmi_sync_local_store_handoff_request_candidate:['$1::jsonb',[JSON.stringify(args.p_frame)]],
+    farmi_sync_local_allowed_kinds_candidate:['$1',[args.p_actor]],
+    farmi_sync_local_require_admin_candidate:['$1',[args.p_actor]],
+    farmi_sync_local_seal_actor_candidate:['$1',[args.p_actor]],
     farmi_sync_local_prepare_online_candidate:['$1,$2,$3,$4::jsonb,$5,$6',[args.p_actor,args.p_operation,args.p_kind,JSON.stringify(args.p_payload),args.p_inventory,args.p_personal]],
     farmi_sync_local_finish_online_candidate:['$1,$2',[args.p_actor,args.p_operation]],
     farmi_sync_local_operation_status_candidate:['$1,$2',[args.p_actor,args.p_operation]],
@@ -172,6 +178,15 @@ test('one gateway mirrors cloud sales-side commands, catches up, then receives o
   await assert.rejects(gatewayClient.releaseHandoff({...zeroSeal,globalDigest:'0'.repeat(64)}));
   const zeroRelease=await gatewayClient.releaseHandoff(zeroSeal);await service(local,'SELECT public.farmi_sync_local_complete_return_candidate($1::jsonb) result',[JSON.stringify(zeroRelease)]);
   assert.equal((await localAdapter.status()).epoch,4);
+  const authorityGateway=createLocalMutationGateway({device,cloudPublicKey:server.publicKey,cloudFingerprint:publicFingerprint(server.publicKey),verifyUser:async token=>token==='synthetic-local-session'?{id:ADMIN}:null,rpc:localRpc,online:{local:localAdapter,cloud:gatewayClient,worker,getCloudAccessToken:async a=>a===ADMIN?'synthetic-session':null,cloudFingerprint:publicFingerprint(server.publicKey)}});
+  const authorityRequest=(action,confirmation=true)=>authorityGateway({method:'POST',authorization:'Bearer synthetic-local-session',body:{action,confirmation}});
+  assert.equal((await authorityRequest('offline.acquire',false)).status,400);
+  assert.equal((await authorityRequest('offline.acquire')).status,200);
+  assert.equal((await localAdapter.status()).authorityHolder,device);
+  assert.ok(await localAdapter.getGrant({actor:ADMIN,epoch:5,kind:'customer.create'}));
+  assert.equal((await authorityRequest('offline.authorize')).status,200);
+  assert.equal((await authorityRequest('offline.return')).status,200);
+  assert.equal((await localAdapter.status()).epoch,6);assert.equal((await localAdapter.status()).authorityHolder,null);
   // Cloud-authoritative command from a local browser: validate the LOCAL
   // revision and freeze its exact semantic cursor; verify the same actor's
   // CLOUD Auth token, commit once in cloud, and confirm only after mirror ACK.
@@ -223,7 +238,27 @@ test('one gateway mirrors cloud sales-side commands, catches up, then receives o
   await claims(local,ADMIN);const refreshed=await q(local,'SELECT public.farmi_shared_inventory_read() result');
   const nextIntent=await service(local,prepare,[ADMIN,randomUUID(),'customer.create',JSON.stringify(customer(8)),refreshed.inventory_revision,refreshed.personal_revision]);
   assert.equal(nextIntent.lastSequence,staleIntent.lastSequence+1);
-  await claims(cloud,ADMIN);assert.equal((await q(cloud,'SELECT public.farmi_shared_inventory_read() result')).state.customers.length,6);
+  const abandoned=await gatewayClient.cancelOnline(nextIntent,'synthetic-session');
+  await service(local,'SELECT public.farmi_sync_local_cancel_online_candidate($1,$2::jsonb) result',[ADMIN,JSON.stringify(abandoned.intent)]);
+  const handoffBaseline=await localAdapter.baseline(),staleHandoff=gatewayClient.prepareHandoff(ADMIN,handoffBaseline);
+  await localAdapter.storeHandoff(staleHandoff);
+  await claims(cloud,ADMIN);const advanceSnap=await q(cloud,'SELECT public.farmi_shared_inventory_read() result');
+  assert.equal((await request('mirror.enqueue',{operationId:randomUUID(),kind:'customer.create',payload:customer(9),revision:{inventory_revision:advanceSnap.inventory_revision,personal_revision:advanceSnap.personal_revision}},true)).status,200);
+  await assert.rejects(gatewayClient.acquireHandoff(staleHandoff,'synthetic-session'));
+  const handoffDecision=await gatewayClient.cancelHandoff(staleHandoff,'synthetic-session');
+  assert.equal(handoffDecision.status,'cancelled');
+  assert.deepEqual(await gatewayClient.cancelHandoff(staleHandoff,'synthetic-session'),handoffDecision);
+  assert.equal(await service(local,'SELECT public.farmi_sync_local_cancel_handoff_candidate($1,$2::jsonb) result',[ADMIN,JSON.stringify(handoffDecision.cancellation)]),true);
+  assert.equal(await localAdapter.pendingHandoff(),null);
+  await assert.rejects(gatewayClient.acquireHandoff(staleHandoff,'synthetic-session'));
+  assert.equal((await worker.runOnce()).applied,1);
+  const newBaseline=await localAdapter.baseline(),newHandoff=gatewayClient.prepareHandoff(ADMIN,newBaseline);
+  assert.equal(await localAdapter.storeHandoff(newHandoff),newHandoff.body.requestId);
+  const newGrant=await gatewayClient.acquireHandoff(newHandoff,'synthetic-session');
+  const cannotCancel=await gatewayClient.cancelHandoff(newHandoff,'synthetic-session');
+  assert.deepEqual(cannotCancel,{status:'granted',grant:newGrant});
+  assert.equal(await localAdapter.acceptHandoff(newGrant),newGrant.epoch);
+  await claims(cloud,ADMIN);assert.equal((await q(cloud,'SELECT public.farmi_shared_inventory_read() result')).state.customers.length,7);
 
  }finally{await cloud.close();await local.close()}
 });

@@ -151,6 +151,18 @@ try{
  const remoteOnlineAfter=await logins.get(ADMIN).client.rpc('farmi_shared_inventory_read');assert.equal(remoteOnlineAfter.error,null);assert.deepEqual(remoteOnlineAfter.data.state,localOnlineAfter.state);
  assert.ok((await logins.get(ADMIN).client.rpc('farmi_sync_service_enqueue_online_candidate',{p_actor:ADMIN,p_intent:onlineIntent,p_fingerprint:publicFingerprint(machine.publicKey)})).error,'Authenticated browser invoked online service RPC');
  console.log('Online Local command with same-account cloud JWT, frozen semantic baseline and local revision, lost response recovered without duplicate; mirror ACK confirmed.');
+ const pendingBase=await localService(replica,'SELECT public.farmi_sync_local_baseline_candidate() result');
+ const staleAcquisition=machineClient.prepareHandoff(ADMIN,pendingBase);
+ await localService(replica,'SELECT public.farmi_sync_local_store_handoff_request_candidate($1::jsonb) result',[JSON.stringify(staleAcquisition)]);
+ const cloudAdvanced=await fetch(origin+'/api/farmi-sync-candidate',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+logins.get(ADMIN).token},body:JSON.stringify({action:'mirror.enqueue',operationId:randomUUID(),kind:'customer.create',payload:customer(4),revision:{inventory_revision:remoteOnlineAfter.data.inventory_revision,personal_revision:remoteOnlineAfter.data.personal_revision}})});
+ assert.equal(cloudAdvanced.status,200);
+ await assert.rejects(machineClient.acquireHandoff(staleAcquisition,logins.get(ADMIN).token),e=>e.status===409);
+ const negative=await machineClient.cancelHandoff(staleAcquisition,logins.get(ADMIN).token);assert.equal(negative.status,'cancelled');
+ assert.equal(await localService(replica,'SELECT public.farmi_sync_local_cancel_handoff_candidate($1,$2::jsonb) result',[ADMIN,JSON.stringify(negative.cancellation)]),true);
+ assert.equal(await local.pendingHandoff(),null);
+ await assert.rejects(machineClient.acquireHandoff(staleAcquisition,logins.get(ADMIN).token),e=>e.status===409);
+ assert.equal((await worker.runOnce()).applied,1);
+ console.log('Actual HTTPS race: stale acquisition cancelled using signed negative confirmation; both authority and subsequent mirroring preserved.');
  console.log('Actual HTTPS, Supabase Auth and PostgREST: paired device, signed two-way operations, durable retry after lost acknowledgments, signed authority transfer and return, exact state; ordinary user denied server RPC. Synthetic fixture only.');
  for(const a of logins.values())await a.client.auth.signOut();
 }finally{

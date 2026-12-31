@@ -126,6 +126,16 @@ export function createSyncGateway({issuer,cloudPrivateKey,verifyUser,rpc,clock=D
     await call('farmi_sync_service_mirror_ack_candidate',{p_receipt:receipt,p_fingerprint:registered.fingerprint});
     return response(200,{acknowledged:true,operationId:receipt.operationId});
    }
+   if(body.action==='handoff.cancel'){
+    requireThat(fields(body,['action','request'])&&uuid(body.request?.body?.device));
+    const device=body.request.body.device,admin=await user(authorization),registered=await paired(device);
+    const request=verifyHandoffRequest(body.request,{device,audience:issuer,publicKey:registered.key,fingerprint:registered.fingerprint,now:clock()});
+    requireThat(request.action==='cancel'&&request.admin===admin,403);
+    const result=await call('farmi_sync_service_cancel_handoff_candidate',{p_admin:admin,p_request:request,p_fingerprint:registered.fingerprint});
+    const b=result.status==='granted'?result.grant:result.cancellation;
+    requireThat(['granted','cancelled'].includes(result.status)&&b?.device===device&&b.requestId===request.requestId&&b.admin===admin&&b.epoch===request.epoch+(result.status==='granted'?1:0)&&b.lastSequence===request.lastSequence&&b.baselineDigest===request.baselineDigest,503);
+    return response(200,result.status==='granted'?{grant:signFrame(b,{issuer,audience:device,kind:'grant',direction:'local-to-cloud'},cloudPrivateKey)}:{cancellation:signFrame(b,{issuer,audience:device,kind:'handoff-cancel',direction:'local-to-cloud'},cloudPrivateKey)});
+   }
    if(body.action==='handoff.acquire'||body.action==='handoff.recover'){
     requireThat(fields(body,['action','request'])&&uuid(body.request?.body?.device));
     const device=body.request.body.device,registered=await paired(device);

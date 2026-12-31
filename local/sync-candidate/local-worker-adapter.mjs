@@ -15,6 +15,12 @@ export function createLocalWorkerAdapter(rpc){
   pendingOffline:limit=>rpc('farmi_sync_local_pending_offline_candidate',{p_limit:limit}),
   confirmOffline:receipt=>rpc('farmi_sync_local_confirm_offline_receipt_candidate',{p_receipt:receipt}),
   pendingHandoff:()=>rpc('farmi_sync_local_pending_handoff_candidate',{}),
+  baseline:()=>rpc('farmi_sync_local_baseline_candidate',{}),
+  storeHandoff:frame=>rpc('farmi_sync_local_store_handoff_request_candidate',{p_frame:frame}),
+  cancelHandoff:(actor,cancellation)=>rpc('farmi_sync_local_cancel_handoff_candidate',{p_admin:actor,p_cancellation:cancellation}),
+  allowedKinds:actor=>rpc('farmi_sync_local_allowed_kinds_candidate',{p_actor:actor}),
+  requireAdmin:actor=>rpc('farmi_sync_local_require_admin_candidate',{p_actor:actor}),
+  sealForActor:actor=>rpc('farmi_sync_local_seal_actor_candidate',{p_actor:actor}),
   acceptHandoff:grant=>rpc('farmi_sync_local_accept_grant_candidate',{p_grant:grant}),
   readSeal:epoch=>rpc('farmi_sync_local_read_seal_candidate',{p_epoch:epoch}),
   completeReturn:receipt=>rpc('farmi_sync_local_complete_return_candidate',{p_receipt:receipt}),
@@ -77,11 +83,77 @@ export async function submitOnlineCommand({local,cloud,worker,getCloudAccessToke
  const detail=settlementResultOf(body,actor,outcome.result);
  return {status:200,body:{operationId:packet.operationId,epoch:packet.epoch,sequence:packet.sequence,...revision,...(detail?{result:detail}:{})}};
 }
+async function offlineControl(runtime,actor,action,device){
+ const {local,cloud,worker,getCloudAccessToken,cloudFingerprint}=runtime;
+ if(action!=='offline.authorize'&&await local.requireAdmin(actor)!==true)throw Object.assign(Error('Administrator required'),{status:403});
+ let status=await local.status();
+ if(status?.device!==device)throw Error('Unexpected local authority');
+ if(action==='offline.return'){
+  if(status.authorityHolder===null)return {authority:'cloud',authorized:false};
+  if(status.authorityHolder!==device)throw Error('Unexpected authority');
+  if(status.sealed===null){
+   // Drain a bounded number of batches; the SQL seal independently checks
+   // all acknowledgments. Never release if any actor grant is missing.
+   for(let i=0;i<20;i++){const work=await worker.runOnce();if(work.blocked||work.busy)throw Object.assign(Error('Pending reconciliation'),{status:409});if(work.confirmed===0)break;}
+   const seal=await local.sealForActor(actor),released=await cloud.releaseHandoff(seal);await local.completeReturn(released);
+  }else await worker.runOnce();
+  status=await local.status();if(status.authorityHolder!==null)throw Error('Return not confirmed');
+  return {authority:'cloud',authorized:false};
+ }
+ const token=await getCloudAccessToken(actor);
+ if(!token)throw Object.assign(Error('Cloud account required'),{status:403});
+ if(action==='offline.acquire'&&status.authorityHolder===null){
+  let request=await local.pendingHandoff(),grant;
+  async function cancelOrRecover(proof){
+   const decision=await cloud.cancelHandoff(proof,token);
+   if(decision?.status==='granted')return decision.grant;
+   if(decision?.status!=='cancelled'||await local.cancelHandoff(actor,decision.cancellation)!==true)throw Error('Handoff cancellation not confirmed');
+   throw Object.assign(Error('Acquisition cancelled; catch up before retrying'),{status:409});
+  }
+  async function acquire(proof){
+   try{return await cloud.acquireHandoff(proof,token)}
+   catch(e){if(e?.status!==409)throw e;return cancelOrRecover(proof)}
+  }
+  if(request){
+   if(request.body?.admin!==actor)throw Object.assign(Error('Other administrator handoff pending'),{status:409});
+   try{grant=await cloud.recoverHandoff(request.body.requestId)}
+   catch(e){
+    if(e?.status!==409)throw e;
+    const renewed=cloud.refreshHandoff(request);
+    try{if(await local.storeHandoff(renewed)!==renewed.body.requestId)throw Error('Handoff request not stored');}
+    catch{grant=await cancelOrRecover(request)}
+    if(!grant){request=renewed;grant=await acquire(request)}
+   }
+  }else{
+   for(let i=0;i<20;i++){const work=await worker.runOnce();if(work.blocked||work.busy)throw Object.assign(Error('Pending reconciliation'),{status:409});if(work.applied===0&&work.confirmed===0)break;}
+   request=cloud.prepareHandoff(actor,await local.baseline());
+   if(await local.storeHandoff(request)!==request.body.requestId)throw Error('Handoff request not durable');
+   grant=await acquire(request);
+  }
+  if(await local.acceptHandoff(grant)!==grant.epoch)throw Error('Local grant not confirmed');
+  status=await local.status();
+ }
+ if(status.authorityHolder!==device||status.sealed!==null)throw Object.assign(Error('Local authority unavailable'),{status:409});
+ const kinds=await local.allowedKinds(actor);
+ if(!Array.isArray(kinds)||kinds.length===0)throw Object.assign(Error('No offline permission'),{status:403});
+ const grant=await cloud.createGrant(actor,status.epoch,kinds,token);
+ if(await local.saveGrant(grant,cloudFingerprint)!==grant?.body?.grantId)throw Error('Actor authorization not saved');
+ return {authority:'local',authorized:true};
+}
 export function createLocalMutationGateway({device,cloudPublicKey,cloudFingerprint,clock=Date.now,verifyUser,rpc,online}){
  const pinned=cloudPublicKey?.type==='public'?cloudPublicKey:createPublicKey(cloudPublicKey);
  if(!uuid(device)||pinned.asymmetricKeyType!=='ed25519'||publicFingerprint(pinned)!==cloudFingerprint||typeof verifyUser!=='function'||typeof rpc!=='function')throw Error('Invalid local mutation configuration');
  return async function handle({method,authorization,body},runtimeOnline=online){
   if(method!=='POST')return reject(405);
+  if(['offline.acquire','offline.authorize','offline.return'].includes(body?.action)){
+   if(!fields(body,['action','confirmation'])||body.confirmation!==true)return reject(400);
+   if(typeof authorization!=='string'||!/^Bearer [A-Za-z0-9._~-]{1,8192}$/.test(authorization))return reject(403);
+   try{
+    const principal=await verifyUser(authorization.slice(7));if(!uuid(principal?.id))return reject(403);
+    if(!runtimeOnline)return reject(409);
+    const result=await offlineControl(runtimeOnline,principal.id,body.action,device);return {status:200,body:result};
+   }catch(e){return reject([403,409].includes(e?.status)?e.status:503)}
+  }
   if(['online.authenticate','online.disconnect','online.status'].includes(body?.action)){
    const login=body.action==='online.authenticate';
    if(!fields(body,login?['action','email','password']:['action'])||login&&(typeof body.email!=='string'||body.email.length>320||typeof body.password!=='string'||body.password.length>2048))return reject(400);
