@@ -31,6 +31,8 @@ function readTarget(){
  'users',(SELECT count(*) FROM auth.users),
  'marker',to_regclass('farmi_restore_target_v1.marker') IS NOT NULL,
  'exportSchema',to_regnamespace('sync_bootstrap_candidate') IS NOT NULL,
+ 'businessHolds',(SELECT count(*) FROM pg_trigger WHERE tgname='farmi_initial_snapshot_hold' AND NOT tgisinternal AND tgenabled='O'),
+ 'identityHolds',(SELECT count(*) FROM pg_trigger WHERE tgname IN ('farmi_initial_identity_hold','farmi_initial_identity_truncate_hold') AND tgrelid='auth.users'::regclass AND tgenabled='O'),
  'localFiscalGuard',to_regprocedure('private.farmi_local_no_cai()') IS NOT NULL,
  'blankInventory',EXISTS(SELECT 1 FROM private.farmi_shared_inventory WHERE singleton AND state->'products'='[]'::jsonb AND state->'inventoryMovements'='[]'::jsonb),
  'blankBranch',EXISTS(SELECT 1 FROM private.farmi_branch_directory WHERE principal AND code='PRINCIPAL' AND name='DIFARMÁS' AND location='' AND updated_by IS NULL),
@@ -43,10 +45,10 @@ export function verifyBlankRestoreTarget(t,checksum,marker){
  for(const name of tableClasses.authoritative)ensure(t.counts?.[name]===(['private.farmi_shared_inventory','private.farmi_branch_directory'].includes(name)?1:0),'El destino contiene registros; no se sobrescribirá.');
  ensure(Number.isSafeInteger(t.users)&&t.users>=0,'No se confirmó la identidad del destino.');
  if(!t.marker){
-  ensure(!t.exportSchema&&t.users===0,'El perfil ya tiene cuentas o preparación previa; no se sobrescribirá.');
+  ensure(!t.exportSchema&&t.users===0&&t.businessHolds===0&&t.identityHolds===0,'El perfil ya tiene cuentas o preparación previa; no se sobrescribirá.');
   return {resume:false};
  }
- ensure(t.exportSchema&&Array.isArray(marker)&&marker.length===1&&marker[0].singleton===true&&marker[0].profile===RESTORE_PROJECT&&marker[0].prepared_checksum===checksum&&marker[0].restored_checksum===null,'No se puede reutilizar este perfil con otra copia o una restauración completa.');
+ ensure(t.exportSchema&&t.businessHolds===tableClasses.authoritative.length+tableClasses.derived.length+tableClasses.localPolicy.length&&t.identityHolds===2&&Array.isArray(marker)&&marker.length===1&&marker[0].singleton===true&&marker[0].profile===RESTORE_PROJECT&&marker[0].prepared_checksum===checksum&&marker[0].restored_checksum===null,'No se puede reutilizar este perfil con otra copia o una restauración completa.');
  return {resume:true};
 }
 function readClient(cwd){
@@ -111,7 +113,7 @@ export async function importTransferIntoFreshProfile({root,file,receipt,phrase,c
   ensure(current.every(u=>expected.has(u.id)&&sameIdentity(u,expected.get(u.id))),'Existen cuentas que no corresponden a esta copia; no se modificarán.');
   if(!resume){
    ensure(current.length===0,'El perfil no está vacío.');
-   const setup=['BEGIN;',await readSql('./bootstrap-restore-marker.sql'),await readSql('./bootstrap-export.sql'),await readSql('./bootstrap-restore.sql'),"UPDATE farmi_restore_target_v1.marker SET prepared_checksum='"+checksum+"' WHERE singleton;",'COMMIT;'].join('\n');
+   const setup=['BEGIN;',await readSql('./bootstrap-restore-marker.sql'),await readSql('./bootstrap-export.sql'),await readSql('./bootstrap-restore.sql'),await readSql('./bootstrap-restore-hold.sql'),"UPDATE farmi_restore_target_v1.marker SET prepared_checksum='"+checksum+"' WHERE singleton;",'COMMIT;'].join('\n');
    sql(setup);
   }
   const existing=new Set(current.map(u=>u.id)),credentials=[];
@@ -139,6 +141,6 @@ export async function importTransferIntoFreshProfile({root,file,receipt,phrase,c
    run('supabase',['stop'],{cwd,timeout:120000,allowFailure:true});
    throw Error('Perfil restaurado, pero la red privada no se confirmó. Se solicitó detenerlo; no lo abras hasta revisarlo.');
   }
-  return {restored:true,syncActivated:false,checksum,counts:assessment.counts,credentials};
+  return {restored:true,snapshotReadOnly:true,syncActivated:false,checksum,counts:assessment.counts,credentials};
  });
 }

@@ -19,10 +19,10 @@ async function main(){
  let consent;try{consent=await rl.question('Se restaurará únicamente el perfil nuevo y separado. Escribe RESTAURAR para continuar: ');}finally{rl.close()}
  if(consent!=='RESTAURAR'){console.log('Operación cancelada. No se restauró ninguna base.');return;}
  const result=await importTransferIntoFreshProfile({root,file,receipt,phrase,confirm:true});
- console.log('RESTAURACIÓN COMPROBADA EN EL PERFIL SEPARADO. La sincronización todavía no está activa.');
+ console.log('RESTAURACIÓN COMPROBADA EN EL PERFIL SEPARADO DE SOLO LECTURA. La sincronización todavía no está activa.');
  console.log('Credenciales nuevas del perfil separado (guárdalas en privado; no las compartas en el chat):');
  for(const c of result.credentials)console.log(c.username+' : '+c.password);
- console.log('No uses este perfil para facturar hasta confirmar la sincronización.');
+ console.log('Este perfil bloquea facturación y cambios de negocio hasta activar la sincronización.');
 }
 try{await main();}catch(e){
  // The orchestrator produces only sanitized user-facing errors; never log
