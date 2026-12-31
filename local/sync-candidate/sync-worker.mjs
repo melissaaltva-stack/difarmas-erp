@@ -59,3 +59,39 @@ export function createSyncWorker({local,cloud,device,getGrant,batchLimit=20}){
  }
  return {runOnce};
 }
+
+// Automatic serial retry. All published state is an allowlisted summary;
+// never include errors, credentials, operation IDs, or records.
+async function waitForRetry(ms,signal){
+ if(signal.aborted)return;
+ await new Promise(resolve=>{
+  const stop=()=>{clearTimeout(timer);signal.removeEventListener('abort',stop);resolve()};
+  const timer=setTimeout(stop,ms);
+  signal.addEventListener('abort',stop,{once:true});
+  if(signal.aborted)stop();
+ });
+}
+export async function runSyncWorkerLoop({worker,signal,intervalMs=2000,maxBackoffMs=60000,report=()=>{},sleep=waitForRetry}){
+ ensure(worker&&typeof worker.runOnce==='function'&&signal&&typeof signal.addEventListener==='function'&&int(intervalMs,1000)&&int(maxBackoffMs,intervalMs)&&maxBackoffMs<=300000&&typeof report==='function'&&typeof sleep==='function','Invalid automatic worker configuration');
+ let delay=intervalMs;
+ while(!signal.aborted){
+  let summary,failed=false;
+  try{
+   const result=await worker.runOnce();
+   if(result?.blocked==='actor-grant'){summary={state:'blocked',reason:'actor-grant'};failed=true;}
+   else if(result?.busy){summary={state:'busy'};}
+   else{
+    ensure(['mirror','mirror-ack','offline'].includes(result?.mode)&&int(result.confirmed)&&int(result.applied),'Invalid worker result');
+    summary={state:'connected',mode:result.mode,confirmed:result.confirmed,applied:result.applied};
+   }
+  }catch(e){
+   failed=true;
+   summary=e?.status===409?{state:'blocked',reason:'reconciliation'}:e?.status===403?{state:'blocked',reason:'authorization'}:{state:'retrying',reason:'unavailable'};
+  }
+  if(!failed)delay=intervalMs;
+  await report(Object.freeze(summary));
+  if(signal.aborted)break;
+  await sleep(delay,signal);
+  if(failed)delay=Math.min(maxBackoffMs,delay*2);
+ }
+}

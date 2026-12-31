@@ -57,3 +57,12 @@ jobs:
       - if: always() && steps.cli.conclusion == 'success'
         run: |
           if [ -d .farmi-local-restore-v1 ]; then cd .farmi-local-restore-v1 && supabase stop; fi
+  windows-protected-device:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: node --test local/sync-candidate/device-key-store.node-test.mjs local/sync-candidate/sync-worker-loop.node-test.mjs
