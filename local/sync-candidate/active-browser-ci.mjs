@@ -36,9 +36,12 @@ export async function testActiveBrowser({localInfo,localSession,cloudSession,loc
   // A cloud change received by the loopback worker must become visible on the
   // already-open Local UI without manually reloading the browser.
   const customerName=await remoteAddCustomer();
-  await page.getByRole('button',{name:'Clientes',exact:true}).click();
+  const customersMenu=page.getByRole('button',{name:'Clientes',exact:true});
+  if(await customersMenu.getAttribute('aria-expanded')!=='true')await customersMenu.click();
+  await page.locator('#customers-subnav').getByRole('button',{name:'Registros de clientes',exact:true}).click();
   await page.getByLabel('Buscar clientes',{exact:true}).fill(customerName);
   await page.getByText(customerName,{exact:true}).first().waitFor({timeout:40000});
+  console.log('Active browser: remote customer refreshed.');
 
   const pos=page.getByRole('button',{name:'POS Venta',exact:true});await pos.click();
   const cashDialog=page.getByRole('dialog',{name:'Turnos de caja',exact:true});
@@ -50,6 +53,7 @@ export async function testActiveBrowser({localInfo,localSession,cloudSession,loc
   await cashDialog.getByRole('button',{name:'Confirmar apertura de caja',exact:true}).click();
   await waitFor(async()=>(await cash(localSession)).current?.opening===100,'online opening');
   await waitFor(async()=>(await cash(cloudSession)).current?.opening===100,'cloud opening mirror');
+  console.log('Active browser: online cash open mirrored.');
   await cashDialog.getByRole('button',{name:'Cerrar ventana de turnos'}).click();
   const sell=async target=>{
    const search=page.getByLabel('Buscar o escanear código de producto',{exact:true});await search.fill('AUDIT-SHIFT');await search.press('Enter');
@@ -63,7 +67,7 @@ export async function testActiveBrowser({localInfo,localSession,cloudSession,loc
    if(await payment.isVisible())await payment.getByRole('button',{name:'Cerrar ventana de cobro'}).click();
    await page.getByText(/^(Datos locales al día|Local · control exclusivo)$/).waitFor({timeout:30000});
   };
-  await sell(salesBefore+1);await waitFor(async()=>(await read(cloudSession)).sales.length===salesBefore+1,'online POS mirror');assertEqualDigest();
+  await sell(salesBefore+1);await waitFor(async()=>(await read(cloudSession)).sales.length===salesBefore+1,'online POS mirror');assertEqualDigest();console.log('Active browser: connected POS mirrored.');
   const transfer=page.getByRole('button',{name:'Sincronización',exact:true});await transfer.click();let modal=page.getByRole('dialog',{name:'Sincronización',exact:true});
   await modal.getByRole('button',{name:'Preparar trabajo sin conexión',exact:true}).click();await modal.getByRole('button',{name:'Confirmar',exact:true}).click();
   await modal.getByText('Este usuario tiene permiso para registrar sin conexión.',{exact:true}).waitFor({timeout:30000});
@@ -76,9 +80,9 @@ export async function testActiveBrowser({localInfo,localSession,cloudSession,loc
   assert.equal((await read(cloudSession)).sales.length,salesBefore+1);assert.equal(stock(await read(localSession),testProduct),productCountBefore-2);
   assert.equal(stock(await read(cloudSession),testProduct),productCountBefore-1);
   // Receive a second SKU on credit with its own lot while offline.
-  const purchases=page.getByRole('button',{name:'Compras',exact:true});await purchases.click();
-  const newPurchase=page.getByRole('button',{name:'Nueva compra',exact:true});
-  if(await newPurchase.isVisible())await newPurchase.click();
+  const purchases=page.getByRole('button',{name:'Compras',exact:true});
+  if(await purchases.getAttribute('aria-expanded')!=='true')await purchases.click();
+  await page.locator('#purchases-subnav').getByRole('button',{name:'Nueva compra',exact:true}).click();
   await page.getByPlaceholder('N.º de factura',{exact:true}).fill(purchaseInvoice);
   await page.getByLabel('Buscar proveedor',{exact:true}).fill('Synthetic browser supplier');
   await page.getByLabel('Términos de pago',{exact:true}).selectOption('Crédito a 30 días');

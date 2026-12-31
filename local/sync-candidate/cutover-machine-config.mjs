@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {publicKey} from '../local-lib.mjs';
 import {parseMachineTrust} from './sync-worker-runtime.mjs';
 import {canonical} from './signed-frame.mjs';
+import {validCutoverManifest} from './cutover-proof.mjs';
 import {createProtectedDevice,loadProtectedDevice} from './device-key-store.mjs';
 const ensure=(ok,m)=>{if(!ok)throw Error(m)},uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
 const fields=(x,k)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===k.slice().sort().join(',');
@@ -37,3 +38,10 @@ export async function loadMachineTrust(directory,{unprotect}={}){
  ensure(canonical(await readStrict(join(directory,'cloud-trust.json')))===canonical(bundle.trust)&&canonical(await readStrict(join(directory,'cloud-auth.json')))===canonical(bundle.auth),'Archivos de confianza cambiaron');
  return {...config,identity:await loadProtectedDevice({directory,unprotect})};
 }
+
+export function validateActiveReceipt(config,m){
+ ensure(validCutoverManifest(m)&&m.admin===config.admin&&m.device===config.identity.device&&m.deviceFingerprint===config.identity.fingerprint&&m.cloudFingerprint===config.trust.cloudFingerprint&&m.cloudOrigin===config.trust.cloudOrigin,'Comprobante activo no corresponde al equipo');
+ return m;
+}
+export async function storeActiveReceipt(directory,config,manifest){validateActiveReceipt(config,manifest);await writeOnce(join(directory,'activation-receipt.json'),manifest);}
+export async function readActiveReceipt(directory,config){return validateActiveReceipt(config,await readStrict(join(directory,'activation-receipt.json')));}

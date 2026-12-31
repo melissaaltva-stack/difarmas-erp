@@ -3,7 +3,7 @@
 import {createInterface} from 'node:readline/promises';
 import {readBoundedJson,readPrivatePhrase} from './inspect-transfer-cli.mjs';
 import {windowsDeviceDirectory} from './device-key-store.mjs';
-import {validateInstallTrust,prepareMachineTrust,loadMachineTrust} from './cutover-machine-config.mjs';
+import {validateInstallTrust,prepareMachineTrust,loadMachineTrust,storeActiveReceipt} from './cutover-machine-config.mjs';
 import {openTestingCloudSessionVault} from './cloud-session-vault.mjs';
 import {createGatewayClient} from './gateway-client.mjs';
 import {openCutoverLocalInstaller} from './cutover-local-install.mjs';
@@ -40,6 +40,6 @@ async function main(){
   console.log('Vinculación confirmada. No se han copiado datos ni habilitado ventas locales.');return;
  }
  const result=await activateRestoredProfile({cloud,admin:config.admin,receipt,accessToken:token,devicePublicSpkiHex:config.identity.publicKey.export({type:'spki',format:'der'}).toString('hex'),openLocal:m=>openCutoverLocalInstaller(process.cwd(),m)});
- ensure(result.active,'Activación no confirmada');console.log('Activación segura confirmada por ambas bases. El perfil original se conserva.');
+ ensure(result.active,'Activación no confirmada');await storeActiveReceipt(directory,config,result.manifest);console.log('Activación segura confirmada por ambas bases. El perfil original se conserva.');
 }
 try{await main()}catch{console.error('Operación no confirmada. Conserva el respaldo y el perfil separado, sin borrar ni reiniciar la base. Si la activación se interrumpió, repite con el mismo comprobante después de confirmar la conexión.');process.exitCode=1;}

@@ -38,17 +38,18 @@ async function main(){
  ensure(!['.env','.env.local','.env.production','.env.production.local','.vercel'].some(p=>existsSync(join(root,p))),'Usa el perfil independiente sin entorno remoto.');
  const st=lstatSync(join(root,'.farmi-local-restore-v1','manifest.json'));ensure(st.isFile()&&!st.isSymbolicLink(),'Perfil separado requerido');
  ensure((await auditRestoreNetwork()).verified===true,'Red local separada no confirmada');
- const cwd=prepareRestoreProfile(root),dist=join(cwd,'web-active-candidate'),manifest=join(cwd,'web-active-candidate-manifest.json'),key=keyForProfile(cwd);
+ const cwd=prepareRestoreProfile(root),dist=join(cwd,'web-active-candidate'),manifest=join(cwd,'web-active-candidate-manifest.json'),key=keyForProfile(cwd),commit=run('git',['rev-parse','HEAD'],root).trim();
+ ensure(/^[a-f0-9]{40}$/.test(commit),'Versión del código no confirmada');
  if(command==='build'){
   const child={...localFrontendEnv('http://127.0.0.1:57421',key,env),VITE_SUPABASE_URL:api,VITE_FARMI_SYNC_PREVIEW:'false',VITE_FARMI_SYNC_CANDIDATE:'true',VITE_FARMI_SYNC_CANDIDATE_MODE:'local',VITE_FARMI_VERIFIED_BACKUPS:'false',VITE_FARMI_CURRENT_BACKUP_EXPORT:'false',VITE_FARMI_SYNC_BOOTSTRAP_CANDIDATE:'false'};
   run(process.execPath,[join(root,'node_modules','typescript','bin','tsc'),'-b'],root,child);
   run(process.execPath,[join(root,'node_modules','vite','bin','vite.js'),'build','--outDir',dist,'--emptyOutDir'],root,child);
   ensure(existsSync(join(dist,'index.html')),'No se generó la interfaz.');
-  writeFileSync(manifest,JSON.stringify({version:1,key:sha(key),files:files(dist)})+'\n');
+  writeFileSync(manifest,JSON.stringify({version:2,commit,key:sha(key),files:files(dist)})+'\n');
   console.log('Interfaz candidata compilada. No se inició ninguna sincronización.');
   return;
  }
- ensure(existsSync(manifest)&&readFileSync(manifest,'utf8')===JSON.stringify({version:1,key:sha(key),files:files(dist)})+'\n','Compila y verifica la interfaz activa primero.');
+ ensure(existsSync(manifest)&&readFileSync(manifest,'utf8')===JSON.stringify({version:2,commit,key:sha(key),files:files(dist)})+'\n','Compila y verifica la interfaz activa primero.');
  const runtime=await openWindowsBoundSyncRuntime(root);
  const controller=new AbortController();
  const server=createLocalServer({staticRoot:dist,syncCandidate:true,handlers:{

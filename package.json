@@ -23,6 +23,7 @@
     "local:sync:activate": "node local/sync-candidate/cutover-user-cli.mjs activate",
     "local:sync:active:build": "node local/sync-candidate/active-preview.mjs build",
     "local:sync:active:serve": "node local/sync-candidate/active-preview.mjs serve",
+    "local:sync:active:start": "node local/sync-candidate/active-start.mjs",
     "local:start": "node scripts/farmi-local.mjs start",
     "local:stop": "node scripts/farmi-local.mjs stop",
     "local:status": "node scripts/farmi-local.mjs status",
