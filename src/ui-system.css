@@ -1672,13 +1672,29 @@
  #root .app .notification-priority.high {color:#8a4d10;background:#fff0d6}
  #root .app .notification-priority.medium {color:var(--farmi-ui-secondary-ink);background:var(--farmi-ui-secondary-bg)}
  #root .app .notification-row-actions {display:flex;gap:5px;flex-wrap:nowrap}
- #root .app .farmi-notification-preview footer {display:flex;gap:6px;padding:8px;flex-wrap:wrap;border-top:1px solid var(--farmi-ui-line)}
- #root .app .farmi-notification-preview header {display:flex;align-items:center;gap:8px}
- #root .app .farmi-notification-preview .farmi-notification-item{display:grid!important;grid-template-columns:18px minmax(0,1fr) 7px;align-items:start;gap:8px;text-align:left}
- #root .app .farmi-notification-preview .farmi-notification-item>.notification-item-icon{display:grid!important;place-items:center;box-sizing:border-box;width:18px;min-width:18px;height:18px;min-height:18px;gap:0;align-self:start}
- #root .app .farmi-notification-preview .notification-item-icon>svg{display:block;width:14px!important;min-width:14px!important;max-width:14px!important;height:14px!important;min-height:14px!important;max-height:14px!important;flex:none}
- #root .app .farmi-notification-preview .farmi-notification-item>.notification-item-copy{min-width:0;overflow-wrap:anywhere}
+ #root .app .farmi-notification-preview{background:var(--farmi-ui-paper);color:var(--farmi-ui-ink);border-color:var(--farmi-ui-line);border-radius:12px;box-shadow:var(--farmi-ux-elevation)}
+ #root .app .farmi-notification-preview>header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px;border-bottom:1px solid var(--farmi-ui-line)}
+ #root .app .notification-preview-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+ #root .app .notification-preview-title>strong{font-size:16px;font-weight:700}
+ #root .app .notification-preview-title>.notification-preview-count{padding:4px 7px;border-radius:6px;background:var(--farmi-ui-secondary-bg);color:var(--farmi-ui-secondary-ink);font-size:11px;font-weight:700}
+ #root .app .notification-preview-body{display:grid;gap:10px;padding:10px 12px 12px}
+ #root .app .notification-preview-group{display:grid;gap:6px;min-width:0;--notification-tone:var(--farmi-ui-secondary-ink);--notification-soft:var(--farmi-ui-secondary-bg)}
+ #root .app .notification-preview-group.critical{--notification-tone:var(--farmi-ui-danger-ink);--notification-soft:var(--farmi-ui-danger-bg)}
+ #root .app .notification-preview-group.high{--notification-tone:var(--farmi-ux-pending-ink);--notification-soft:var(--farmi-ux-pending-bg)}
+ #root .app .notification-preview-group-heading{display:flex;gap:6px;justify-content:space-between;align-items:center}
+ #root .app .notification-preview-group-heading>h3{font-size:11px;font-weight:700;text-transform:uppercase;color:var(--notification-tone);margin:0}
+ #root .app .notification-preview-group-count{padding:3px 7px;border-radius:6px;background:var(--notification-soft);color:var(--notification-tone);font-size:11px;font-weight:700;white-space:nowrap}
+ #root .app .farmi-notification-preview .farmi-notification-item{display:grid!important;grid-template-columns:30px minmax(0,1fr) 7px;align-items:start;gap:9px;text-align:left;min-width:0;min-height:54px;padding:9px 10px;border:1px solid var(--farmi-ui-line);border-inline-start:3px solid var(--notification-tone);border-radius:8px;background:var(--farmi-ui-paper);color:var(--farmi-ui-ink)}
+ #root .app .farmi-notification-preview .farmi-notification-item:hover{background:var(--farmi-ui-hover)}
+ #root .app .farmi-notification-preview .farmi-notification-item:focus-visible{outline:2px solid var(--farmi-ux-focus);outline-offset:1px}
+ #root .app .farmi-notification-preview .farmi-notification-item>.notification-item-icon{display:grid!important;place-items:center;box-sizing:border-box;width:30px;min-width:30px;height:30px;min-height:30px;gap:0;align-self:start;border-radius:7px;background:var(--notification-soft);color:var(--notification-tone)}
+ #root .app .farmi-notification-preview .notification-item-icon>svg{display:block;width:16px!important;min-width:16px!important;max-width:16px!important;height:16px!important;min-height:16px!important;max-height:16px!important;flex:none}
+ #root .app .farmi-notification-preview .farmi-notification-item>.notification-item-copy{min-width:0;overflow-wrap:anywhere;gap:3px}
+ #root .app .farmi-notification-preview .notification-item-copy>strong{font-size:12px;font-weight:700;line-height:1.35;color:var(--farmi-ui-ink)}
+ #root .app .farmi-notification-preview .notification-item-copy>small{font-size:11px;line-height:1.4;color:var(--farmi-ui-caption)}
  #root .app .farmi-notification-preview .notification-unread-dot{margin-top:5px}
+ #root .app .farmi-notification-preview>footer{display:flex;gap:7px;padding:10px 12px;flex-wrap:wrap;border-top:1px solid var(--farmi-ui-line);background:var(--farmi-ui-paper)}
+ #root .app .farmi-notification-preview>footer>button{flex:1 1 0;min-width:0;white-space:normal;justify-content:center}
  #root .app .farmi-notification-center .notification-row-actions>button{flex:0 0 34px!important}
  #root .app .farmi-notification-center .notification-row-actions>button>svg{width:16px!important;height:16px!important;min-width:16px!important;min-height:16px!important;flex:none}
  #root .app .farmi-notification-preview .notification-unread-dot {height:7px;width:7px;border-radius:50%;background:var(--farmi-ui-primary);flex:0 0 7px}

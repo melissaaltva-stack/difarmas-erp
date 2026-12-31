@@ -226,9 +226,9 @@
   #root .app.app .farmi-notification-preview {
     position: fixed !important;
     top: var(--farmi-notification-top, 72px) !important;
-    right: min(var(--farmi-notification-right, 8px), max(8px, calc(100vw - min(310px, calc(100vw - 16px)) - 8px))) !important;
+    right: min(var(--farmi-notification-right, 8px), max(8px, calc(100vw - min(400px, calc(100vw - 16px)) - 8px))) !important;
     left: auto !important;
-    width: min(310px, calc(100vw - 16px)) !important;
+    width: min(400px, calc(100vw - 16px)) !important;
     max-width: calc(100vw - 16px) !important;
     max-height: max(0px, calc(var(--farmi-visible-height, 100dvh) + var(--farmi-visible-top, 0px) - var(--farmi-notification-top, 72px) - 8px)) !important;
     overflow-y: auto !important;

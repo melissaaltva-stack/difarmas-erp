@@ -4688,6 +4688,41 @@ test('POS history stays stable during slow reads and safely revalidates cached r
  expect(backend.commits()).toBe(0);
 });
 
+test('notification preview groups alerts by priority with category icons and retains reading actions',async({page})=>{
+ const products=[
+  {...product,id:101,code:'NOT-CRIT',name:'Vencido de prueba',stock:5,expiry:'2000-01-01'},
+  {...product,id:102,code:'NOT-HIGH',name:'Agotado de prueba',stock:0,minStock:1},
+  {...product,id:103,code:'NOT-MED',name:'Existencia de prueba',stock:1,minStock:2}
+ ];
+ const backend=await setup(page,{fixture:{...empty,products}});backend.release();
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ const bell=page.locator('.farmi-notifications-trigger'),preview=page.getByRole('dialog',{name:'Notificaciones',exact:true});
+ await bell.click();
+ const groups=preview.locator('.notification-preview-group');
+ await expect(groups).toHaveCount(3);
+ await expect(groups.nth(0)).toContainText('Críticas');
+ await expect(groups.nth(0)).toContainText('Vencido de prueba');
+ await expect(groups.nth(1)).toContainText('Prioridad alta');
+ await expect(groups.nth(1)).toContainText('Agotado de prueba');
+ await expect(groups.nth(2)).toContainText('Otras alertas');
+ await expect(groups.nth(2)).toContainText('Existencia de prueba');
+ await expect(groups.nth(0).locator('svg.lucide-triangle-alert')).toHaveCount(1);
+ await expect(groups.nth(1).locator('svg.lucide-package')).toHaveCount(1);
+ for(const [width,height] of [[1440,900],[390,844],[320,568]]){
+  await page.setViewportSize({width,height});
+  await expect.poll(async()=>{const box=await preview.boundingBox();return Boolean(box&&box.x>=0&&box.x+box.width<=width+1&&box.y+box.height<=height+1);}).toBe(true);
+  expect(await preview.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+ }
+ await preview.getByRole('button',{name:'Marcar leídas',exact:true}).click();
+ await expect(preview.locator('.notification-unread-dot')).toHaveCount(0);
+ await expect(groups).toHaveCount(3);
+ await page.keyboard.press('Escape');await expect(preview).toHaveCount(0);await expect(bell).toBeFocused();
+ await bell.click();await preview.getByRole('button',{name:/Ver todas/}).click();
+ await expect(page.locator('.farmi-notification-center')).toBeVisible();
+ expect(backend.commits()).toBe(0);
+});
+
 test('notification preview icons remain uniform despite long descriptions and unread state',async({page})=>{
  const products=Array.from({length:6},(_,i)=>({...product,id:i+100,code:'NOTIFY-'+i,stock:0,minStock:1,name:i%2?'Medicamento de auditoría con descripción extensa y presentación de treinta tabletas para comprobar que el texto no reduzca el icono':'Producto '+i}));
  const backend=await setup(page,{fixture:{...empty,products}});backend.release();
@@ -4701,9 +4736,9 @@ test('notification preview icons remain uniform despite long descriptions and un
  const check=async()=>{
   for(const item of await items.all()){
    const icon=item.locator('.notification-item-icon>svg');
-   await expect(icon).toHaveCSS('width','14px');await expect(icon).toHaveCSS('height','14px');
+   await expect(icon).toHaveCSS('width','16px');await expect(icon).toHaveCSS('height','16px');
    const geometry=await item.evaluate(el=>{const a=el.querySelector('.notification-item-icon').getBoundingClientRect(),b=el.querySelector('.notification-item-copy').getBoundingClientRect(),s=el.querySelector('svg').getBoundingClientRect();return {width:s.width,height:s.height,slot:a.width,gap:b.left-a.right,top:b.top-a.top};});
-   expect(geometry.width).toBeCloseTo(14,0);expect(geometry.height).toBeCloseTo(14,0);expect(geometry.slot).toBeCloseTo(18,0);expect(geometry.gap).toBeGreaterThanOrEqual(7);expect(Math.abs(geometry.top)).toBeLessThanOrEqual(1);
+   expect(geometry.width).toBeCloseTo(16,0);expect(geometry.height).toBeCloseTo(16,0);expect(geometry.slot).toBeCloseTo(30,0);expect(geometry.gap).toBeGreaterThanOrEqual(7);expect(Math.abs(geometry.top)).toBeLessThanOrEqual(1);
   }
  };
  await check();
@@ -5648,6 +5683,11 @@ test('POS returns and notification preview remain independently clickable on des
   await page.setViewportSize({width,height});
   await bell.click();await expect(preview).toBeVisible();
   const bounds=await preview.boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(-1);expect(bounds.x+bounds.width).toBeLessThanOrEqual(width+1);expect(bounds.y+bounds.height).toBeLessThanOrEqual(height+1);
+  // A wider grouped popover can cover this button on narrow screens.
+  // Exposed controls remain directly clickable; when covered, a real outside
+  // click on the heading must dismiss the popover before opening returns.
+  const covered=await trigger.evaluate(el=>{const r=el.getBoundingClientRect();return Boolean(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.farmi-notification-preview'));});
+  if(covered){await page.locator('.topbar').getByRole('heading',{name:'POS Venta',exact:true}).click();await expect(preview).toHaveCount(0);}
   await trigger.click();await expect(preview).toHaveCount(0);await expect(returns).toBeVisible();
   expect(await returns.evaluate(el=>Boolean(el.closest('.checkout')))).toBe(false);
   const frame=await returns.boundingBox();expect(frame.x).toBeGreaterThanOrEqual(-1);expect(frame.y).toBeGreaterThanOrEqual(-1);expect(frame.x+frame.width).toBeLessThanOrEqual(width+1);expect(frame.y+frame.height).toBeLessThanOrEqual(height+1);
