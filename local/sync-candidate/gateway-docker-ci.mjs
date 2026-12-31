@@ -50,7 +50,7 @@ function localAdapter(replica){
   };assert.ok(map[name]);return localService(replica,'SELECT public.'+name+'('+map[name][0]+') result',map[name][1]);
  },async(id,plan)=>{
   await replica.query("INSERT INTO auth.users(id,email,raw_user_meta_data,raw_app_meta_data,encrypted_password) VALUES($1,$2,$3::jsonb,$4::jsonb,$5) ON CONFLICT(id) DO NOTHING",[id,plan.email,JSON.stringify({full_name:plan.name,username:plan.username}),JSON.stringify({farmi_sync_provision_id:id}),'independent-local-ci-credential']);return true;
- });
+ },async(id,email)=>{await replica.query("INSERT INTO auth.users(id,email,raw_user_meta_data,raw_app_meta_data,encrypted_password) VALUES($1,$2,'{}',$3::jsonb,'independent-local-portal-ci-credential') ON CONFLICT(id) DO NOTHING",[id,email,JSON.stringify({farmi_sync_portal_shadow:id})]);return true;});
 }
 const customer=i=>({customer:{id:990000+i,code:'TLS-CI-'+i,name:'Synthetic TLS customer '+i,active:true,phone:''}});
 const replica=await replaySchema();let httpsServer;
@@ -101,6 +101,12 @@ try{
  await assert.rejects(machineClient.pairDevice(SELLER,logins.get(SELLER).token));
  await assert.rejects(machineClient.pairDevice(ADMIN,'invalid-token'));
  assert.equal((await machineClient.pairDevice(ADMIN,logins.get(ADMIN).token)).device,device);
+ // In this disposable CI topology the real source is the newly restored
+ // Docker instance. Use its observed source policy exactly in the synthetic
+ // replica; the dedicated SQL restore tests validate real local initialization.
+ db("SELECT sync_external_candidate.initialize_policy_shadow();");
+ const actualPolicy=JSON.parse(db("SELECT to_jsonb(s)::text FROM sync_transport_candidate.store_policy_shadow s"));
+ await replica.query("INSERT INTO sync_transport_candidate.store_policy_shadow(singleton,settings,payment_methods) VALUES(true,$1::jsonb,$2::jsonb)",[JSON.stringify(actualPolicy.settings),JSON.stringify(actualPolicy.payment_methods)]);
  db("UPDATE sync_gate_candidate.control SET enabled=true,online_journal=true,mirror_device='"+device+"'::uuid WHERE singleton;");
  await replica.query("UPDATE sync_gate_candidate.control SET enabled=true,node_kind='local',online_journal=true,mirror_device=$1 WHERE singleton",[device]);
  assert.equal(await localService(replica,'SELECT public.farmi_sync_local_bind_device_candidate($1,$2,$3,$4,$5) result',[ADMIN,device,machine.publicKey.export({format:'der',type:'spki'}).toString('hex'),publicFingerprint(cloudKey.publicKey),origin]),publicFingerprint(machine.publicKey));
@@ -199,6 +205,21 @@ try{
  const newClient=createClient(api,key,options);const newLogin=await newClient.auth.signInWithPassword({email:identityPlan.email,password:identityPassword});assert.equal(newLogin.error,null);await newClient.auth.signOut();
  assert.equal(db("SELECT sync_transport_candidate.state_digest('"+ADMIN+"');"),await q(replica,'SELECT sync_transport_candidate.state_digest($1) result',[ADMIN]));
  console.log('Actual cloud GoTrue identity provision, lost response, exact replay and independent local identity credential verified.');
+ const portalUuid=randomUUID(),portalEmail='synthetic-portal-ci@example.invalid',portalPassword='Fl!'+randomBytes(24).toString('base64url')+'9';
+ const policyRead=await logins.get(ADMIN).client.rpc('farmi_sync_store_policy_read_candidate');assert.equal(policyRead.error,null);
+ const policyBaseline=await logins.get(ADMIN).client.rpc('farmi_shared_inventory_read');assert.equal(policyBaseline.error,null);
+ const portalEnable=await fetch(origin+'/api/farmi-sync-candidate',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+logins.get(ADMIN).token},body:JSON.stringify({action:'mirror.enqueue',operationId:randomUUID(),kind:'web.policy',payload:{mode:'flag',field:'customer_portal_enabled',enabled:true,expectedRevision:policyRead.data.revision,occurredAt:new Date().toISOString()},revision:{inventory_revision:policyBaseline.data.inventory_revision,personal_revision:policyBaseline.data.personal_revision}})});
+ assert.equal(portalEnable.status,200);assert.equal((await worker.runOnce()).applied,1);
+ assert.equal(await q(replica,'SELECT public.farmi_portal_available() result'),false);
+ const portalCreated=await adminClient.auth.admin.createUser({id:portalUuid,email:portalEmail,password:portalPassword,email_confirm:true});assert.equal(portalCreated.error,null);
+ const portalClient=createClient(api,key,options);const portalLogin=await portalClient.auth.signInWithPassword({email:portalEmail,password:portalPassword});assert.equal(portalLogin.error,null);
+ const reg=await portalClient.rpc('farmi_portal_register',{p_name:'Synthetic portal CI',p_type:'Minorista',p_consent:true});assert.equal(reg.error,null);assert.equal(reg.data.status,'Pendiente');
+ assert.equal((await worker.runOnce()).applied,1);
+ assert.equal(await q(replica,'SELECT email result FROM sync_transport_candidate.portal_identity_projection WHERE user_id=$1',[portalUuid]),portalEmail);
+ assert.equal(await q(replica,'SELECT encrypted_password result FROM auth.users WHERE id=$1',[portalUuid]),'independent-local-portal-ci-credential');
+ assert.equal(db("SELECT sync_transport_candidate.state_digest('"+ADMIN+"');"),await q(replica,'SELECT sync_transport_candidate.state_digest($1) result',[ADMIN]));
+ await portalClient.auth.signOut();
+ console.log('Actual GoTrue verified portal account, cloud-only policy, signed profile mirroring and independent non-ERP placeholder verified.');
  console.log('Actual HTTPS, Supabase Auth and PostgREST: paired device, signed two-way operations, durable retry after lost acknowledgments, signed authority transfer and return, exact state; ordinary user denied server RPC. Synthetic fixture only.');
  for(const a of logins.values())await a.client.auth.signOut();
 }finally{

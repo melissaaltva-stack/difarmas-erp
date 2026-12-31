@@ -35,3 +35,14 @@ export async function syncCandidateRpc(name:string,args:Record<string,unknown>,b
   return {data,error:null};
  }catch(e){return {data:null,error:{code:e instanceof JournalError?e.code:'FARMI_SYNC_BLOCKED',message:e instanceof Error?e.message:'No se confirmó la sincronización.'}}}
 }
+
+// Query a pending operation's exact durable receipt before recovering a
+// second-stage draft. No request means no mutation; unknown stays pending.
+export async function reconcileSyncCandidatePending():Promise<'none'|'committed'|'cancelled'|'unknown'>{
+ if(!syncCandidateRequested())return 'none';
+ const active=mode(),client=requireSupabase(),{data,error}=await client.auth.getSession();
+ if(error||!data.session?.user.id||!data.session.access_token)throw Error('Sesión no verificada.');
+ if(!navigator.locks||!globalThis.crypto?.subtle)throw Error('No se puede proteger la reconciliación.');
+ journal??=createBrowserJournal({mode:active,storage:localStorage,withLock:(key,fn)=>navigator.locks.request(key,()=>fn())});
+ return journal.reconcile({userId:data.session.user.id,token:data.session.access_token}) as Promise<'none'|'committed'|'cancelled'|'unknown'>;
+}

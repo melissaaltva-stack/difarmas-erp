@@ -82,7 +82,7 @@ CREATE FUNCTION sync_candidate.require_actor(p_kind text) RETURNS jsonb
 LANGUAGE plpgsql STABLE SET search_path='' AS $$
 DECLARE meta jsonb;
 BEGIN
- IF p_kind='web.intake' THEN
+ IF p_kind IN ('web.intake','portal.register','portal.claim','portal.email') THEN
   IF auth.uid() IS DISTINCT FROM '00000000-0000-4000-8000-000000000000'::uuid OR EXISTS(SELECT 1 FROM auth.users WHERE id=auth.uid()) THEN RAISE EXCEPTION 'External intake requires the reserved system actor' USING ERRCODE='42501';END IF;
   RETURN jsonb_build_object('farmi_role','sync_external_system');
  END IF;

@@ -5,6 +5,10 @@ on:
     paths:
       - 'local/sync-candidate/external-intake*'
       - 'src/components/WebRequests.tsx'
+      - 'src/components/StorePayments.tsx'
+      - 'src/components/StorePublication.tsx'
+      - 'src/components/PortalCustomers.tsx'
+      - 'src/services/syncStorePolicy*'
       - 'local/sync-candidate/identity-*'
       - 'src/services/syncIdentityAdmin*'
       - 'src/components/Settings.tsx'
@@ -69,7 +73,7 @@ jobs:
         with:
           node-version: 22
       - run: npm run local:install
-      - run: npx vitest run api/farmi-sync-candidate.test.ts src/services/remoteErpState.test.ts src/services/syncCandidateRpc.test.ts src/services/localCloudConnection.test.ts src/services/hrSyncWriter.test.ts src/services/branchDirectory.test.ts src/services/branchDirectory.sync.test.ts src/services/syncIdentityAdmin.test.ts
+      - run: npx vitest run api/farmi-sync-candidate.test.ts src/services/remoteErpState.test.ts src/services/syncCandidateRpc.test.ts src/services/localCloudConnection.test.ts src/services/hrSyncWriter.test.ts src/services/branchDirectory.test.ts src/services/branchDirectory.sync.test.ts src/services/syncIdentityAdmin.test.ts src/services/syncStorePolicy.test.ts src/services/localEnvironment.test.ts
       - run: npx tsc -b
       - run: node --test local/http-server.node-test.mjs local/sync-candidate/browser-journal.node-test.mjs
       - name: Install candidate fixtures and local Supabase CLI

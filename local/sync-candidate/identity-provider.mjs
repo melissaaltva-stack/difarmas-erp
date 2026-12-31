@@ -24,3 +24,21 @@ export async function ensureProviderStage(admin,id,plan,password,{allowFinalized
  if(await check())return true;
  throw Error('Provider stage unconfirmed');
 }
+
+// A verified cloud portal registration mirrors only the necessary Auth FK.
+// The Local provider receives its own random credential, with no ERP claims,
+// and no invitation/recovery email. Never match by email alone.
+export async function ensurePortalShadow(admin,id,email,password){
+ if(!uuid(id)||typeof email!=='string'||email.length<3||email.length>320||typeof password!=='string'||password.length<32)throw Error('Invalid portal shadow');
+ const matches=u=>u?.id===id&&u.email===email&&u.app_metadata?.farmi_sync_portal_shadow===id&&['farmi_role','farmi_active','farmi_admin','farmi_permissions','farmi_pos_edit_product','farmi_sync_provision_id'].every(k=>!Object.prototype.hasOwnProperty.call(u.app_metadata??{},k));
+ const check=async()=>{
+  const r=await admin.getUserById(id);
+  if(r.error){if(r.error.status===404||r.error.code==='user_not_found')return null;throw Error('Portal shadow lookup unconfirmed');}
+  if(!matches(r.data?.user))throw Error('Portal shadow mismatch');return r.data.user;
+ };
+ if(await check())return true;
+ const r=await admin.createUser({id,email,password,email_confirm:true,app_metadata:{farmi_sync_portal_shadow:id}});
+ if(!r.error&&matches(r.data?.user))return true;
+ if(await check())return true;
+ throw Error('Portal shadow unconfirmed');
+}

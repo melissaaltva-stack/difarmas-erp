@@ -31,6 +31,19 @@ export function createBrowserJournal({mode,storage,withLock,fetchImpl=fetch,cloc
  ensure(['local','cloud'].includes(mode)&&storage&&typeof withLock==='function'&&typeof fetchImpl==='function','Configuración de sincronización inválida.');
  const endpoint=mode==='local'?'/api/farmi-sync-local-candidate':'/api/farmi-sync-candidate';
  return {
+  async reconcile({userId,token}){
+   ensure(uuid(userId)&&typeof token==='string'&&/^[A-Za-z0-9._~-]{1,8192}$/.test(token),'Sesión inválida.');
+   const key='farmi-sync-pending-v1:'+mode+':'+userId;
+   return withLock(key,async()=>{
+    let p;try{const raw=storage.getItem(key);if(raw===null)return 'none';p=JSON.parse(raw);}catch{throw new JournalError('FARMI_SYNC_STORAGE','No se puede verificar el registro pendiente de sincronización.')}
+    ensure(p?.version===1&&uuid(p.operationId)&&hex(p.digest)&&typeof p.occurredAt==='string'&&Number.isFinite(Date.parse(p.occurredAt)),'Registro pendiente inválido.');
+    try{
+     const response=await fetchImpl(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'operation.status',operationId:p.operationId}),redirect:'error',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)});
+     if(response.ok){const status=await response.json();if(status?.operationId===p.operationId&&status.status==='committed'){revisionOf(status);storage.removeItem(key);return 'committed';}if(mode==='local'&&status?.operationId===p.operationId&&status.status==='cancelled'){storage.removeItem(key);return 'cancelled';}}
+    }catch{}
+    return 'unknown';
+   });
+  },
   async submit({userId,token,name,args,revision,baseline}){
    ensure(uuid(userId)&&typeof token==='string'&&/^[A-Za-z0-9._~-]{1,8192}$/.test(token)&&validRevision(revision),'Sesión o revisión inválida.');
    const key='farmi-sync-pending-v1:'+mode+':'+userId;

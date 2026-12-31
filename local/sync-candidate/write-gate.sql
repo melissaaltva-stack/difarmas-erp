@@ -84,6 +84,7 @@ BEGIN
  IF TG_OP='INSERT' THEN
   IF NEW.id='00000000-0000-4000-8000-000000000000'::uuid THEN RAISE EXCEPTION 'Reserved identity forbidden';END IF;
   changed:=NEW.raw_app_meta_data->>'farmi_role' IS NOT NULL;
+  IF NEW.raw_app_meta_data->>'farmi_sync_portal_shadow' IS NOT NULL AND (cfg.node_kind<>'local' OR NEW.raw_app_meta_data->>'farmi_sync_portal_shadow'<>NEW.id::text OR coalesce(NEW.raw_app_meta_data,'{}')?|array['farmi_role','farmi_active','farmi_permissions','farmi_pos_edit_product','farmi_admin','farmi_sync_provision_id']) THEN RAISE EXCEPTION 'Invalid independent portal shadow';END IF;
   IF NEW.raw_app_meta_data->>'farmi_sync_provision_id' IS NOT NULL THEN
    IF NEW.raw_app_meta_data->>'farmi_sync_provision_id'<>NEW.id::text OR coalesce(NEW.raw_app_meta_data,'{}')?|array['farmi_role','farmi_active','farmi_permissions','farmi_pos_edit_product','farmi_admin'] THEN RAISE EXCEPTION 'Invalid provider identity stage';END IF;
    IF cfg.node_kind='cloud' THEN
@@ -91,7 +92,7 @@ BEGIN
     IF NOT FOUND THEN RAISE EXCEPTION 'Provider identity stage not reserved';END IF;
    END IF;
   END IF;
- ELSIF TG_OP='DELETE' THEN changed:=OLD.raw_app_meta_data->>'farmi_role' IS NOT NULL OR OLD.raw_app_meta_data->>'farmi_sync_provision_id' IS NOT NULL;
+ ELSIF TG_OP='DELETE' THEN changed:=OLD.raw_app_meta_data->>'farmi_role' IS NOT NULL OR OLD.raw_app_meta_data->>'farmi_sync_provision_id' IS NOT NULL OR OLD.raw_app_meta_data->>'farmi_sync_portal_shadow' IS NOT NULL;
  ELSE
   -- GoTrue creates an unprivileged row and may set app_metadata in a
   -- subsequent UPDATE in the same provider transaction. Permit ONLY the
@@ -108,10 +109,15 @@ BEGIN
    END IF;
    RETURN NEW;
   END IF;
-  changed:=(OLD.raw_app_meta_data->>'farmi_role' IS NOT NULL OR NEW.raw_app_meta_data->>'farmi_role' IS NOT NULL OR OLD.raw_app_meta_data->>'farmi_sync_provision_id' IS NOT NULL OR NEW.raw_app_meta_data->>'farmi_sync_provision_id' IS NOT NULL)
-    AND (OLD.id,OLD.email,OLD.banned_until,OLD.deleted_at,OLD.raw_app_meta_data->'farmi_role',OLD.raw_app_meta_data->'farmi_active',OLD.raw_app_meta_data->'farmi_permissions',OLD.raw_app_meta_data->'farmi_pos_edit_product',OLD.raw_app_meta_data->'farmi_admin',OLD.raw_app_meta_data->'farmi_sync_provision_id',OLD.raw_user_meta_data->'username',OLD.raw_user_meta_data->'full_name') IS DISTINCT FROM
-        (NEW.id,NEW.email,NEW.banned_until,NEW.deleted_at,NEW.raw_app_meta_data->'farmi_role',NEW.raw_app_meta_data->'farmi_active',NEW.raw_app_meta_data->'farmi_permissions',NEW.raw_app_meta_data->'farmi_pos_edit_product',NEW.raw_app_meta_data->'farmi_admin',NEW.raw_app_meta_data->'farmi_sync_provision_id',NEW.raw_user_meta_data->'username',NEW.raw_user_meta_data->'full_name');
+  IF OLD.raw_app_meta_data->>'farmi_sync_portal_shadow' IS NULL AND NEW.raw_app_meta_data->>'farmi_sync_portal_shadow'=NEW.id::text
+     AND cfg.node_kind='local' AND (OLD.id,OLD.email,OLD.banned_until,OLD.deleted_at) IS NOT DISTINCT FROM (NEW.id,NEW.email,NEW.banned_until,NEW.deleted_at)
+     AND NOT (coalesce(OLD.raw_app_meta_data,'{}')?|array['farmi_role','farmi_active','farmi_permissions','farmi_pos_edit_product','farmi_admin','farmi_sync_provision_id'])
+     AND NOT (coalesce(NEW.raw_app_meta_data,'{}')?|array['farmi_role','farmi_active','farmi_permissions','farmi_pos_edit_product','farmi_admin','farmi_sync_provision_id']) THEN RETURN NEW;END IF;
+  changed:=(OLD.raw_app_meta_data->>'farmi_role' IS NOT NULL OR NEW.raw_app_meta_data->>'farmi_role' IS NOT NULL OR OLD.raw_app_meta_data->>'farmi_sync_provision_id' IS NOT NULL OR NEW.raw_app_meta_data->>'farmi_sync_provision_id' IS NOT NULL OR OLD.raw_app_meta_data->>'farmi_sync_portal_shadow' IS NOT NULL OR NEW.raw_app_meta_data->>'farmi_sync_portal_shadow' IS NOT NULL)
+    AND (OLD.id,OLD.email,OLD.banned_until,OLD.deleted_at,OLD.raw_app_meta_data->'farmi_role',OLD.raw_app_meta_data->'farmi_active',OLD.raw_app_meta_data->'farmi_permissions',OLD.raw_app_meta_data->'farmi_pos_edit_product',OLD.raw_app_meta_data->'farmi_admin',OLD.raw_app_meta_data->'farmi_sync_provision_id',OLD.raw_app_meta_data->'farmi_sync_portal_shadow',OLD.raw_user_meta_data->'username',OLD.raw_user_meta_data->'full_name') IS DISTINCT FROM
+        (NEW.id,NEW.email,NEW.banned_until,NEW.deleted_at,NEW.raw_app_meta_data->'farmi_role',NEW.raw_app_meta_data->'farmi_active',NEW.raw_app_meta_data->'farmi_permissions',NEW.raw_app_meta_data->'farmi_pos_edit_product',NEW.raw_app_meta_data->'farmi_admin',NEW.raw_app_meta_data->'farmi_sync_provision_id',NEW.raw_app_meta_data->'farmi_sync_portal_shadow',NEW.raw_user_meta_data->'username',NEW.raw_user_meta_data->'full_name');
  END IF;
+ IF TG_OP='UPDATE' AND OLD.raw_app_meta_data->>'farmi_sync_portal_shadow' IS NOT NULL AND changed THEN RAISE EXCEPTION 'Portal placeholder identity is immutable';END IF;
  IF changed THEN
   SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR SHARE;
   IF TG_OP<>'UPDATE' OR NOT cfg.online_journal OR a.device IS NOT NULL OR NOT EXISTS (

@@ -50,3 +50,12 @@ test('new branch identity is the exact durable journal operation ID',async()=>{
  const confirmed=await journal.submit({userId:user,token:'token',revision,name:'farmi_sync_branch_write_candidate',args:{p_id:null,p_input:{name:'North',code:'N-01',location:''},p_expected:null}});
  assert.equal(confirmed.branch_id,id);
 });
+
+test('receipt-only reconciliation never submits business work and leaves unknown pending',async()=>{
+ let known=false;const attempted=[];const {journal,m}=fixture(async(_url,init)=>{const b=JSON.parse(init.body);attempted.push(b);if(b.action==='operation.status')return Response.json(known?{status:'committed',operationId:b.operationId,...resultRev}:{status:'unknown',operationId:b.operationId});throw Error('lost response')});
+ const input={userId:user,token:'token',revision,name:'farmi_shared_inventory_commit',args:{p_patch:{customers:[{id:1}]}}};
+ assert.equal(await journal.reconcile(input),'none');await assert.rejects(journal.submit(input));
+ assert.equal(await journal.reconcile(input),'unknown');assert.equal(m.size,1);
+ known=true;assert.equal(await journal.reconcile(input),'committed');assert.equal(m.size,0);
+ assert.deepEqual(attempted.map(x=>x.action),['operation.enqueue','operation.status','operation.status']);
+});

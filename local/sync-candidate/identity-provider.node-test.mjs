@@ -14,3 +14,15 @@ test('provider staging never writes ERP privileges, retries exact ID without res
  await assert.rejects(ensureProviderStage(admin,id,plan,'THIRD-password-12'),/mismatch/i);
  assert.equal(writes.length,1);
 });
+
+test('portal placeholder uses independent provider credential, retries without reset, never accepts ERP claims',async()=>{
+ const {ensurePortalShadow}=await import('./identity-provider.mjs');let account=null;const writes=[];
+ const admin={getUserById:async()=>account?{data:{user:account},error:null}:{error:{status:404}},createUser:async payload=>{writes.push(payload);account={id:payload.id,email:payload.email,app_metadata:payload.app_metadata};return {data:{user:account},error:null};}};
+ const portalId=randomUUID(),email='synthetic-portal@example.invalid';
+ assert.equal(await ensurePortalShadow(admin,portalId,email,'a'.repeat(37)),true);
+ assert.deepEqual(writes[0].app_metadata,{farmi_sync_portal_shadow:portalId});
+ assert.equal(await ensurePortalShadow(admin,portalId,email,'b'.repeat(37)),true);
+ assert.equal(writes.length,1);
+ account.app_metadata.farmi_role='Administrador';
+ await assert.rejects(ensurePortalShadow(admin,portalId,email,'c'.repeat(37)),/mismatch/i);
+});

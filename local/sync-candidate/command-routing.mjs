@@ -72,6 +72,21 @@ export function planRpcSyncCommand(name,args,occurredAt,baseline){
   case 'farmi_delivery_zone_save':
    if(Object.keys(args).sort().join(',')!=='p_active,p_expected,p_fee,p_free_from,p_id,p_name'||!(args.p_id===null&&args.p_expected===null||typeof args.p_id==='string'&&typeof args.p_expected==='string')||typeof args.p_name!=='string'||typeof args.p_fee!=='number'||!(args.p_free_from===null||typeof args.p_free_from==='number')||typeof args.p_active!=='boolean'||typeof occurredAt!=='string')return unsupported(name);
    return {kind:'web.zone',payload:{id:args.p_id,expected:args.p_expected,name:args.p_name,fee:args.p_fee,freeFrom:args.p_free_from,active:args.p_active,occurredAt}};
+  case 'farmi_sync_portal_review_candidate': {
+   const p=args.p_command;
+   if(Object.keys(args).join(',')!=='p_command'||!plain(p)||Object.keys(p).sort().join(',')!=='customerId,expected,expectedUpdatedAt,id,status,type'||![p.id,p.expected,p.expectedUpdatedAt,p.status,p.type].every(x=>typeof x==='string')||!(p.customerId===null||typeof p.customerId==='string')||typeof occurredAt!=='string')return unsupported(name);
+   return {kind:'portal.review',payload:{...p,occurredAt}};
+  }
+  case 'farmi_sync_store_policy_write_candidate': {
+   const p=args.p_command;
+   if(Object.keys(args).join(',')!=='p_command'||!plain(p)||typeof p.expectedRevision!=='string'||!/^[a-f0-9]{64}$/.test(p.expectedRevision)||typeof occurredAt!=='string')return unsupported(name);
+   const keys=Object.keys(p).sort().join(',');
+   if(!(p.mode==='flag'&&keys==='enabled,expectedRevision,field,mode'&&['enabled','requests_enabled','wholesale_enabled','promotions_enabled','customer_portal_enabled'].includes(p.field)&&typeof p.enabled==='boolean'||p.mode==='method'&&keys==='code,enabled,expectedRevision,mode'&&['transferencia','efectivo_retiro','efectivo_domicilio'].includes(p.code)&&typeof p.enabled==='boolean'||['product','promotion'].includes(p.mode)&&keys==='approved,expectedRevision,mode,productId'&&typeof p.productId==='string'&&typeof p.approved==='boolean'||p.mode==='wholesale'&&keys==='expectedRevision,minQty,mode,productId'&&typeof p.productId==='string'&&(p.minQty===null||Number.isSafeInteger(p.minQty))||p.mode==='sanitary'&&keys==='decision,evidence,expected,expectedRevision,mode,productId,validUntil'&&[p.productId,p.decision,p.evidence].every(x=>typeof x==='string')&&(p.expected===null||typeof p.expected==='string')&&(p.validUntil===null||typeof p.validUntil==='string')))return unsupported(name);
+   return {kind:'web.policy',payload:{...p,occurredAt}};
+  }
+  case 'farmi_web_payment_record':
+   if(Object.keys(args).sort().join(',')!=='p_action,p_amount,p_expected,p_id,p_method,p_reason,p_reference'||typeof args.p_id!=='string'||!(args.p_expected===null||typeof args.p_expected==='string')||!['Confirmado','Revertido'].includes(args.p_action)||!(args.p_method===null||typeof args.p_method==='string')||!(args.p_amount===null||typeof args.p_amount==='number')||!(args.p_reference===null||typeof args.p_reference==='string')||typeof args.p_reason!=='string'||typeof occurredAt!=='string')return unsupported(name);
+   return {kind:'web.payment',payload:{id:args.p_id,expected:args.p_expected,action:args.p_action,method:args.p_method,amount:args.p_amount,reference:args.p_reference,reason:args.p_reason,occurredAt}};
   case 'farmi_sync_web_admin_candidate': {
    const p=args.p_command;
    if(Object.keys(args).join(',')!=='p_command'||!plain(p)||typeof p.id!=='string'||typeof p.expectedUpdatedAt!=='string'||typeof p.expected!=='string'||typeof occurredAt!=='string')return unsupported(name);

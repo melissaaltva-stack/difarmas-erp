@@ -1,9 +1,9 @@
 // Candidate local-only adapter. Never put the local service role in browser
 // code. The worker is a trusted OS process; the public UI uses user auth.
 import {randomBytes} from 'node:crypto';
-import {ensureProviderStage} from './identity-provider.mjs';
+import {ensureProviderStage,ensurePortalShadow} from './identity-provider.mjs';
 import {createClient} from '@supabase/supabase-js';
-export function createLocalWorkerAdapter(rpc,prepareProviderIdentity){
+export function createLocalWorkerAdapter(rpc,prepareProviderIdentity,preparePortalIdentity){
  if(typeof rpc!=='function')throw Error('Local worker RPC required');
  return {
   status:()=>rpc('farmi_sync_local_status_candidate',{}),
@@ -15,6 +15,9 @@ export function createLocalWorkerAdapter(rpc,prepareProviderIdentity){
   receiveCloud:async packet=>{
    if(packet.kind==='identity.provision'){
     if(typeof prepareProviderIdentity!=='function'||packet.operationId!==packet.payload?.targetId||await prepareProviderIdentity(packet.operationId,packet.payload.plan)!==true)throw Error('Local provider stage unconfirmed');
+   }
+   if(packet.kind==='portal.register'){
+    if(typeof preparePortalIdentity!=='function'||packet.actor!=='00000000-0000-4000-8000-000000000000'||packet.direction!=='cloud-to-local'||await preparePortalIdentity(packet.payload?.userId,packet.payload?.email)!==true)throw Error('Local portal placeholder unconfirmed');
    }
    return rpc('farmi_sync_local_receive_cloud_candidate',{p_packet:packet});
   },
@@ -42,7 +45,7 @@ export function openLocalWorkerAdapter(apiUrl,serviceKey){
  const client=createClient(u.origin,serviceKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
  return createLocalWorkerAdapter(async(name,args)=>{
   const r=await client.rpc(name,args);if(r.error)throw Error('Local synchronization transaction not confirmed');return r.data;
- },(id,plan)=>ensureProviderStage(client.auth.admin,id,plan,'Fl!'+randomBytes(32).toString('base64url')+'9',{allowFinalized:true}));
+ },(id,plan)=>ensureProviderStage(client.auth.admin,id,plan,'Fl!'+randomBytes(32).toString('base64url')+'9',{allowFinalized:true}),(id,email)=>ensurePortalShadow(client.auth.admin,id,email,'Fl!'+randomBytes(32).toString('base64url')+'9'));
 }
 
 // Only a trusted server handles the service key and derives the actor
