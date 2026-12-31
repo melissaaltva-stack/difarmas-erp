@@ -31,7 +31,6 @@ export function CashShiftPanel({cash,locked=false,onHistory}:{cash:CashShiftCont
   {cash.status?.enabled&&cash.status.canOpen&&(!current?<form className="cash-shift-form" onSubmit={e=>{e.preventDefault();void submitOpen();}}>
     <label>Fondo inicial de efectivo (L)<FarmiInput aria-label="Fondo inicial de efectivo" placeholder="0.00" inputMode="decimal" value={opening} onChange={e=>{openingRequest.current=null;setOpening(e.target.value);}} disabled={locked||cash.busy}/></label>
     <FarmiButton variant="primary" type="submit" disabled={amount===null||locked||cash.busy}>{cash.busy?'Abriendo caja…':'Confirmar apertura de caja'}</FarmiButton>
-    <small>Ingresa el dinero físico que tienes ahora. Las ventas de turnos anteriores no se vuelven a contar.</small>
    </form>:<>
     <div className="cash-shift-metrics">
      <div><span>Fondo inicial</span><strong>{money(current.opening)}</strong></div><div><span>Entradas</span><strong>{money(current.incoming)}</strong></div>
