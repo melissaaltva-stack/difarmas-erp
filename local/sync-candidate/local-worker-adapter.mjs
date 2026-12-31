@@ -5,6 +5,9 @@ export function createLocalWorkerAdapter(rpc){
  if(typeof rpc!=='function')throw Error('Local worker RPC required');
  return {
   status:()=>rpc('farmi_sync_local_status_candidate',{}),
+  prepareOnline:(actor,body)=>rpc('farmi_sync_local_prepare_online_candidate',{p_actor:actor,p_operation:body.operationId,p_kind:body.kind,p_payload:body.payload,p_inventory:body.revision.inventory_revision,p_personal:body.revision.personal_revision}),
+  finishOnline:(actor,id)=>rpc('farmi_sync_local_finish_online_candidate',{p_actor:actor,p_operation:id}),
+  cancelOnline:(actor,intent)=>rpc('farmi_sync_local_cancel_online_candidate',{p_actor:actor,p_intent:intent}),
   binding:()=>rpc('farmi_sync_local_binding_candidate',{}),
   pendingMirrorAcks:limit=>rpc('farmi_sync_local_pending_mirror_acks_candidate',{p_limit:limit}),
   receiveCloud:packet=>rpc('farmi_sync_local_receive_cloud_candidate',{p_packet:packet}),
@@ -38,19 +41,73 @@ const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 const fields=(x,ks)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join('\0')===ks.slice().sort().join('\0');
 const localError={400:'Solicitud inválida.',403:'Cuenta o permiso de sincronización no válido.',405:'Método no permitido.',409:'Operación no disponible. Conserva el borrador y revisa la autoridad de conexión.',503:'No se confirmó la operación local.'};
 const reject=status=>({status,body:{error:localError[status]}});
-export function createLocalMutationGateway({device,cloudPublicKey,cloudFingerprint,clock=Date.now,verifyUser,rpc}){
+// Call under the same runtime mutex as the background mirror worker. A
+// successful cloud response alone is insufficient; a durable local receipt
+// with the actual local revision must exist before returning success.
+export async function submitOnlineCommand({local,cloud,worker,getCloudAccessToken},actor,body){
+ const token=await getCloudAccessToken(actor);
+ if(typeof token!=='string'||!/^([A-Za-z0-9._~-]){1,8192}$/.test(token))throw Object.assign(Error('Cloud authentication required'),{status:403});
+ const intent=await local.prepareOnline(actor,body);
+ if(intent?.actor!==actor||intent.operationId!==body.operationId||intent.kind!==body.kind||canonical(intent.payload)!==canonical(body.payload))throw Error('Online intent mismatch');
+ let outcome;
+ try{outcome=await local.finishOnline(actor,body.operationId);}catch{}
+ if(!outcome){
+  let operation;
+  try{({operation}=await cloud.enqueueOnline(intent,token))}
+  catch(e){
+   // Only a definitive cloud conflict starts negative reconciliation.
+   // A timeout or authorization failure keeps the exact pending intent.
+   if(e?.status!==409||typeof cloud.cancelOnline!=='function')throw e;
+   const decision=await cloud.cancelOnline(intent,token);
+   if(decision?.status==='cancelled'){
+    if(canonical(decision.intent)!==canonical(intent)||await local.cancelOnline(actor,decision.intent)!==true)throw Error('Cancellation not confirmed locally');
+    return {status:409,body:{status:'cancelled',operationId:body.operationId,error:'La operación no se registró. Actualiza los datos y revisa el borrador.'}};
+   }
+   if(decision?.status!=='committed')throw Error('Unknown online disposition');
+   operation=decision.operation;
+  }
+  // Pull via the normal verification and ACK path, never directly apply a
+  // packet that has not gone through the worker's durable sequence checks.
+  await worker.runOnce();
+  outcome=await local.finishOnline(actor,body.operationId);
+  if(canonical(outcome.operation)!==canonical(operation))throw Error('Mirrored online receipt mismatch');
+ }
+ const packet=outcome.operation,revision=revisionOf(outcome);
+ if(packet?.device!==intent.device||packet.epoch!==intent.epoch||packet.sequence!==intent.lastSequence+1||packet.operationId!==body.operationId||packet.actor!==actor||packet.kind!==body.kind||canonical(packet.payload)!==canonical(body.payload))throw Error('Online receipt mismatch');
+ const detail=settlementResultOf(body,actor,outcome.result);
+ return {status:200,body:{operationId:packet.operationId,epoch:packet.epoch,sequence:packet.sequence,...revision,...(detail?{result:detail}:{})}};
+}
+export function createLocalMutationGateway({device,cloudPublicKey,cloudFingerprint,clock=Date.now,verifyUser,rpc,online}){
  const pinned=cloudPublicKey?.type==='public'?cloudPublicKey:createPublicKey(cloudPublicKey);
  if(!uuid(device)||pinned.asymmetricKeyType!=='ed25519'||publicFingerprint(pinned)!==cloudFingerprint||typeof verifyUser!=='function'||typeof rpc!=='function')throw Error('Invalid local mutation configuration');
- return async function handle({method,authorization,body}){
+ return async function handle({method,authorization,body},runtimeOnline=online){
   if(method!=='POST')return reject(405);
+  if(['online.authenticate','online.disconnect','online.status'].includes(body?.action)){
+   const login=body.action==='online.authenticate';
+   if(!fields(body,login?['action','email','password']:['action'])||login&&(typeof body.email!=='string'||body.email.length>320||typeof body.password!=='string'||body.password.length>2048))return reject(400);
+   if(typeof authorization!=='string'||!/^Bearer [A-Za-z0-9._~-]{1,8192}$/.test(authorization))return reject(403);
+   try{
+    const principal=await verifyUser(authorization.slice(7));if(!uuid(principal?.id))return reject(403);
+    const configured=!!runtimeOnline?.vault&&typeof runtimeOnline.getCloudAccessToken==='function';
+    if(body.action==='online.status'){
+     const status=await rpc('farmi_sync_local_status_candidate',{});
+     if(status?.device!==device||status.authorityHolder!==null&&status.authorityHolder!==device)return reject(503);
+     let connected=false;if(configured){try{connected=!!await runtimeOnline.getCloudAccessToken(principal.id)}catch{}}
+     return {status:200,body:{configured,connected,authority:status.authorityHolder===null?'cloud':status.sealed===null?'local':'returning'}};
+    }
+    if(!configured)return reject(409);
+    if(login){await runtimeOnline.vault.authenticate(principal.id,body.email,body.password);return {status:200,body:{connected:true}}}
+    await runtimeOnline.vault.disconnect(principal.id);return {status:200,body:{connected:false}};
+   }catch{return reject(login?403:503)}
+  }
   if(body?.action==='operation.status'){
    if(!fields(body,['action','operationId'])||!uuid(body.operationId))return reject(400);
    if(typeof authorization!=='string'||!/^Bearer [A-Za-z0-9._~-]{1,8192}$/.test(authorization))return reject(403);
    try{
     const principal=await verifyUser(authorization.slice(7));if(!uuid(principal?.id))return reject(403);
     const status=await rpc('farmi_sync_local_operation_status_candidate',{p_actor:principal.id,p_operation:body.operationId});
-    if(status?.operationId!==body.operationId||!['unknown','committed'].includes(status.status))return reject(503);
-    return {status:200,body:status.status==='unknown'?{status:'unknown',operationId:body.operationId}:{status:'committed',operationId:body.operationId,...revisionOf(status)}};
+    if(status?.operationId!==body.operationId||!['unknown','committed','cancelled'].includes(status.status))return reject(503);
+    return {status:200,body:status.status!=='committed'?{status:status.status,operationId:body.operationId}:{status:'committed',operationId:body.operationId,...revisionOf(status)}};
    }catch{return reject(503)}
   }
   if(!fields(body,['action','operationId','kind','payload','revision'])||!validRevision(body.revision)||body.action!=='operation.enqueue'||!uuid(body.operationId)||typeof body.kind!=='string'||!/^([a-z]+\.)+[a-z]+$/.test(body.kind)||!body.payload||typeof body.payload!=='object'||Array.isArray(body.payload))return reject(400);
@@ -59,7 +116,12 @@ export function createLocalMutationGateway({device,cloudPublicKey,cloudFingerpri
   try{
    const principal=await verifyUser(authorization.slice(7));if(!uuid(principal?.id))return reject(403);
    const status=await rpc('farmi_sync_local_status_candidate',{});
-   if(status?.device!==device||!Number.isSafeInteger(status.epoch)||status.authorityHolder!==device||status.sealed!==null)return reject(409);
+   if(status?.device!==device||!Number.isSafeInteger(status.epoch)||status.sealed!==null)return reject(409);
+   if(status.authorityHolder===null){
+    if(!runtimeOnline)return reject(409);
+    return await submitOnlineCommand(runtimeOnline,principal.id,body);
+   }
+   if(status.authorityHolder!==device)return reject(409);
    const actor=principal.id,epoch=status.epoch,kind=body.kind;
    const envelope=await rpc('farmi_sync_local_grant_candidate',{p_actor:actor,p_epoch:epoch,p_kind:kind});
    let grant;

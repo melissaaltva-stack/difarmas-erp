@@ -8,6 +8,7 @@ import {join} from 'node:path';
 import {localChildEnv,prepareRestoreProfile} from '../local-lib.mjs';
 import {auditRestoreNetwork} from './restore-network.mjs';
 import {windowsDeviceDirectory,loadProtectedDevice} from './device-key-store.mjs';
+import {openTestingCloudSessionVault} from './cloud-session-vault.mjs';
 import {publicFingerprint} from './signed-frame.mjs';
 import {createGatewayClient} from './gateway-client.mjs';
 import {createBoundLocalRuntime} from './sync-worker.mjs';
@@ -35,6 +36,14 @@ function localCredentials(cwd){
  ensure(typeof secret==='string'&&secret.length>20,'Local service credentials unavailable');
  return secret;
 }
+async function readCloudAuthConfig(dir){
+ const p=join(dir,'cloud-auth.json');let st;
+ try{st=await lstat(p)}catch(e){if(e.code==='ENOENT')return null;throw e}
+ ensure(st.isFile()&&!st.isSymbolicLink()&&st.size>0&&st.size<4096,'Invalid cloud Auth configuration');
+ const record=JSON.parse(await readFile(p,'utf8'));
+ ensure(record?.format==='farmi-sync-cloud-auth-v1'&&Object.keys(record).sort().join(',')==='authOrigin,format,publicKey','Invalid cloud Auth configuration');
+ return record;
+}
 export async function openWindowsBoundSyncRuntime(root){
  const directory=windowsDeviceDirectory(),identity=await loadProtectedDevice({directory});
  const trust=await readTrust(directory);
@@ -51,6 +60,8 @@ export async function openWindowsBoundSyncRuntime(root){
  const {openLocalWorkerAdapter,createLocalSupabaseMutationGateway}=await import('./local-worker-adapter.mjs');
  const serviceKey=localCredentials(cwd),local=openLocalWorkerAdapter(api,serviceKey);
  const cloud=createGatewayClient({origin:trust.cloudOrigin,issuer,device:identity.device,devicePrivateKey:identity.privateKey,cloudPublicKey:trust.cloudPublicKey,cloudFingerprint:trust.cloudFingerprint});
+ const cloudAuth=await readCloudAuthConfig(directory);
+ const vault=cloudAuth?await openTestingCloudSessionVault({directory,device:identity.device,authOrigin:cloudAuth.authOrigin,publicKey:cloudAuth.publicKey}):undefined;
  const mutation=createLocalSupabaseMutationGateway({apiUrl:api,serviceKey,device:identity.device,cloudPublicKey:trust.cloudPublicKey,cloudFingerprint:trust.cloudFingerprint});
- return createBoundLocalRuntime({identity,...trust,local,cloud,mutation,audit});
+ return createBoundLocalRuntime({identity,...trust,local,cloud,mutation,audit,vault,getCloudAccessToken:vault?.getAccessToken});
 }

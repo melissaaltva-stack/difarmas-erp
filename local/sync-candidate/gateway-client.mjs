@@ -5,6 +5,7 @@ import {createPublicKey} from 'node:crypto';
 import {canonical,publicFingerprint,signFrame,verifyFrame} from './signed-frame.mjs';
 import {answerPairingChallenge} from './device-pairing.mjs';
 import {verifyActorGrantSignature} from './actor-grant.mjs';
+import {signOnlineIntent,verifyOnlineCancellation} from './online-request.mjs';
 import {signMirrorPull} from './mirror-request.mjs';
 import {signHandoffAcquire,signHandoffRecovery} from './handoff-request.mjs';
 const max=2*1024*1024;
@@ -53,6 +54,17 @@ export function createGatewayClient({origin,issuer,device,devicePrivateKey,cloud
   const body=verifyActorGrantSignature({actor,device,epoch,kind:allowedKinds[0]},grant,grantTrust(epoch));
   ensure(canonical([...allowedKinds].sort())===canonical(body.allowedKinds),'Grant scope mismatch');return grant;
  }
+ async function onlineRequest(intent,accessToken,purpose){
+  ensure(intent.device===device,'Online intent device mismatch');
+  const request=signOnlineIntent(intent,issuer,devicePrivateKey,clock(),purpose);
+  const result=await post('online.'+purpose,{request},accessToken);
+  if(purpose==='cancel'&&result.cancellation)return {status:'cancelled',intent:verifyOnlineCancellation(result.cancellation,intent,{issuer,publicKey:cloud,fingerprint:cloudFingerprint})};
+  const packet=verifyFrame(result.operation,serverTrust('operation','cloud-to-local'));
+  ensure(packet.device===device&&packet.actor===intent.actor&&packet.operationId===intent.operationId&&packet.epoch===intent.epoch&&packet.sequence===intent.lastSequence+1&&packet.kind===intent.kind&&canonical(packet.payload)===canonical(intent.payload)&&packet.preDigest===intent.baselineDigest,'Online operation mismatch');
+  return purpose==='cancel'?{status:'committed',operation:packet}:{operation:packet};
+ }
+ const enqueueOnline=(intent,token)=>onlineRequest(intent,token,'enqueue');
+ const cancelOnline=(intent,token)=>onlineRequest(intent,token,'cancel');
  async function pull(epoch,after,limit){
   const request=signMirrorPull({device,audience:issuer,epoch,after,limit},devicePrivateKey,clock());
   const result=await post('mirror.pull',{request});ensure(Array.isArray(result.operations)&&result.operations.length<=limit,'Invalid mirror batch');
@@ -91,5 +103,5 @@ export function createGatewayClient({origin,issuer,device,devicePrivateKey,cloud
   const result=await post('handoff.release',{seal:signed}),receipt=verifyFrame(result.release,serverTrust('release','local-to-cloud'));
   ensure(receipt.device===device&&receipt.epoch===seal.epoch&&receipt.releasedEpoch===seal.epoch+1,'Release receipt mismatch');return receipt;
  }
- return {pairDevice,createGrant,pull,ackMirror,receiveOffline,prepareHandoff,acquireHandoff,recoverHandoff,releaseHandoff};
+ return {pairDevice,createGrant,enqueueOnline,cancelOnline,pull,ackMirror,receiveOffline,prepareHandoff,acquireHandoff,recoverHandoff,releaseHandoff};
 }

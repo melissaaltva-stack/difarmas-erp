@@ -26,3 +26,18 @@ test('local mutation derives actor from local JWT, verifies stored grant, and re
  holder=device;storedGrant={...grant,signature:'A'.repeat(86)};assert.equal((await send()).status,403);
  storedGrant=grant;const result=await send();assert.equal(result.status,200);assert.deepEqual(result.body,{operationId:op,epoch:1,sequence:1,...nextRevision});assert.equal(calls,1);
 });
+test('cloud login bridge requires a verified local session and never returns tokens',async()=>{
+ let verified=0,bound=false,disconnected=false;
+ const handle=module.createLocalMutationGateway({device,cloudPublicKey:keys.publicKey,cloudFingerprint:publicFingerprint(keys.publicKey),verifyUser:async token=>token==='local-session'?{id:actor}:null,rpc:async()=>({device,epoch:1,authorityHolder:null,sealed:null}),online:{
+  getCloudAccessToken:async a=>{assert.equal(a,actor);return bound?'private-access-token':null},
+  vault:{authenticate:async(a,email,password)=>{assert.equal(a,actor);assert.equal(email,'synthetic@invalid.test');assert.equal(password,'temporary-password');verified++;bound=true;return true},disconnect:async a=>{assert.equal(a,actor);bound=false;disconnected=true;return true}}
+ }});
+ const login={action:'online.authenticate',email:'synthetic@invalid.test',password:'temporary-password'};
+ const send=(b,token='local-session')=>handle({method:'POST',authorization:'Bearer '+token,body:b});
+ assert.equal((await send(login,'forged')).status,403);assert.equal(verified,0);
+ assert.equal((await send({...login,actor:device})).status,400);assert.equal(verified,0);
+ assert.deepEqual((await send({action:'online.status'})).body,{configured:true,connected:false,authority:'cloud'});
+ const result=await send(login);assert.equal(result.status,200);assert.deepEqual(result.body,{connected:true});assert.equal(verified,1);
+ assert.deepEqual((await send({action:'online.status'})).body,{configured:true,connected:true,authority:'cloud'});
+ assert.deepEqual((await send({action:'online.disconnect'})).body,{connected:false});assert.equal(disconnected,true);
+});

@@ -124,7 +124,7 @@ export async function runSyncWorkerLoop({worker,signal,intervalMs=2000,maxBackof
 
 // Trusted machine runtime. The DPAPI-protected identity, cloud fingerprint,
 // and registered local database binding must agree before any write or pull.
-export async function createBoundLocalRuntime({identity,cloudOrigin,cloudFingerprint,local,cloud,mutation,audit}){
+export async function createBoundLocalRuntime({identity,cloudOrigin,cloudFingerprint,local,cloud,mutation,audit,getCloudAccessToken,vault}){
  ensure(uuid(identity?.device)&&/^[a-f0-9]{64}$/.test(identity?.fingerprint??'')&&/^[a-f0-9]{64}$/.test(cloudFingerprint??'')&&typeof local?.binding==='function'&&typeof local?.getGrant==='function'&&typeof mutation==='function'&&typeof audit==='function','Invalid bound runtime configuration');
  const url=new URL(cloudOrigin);
  ensure(url.protocol==='https:'&&url.origin===cloudOrigin&&identity.privateKey?.type==='private'&&publicFingerprint(createPublicKey(identity.privateKey))===identity.fingerprint,'Invalid protected device or pinned origin');
@@ -135,6 +135,14 @@ export async function createBoundLocalRuntime({identity,cloudOrigin,cloudFingerp
  }
  await checkBinding();
  const worker=createSyncWorker({local,cloud,device:identity.device,getGrant:p=>local.getGrant(p)});
+ const online=typeof getCloudAccessToken==='function'?{local,cloud,worker,getCloudAccessToken,vault}:undefined;
+ // The online bridge, handoff, and normal pulls share a single trusted
+ // process queue. SQL still fences cross-process races independently.
+ let tail=Promise.resolve();
+ async function exclusive(fn){
+  const before=tail;let release;tail=new Promise(resolve=>{release=resolve});
+  await before;try{return await fn()}finally{release()}
+ }
  let running=false;
  return {
   async run(options){
@@ -142,11 +150,11 @@ export async function createBoundLocalRuntime({identity,cloudOrigin,cloudFingerp
    running=true;
    try{
     await checkBinding();
-    return await runSyncWorkerLoop({...options,worker:{runOnce:async()=>{await checkBinding();return worker.runOnce()}}});
+    return await runSyncWorkerLoop({...options,worker:{runOnce:()=>exclusive(async()=>{await checkBinding();return worker.runOnce()})}});
    }finally{running=false;}
   },
   async mutate(request){
-   try{await checkBinding();return await mutation(request)}
+   try{return await exclusive(async()=>{await checkBinding();return mutation(request,online)})}
    catch{return {status:503,body:{error:'No se confirmó la protección del equipo local.'}}}
   }
  };

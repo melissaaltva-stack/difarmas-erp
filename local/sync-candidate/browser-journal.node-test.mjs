@@ -31,3 +31,16 @@ test('workspace revision is the durable operation ID, not a fresh value on retry
  await assert.rejects(journal.submit(input),/no se confirmó/i);
  const confirmed=await journal.submit(input);assert.equal(confirmed.workspace_revision,attempts[0].operationId);assert.deepEqual(attempts[0],attempts[1]);
 });
+test('only exact durable negative confirmation clears a local operation without pretending it committed',async()=>{
+ let attempts=0;
+ const {m,journal}=fixture(async(_url,init)=>{const b=JSON.parse(init.body);attempts++;return Response.json({status:'cancelled',operationId:attempts===1?'wrong':b.operationId},{status:409})});
+ const input={userId:user,token:'token',revision,name:'farmi_shared_inventory_commit',args:{p_patch:{customers:[{id:1}]}}};
+ await assert.rejects(journal.submit(input));assert.equal(m.size,1);
+ await assert.rejects(journal.submit(input),/no se registró/i);assert.equal(m.size,0);
+});
+test('a later cancelled status clears only the original pending operation and requires reload',async()=>{
+ const attempted=[];const {m,journal}=fixture(async(_url,init)=>{const b=JSON.parse(init.body);attempted.push(b);if(b.action==='operation.status')return Response.json({status:'cancelled',operationId:b.operationId});throw Error('lost response')});
+ const input={userId:user,token:'token',revision,name:'farmi_shared_inventory_commit',args:{p_patch:{customers:[{id:1}]}}};
+ await assert.rejects(journal.submit(input));await assert.rejects(journal.submit({...input,revision:resultRev,args:{p_patch:{customers:[{id:2}]}}}),/no se registró/i);
+ assert.equal(m.size,0);assert.deepEqual(attempted.map(x=>x.action),['operation.enqueue','operation.status']);
+});

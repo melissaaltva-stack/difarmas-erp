@@ -97,3 +97,187 @@ $$;
 REVOKE ALL ON FUNCTION sync_transport_candidate.revision_status(uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.farmi_sync_service_operation_status_candidate(uuid,uuid),public.farmi_sync_local_operation_status_candidate(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.farmi_sync_service_operation_status_candidate(uuid,uuid),public.farmi_sync_local_operation_status_candidate(uuid,uuid) TO service_role;
+
+-- Online commands originating in the local replica use a frozen semantic
+-- baseline, not the local database's revision as a cloud revision. The
+-- server gateway must authenticate the same actor and verify device proof.
+CREATE TABLE sync_transport_candidate.online_cloud_intents(
+ operation_id uuid PRIMARY KEY REFERENCES sync_transport_candidate.outbox(operation_id),
+ intent jsonb NOT NULL
+);
+CREATE TABLE sync_transport_candidate.online_local_intents(
+ operation_id uuid PRIMARY KEY, actor uuid NOT NULL, intent jsonb NOT NULL,
+ expected_inventory uuid NOT NULL, expected_personal timestamptz,
+ outcome jsonb,cancelled boolean NOT NULL DEFAULT false
+);
+CREATE TABLE sync_transport_candidate.online_cloud_cancellations(operation_id uuid PRIMARY KEY,actor uuid NOT NULL,intent jsonb NOT NULL);
+ALTER TABLE sync_transport_candidate.online_cloud_cancellations ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON sync_transport_candidate.online_cloud_cancellations FROM PUBLIC,anon,authenticated,service_role;
+ALTER TABLE sync_transport_candidate.online_cloud_intents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sync_transport_candidate.online_local_intents ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON sync_transport_candidate.online_cloud_intents,sync_transport_candidate.online_local_intents FROM PUBLIC,anon,authenticated,service_role;
+CREATE FUNCTION public.farmi_sync_local_prepare_online_candidate(p_actor uuid,p_operation uuid,p_kind text,p_payload jsonb,p_inventory uuid,p_personal timestamptz) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE previous text[];cfg sync_gate_candidate.control%rowtype;a sync_candidate.authority%rowtype;prior sync_transport_candidate.online_local_intents%rowtype;inv uuid;personal timestamptz;intent jsonb;
+BEGIN
+ IF p_operation IS NULL OR p_actor IS NULL OR p_inventory IS NULL OR p_kind IS NULL OR jsonb_typeof(p_payload) IS DISTINCT FROM 'object' OR octet_length(p_payload::text)>1100000 THEN RAISE EXCEPTION 'Invalid online command';END IF;
+ previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM private.farmi_current_erp_access();PERFORM sync_identity_candidate.leave_service_actor(previous);
+ cfg:=sync_worker_candidate.require_local_config();
+ SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR UPDATE;
+ SELECT * INTO prior FROM sync_transport_candidate.online_local_intents WHERE operation_id=p_operation;
+ IF FOUND THEN
+  IF (prior.actor,prior.intent->>'kind',prior.intent->'payload',prior.expected_inventory,prior.expected_personal) IS DISTINCT FROM (p_actor,p_kind,p_payload,p_inventory,p_personal) THEN RAISE EXCEPTION 'Online intent mismatch' USING ERRCODE='40001';END IF;
+  RETURN prior.intent;
+ END IF;
+ IF a.device IS NOT NULL OR a.sealed IS NOT NULL THEN RAISE EXCEPTION 'Cloud authority required';END IF;
+ IF EXISTS(SELECT 1 FROM sync_transport_candidate.online_local_intents l WHERE NOT l.cancelled AND (l.outcome IS NULL OR NOT EXISTS(SELECT 1 FROM sync_worker_candidate.mirror_ack_confirmations c WHERE c.operation_id=l.operation_id))) THEN RAISE EXCEPTION 'Another online operation is pending';END IF;
+ IF EXISTS(SELECT 1 FROM sync_handoff_candidate.local_pending_requests WHERE accepted_at IS NULL) THEN RAISE EXCEPTION 'Handoff pending';END IF;
+ IF EXISTS(SELECT 1 FROM sync_transport_candidate.inbox WHERE operation_id=p_operation) OR EXISTS(SELECT 1 FROM sync_transport_candidate.outbox WHERE operation_id=p_operation) THEN RAISE EXCEPTION 'Operation already exists';END IF;
+ IF EXISTS(SELECT 1 FROM sync_transport_candidate.inbox i WHERE i.device=cfg.mirror_device AND i.packet->>'direction'='cloud-to-local' AND NOT EXISTS(SELECT 1 FROM sync_worker_candidate.mirror_ack_confirmations c WHERE c.operation_id=i.operation_id)) THEN RAISE EXCEPTION 'Mirror acknowledgements pending';END IF;
+ SELECT revision INTO STRICT inv FROM private.farmi_shared_inventory WHERE singleton FOR UPDATE;
+ SELECT updated_at INTO STRICT personal FROM public.erp_state WHERE user_id=p_actor FOR UPDATE;
+ IF (inv,personal) IS DISTINCT FROM (p_inventory,p_personal) THEN RAISE EXCEPTION 'Local snapshot revision conflict' USING ERRCODE='40001';END IF;
+ intent:=jsonb_build_object('operationId',p_operation,'actor',p_actor,'device',cfg.mirror_device,'epoch',a.epoch,'lastSequence',a.applied,'baselineDigest',sync_transport_candidate.state_digest(p_actor),'kind',p_kind,'payload',p_payload);
+ INSERT INTO sync_transport_candidate.online_local_intents(operation_id,actor,intent,expected_inventory,expected_personal) VALUES(p_operation,p_actor,intent,p_inventory,p_personal);
+ RETURN intent;
+END $$;
+CREATE FUNCTION public.farmi_sync_service_enqueue_online_candidate(p_actor uuid,p_intent jsonb,p_fingerprint text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE previous text[];cfg sync_gate_candidate.control%rowtype;a sync_candidate.authority%rowtype;d sync_identity_candidate.devices%rowtype;prior sync_transport_candidate.online_cloud_intents%rowtype;r sync_transport_candidate.command_revision_receipts%rowtype;op uuid;holder uuid;generation bigint;cursor_seq bigint;last_seq bigint;inv uuid;personal timestamptz;result jsonb;required constant text[]:=array['operationId','actor','device','epoch','lastSequence','baselineDigest','kind','payload'];
+BEGIN
+ IF jsonb_typeof(p_intent) IS DISTINCT FROM 'object' OR NOT(p_intent?&required) OR (p_intent-required)<>'{}'::jsonb OR octet_length(p_intent::text)>1150000 OR p_intent->>'actor' IS DISTINCT FROM p_actor::text OR jsonb_typeof(p_intent->'payload') IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Invalid online intent';END IF;
+ op:=(p_intent->>'operationId')::uuid;holder:=(p_intent->>'device')::uuid;generation:=(p_intent->>'epoch')::bigint;cursor_seq:=(p_intent->>'lastSequence')::bigint;
+ IF op IS NULL OR holder IS NULL OR generation IS NULL OR generation<0 OR cursor_seq IS NULL OR cursor_seq<0 OR NOT coalesce(p_intent->>'baselineDigest'~'^[a-f0-9]{64}$',false) THEN RAISE EXCEPTION 'Invalid online baseline';END IF;
+ previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM private.farmi_current_erp_access();PERFORM sync_identity_candidate.leave_service_actor(previous);
+ SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR SHARE;
+ IF NOT cfg.enabled OR cfg.node_kind<>'cloud' OR NOT cfg.online_journal OR cfg.mirror_device IS DISTINCT FROM holder THEN RAISE EXCEPTION 'Cloud fence required';END IF;
+ SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR UPDATE;
+ SELECT * INTO d FROM sync_identity_candidate.devices WHERE id=holder FOR SHARE;
+ IF NOT FOUND OR d.revoked_at IS NOT NULL OR d.fingerprint IS DISTINCT FROM p_fingerprint THEN RAISE EXCEPTION 'Device revoked or fingerprint mismatch' USING ERRCODE='42501';END IF;
+ IF EXISTS(SELECT 1 FROM sync_transport_candidate.online_cloud_cancellations WHERE operation_id=op) THEN RAISE EXCEPTION 'Online operation cancelled' USING ERRCODE='40001';END IF;
+ SELECT * INTO prior FROM sync_transport_candidate.online_cloud_intents WHERE operation_id=op;
+ IF FOUND THEN
+  IF prior.intent IS DISTINCT FROM p_intent THEN RAISE EXCEPTION 'Online intent mismatch' USING ERRCODE='40001';END IF;
+  SELECT * INTO STRICT r FROM sync_transport_candidate.command_revision_receipts WHERE operation_id=op AND actor=p_actor;
+  -- Same-epoch exact retries only. Later epochs reconcile by receipt rather
+  -- than initiating an old command under different authority.
+  IF a.device IS NOT NULL OR a.epoch IS DISTINCT FROM generation THEN RAISE EXCEPTION 'Online authority changed';END IF;
+  RETURN sync_transport_candidate.enqueue_revision('cloud',p_actor,op,p_intent->>'kind',p_intent->'payload',r.expected_inventory,r.expected_personal,NULL);
+ END IF;
+ IF a.device IS NOT NULL OR a.epoch IS DISTINCT FROM generation THEN RAISE EXCEPTION 'Cloud authority unavailable';END IF;
+ IF EXISTS(SELECT 1 FROM sync_transport_candidate.outbox WHERE operation_id=op) OR EXISTS(SELECT 1 FROM sync_transport_candidate.inbox WHERE operation_id=op) THEN RAISE EXCEPTION 'Operation already exists';END IF;
+ SELECT coalesce(max(sequence),0) INTO last_seq FROM sync_transport_candidate.outbox WHERE device=holder AND epoch=generation AND packet->>'direction'='cloud-to-local';
+ IF last_seq IS DISTINCT FROM cursor_seq OR EXISTS(SELECT 1 FROM sync_transport_candidate.outbox WHERE device=holder AND epoch=generation AND acknowledged_at IS NULL) OR p_intent->>'baselineDigest' IS DISTINCT FROM sync_transport_candidate.state_digest(p_actor) THEN RAISE EXCEPTION 'Online baseline conflict' USING ERRCODE='40001';END IF;
+ SELECT revision INTO STRICT inv FROM private.farmi_shared_inventory WHERE singleton FOR UPDATE;
+ SELECT updated_at INTO STRICT personal FROM public.erp_state WHERE user_id=p_actor FOR UPDATE;
+ result:=sync_transport_candidate.enqueue_revision('cloud',p_actor,op,p_intent->>'kind',p_intent->'payload',inv,personal,NULL);
+ INSERT INTO sync_transport_candidate.online_cloud_intents VALUES(op,p_intent);
+ RETURN result;
+END $$;
+
+-- Save the exact resulting local revisions in the same transaction that
+-- applies the signed cloud packet. A later cloud command must not overwrite
+-- the receipt's revision pair or turn an unacknowledged operation into success.
+CREATE FUNCTION sync_transport_candidate.capture_online_local_result() RETURNS trigger
+LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE planned sync_transport_candidate.online_local_intents%rowtype;inv uuid;personal timestamptz;detail jsonb;
+BEGIN
+ SELECT * INTO planned FROM sync_transport_candidate.online_local_intents WHERE operation_id=NEW.operation_id FOR UPDATE;
+ IF NOT FOUND THEN RETURN NEW;END IF;
+ IF planned.cancelled OR planned.outcome IS NOT NULL OR (NEW.packet->>'direction',NEW.device,NEW.epoch,NEW.sequence,NEW.actor,NEW.packet->>'kind',NEW.packet->'payload',NEW.packet->>'preDigest') IS DISTINCT FROM ('cloud-to-local'::text,(planned.intent->>'device')::uuid,(planned.intent->>'epoch')::bigint,(planned.intent->>'lastSequence')::bigint+1,planned.actor,planned.intent->>'kind',planned.intent->'payload',planned.intent->>'baselineDigest') THEN RAISE EXCEPTION 'Mirrored online intent mismatch';END IF;
+ SELECT revision INTO STRICT inv FROM private.farmi_shared_inventory WHERE singleton;
+ SELECT updated_at INTO STRICT personal FROM public.erp_state WHERE user_id=planned.actor;
+ IF NEW.packet->>'kind'='company.settlement' THEN
+  SELECT c.result INTO STRICT detail FROM private.farmi_company_collection_receipts c WHERE c.request_id=NEW.operation_id AND c.actor_id=planned.actor;
+ END IF;
+ UPDATE sync_transport_candidate.online_local_intents SET outcome=jsonb_build_object('operation',NEW.packet,'inventory_revision',inv,'personal_revision',personal)||CASE WHEN detail IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('result',detail) END WHERE operation_id=NEW.operation_id;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER capture_online_local_result AFTER INSERT ON sync_transport_candidate.inbox FOR EACH ROW EXECUTE FUNCTION sync_transport_candidate.capture_online_local_result();
+
+CREATE FUNCTION public.farmi_sync_local_finish_online_candidate(p_actor uuid,p_operation uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE previous text[];outcome jsonb;
+BEGIN
+ previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM private.farmi_current_erp_access();PERFORM sync_identity_candidate.leave_service_actor(previous);
+ PERFORM sync_worker_candidate.require_local_config();
+ SELECT l.outcome INTO outcome FROM sync_transport_candidate.online_local_intents l JOIN sync_worker_candidate.mirror_ack_confirmations c USING(operation_id) WHERE l.operation_id=p_operation AND l.actor=p_actor;
+ IF outcome IS NULL THEN RAISE EXCEPTION 'Online operation not yet confirmed';END IF;
+ RETURN outcome;
+END $$;
+CREATE FUNCTION sync_transport_candidate.block_handoff_while_online_pending() RETURNS trigger
+LANGUAGE plpgsql SET search_path='' AS $$
+BEGIN
+ IF EXISTS(SELECT 1 FROM sync_transport_candidate.online_local_intents l WHERE NOT l.cancelled AND (l.outcome IS NULL OR NOT EXISTS(SELECT 1 FROM sync_worker_candidate.mirror_ack_confirmations c WHERE c.operation_id=l.operation_id))) THEN RAISE EXCEPTION 'Online operation pending reconciliation';END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER block_handoff_while_online_pending BEFORE INSERT ON sync_handoff_candidate.local_pending_requests FOR EACH ROW EXECUTE FUNCTION sync_transport_candidate.block_handoff_while_online_pending();
+
+CREATE OR REPLACE FUNCTION public.farmi_sync_local_operation_status_candidate(p_actor uuid,p_operation uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE result jsonb;outcome jsonb;
+BEGIN
+ result:=sync_transport_candidate.revision_status(p_actor,p_operation,'local');
+ IF result->>'status'='committed' THEN RETURN result;END IF;
+ IF EXISTS(SELECT 1 FROM sync_transport_candidate.online_local_intents l WHERE l.actor=p_actor AND l.operation_id=p_operation AND l.cancelled) THEN RETURN jsonb_build_object('status','cancelled','operationId',p_operation);END IF;
+ SELECT l.outcome INTO outcome FROM sync_transport_candidate.online_local_intents l JOIN sync_worker_candidate.mirror_ack_confirmations c USING(operation_id) WHERE l.operation_id=p_operation AND l.actor=p_actor;
+ IF outcome IS NULL THEN RETURN result;END IF;
+ RETURN jsonb_build_object('status','committed','operationId',p_operation,'inventory_revision',outcome->'inventory_revision','personal_revision',outcome->'personal_revision');
+END $$;
+REVOKE ALL ON FUNCTION sync_transport_candidate.capture_online_local_result(),sync_transport_candidate.block_handoff_while_online_pending(),public.farmi_sync_local_prepare_online_candidate(uuid,uuid,text,jsonb,uuid,timestamptz),public.farmi_sync_service_enqueue_online_candidate(uuid,jsonb,text),public.farmi_sync_local_finish_online_candidate(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.farmi_sync_local_prepare_online_candidate(uuid,uuid,text,jsonb,uuid,timestamptz),public.farmi_sync_service_enqueue_online_candidate(uuid,jsonb,text),public.farmi_sync_local_finish_online_candidate(uuid,uuid) TO service_role;
+
+-- Negative confirmation is durable and atomic with the cloud journal lock:
+-- cancellation is impossible if the exact command committed, and a cancelled
+-- operation ID cannot subsequently execute through any cloud ingress.
+CREATE FUNCTION public.farmi_sync_service_cancel_online_candidate(p_actor uuid,p_intent jsonb,p_fingerprint text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE previous text[];cfg sync_gate_candidate.control%rowtype;a sync_candidate.authority%rowtype;d sync_identity_candidate.devices%rowtype;op uuid;holder uuid;generation bigint;old jsonb;packet jsonb;required constant text[]:=array['operationId','actor','device','epoch','lastSequence','baselineDigest','kind','payload'];
+BEGIN
+ IF jsonb_typeof(p_intent) IS DISTINCT FROM 'object' OR NOT(p_intent?&required) OR (p_intent-required)<>'{}'::jsonb OR octet_length(p_intent::text)>1150000 OR p_intent->>'actor' IS DISTINCT FROM p_actor::text THEN RAISE EXCEPTION 'Invalid cancellation intent';END IF;
+ op:=(p_intent->>'operationId')::uuid;holder:=(p_intent->>'device')::uuid;generation:=(p_intent->>'epoch')::bigint;
+ IF op IS NULL OR holder IS NULL OR generation IS NULL THEN RAISE EXCEPTION 'Invalid cancellation context';END IF;
+ previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM private.farmi_current_erp_access();PERFORM sync_identity_candidate.leave_service_actor(previous);
+ SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR SHARE;
+ IF NOT cfg.enabled OR cfg.node_kind<>'cloud' OR NOT cfg.online_journal OR cfg.mirror_device IS DISTINCT FROM holder THEN RAISE EXCEPTION 'Cloud fence required';END IF;
+ SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR UPDATE;
+ SELECT * INTO d FROM sync_identity_candidate.devices WHERE id=holder FOR SHARE;
+ IF NOT FOUND OR d.revoked_at IS NOT NULL OR d.fingerprint IS DISTINCT FROM p_fingerprint THEN RAISE EXCEPTION 'Device revoked' USING ERRCODE='42501';END IF;
+ SELECT intent INTO old FROM sync_transport_candidate.online_cloud_intents WHERE operation_id=op;
+ IF FOUND THEN
+  IF old IS DISTINCT FROM p_intent THEN RAISE EXCEPTION 'Online intent mismatch';END IF;
+  SELECT o.packet INTO STRICT packet FROM sync_transport_candidate.outbox o WHERE o.operation_id=op AND o.actor=p_actor;
+  RETURN jsonb_build_object('status','committed','operation',packet);
+ END IF;
+ SELECT intent INTO old FROM sync_transport_candidate.online_cloud_cancellations WHERE operation_id=op;
+ IF FOUND THEN
+  IF old IS DISTINCT FROM p_intent THEN RAISE EXCEPTION 'Cancellation intent mismatch';END IF;
+ ELSE
+  IF a.device IS NOT NULL OR a.epoch IS DISTINCT FROM generation THEN RAISE EXCEPTION 'Cloud authority unavailable';END IF;
+  IF EXISTS(SELECT 1 FROM sync_transport_candidate.outbox WHERE operation_id=op) OR EXISTS(SELECT 1 FROM sync_transport_candidate.inbox WHERE operation_id=op) THEN RAISE EXCEPTION 'Operation recorded outside online intent';END IF;
+  INSERT INTO sync_transport_candidate.online_cloud_cancellations VALUES(op,p_actor,p_intent);
+ END IF;
+ RETURN jsonb_build_object('status','cancelled','intent',p_intent);
+END $$;
+CREATE FUNCTION sync_transport_candidate.block_cancelled_outbox() RETURNS trigger
+LANGUAGE plpgsql SET search_path='' AS $$
+BEGIN
+ IF EXISTS(SELECT 1 FROM sync_transport_candidate.online_cloud_cancellations WHERE operation_id=NEW.operation_id) THEN RAISE EXCEPTION 'Online operation cancelled' USING ERRCODE='40001';END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER block_cancelled_outbox BEFORE INSERT ON sync_transport_candidate.outbox FOR EACH ROW EXECUTE FUNCTION sync_transport_candidate.block_cancelled_outbox();
+CREATE TRIGGER block_cancelled_inbox BEFORE INSERT ON sync_transport_candidate.inbox FOR EACH ROW EXECUTE FUNCTION sync_transport_candidate.block_cancelled_outbox();
+CREATE FUNCTION public.farmi_sync_local_cancel_online_candidate(p_actor uuid,p_intent jsonb) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE previous text[];planned sync_transport_candidate.online_local_intents%rowtype;
+BEGIN
+ previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM private.farmi_current_erp_access();PERFORM sync_identity_candidate.leave_service_actor(previous);
+ PERFORM sync_worker_candidate.require_local_config();
+ PERFORM 1 FROM sync_candidate.authority WHERE singleton FOR UPDATE;
+ SELECT * INTO planned FROM sync_transport_candidate.online_local_intents WHERE operation_id=(p_intent->>'operationId')::uuid AND actor=p_actor FOR UPDATE;
+ IF NOT FOUND OR planned.intent IS DISTINCT FROM p_intent OR planned.outcome IS NOT NULL OR EXISTS(SELECT 1 FROM sync_transport_candidate.inbox WHERE operation_id=planned.operation_id) THEN RAISE EXCEPTION 'Cancellation does not match pending intent';END IF;
+ UPDATE sync_transport_candidate.online_local_intents SET cancelled=true WHERE operation_id=planned.operation_id;
+ RETURN true;
+END $$;
+REVOKE ALL ON FUNCTION sync_transport_candidate.block_cancelled_outbox(),public.farmi_sync_service_cancel_online_candidate(uuid,jsonb,text),public.farmi_sync_local_cancel_online_candidate(uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.farmi_sync_service_cancel_online_candidate(uuid,jsonb,text),public.farmi_sync_local_cancel_online_candidate(uuid,jsonb) TO service_role;

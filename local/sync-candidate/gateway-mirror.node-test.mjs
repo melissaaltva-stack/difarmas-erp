@@ -25,6 +25,8 @@ function adapter(db){
   farmi_sync_service_device_candidate:['$1',a=>[a.p_device]],
   farmi_sync_service_grant_candidate:['$1,$2,$3,$4,$5',a=>[a.p_actor,a.p_grant,a.p_device,a.p_epoch,a.p_kinds]],
   farmi_sync_service_operation_status_candidate:['$1,$2',a=>[a.p_actor,a.p_operation]],
+  farmi_sync_service_cancel_online_candidate:['$1,$2::jsonb,$3',a=>[a.p_actor,JSON.stringify(a.p_intent),a.p_fingerprint]],
+  farmi_sync_service_enqueue_online_candidate:['$1,$2::jsonb,$3',a=>[a.p_actor,JSON.stringify(a.p_intent),a.p_fingerprint]],
   farmi_sync_service_enqueue_cloud_revision_candidate:['$1,$2,$3,$4::jsonb,$5,$6',a=>[a.p_actor,a.p_operation,a.p_kind,JSON.stringify(a.p_payload),a.p_inventory,a.p_personal]],
   farmi_sync_service_mirror_pull_candidate:['$1,$2,$3,$4,$5',a=>[a.p_device,a.p_epoch,a.p_after,a.p_limit,a.p_fingerprint]],
   farmi_sync_service_mirror_ack_candidate:['$1::jsonb,$2',a=>[JSON.stringify(a.p_receipt),a.p_fingerprint]],
@@ -69,11 +71,12 @@ test('one gateway mirrors cloud sales-side commands, catches up, then receives o
   await claims(cloud,ADMIN);await assert.rejects(q(cloud,'SELECT sync_candidate.grant_offline($1,0) result',[device]),/mirror not caught up/i);
   // The machine client signs wire requests and validates replies; mimic a
   // lost network response AFTER the cloud transaction, not a failed write.
-  let failMirror=true,failOffline=true;
+  let failMirror=true,failOffline=true,failOnline=false;
   const gatewayClient=createGatewayClient({origin:'https://farmi-testing.example.invalid',issuer,device,devicePrivateKey:client.privateKey,cloudPublicKey:server.publicKey,cloudFingerprint:publicFingerprint(server.publicKey),fetchImpl:async(url,init)=>{
    const body=JSON.parse(init.body),response=await gateway({method:init.method,authorization:init.headers.Authorization,body});
    if(body.action==='mirror.ack'&&response.status===200&&failMirror){failMirror=false;throw Error('lost ACK confirmation')}
    if(body.action==='operation.receive'&&response.status===200&&failOffline){failOffline=false;throw Error('lost receipt')}
+   if(body.action==='online.enqueue'&&response.status===200&&failOnline){failOnline=false;throw Error('lost online response')}
    return Response.json(response.body,{status:response.status});
   }});
   const localRpc=(name,args)=>{
@@ -90,6 +93,9 @@ test('one gateway mirrors cloud sales-side commands, catches up, then receives o
     farmi_sync_local_confirm_offline_receipt_candidate:['$1::jsonb',[JSON.stringify(args.p_receipt)]],
     farmi_sync_local_grant_candidate:['$1,$2,$3',[args.p_actor,args.p_epoch,args.p_kind]],
     farmi_sync_local_enqueue_revision_candidate:['$1,$2,$3,$4::jsonb,$5,$6,$7::jsonb',[args.p_actor,args.p_operation,args.p_kind,JSON.stringify(args.p_payload),args.p_inventory,args.p_personal,JSON.stringify(args.p_grant)]],
+    farmi_sync_local_prepare_online_candidate:['$1,$2,$3,$4::jsonb,$5,$6',[args.p_actor,args.p_operation,args.p_kind,JSON.stringify(args.p_payload),args.p_inventory,args.p_personal]],
+    farmi_sync_local_finish_online_candidate:['$1,$2',[args.p_actor,args.p_operation]],
+    farmi_sync_local_operation_status_candidate:['$1,$2',[args.p_actor,args.p_operation]],
     farmi_sync_local_save_grant_candidate:['$1::jsonb,$2',[JSON.stringify(args.p_envelope),args.p_cloud_fingerprint]]
    };
    assert.ok(map[name]);return service(local,'SELECT public.'+name+'('+map[name][0]+') result',map[name][1]);
@@ -166,5 +172,58 @@ test('one gateway mirrors cloud sales-side commands, catches up, then receives o
   await assert.rejects(gatewayClient.releaseHandoff({...zeroSeal,globalDigest:'0'.repeat(64)}));
   const zeroRelease=await gatewayClient.releaseHandoff(zeroSeal);await service(local,'SELECT public.farmi_sync_local_complete_return_candidate($1::jsonb) result',[JSON.stringify(zeroRelease)]);
   assert.equal((await localAdapter.status()).epoch,4);
+  // Cloud-authoritative command from a local browser: validate the LOCAL
+  // revision and freeze its exact semantic cursor; verify the same actor's
+  // CLOUD Auth token, commit once in cloud, and confirm only after mirror ACK.
+  await claims(local,ADMIN);const onlineSnap=await q(local,'SELECT public.farmi_shared_inventory_read() result');
+  const onlineId=randomUUID(),onlinePayload=customer(4),prepare='SELECT public.farmi_sync_local_prepare_online_candidate($1,$2,$3,$4::jsonb,$5,$6) result';
+  const prepArgs=[ADMIN,onlineId,'customer.create',JSON.stringify(onlinePayload),onlineSnap.inventory_revision,onlineSnap.personal_revision];
+  const intent=await service(local,prepare,prepArgs);assert.equal(intent.operationId,onlineId);
+  assert.deepEqual(await service(local,prepare,prepArgs),intent);
+  await assert.rejects(service(local,prepare,[...prepArgs.slice(0,3),JSON.stringify(customer(44)),...prepArgs.slice(4)]),/intent mismatch/i);
+  await assert.rejects(service(local,prepare,[ADMIN,randomUUID(),...prepArgs.slice(2)]),/another online/i);
+  await assert.rejects(gatewayClient.enqueueOnline(intent,'forged-session'));
+  await assert.rejects(gatewayClient.enqueueOnline({...intent,baselineDigest:'0'.repeat(64)},'synthetic-session'));
+  await service(local,'SELECT public.farmi_sync_local_finish_online_candidate($1,$2) result',[ADMIN,onlineId]).then(()=>assert.fail('Premature success'),()=>{});
+  const logged=await gatewayClient.enqueueOnline(intent,'synthetic-session');
+  assert.equal(logged.operation.operationId,onlineId);
+  assert.deepEqual(await gatewayClient.enqueueOnline(intent,'synthetic-session'),logged);
+  await service(local,'SELECT public.farmi_sync_local_finish_online_candidate($1,$2) result',[ADMIN,onlineId]).then(()=>assert.fail('Premature success'),()=>{});
+  assert.equal((await worker.runOnce()).applied,1);
+  const finalized=await service(local,'SELECT public.farmi_sync_local_finish_online_candidate($1,$2) result',[ADMIN,onlineId]);
+  assert.equal(finalized.operation.operationId,onlineId);
+  await claims(local,ADMIN);const afterOnline=await q(local,'SELECT public.farmi_shared_inventory_read() result');
+  assert.equal(finalized.personal_revision,afterOnline.personal_revision);
+  assert.equal(finalized.inventory_revision,afterOnline.inventory_revision);
+  await claims(cloud,ADMIN);assert.deepEqual(afterOnline.state,(await q(cloud,'SELECT public.farmi_shared_inventory_read() result')).state);
+  const checkedLocal=await service(local,'SELECT public.farmi_sync_local_operation_status_candidate($1,$2) result',[ADMIN,onlineId]);assert.equal(checkedLocal.status,'committed');
+  const onlineBody={action:'operation.enqueue',operationId:randomUUID(),kind:'customer.create',payload:customer(7),revision:{inventory_revision:afterOnline.inventory_revision,personal_revision:afterOnline.personal_revision}};
+  const getCloudAccessToken=async actor=>actor===ADMIN?'synthetic-session':null;
+  const onlineGateway=createLocalMutationGateway({device,cloudPublicKey:server.publicKey,cloudFingerprint:publicFingerprint(server.publicKey),verifyUser:async token=>token==='synthetic-local-session'?{id:ADMIN}:null,rpc:localRpc,online:{local:localAdapter,cloud:gatewayClient,worker,getCloudAccessToken}});
+  failOnline=true;
+  const firstAttempt=await onlineGateway({method:'POST',authorization:'Bearer synthetic-local-session',body:onlineBody});
+  assert.notEqual(firstAttempt.status,200);
+  assert.equal(await q(cloud,'SELECT count(*)::int result FROM sync_transport_candidate.outbox WHERE operation_id=$1',[onlineBody.operationId]),1);
+  const retryOnline=await onlineGateway({method:'POST',authorization:'Bearer synthetic-local-session',body:onlineBody});
+  assert.equal(retryOnline.status,200);assert.equal(retryOnline.body.operationId,onlineBody.operationId);
+  assert.deepEqual((await onlineGateway({method:'POST',authorization:'Bearer synthetic-local-session',body:onlineBody})).body,retryOnline.body);
+  await claims(local,ADMIN);const nowLocal=await q(local,'SELECT public.farmi_shared_inventory_read() result');
+  const staleIntent=await service(local,prepare,[ADMIN,randomUUID(),'customer.create',JSON.stringify(customer(5)),nowLocal.inventory_revision,nowLocal.personal_revision]);
+  await claims(cloud,ADMIN);const cloudSnap=await q(cloud,'SELECT public.farmi_shared_inventory_read() result');
+  assert.equal((await request('mirror.enqueue',{operationId:randomUUID(),kind:'customer.create',payload:customer(6),revision:{inventory_revision:cloudSnap.inventory_revision,personal_revision:cloudSnap.personal_revision}},true)).status,200);
+  await assert.rejects(gatewayClient.enqueueOnline(staleIntent,'synthetic-session'));
+  const cancelled=await gatewayClient.cancelOnline(staleIntent,'synthetic-session');
+  assert.equal(cancelled.status,'cancelled');
+  assert.deepEqual(await gatewayClient.cancelOnline(staleIntent,'synthetic-session'),cancelled);
+  assert.equal((await gatewayClient.cancelOnline(intent,'synthetic-session')).status,'committed');
+  await service(local,'SELECT public.farmi_sync_local_cancel_online_candidate($1,$2::jsonb) result',[ADMIN,JSON.stringify(cancelled.intent)]);
+  const cancellationStatus=await service(local,'SELECT public.farmi_sync_local_operation_status_candidate($1,$2) result',[ADMIN,staleIntent.operationId]);assert.equal(cancellationStatus.status,'cancelled');
+  await assert.rejects(gatewayClient.enqueueOnline(staleIntent,'synthetic-session'));
+  assert.equal((await worker.runOnce()).applied,1);
+  await claims(local,ADMIN);const refreshed=await q(local,'SELECT public.farmi_shared_inventory_read() result');
+  const nextIntent=await service(local,prepare,[ADMIN,randomUUID(),'customer.create',JSON.stringify(customer(8)),refreshed.inventory_revision,refreshed.personal_revision]);
+  assert.equal(nextIntent.lastSequence,staleIntent.lastSequence+1);
+  await claims(cloud,ADMIN);assert.equal((await q(cloud,'SELECT public.farmi_shared_inventory_read() result')).state.customers.length,6);
+
  }finally{await cloud.close();await local.close()}
 });

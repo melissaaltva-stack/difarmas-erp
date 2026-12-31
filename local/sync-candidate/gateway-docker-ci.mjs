@@ -77,7 +77,7 @@ try{
  assert.ok((await logins.get(ADMIN).client.rpc('farmi_sync_service_device_candidate',{p_device:device})).error,'Authenticated browser invoked trusted server RPC');
  const cloudKey=generateKeyPairSync('ed25519'),machine=generateKeyPairSync('ed25519');
  const gateway=createSupabaseSyncGateway({apiUrl:api,serviceKey:secret,cloudPrivateKey:cloudKey.privateKey,issuer});
- let failMirror=true,failOffline=true;
+ let failMirror=true,failOffline=true,failOnline=true;
  const cert=await readFile(process.env.FARMI_SYNC_CI_TLS_CERT),tlsKey=await readFile(process.env.FARMI_SYNC_CI_TLS_KEY);
  httpsServer=createServer({cert,key:tlsKey},async(req,res)=>{
   try{
@@ -87,6 +87,7 @@ try{
    const result=await gateway({method:req.method,authorization:req.headers.authorization,body});
    if(body.action==='mirror.ack'&&result.status===200&&failMirror){failMirror=false;req.socket.destroy();return;}
    if(body.action==='operation.receive'&&result.status===200&&failOffline){failOffline=false;req.socket.destroy();return;}
+   if(body.action==='online.enqueue'&&result.status===200&&failOnline){failOnline=false;req.socket.destroy();return;}
    res.writeHead(result.status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(result.body));
   }catch{res.writeHead(400,{'Content-Type':'application/json'});res.end(JSON.stringify({error:'Invalid request'}))}
  });
@@ -134,6 +135,22 @@ try{
  const release=await machineClient.releaseHandoff(seal);assert.deepEqual(await machineClient.releaseHandoff(seal),release);
  await localService(replica,'SELECT public.farmi_sync_local_complete_return_candidate($1::jsonb) result',[JSON.stringify(release)]);
  assert.equal((await local.status()).epoch,2);assert.equal((await local.status()).authorityHolder,null);
+ await claims(replica,ADMIN);const localOnlineSnap=await q(replica,'SELECT public.farmi_shared_inventory_read() result');
+ const onlineId=randomUUID(),onlineIntent=await localService(replica,'SELECT public.farmi_sync_local_prepare_online_candidate($1,$2,$3,$4::jsonb,$5,$6) result',[ADMIN,onlineId,'customer.create',JSON.stringify(customer(3)),localOnlineSnap.inventory_revision,localOnlineSnap.personal_revision]);
+ // A real JWT for another actor cannot authorize the signed local account.
+ await assert.rejects(machineClient.enqueueOnline(onlineIntent,logins.get(SELLER).token));
+ await assert.rejects(machineClient.enqueueOnline(onlineIntent,logins.get(ADMIN).token),/unavailable/i);
+ assert.equal(db("SELECT count(*) FROM sync_transport_candidate.outbox WHERE operation_id='"+onlineId+"';"),'1');
+ const onlineLogged=await machineClient.enqueueOnline(onlineIntent,logins.get(ADMIN).token);assert.equal(onlineLogged.operation.operationId,onlineId);
+ await assert.rejects(localService(replica,'SELECT public.farmi_sync_local_finish_online_candidate($1,$2) result',[ADMIN,onlineId]),/not yet confirmed/i);
+ assert.equal((await worker.runOnce()).applied,1);
+ const onlineFinal=await localService(replica,'SELECT public.farmi_sync_local_finish_online_candidate($1,$2) result',[ADMIN,onlineId]);assert.equal(onlineFinal.operation.operationId,onlineId);
+ await claims(replica,ADMIN);const localOnlineAfter=await q(replica,'SELECT public.farmi_shared_inventory_read() result');
+ assert.equal(localOnlineAfter.personal_revision,onlineFinal.personal_revision);
+ assert.equal(localOnlineAfter.inventory_revision,onlineFinal.inventory_revision);
+ const remoteOnlineAfter=await logins.get(ADMIN).client.rpc('farmi_shared_inventory_read');assert.equal(remoteOnlineAfter.error,null);assert.deepEqual(remoteOnlineAfter.data.state,localOnlineAfter.state);
+ assert.ok((await logins.get(ADMIN).client.rpc('farmi_sync_service_enqueue_online_candidate',{p_actor:ADMIN,p_intent:onlineIntent,p_fingerprint:publicFingerprint(machine.publicKey)})).error,'Authenticated browser invoked online service RPC');
+ console.log('Online Local command with same-account cloud JWT, frozen semantic baseline and local revision, lost response recovered without duplicate; mirror ACK confirmed.');
  console.log('Actual HTTPS, Supabase Auth and PostgREST: paired device, signed two-way operations, durable retry after lost acknowledgments, signed authority transfer and return, exact state; ordinary user denied server RPC. Synthetic fixture only.');
  for(const a of logins.values())await a.client.auth.signOut();
 }finally{

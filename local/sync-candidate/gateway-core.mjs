@@ -5,6 +5,7 @@ import {createPublicKey,randomUUID} from 'node:crypto';
 import {canonical,publicFingerprint,signFrame,verifyFrame} from './signed-frame.mjs';
 import {issuePairingChallenge,verifyPairingResponse} from './device-pairing.mjs';
 import {signRegisteredActorGrant,verifyActorGrantSignature} from './actor-grant.mjs';
+import {verifyOnlineIntent,signOnlineCancellation} from './online-request.mjs';
 import {verifyMirrorPull} from './mirror-request.mjs';
 import {verifyHandoffRequest} from './handoff-request.mjs';
 import {validRevision,revisionOf,settlementResultOf} from './revision-contract.mjs';
@@ -82,6 +83,19 @@ export function createSyncGateway({issuer,cloudPrivateKey,verifyUser,rpc,clock=D
     const actor=await user(authorization),status=await call('farmi_sync_service_operation_status_candidate',{p_actor:actor,p_operation:body.operationId});
     requireThat(status?.operationId===body.operationId&&['unknown','committed'].includes(status.status),503);
     return response(200,status.status==='unknown'?{status:'unknown',operationId:body.operationId}:{status:'committed',operationId:body.operationId,...revisionOf(status)});
+   }
+   if(body.action==='online.enqueue'||body.action==='online.cancel'){
+    requireThat(fields(body,['action','request'])&&uuid(body.request?.body?.intent?.device));
+    const actor=await user(authorization),device=body.request.body.intent.device,registered=await paired(device);
+    const intent=verifyOnlineIntent(body.request,{device,actor,audience:issuer,publicKey:registered.key,fingerprint:registered.fingerprint,now:clock(),purpose:body.action==='online.cancel'?'cancel':'enqueue'});
+    const result=await call(body.action==='online.cancel'?'farmi_sync_service_cancel_online_candidate':'farmi_sync_service_enqueue_online_candidate',{p_actor:actor,p_intent:intent,p_fingerprint:registered.fingerprint});
+    if(body.action==='online.cancel'&&result?.status==='cancelled'){
+     requireThat(canonical(result.intent)===canonical(intent),503);
+     return response(200,{cancellation:signOnlineCancellation(intent,issuer,cloudPrivateKey)});
+    }
+    const packet=result?.operation;
+    requireThat(packet?.actor===actor&&packet.operationId===intent.operationId&&packet.kind===intent.kind&&canonical(packet.payload)===canonical(intent.payload)&&packet.device===device&&packet.epoch===intent.epoch&&packet.sequence===intent.lastSequence+1&&packet.preDigest===intent.baselineDigest&&packet.direction==='cloud-to-local',503);
+    return response(200,{operation:signFrame(packet,{issuer,audience:device,kind:'operation',direction:'cloud-to-local'},cloudPrivateKey)});
    }
    if(body.action==='mirror.enqueue'){
     requireThat(fields(body,['action','operationId','kind','payload','revision'])&&validRevision(body.revision)&&uuid(body.operationId)&&knownKinds.includes(body.kind)&&body.payload&&typeof body.payload==='object'&&!Array.isArray(body.payload));

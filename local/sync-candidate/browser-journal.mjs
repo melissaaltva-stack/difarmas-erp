@@ -49,11 +49,12 @@ export function createBrowserJournal({mode,storage,withLock,fetchImpl=fetch,cloc
       // Do not send new commercial work after a lost response. A scoped
       // receipt lookup may establish the prior commit; ask the UI to reload
       // before attempting another operation, rather than replaying blindly.
-      let confirmed=false;
+      let confirmed=false,cancelled=false;
       try{
        const response=await fetchImpl(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'operation.status',operationId:pending.operationId}),redirect:'error',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)});
-       if(response.ok){const status=await response.json();if(status?.status==='committed'&&status.operationId===pending.operationId){revisionOf(status);storage.removeItem(key);confirmed=true;}}
+       if(response.ok){const status=await response.json();if(status?.status==='committed'&&status.operationId===pending.operationId){revisionOf(status);storage.removeItem(key);confirmed=true;}else if(mode==='local'&&status?.status==='cancelled'&&status.operationId===pending.operationId){storage.removeItem(key);cancelled=true;}}
       }catch{}
+      if(cancelled)throw new JournalError('40001','La operación anterior no se registró. Recarga los datos y revisa el borrador antes de continuar.');
       if(confirmed)throw new JournalError('FARMI_SYNC_RECONCILED','La operación anterior fue confirmada. Recarga y verifica su resultado antes de registrar otra.');
       throw new JournalError('FARMI_SYNC_PENDING','Hay otra operación pendiente de confirmar. Revisa o reintenta esa operación antes de continuar.');
      }
@@ -74,7 +75,14 @@ export function createBrowserJournal({mode,storage,withLock,fetchImpl=fetch,cloc
      // A gateway can fail after the DB committed. Until a receipt lookup
      // or explicit reconciliation proves otherwise, preserve the operation on
      // every rejection, even across authority changes.
-     if(response.status===409)throw new JournalError('40001','No se confirmó el cambio: revisa la revisión y la autoridad de sincronización.');
+     if(response.status===409){
+      if(mode==='local'){
+       let cancelled=false;
+       try{const status=await response.json();if(status?.status==='cancelled'&&status.operationId===pending.operationId){storage.removeItem(key);cancelled=true}}catch{}
+       if(cancelled)throw new JournalError('40001','La operación no se registró. Recarga los datos y revisa el borrador.');
+      }
+      throw new JournalError('40001','No se confirmó el cambio: revisa la revisión y la autoridad de sincronización.');
+     }
      if(response.status===403)throw new JournalError('42501','No tienes permiso vigente de sincronización para esta operación.');
      if(response.status===400)throw new JournalError('FARMI_SYNC_INVALID','Solicitud de sincronización rechazada.');
      throw uncertain();
