@@ -20,7 +20,11 @@ function run(command,args,{cwd,input,timeout=60000,allowFailure=false}={}){
  if(!allowFailure&&r.status!==0)throw Error('La operación del perfil independiente no concluyó.');
  return r;
 }
-function sql(input){return run('docker',['exec','-i',container,'psql','-X','-qAt','-v','ON_ERROR_STOP=1','-U','postgres','-d','postgres','-f','-'],{input,timeout:240000}).stdout.trim()}
+function sql(input){
+ const r=run('docker',['exec','-i',container,'psql','-X','-qAt','-v','ON_ERROR_STOP=1','-v','VERBOSITY=sqlstate','-U','postgres','-d','postgres','-f','-'],{input,timeout:240000,allowFailure:true});
+ if(r.status!==0){const state=/ERROR:\s+([0-9A-Z]{5})\b/.exec(r.stderr??'')?.[1];throw Error('SQL del perfil separado no concluyó'+(state?' · SQLSTATE '+state:''));}
+ return r.stdout.trim();
+}
 function readMarker(){
  return JSON.parse(sql("SELECT coalesce(jsonb_agg(to_jsonb(m)), '[]'::jsonb) FROM farmi_restore_target_v1.marker m;"));
 }
