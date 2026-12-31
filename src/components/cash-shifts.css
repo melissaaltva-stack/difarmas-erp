@@ -9,9 +9,13 @@
  #root .app .cash-shift-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
  #root .app .cash-shift-metrics>div{display:grid;gap:4px;padding:8px;border:1px solid var(--farmi-ui-line);border-radius:6px}
  #root .app .cash-shift-expected{grid-column:1/-1}
+ #root .app .cash-shift-history-action{display:flex;justify-content:flex-end;padding-top:8px;border-top:1px solid var(--farmi-ui-line)}
+ #root .app .cash-shift-history-dialog{width:min(650px,calc(100vw - 24px))}
+ #root .app .cash-shift-history{display:grid;gap:10px;min-width:0}
+ #root .app .cash-shift-history-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
  #root .app .cash-shift-history-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
  #root .app .cash-shift-history-head h3{margin:0}
- #root .app .cash-shift-history-list{display:grid;gap:6px;max-height:250px;overflow:auto}
+ #root .app .cash-shift-history-list{display:grid;gap:6px;max-height:min(480px,60dvh);overflow:auto}
  #root .app .cash-shift-history-list>article{display:grid;gap:5px;border:1px solid var(--farmi-ui-line);padding:8px;border-radius:6px;overflow-wrap:anywhere}
  #root .app .cash-shift-history-list>article>div{display:flex;flex-wrap:wrap;gap:6px 12px}
  #root .app .cash-shift-notice{padding:7px 9px;border:1px solid var(--farmi-ui-line);border-radius:6px;font-size:12px;color:var(--farmi-ui-ink);background:var(--farmi-ui-primary-soft)}
