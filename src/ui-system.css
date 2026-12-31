@@ -1665,6 +1665,10 @@
  #root .app .farmi-notification-center .notification-filters {display:grid;grid-template-columns:2fr repeat(3,minmax(100px,1fr)) auto;gap:8px;align-items:end;margin:12px 0}
  #root .app .farmi-notification-center .notification-filters label {display:grid;gap:4px;font-size:12px;min-width:0}
  #root .app .farmi-notification-center .notification-filters :is(input,select) {width:100%;min-width:0}
+ #root .app.app .farmi-notification-center .notification-center-filters{gap:8px!important}
+ #root .app.app .notification-center-filters .notification-filter-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:0 0 auto;min-width:0;max-width:100%;margin-inline-start:auto}
+ #root .app.app .notification-center-filters .notification-mark-all{font-size:12px!important;padding-inline:8px!important;white-space:nowrap!important}
+ @media(max-width:600px){#root .app.app .notification-center-filters .notification-filter-actions{flex:1 1 100%;justify-content:flex-end}#root .app.app .notification-center-filters .notification-filter-actions>button{min-height:44px!important}}
  #root .app .farmi-notification-center table {min-width:720px}
  #root .app .farmi-notification-center td small {display:block;margin-top:3px}
  #root .app .notification-priority {display:inline-block;padding:3px 7px;border-radius:6px;white-space:nowrap;font-size:12px;font-weight:600}

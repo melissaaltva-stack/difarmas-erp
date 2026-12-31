@@ -6592,6 +6592,15 @@ test('Farmi phase 6 notifications UX filters alerts and marks only the chosen no
  await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  await visualNavigate(page,'Notificaciones',null,'Notificaciones',false);
  const root=page.locator('.farmi-notification-center:visible'),search=root.getByRole('textbox',{name:'Buscar notificaciones'});
+ const filterBar=root.getByRole('group',{name:'Filtros de notificaciones'}),markAll=filterBar.getByRole('button',{name:'Marcar todas como leídas',exact:true}),clear=filterBar.getByRole('button',{name:'Limpiar',exact:true});
+ await expect(markAll).toBeVisible();await expect(root.locator('.card-title').getByRole('button',{name:'Marcar todas como leídas',exact:true})).toHaveCount(0);
+ const desktopMark=await markAll.boundingBox(),desktopClear=await clear.boundingBox(),desktopFilters=await filterBar.boundingBox();
+ expect(desktopMark.x).toBeGreaterThan(desktopClear.x+desktopClear.width);
+ expect(Math.abs(desktopMark.y-desktopClear.y)).toBeLessThanOrEqual(2);
+ const desktopState=await filterBar.getByRole('combobox',{name:'Estado de lectura',exact:true}).boundingBox();expect(Math.abs(desktopMark.y-desktopState.y)).toBeLessThanOrEqual(2);
+ expect(desktopMark.x+desktopMark.width).toBeLessThanOrEqual(desktopFilters.x+desktopFilters.width);
+ expect(desktopMark.y).toBeGreaterThanOrEqual(desktopFilters.y);
+ expect(desktopMark.width).toBeLessThanOrEqual(155);
  await page.keyboard.press('F2');await expect(search).toBeFocused();
  await search.fill('maria medicamento');
  const row=root.locator('tbody tr').filter({hasText:'Medicamento María'});
@@ -6601,7 +6610,13 @@ test('Farmi phase 6 notifications UX filters alerts and marks only the chosen no
  await root.getByRole('combobox',{name:'Estado de lectura',exact:true}).selectOption('read');await expect(row).toBeVisible();
  await root.getByRole('button',{name:'Limpiar',exact:true}).click();
  await expect(root.locator('tbody tr').filter({hasText:'Medicamento Luis'})).toContainText('Sin leer');
- await page.setViewportSize({width:390,height:844});await expect(search).toBeVisible();expect(backend.commits()).toBe(0);
+ await page.setViewportSize({width:390,height:844});await expect(search).toBeVisible();
+ const mobile=await markAll.boundingBox();expect(mobile.x).toBeGreaterThanOrEqual(0);expect(mobile.x+mobile.width).toBeLessThanOrEqual(391);
+ await search.fill('maria medicamento');await markAll.click();await expect(markAll).toBeDisabled();
+ await root.getByRole('button',{name:'Limpiar',exact:true}).click();
+ await expect(root.locator('tbody tr').filter({hasText:'Medicamento Luis'})).toContainText('Leída');
+ expect(backend.commits()).toBe(0);
+
 });
 
 test('Farmi phase 6 report UX paginates viewed rows while PDF and CSV contain all matching records',async({page})=>{
