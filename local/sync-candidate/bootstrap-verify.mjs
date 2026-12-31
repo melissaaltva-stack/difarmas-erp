@@ -65,10 +65,20 @@ export async function encryptBootstrap(envelope,checksum,phrase){
  const plaintext=utf8.encode(JSON.stringify(envelope));if(plaintext.byteLength>max*2)throw Error('Encrypted snapshot exceeds limit');
  try{const cipher=await webcrypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:utf8.encode(format),tagLength:128},k,plaintext);return {format,kdf:'PBKDF2-SHA256',iterations,cipher:'AES-256-GCM',salt:salt.toString('base64'),iv:iv.toString('base64'),ciphertext:Buffer.from(cipher).toString('base64')};}finally{plaintext.fill(0)}
 }
-export async function decryptBootstrap(e,checksum,phrase){
+async function decryptEnvelope(e,checksum,phrase){
  if(!fields(e,['format','kdf','iterations','cipher','salt','iv','ciphertext'])||e.format!==format||e.kdf!=='PBKDF2-SHA256'||e.iterations!==iterations||e.cipher!=='AES-256-GCM')throw Error('Invalid encrypted envelope');
  let plain;
  try{const salt=b64(e.salt,16),iv=b64(e.iv,12),cipher=b64(e.ciphertext,max*2+16);if(salt.length!==16||iv.length!==12||cipher.length<17)throw Error();const k=await key(phrase,salt);plain=new Uint8Array(await webcrypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:utf8.encode(format),tagLength:128},k,cipher));}
  catch{throw Error('Unable to decrypt bootstrap snapshot');}
- try{return verifyBootstrapEnvelope(JSON.parse(decoder.decode(plain)),checksum);}finally{plain.fill(0)}
+ try{const envelope=JSON.parse(decoder.decode(plain));const assessment=verifyBootstrapEnvelope(envelope,checksum);return {envelope,assessment};}finally{plain.fill(0)}
+}
+
+export async function decryptBootstrap(e,checksum,phrase){return (await decryptEnvelope(e,checksum,phrase)).assessment}
+// Local transfer preflight; no database write. Consumer is intentionally
+// explicit (future restore transaction) and never receives an unverified file.
+export async function inspectTransferFile(file,phrase,expectedChecksum){
+ if(!fields(file,['format','receipt','encrypted'])||file.format!=='farmi-sync-transfer-file-v1'||!fields(file.receipt,['exportId','checksum','bytes','createdAt'])||typeof file.receipt.exportId!=='string'||!/^[a-f0-9-]{36}$/.test(file.receipt.exportId)||!Number.isSafeInteger(file.receipt.bytes)||file.receipt.bytes<1||file.receipt.bytes>max||!Number.isFinite(Date.parse(file.receipt.createdAt))||file.receipt.checksum!==expectedChecksum)throw Error('Transfer receipt mismatch');
+ const {envelope,assessment}=await decryptEnvelope(file.encrypted,expectedChecksum,phrase);
+ if(Buffer.byteLength(envelope.payloadText)!==file.receipt.bytes)throw Error('Transfer byte count mismatch');
+ return assessment;
 }

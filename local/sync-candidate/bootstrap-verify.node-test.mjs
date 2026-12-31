@@ -47,3 +47,39 @@ test('encrypted custody roundtrips without plaintext in ciphertext and rejects w
  const tampered={...encrypted,ciphertext:encrypted.ciphertext.slice(0,-8)+'AAAAAAAA'};
  await assert.rejects(decryptBootstrap(tampered,e.checksum,phrase));
 });
+
+test('browser custody verifies separate receipt and encrypts compatible with offline verifier',async()=>{
+ const {encryptBrowserBootstrap}=await import('./bootstrap-browser.mjs');
+ const e=envelope(fixture()),exportId='11111111-1111-4111-8111-111111111111';
+ const response={exportId,envelope:e},receipt={exportId,checksum:e.checksum,bytes:Buffer.byteLength(e.payloadText),createdAt:'2026-12-31T00:00:00Z'};
+ const phrase='synthetic browser passphrase only';
+ const cipher=await encryptBrowserBootstrap(response,receipt,phrase);
+ assert.equal((await decryptBootstrap(cipher,e.checksum,phrase)).counts.products,1);
+ assert.equal(JSON.stringify(cipher).includes('admin@example.invalid'),false);
+ await assert.rejects(encryptBrowserBootstrap(response,{...receipt,checksum:'0'.repeat(64)},phrase),/integrity/i);
+ await assert.rejects(encryptBrowserBootstrap(response,{...receipt,exportId:'22222222-2222-4222-8222-222222222222'},phrase),/receipt/i);
+ const bad=fixture();bad.tables['private.farmi_shared_inventory'].rowsText='[]';
+ const broken=envelope(bad);
+ await assert.rejects(encryptBrowserBootstrap({exportId,envelope:broken},{...receipt,checksum:broken.checksum,bytes:Buffer.byteLength(broken.payloadText)},phrase),/integrity/i);
+});
+test('browser export transport checks session around each request, never sends passphrase',async()=>{
+ const {readAndEncryptBootstrap}=await import('./bootstrap-browser.mjs');
+ const e=envelope(fixture()),exportId='11111111-1111-4111-8111-111111111111',uid='22222222-2222-4222-8222-222222222222';
+ const response={exportId,envelope:e},receipt={exportId,checksum:e.checksum,bytes:Buffer.byteLength(e.payloadText),createdAt:'2026-12-31T00:00:00Z'};
+ const calls=[];let session=uid;
+ const client={auth:{getUser:async()=>({data:{user:{id:session}},error:null})},rpc:async(name,args)=>{calls.push([name,args]);return {data:name.endsWith('export_candidate')?response:receipt,error:null}}};
+ const phrase='unique browser secret fixture';
+ const result=await readAndEncryptBootstrap(client,uid,phrase);
+ assert.deepEqual(calls,[['farmi_sync_bootstrap_export_candidate',undefined],['farmi_sync_bootstrap_receipt_candidate',{p_export_id:exportId}]]);
+ assert.equal((await decryptBootstrap(result.encrypted,result.receipt.checksum,phrase)).counts.products,1);
+ const {inspectTransferFile}=await import('./bootstrap-verify.mjs');
+ const preflight=await inspectTransferFile(result,phrase,e.checksum);assert.equal(preflight.databaseRestored,false);
+ await assert.rejects(inspectTransferFile({...result,receipt:{...result.receipt,bytes:1}},phrase,e.checksum),/byte count/i);
+ await assert.rejects(inspectTransferFile(result,phrase,'0'.repeat(64)),/receipt/i);
+ assert.ok(!JSON.stringify(calls).includes(phrase));
+ session='33333333-3333-4333-8333-333333333333';
+ await assert.rejects(readAndEncryptBootstrap(client,uid,phrase),/session/i);assert.equal(calls.length,2);
+ session=uid;const original=client.rpc;
+ client.rpc=async(...args)=>{const r=await original(...args);session='33333333-3333-4333-8333-333333333333';return r};
+ await assert.rejects(readAndEncryptBootstrap(client,uid,phrase),/session/i);assert.equal(calls.length,3);
+});

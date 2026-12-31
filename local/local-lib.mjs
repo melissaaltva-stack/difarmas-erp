@@ -42,7 +42,7 @@ function prepareProfile(root,restore){
   let cfg=config.toString('utf8');
   const replacements=[
    ['project_id = "farmi-testing-local-completo-v1"','project_id = "farmi-testing-restore-isolated-v1"'],
-   ...[57420,57421,57422,57423,57424].map(p=>['port = '+p,'port = '+(p+100)]),
+   ...[57420,57421,57422,57423,57424].map(p=>['port = '+p,'port = '+(p-42000)]),
    ['site_url = "http://127.0.0.1:4180"','site_url = "http://127.0.0.1:4181"'],
    ['additional_redirect_urls = ["http://127.0.0.1:4180"]','additional_redirect_urls = ["http://127.0.0.1:4181"]']
   ];

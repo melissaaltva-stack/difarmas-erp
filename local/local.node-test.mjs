@@ -67,7 +67,7 @@ test('restore profile uses a separate Docker project, ports and immutable files;
   assert.match(restored,/\.farmi-local-restore-v1$/);
   const config=readFileSync(join(restored,'supabase','config.toml'),'utf8');
   assert.match(config,/project_id = "farmi-testing-restore-isolated-v1"/);
-  for(const port of [57520,57521,57522,57523,57524])assert.ok(config.includes('port = '+port));
+  for(const port of [15420,15421,15422,15423,15424])assert.ok(config.includes('port = '+port));
   assert.ok(!config.includes('5742'));
   assert.match(config,/site_url = "http:\/\/127\.0\.0\.1:4181"/);
   const om=JSON.parse(originalManifest),rm=JSON.parse(readFileSync(join(restored,'manifest.json'),'utf8'));
@@ -75,7 +75,7 @@ test('restore profile uses a separate Docker project, ports and immutable files;
   assert.equal(prepareRestoreProfile(root),restored);
   assert.equal(readFileSync(sentinel,'utf8'),'DO NOT MODIFY');
   assert.equal(readFileSync(join(original,'manifest.json'),'utf8'),originalManifest);
-  writeFileSync(join(restored,'supabase','config.toml'),config.replace('57521','57421'));
+  writeFileSync(join(restored,'supabase','config.toml'),config.replace('15421','57421'));
   assert.throws(()=>prepareRestoreProfile(root),/alterad/i);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
