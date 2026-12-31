@@ -83,3 +83,16 @@ test('large browser operation persists only its identity, retries exact chunks, 
  assert.equal(bytes.length,first.manifest.bytes);assert.equal((await import('node:crypto')).createHash('sha256').update(bytes).digest('hex'),first.manifest.sha256);
  assert.equal(JSON.parse(bytes).patch.customers[0].name,customer.name);assert.equal(m.size,0);
 });
+
+test('explicit discard is receipt-based, never clears an unknown or mismatched response',async()=>{
+ let outcome='wrong',op;const calls=[];
+ const {journal,m}=fixture(async(_url,init)=>{const b=JSON.parse(init.body);calls.push(b.action);
+  if(b.action==='operation.enqueue'){op=b.operationId;throw Error('lost response')}
+  if(outcome==='wrong')return Response.json({status:'cancelled',operationId:'other'});
+  return Response.json({status:outcome,operationId:op,...(outcome==='committed'?resultRev:{})});
+ });
+ const input={userId:user,token:'token',revision,name:'farmi_shared_inventory_commit',args:{p_patch:{customers:[{id:1}]}}};
+ await assert.rejects(journal.submit(input));assert.equal(await journal.discard(input),'unknown');assert.equal(m.size,1);
+ outcome='cancelled';assert.equal(await journal.discard(input),'cancelled');assert.equal(m.size,0);
+ assert.deepEqual(calls,['operation.enqueue','operation.cancel','operation.cancel']);
+});

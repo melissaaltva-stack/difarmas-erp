@@ -72,6 +72,9 @@ export function planRpcSyncCommand(name,args,occurredAt,baseline){
   case 'farmi_delivery_zone_save':
    if(Object.keys(args).sort().join(',')!=='p_active,p_expected,p_fee,p_free_from,p_id,p_name'||!(args.p_id===null&&args.p_expected===null||typeof args.p_id==='string'&&typeof args.p_expected==='string')||typeof args.p_name!=='string'||typeof args.p_fee!=='number'||!(args.p_free_from===null||typeof args.p_free_from==='number')||typeof args.p_active!=='boolean'||typeof occurredAt!=='string')return unsupported(name);
    return {kind:'web.zone',payload:{id:args.p_id,expected:args.p_expected,name:args.p_name,fee:args.p_fee,freeFrom:args.p_free_from,active:args.p_active,occurredAt}};
+  case 'farmi_sync_historical_review_candidate':
+   if(Object.keys(args).sort().join(',')!=='p_candidate,p_confirm,p_expected_name,p_expected_reviewed_at,p_expected_unit,p_note,p_source'||![args.p_candidate,args.p_expected_name,args.p_expected_unit,args.p_note,args.p_source].every(x=>typeof x==='string')||typeof args.p_confirm!=='boolean'||!(args.p_expected_reviewed_at===null||typeof args.p_expected_reviewed_at==='string')||typeof occurredAt!=='string')return unsupported(name);
+   return {kind:'historical.review',payload:{source:args.p_source,candidate:args.p_candidate,name:args.p_expected_name,unit:args.p_expected_unit,note:args.p_note,confirm:args.p_confirm,expectedReviewedAt:args.p_expected_reviewed_at,occurredAt}};
   case 'farmi_sync_portal_review_candidate': {
    const p=args.p_command;
    if(Object.keys(args).join(',')!=='p_command'||!plain(p)||Object.keys(p).sort().join(',')!=='customerId,expected,expectedUpdatedAt,id,status,type'||![p.id,p.expected,p.expectedUpdatedAt,p.status,p.type].every(x=>typeof x==='string')||!(p.customerId===null||typeof p.customerId==='string')||typeof occurredAt!=='string')return unsupported(name);

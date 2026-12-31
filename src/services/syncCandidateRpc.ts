@@ -46,3 +46,17 @@ export async function reconcileSyncCandidatePending():Promise<'none'|'committed'
  journal??=createBrowserJournal({mode:active,storage:localStorage,withLock:(key,fn)=>navigator.locks.request(key,()=>fn())});
  return journal.reconcile({userId:data.session.user.id,token:data.session.access_token}) as Promise<'none'|'committed'|'cancelled'|'unknown'>;
 }
+
+
+export function hasSyncCandidatePending(userId:string):boolean{
+ if(!syncCandidateRequested())return false;
+ try{return localStorage.getItem('farmi-sync-pending-v1:'+mode()+':'+userId)!==null}catch{return false}
+}
+export async function discardSyncCandidatePending():Promise<'none'|'committed'|'cancelled'|'unknown'>{
+ if(!syncCandidateRequested())return 'none';
+ const active=mode(),client=requireSupabase(),{data,error}=await client.auth.getSession();
+ if(error||!data.session?.user.id||!data.session.access_token)throw Error('Sesión no verificada.');
+ if(!navigator.locks||!globalThis.crypto?.subtle)throw Error('No se puede proteger la reconciliación.');
+ journal??=createBrowserJournal({mode:active,storage:localStorage,withLock:(key,fn)=>navigator.locks.request(key,()=>fn())});
+ return journal.discard({userId:data.session.user.id,token:data.session.access_token});
+}

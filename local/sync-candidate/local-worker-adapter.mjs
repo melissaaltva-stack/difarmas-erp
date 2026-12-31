@@ -266,6 +266,33 @@ export function createLocalMutationGateway({device,cloudPublicKey,cloudFingerpri
     return {status:200,body:{operationId:body.operationId,index:body.index,stored:true}};
    }catch(e){return reject([403,409].includes(e?.status)?e.status:503)}
   }
+  if(body?.action==='operation.cancel'){
+   if(!fields(body,['action','operationId'])||!uuid(body.operationId))return reject(400);
+   if(typeof authorization!=='string'||!/^Bearer [A-Za-z0-9._~-]{1,8192}$/.test(authorization))return reject(403);
+   try{
+    const principal=await verifyUser(authorization.slice(7));if(!uuid(principal?.id))return reject(403);
+    let status=await rpc('farmi_sync_cancel_pending_candidate',{p_actor:principal.id,p_operation:body.operationId,p_mode:'local'});
+    if(status?.status==='cancelled'&&runtimeOnline&&typeof runtimeOnline.cloud.cancelBrowser==='function'){
+     // Local intent was resolved atomically; clean any cloud-only partial
+     // stage if connected. Expired uncommitted chunks are also reclaimed.
+     try{const a=await runtimeOnline.local.status();if(a.authorityHolder===null){const token=await runtimeOnline.getCloudAccessToken(principal.id);if(token){const remote=await runtimeOnline.cloud.cancelBrowser(body.operationId,token);if(remote.status==='committed')return reject(409);}}}catch{}
+    }
+    if(status?.status==='online-pending'){
+     if(!runtimeOnline||status.operationId!==body.operationId||status.intent?.operationId!==body.operationId||status.intent.actor!==principal.id)return reject(409);
+     const access=await runtimeOnline.getCloudAccessToken(principal.id);if(!access)return reject(403);
+     const decision=await runtimeOnline.cloud.cancelOnline(status.intent,access);
+     if(decision?.status==='cancelled'){
+      if(canonical(decision.intent)!==canonical(status.intent)||await runtimeOnline.local.cancelOnline(principal.id,decision.intent)!==true)return reject(503);
+     }else if(decision?.status==='committed'){
+      if(decision.operation?.operationId!==body.operationId||decision.operation.actor!==principal.id)return reject(503);
+      await runtimeOnline.worker.runOnce();
+     }else return reject(503);
+     status=await rpc('farmi_sync_local_operation_status_candidate',{p_actor:principal.id,p_operation:body.operationId});
+    }
+    if(status?.operationId!==body.operationId||!['committed','cancelled'].includes(status.status))return reject(503);
+    return {status:200,body:status.status==='cancelled'?{status:'cancelled',operationId:body.operationId}:{status:'committed',operationId:body.operationId,...revisionOf(status)}};
+   }catch(e){return reject([403,409].includes(e?.status)?e.status:503)}
+  }
   if(body?.action==='operation.status'){
    if(!fields(body,['action','operationId'])||!uuid(body.operationId))return reject(400);
    if(typeof authorization!=='string'||!/^Bearer [A-Za-z0-9._~-]{1,8192}$/.test(authorization))return reject(403);

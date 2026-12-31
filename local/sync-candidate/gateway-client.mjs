@@ -103,6 +103,9 @@ export function createGatewayClient({origin,issuer,device,devicePrivateKey,cloud
   const result=await post('mirror.ack',{receipt:frame});
   ensure(result.acknowledged===true&&result.operationId===receipt.operationId,'Mirror acknowledgment mismatch');return result;
  }
+ async function cancelBrowser(operationId,token){
+  ensure(uuid(operationId),'Invalid cancellation ID');const r=await post('operation.cancel',{operationId},token);ensure(r?.operationId===operationId&&['committed','cancelled'].includes(r.status),'Browser cancellation not confirmed');return r;
+ }
  async function stageBrowser(operationId,kind,manifest,index,chunk,token){
   ensure(uuid(operationId)&&stagedKind(kind)&&validChunk(manifest,index,chunk),'Invalid browser stage');
   const r=await post('operation.stage',{operationId,kind,manifest,index,chunk},token);ensure(r?.operationId===operationId&&r.index===index&&r.stored===true,'Browser stage not confirmed');return true;
@@ -152,5 +155,5 @@ export function createGatewayClient({origin,issuer,device,devicePrivateKey,cloud
   const result=await post('handoff.release',{seal:signed}),receipt=verifyFrame(result.release,serverTrust('release','local-to-cloud'));
   ensure(receipt.device===device&&receipt.epoch===seal.epoch&&receipt.releasedEpoch===seal.epoch+1,'Release receipt mismatch');return receipt;
  }
- return {pairDevice,createIdentity,sendIdentityInvitation,pendingIdentities,cancelIdentity,authorizePassword,createGrant,enqueueOnline,cancelOnline,pull,ackMirror,receiveOffline,stageBrowser,stageOffline,mirrorChunk,prepareHandoff,refreshHandoff,acquireHandoff,cancelHandoff,recoverHandoff,releaseHandoff};
+ return {pairDevice,createIdentity,sendIdentityInvitation,pendingIdentities,cancelIdentity,authorizePassword,createGrant,enqueueOnline,cancelOnline,pull,ackMirror,receiveOffline,cancelBrowser,stageBrowser,stageOffline,mirrorChunk,prepareHandoff,refreshHandoff,acquireHandoff,cancelHandoff,recoverHandoff,releaseHandoff};
 }

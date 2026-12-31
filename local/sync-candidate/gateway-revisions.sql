@@ -8,6 +8,12 @@ CREATE TABLE sync_transport_candidate.command_revision_receipts(
 );
 ALTER TABLE sync_transport_candidate.command_revision_receipts ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON sync_transport_candidate.command_revision_receipts FROM PUBLIC,anon,authenticated,service_role;
+-- A browser can explicitly discard a command that never committed; the
+-- durable tombstone fences subsequent retries at that ingress only. It is
+-- not a deletion or reversal of business records, nor an authority change.
+CREATE TABLE sync_transport_candidate.browser_cancellations(operation_id uuid PRIMARY KEY,actor uuid NOT NULL,created_at timestamptz NOT NULL DEFAULT clock_timestamp());
+ALTER TABLE sync_transport_candidate.browser_cancellations ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON sync_transport_candidate.browser_cancellations FROM PUBLIC,anon,authenticated,service_role;
 CREATE FUNCTION sync_transport_candidate.enqueue_revision(p_mode text,p_actor uuid,p_operation uuid,p_kind text,p_payload jsonb,p_inventory uuid,p_personal timestamptz,p_grant jsonb) RETURNS jsonb
 LANGUAGE plpgsql SET search_path='' AS $$
 DECLARE previous text[];cfg sync_gate_candidate.control%rowtype;authz sync_candidate.authority%rowtype; prior sync_transport_candidate.command_revision_receipts%rowtype; retry boolean; inv uuid; personal timestamptz; packet jsonb; detail jsonb;
@@ -19,6 +25,7 @@ BEGIN
  SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR SHARE;
  IF cfg.enabled IS DISTINCT FROM true OR cfg.node_kind IS DISTINCT FROM p_mode OR cfg.online_journal IS DISTINCT FROM true OR cfg.mirror_device IS NULL THEN RAISE EXCEPTION 'Write fence required';END IF;
  SELECT * INTO STRICT authz FROM sync_candidate.authority WHERE singleton FOR UPDATE;
+ IF EXISTS(SELECT 1 FROM sync_transport_candidate.browser_cancellations WHERE operation_id=p_operation) THEN RAISE EXCEPTION 'Browser operation cancelled' USING ERRCODE='40001';END IF;
  SELECT * INTO prior FROM sync_transport_candidate.command_revision_receipts WHERE operation_id=p_operation FOR UPDATE;
  retry:=FOUND;
  IF retry THEN
@@ -86,7 +93,10 @@ BEGIN
  previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM sync_candidate.require_actor(NULL);PERFORM sync_identity_candidate.leave_service_actor(previous);
  IF p_operation IS NULL OR NOT EXISTS(SELECT 1 FROM sync_gate_candidate.control WHERE singleton AND enabled AND online_journal AND node_kind=p_mode) THEN RAISE EXCEPTION 'Synchronization status unavailable';END IF;
  SELECT * INTO recorded FROM sync_transport_candidate.command_revision_receipts r WHERE r.operation_id=p_operation AND r.actor=p_actor;
- IF NOT FOUND THEN RETURN jsonb_build_object('status','unknown','operationId',p_operation);END IF;
+ IF NOT FOUND THEN
+  IF EXISTS(SELECT 1 FROM sync_transport_candidate.browser_cancellations c WHERE c.operation_id=p_operation AND c.actor=p_actor) THEN RETURN jsonb_build_object('status','cancelled','operationId',p_operation);END IF;
+  RETURN jsonb_build_object('status','unknown','operationId',p_operation);
+ END IF;
  RETURN jsonb_build_object('status','committed','operationId',p_operation,'inventory_revision',recorded.inventory_revision,'personal_revision',recorded.personal_revision);
 END $$;
 CREATE FUNCTION public.farmi_sync_service_operation_status_candidate(p_actor uuid,p_operation uuid) RETURNS jsonb
@@ -127,6 +137,7 @@ BEGIN
  previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM sync_candidate.require_actor(p_kind);PERFORM sync_identity_candidate.leave_service_actor(previous);
  cfg:=sync_worker_candidate.require_local_config();
  SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR UPDATE;
+ IF EXISTS(SELECT 1 FROM sync_transport_candidate.browser_cancellations WHERE operation_id=p_operation) THEN RAISE EXCEPTION 'Browser operation cancelled' USING ERRCODE='40001';END IF;
  SELECT * INTO prior FROM sync_transport_candidate.online_local_intents WHERE operation_id=p_operation;
  IF FOUND THEN
   IF (prior.actor,prior.intent->>'kind',prior.intent->'payload',prior.expected_inventory,prior.expected_personal) IS DISTINCT FROM (p_actor,p_kind,p_payload,p_inventory,p_personal) THEN RAISE EXCEPTION 'Online intent mismatch' USING ERRCODE='40001';END IF;
@@ -263,6 +274,7 @@ BEGIN
   IF EXISTS(SELECT 1 FROM sync_transport_candidate.outbox WHERE operation_id=op) OR EXISTS(SELECT 1 FROM sync_transport_candidate.inbox WHERE operation_id=op) THEN RAISE EXCEPTION 'Operation recorded outside online intent';END IF;
   INSERT INTO sync_transport_candidate.online_cloud_cancellations VALUES(op,p_actor,p_intent);
  END IF;
+ PERFORM sync_transport_candidate.discard_staged_bytes(op);
  RETURN jsonb_build_object('status','cancelled','intent',p_intent);
 END $$;
 CREATE FUNCTION sync_transport_candidate.block_cancelled_outbox() RETURNS trigger
@@ -283,6 +295,7 @@ BEGIN
  SELECT * INTO planned FROM sync_transport_candidate.online_local_intents WHERE operation_id=(p_intent->>'operationId')::uuid AND actor=p_actor FOR UPDATE;
  IF NOT FOUND OR planned.intent IS DISTINCT FROM p_intent OR planned.outcome IS NOT NULL OR EXISTS(SELECT 1 FROM sync_transport_candidate.inbox WHERE operation_id=planned.operation_id) THEN RAISE EXCEPTION 'Cancellation does not match pending intent';END IF;
  UPDATE sync_transport_candidate.online_local_intents SET cancelled=true WHERE operation_id=planned.operation_id;
+ PERFORM sync_transport_candidate.discard_staged_bytes(planned.operation_id);
  RETURN true;
 END $$;
 REVOKE ALL ON FUNCTION sync_transport_candidate.block_cancelled_outbox(),public.farmi_sync_service_cancel_online_candidate(uuid,jsonb,text),public.farmi_sync_local_cancel_online_candidate(uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
@@ -304,7 +317,7 @@ DECLARE previous text[];meta jsonb;allowed text[];
 BEGIN
  PERFORM sync_worker_candidate.require_local_config();
  previous:=sync_identity_candidate.enter_service_actor(p_actor);meta:=sync_candidate.require_actor(NULL);
- SELECT coalesce(array_agg(k ORDER BY k),array[]::text[]) INTO allowed FROM unnest(array['pos.sale','customer.create','purchase.receive','cash.open','cash.close','cash.movement','inventory.loss','sale.return','settlement.record','workspace.records','catalog.save','pos.product.edit','document.commit','inventory.transfer','inventory.maintenance','supplier.return','company.settlement','inventory.lots','catalog.batch','finance.patch','workspace.personal','hr.record','branch.save','web.admin','web.payment']) k WHERE coalesce(sync_identity_candidate.permits(meta,k),false);
+ SELECT coalesce(array_agg(k ORDER BY k),array[]::text[]) INTO allowed FROM unnest(array['pos.sale','customer.create','purchase.receive','cash.open','cash.close','cash.movement','inventory.loss','sale.return','settlement.record','workspace.records','catalog.save','pos.product.edit','document.commit','inventory.transfer','inventory.maintenance','supplier.return','company.settlement','inventory.lots','catalog.batch','finance.patch','workspace.personal','hr.record','branch.save','web.admin','web.payment','historical.review']) k WHERE coalesce(sync_identity_candidate.permits(meta,k),false);
  PERFORM sync_identity_candidate.leave_service_actor(previous);RETURN allowed;
 END $$;
 CREATE FUNCTION public.farmi_sync_local_seal_actor_candidate(p_actor uuid) RETURNS jsonb
@@ -496,6 +509,9 @@ BEGIN
   PERFORM sync_identity_candidate.require_registered_grant(p_grant,a.device,a.epoch,p_actor,p_kind);
   IF NOT EXISTS(SELECT 1 FROM sync_worker_candidate.signed_actor_grants g WHERE g.id=(p_grant->>'grantId')::uuid AND g.envelope->'body'=p_grant) THEN RAISE EXCEPTION 'Local signed grant required';END IF;
  ELSIF p_grant IS NOT NULL THEN RAISE EXCEPTION 'Unexpected offline stage grant';END IF;
+ IF EXISTS(SELECT 1 FROM sync_transport_candidate.browser_cancellations WHERE operation_id=p_operation) THEN RAISE EXCEPTION 'Browser operation cancelled' USING ERRCODE='40001';END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended('farmi-stage-actor:'||p_actor::text,0));
+ PERFORM sync_transport_candidate.discard_expired_staging(p_actor,p_operation);
  result:=sync_transport_candidate.store_payload_chunk(p_actor,p_operation,p_kind,p_manifest,p_index,p_chunk);
  PERFORM sync_identity_candidate.leave_service_actor(previous);RETURN result;
 END $$;
@@ -564,3 +580,49 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION sync_transport_candidate.require_staged_mirror_packet(jsonb), public.farmi_sync_stage_browser_candidate(uuid,uuid,text,jsonb,integer,text,jsonb),public.farmi_sync_service_stage_device_candidate(jsonb,jsonb,text,integer,text),public.farmi_sync_service_mirror_chunk_candidate(uuid,bigint,uuid,integer,text),public.farmi_sync_local_outbox_chunk_candidate(uuid,integer),public.farmi_sync_local_mirror_missing_candidate(jsonb),public.farmi_sync_local_mirror_stage_candidate(jsonb,integer,text) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.farmi_sync_stage_browser_candidate(uuid,uuid,text,jsonb,integer,text,jsonb),public.farmi_sync_service_stage_device_candidate(jsonb,jsonb,text,integer,text),public.farmi_sync_service_mirror_chunk_candidate(uuid,bigint,uuid,integer,text),public.farmi_sync_local_outbox_chunk_candidate(uuid,integer),public.farmi_sync_local_mirror_missing_candidate(jsonb),public.farmi_sync_local_mirror_stage_candidate(jsonb,integer,text) TO service_role;
+
+-- The immutable journal or online intent must always take precedence.
+-- Only incomplete transport bytes (not business data) can be purged.
+CREATE FUNCTION sync_transport_candidate.discard_staged_bytes(p_operation uuid) RETURNS boolean
+LANGUAGE plpgsql SET search_path='' AS $$
+BEGIN
+ PERFORM 1 FROM sync_transport_candidate.payload_manifests WHERE operation_id=p_operation FOR UPDATE;
+ IF NOT FOUND THEN RETURN false;END IF;
+ IF EXISTS(SELECT 1 FROM sync_transport_candidate.outbox WHERE operation_id=p_operation) OR EXISTS(SELECT 1 FROM sync_transport_candidate.inbox WHERE operation_id=p_operation) OR EXISTS(SELECT 1 FROM sync_transport_candidate.online_local_intents WHERE operation_id=p_operation AND NOT cancelled) THEN RETURN false;END IF;
+ DELETE FROM sync_transport_candidate.payload_chunks WHERE operation_id=p_operation;
+ DELETE FROM sync_transport_candidate.payload_manifests WHERE operation_id=p_operation;
+ RETURN true;
+END $$;
+CREATE FUNCTION sync_transport_candidate.discard_expired_staging(p_actor uuid,p_current uuid) RETURNS void
+LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE op uuid;
+BEGIN
+ FOR op IN SELECT m.operation_id FROM sync_transport_candidate.payload_manifests m WHERE m.actor=p_actor AND m.operation_id<>p_current AND m.created_at<clock_timestamp()-interval '24 hours' AND NOT EXISTS(SELECT 1 FROM sync_transport_candidate.outbox o WHERE o.operation_id=m.operation_id) AND NOT EXISTS(SELECT 1 FROM sync_transport_candidate.inbox i WHERE i.operation_id=m.operation_id) AND NOT EXISTS(SELECT 1 FROM sync_transport_candidate.online_local_intents l WHERE l.operation_id=m.operation_id AND NOT l.cancelled) ORDER BY m.operation_id FOR UPDATE SKIP LOCKED
+ LOOP PERFORM sync_transport_candidate.discard_staged_bytes(op);END LOOP;
+END $$;
+CREATE FUNCTION public.farmi_sync_cancel_pending_candidate(p_actor uuid,p_operation uuid,p_mode text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE prev text[];cfg sync_gate_candidate.control%rowtype;a sync_candidate.authority%rowtype;status jsonb;l sync_transport_candidate.online_local_intents%rowtype;
+BEGIN
+ IF p_actor IS NULL OR p_operation IS NULL OR p_mode NOT IN ('local','cloud') THEN RAISE EXCEPTION 'Invalid cancellation request';END IF;
+ prev:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM sync_candidate.require_actor(NULL);PERFORM sync_identity_candidate.leave_service_actor(prev);
+ SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR SHARE;
+ IF NOT cfg.enabled OR NOT cfg.online_journal OR cfg.node_kind<>p_mode OR cfg.mirror_device IS NULL THEN RAISE EXCEPTION 'Cancellation fence required';END IF;
+ SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR UPDATE;
+ status:=CASE WHEN p_mode='local' THEN public.farmi_sync_local_operation_status_candidate(p_actor,p_operation) ELSE public.farmi_sync_service_operation_status_candidate(p_actor,p_operation) END;
+ IF status->>'status' IN ('committed','cancelled') THEN RETURN status;END IF;
+ IF p_mode='local' THEN
+  SELECT * INTO l FROM sync_transport_candidate.online_local_intents WHERE operation_id=p_operation;
+  IF FOUND THEN
+   IF l.actor<>p_actor OR l.cancelled THEN RAISE EXCEPTION 'Operation unavailable';END IF;
+   RETURN jsonb_build_object('status','online-pending','operationId',p_operation,'intent',l.intent);
+  END IF;
+ END IF;
+ IF a.sealed IS NOT NULL OR p_mode='cloud' AND a.device IS NOT NULL OR p_mode='local' AND a.device IS NOT NULL AND a.device<>cfg.mirror_device THEN RAISE EXCEPTION 'Cancellation authority unavailable' USING ERRCODE='40001';END IF;
+ IF EXISTS(SELECT 1 FROM sync_transport_candidate.outbox WHERE operation_id=p_operation) OR EXISTS(SELECT 1 FROM sync_transport_candidate.inbox WHERE operation_id=p_operation) OR EXISTS(SELECT 1 FROM sync_transport_candidate.browser_cancellations WHERE operation_id=p_operation) OR EXISTS(SELECT 1 FROM sync_transport_candidate.payload_manifests WHERE operation_id=p_operation AND actor<>p_actor) THEN RAISE EXCEPTION 'Operation cannot be cancelled' USING ERRCODE='40001';END IF;
+ INSERT INTO sync_transport_candidate.browser_cancellations(operation_id,actor) VALUES(p_operation,p_actor);
+ PERFORM sync_transport_candidate.discard_staged_bytes(p_operation);
+ RETURN jsonb_build_object('status','cancelled','operationId',p_operation);
+END $$;
+REVOKE ALL ON FUNCTION sync_transport_candidate.discard_staged_bytes(uuid),sync_transport_candidate.discard_expired_staging(uuid,uuid),public.farmi_sync_cancel_pending_candidate(uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.farmi_sync_cancel_pending_candidate(uuid,uuid,text) TO service_role;

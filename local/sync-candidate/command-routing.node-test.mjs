@@ -85,3 +85,9 @@ test('identity access routing carries only optimistic role or POS metadata, neve
  assert.deepEqual(planRpcSyncCommand('farmi_sync_identity_write_candidate',args),{kind:'identity.access',payload:{targetId:args.p_target,expectedRevision:args.p_expected,changes:args.p_changes}});
  assert.throws(()=>planRpcSyncCommand('farmi_sync_identity_write_candidate',{...args,p_changes:{...args.p_changes,password:'not allowed'}}));
 });
+
+test('historical review includes exact previous review version and stable event time',()=>{
+ const happened='2026-12-31T23:00:00.000Z',args={p_source:'H-1',p_candidate:'1',p_expected_name:'Synthetic',p_expected_unit:'Unidad',p_note:'Verified equivalence',p_confirm:true,p_expected_reviewed_at:null};
+ assert.deepEqual(planRpcSyncCommand('farmi_sync_historical_review_candidate',args,happened),{kind:'historical.review',payload:{source:'H-1',candidate:'1',name:'Synthetic',unit:'Unidad',note:'Verified equivalence',confirm:true,expectedReviewedAt:null,occurredAt:happened}});
+ assert.throws(()=>planRpcSyncCommand('farmi_sync_historical_review_candidate',{...args,p_expected_reviewed_at:1},happened));
+});

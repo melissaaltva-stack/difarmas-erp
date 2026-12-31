@@ -46,7 +46,20 @@ export function createBrowserJournal({mode,storage,withLock,fetchImpl=fetch,cloc
     ensure(p?.version===1&&uuid(p.operationId)&&hex(p.digest)&&typeof p.occurredAt==='string'&&Number.isFinite(Date.parse(p.occurredAt)),'Registro pendiente inválido.');
     try{
      const response=await fetchImpl(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'operation.status',operationId:p.operationId}),redirect:'error',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)});
-     if(response.ok){const status=await response.json();if(status?.operationId===p.operationId&&status.status==='committed'){revisionOf(status);storage.removeItem(key);return 'committed';}if(mode==='local'&&status?.operationId===p.operationId&&status.status==='cancelled'){storage.removeItem(key);return 'cancelled';}}
+     if(response.ok){const status=await response.json();if(status?.operationId===p.operationId&&status.status==='committed'){revisionOf(status);storage.removeItem(key);return 'committed';}if(status?.operationId===p.operationId&&status.status==='cancelled'){storage.removeItem(key);return 'cancelled';}}
+    }catch{}
+    return 'unknown';
+   });
+  },
+  async discard({userId,token}){
+   ensure(uuid(userId)&&typeof token==='string'&&/^[A-Za-z0-9._~-]{1,8192}$/.test(token),'Sesión inválida.');
+   const key='farmi-sync-pending-v1:'+mode+':'+userId;
+   return withLock(key,async()=>{
+    let p;try{const raw=storage.getItem(key);if(raw===null)return 'none';p=JSON.parse(raw);}catch{throw new JournalError('FARMI_SYNC_STORAGE','No se puede verificar el registro pendiente.')}
+    ensure(p?.version===1&&uuid(p.operationId)&&hex(p.digest)&&typeof p.occurredAt==='string'&&Number.isFinite(Date.parse(p.occurredAt)),'Registro pendiente inválido.');
+    try{
+     const response=await fetchImpl(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'operation.cancel',operationId:p.operationId}),redirect:'error',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(30000)});
+     if(response.ok){const r=await response.json();if(r.operationId===p.operationId&&['committed','cancelled'].includes(r.status)){if(r.status==='committed')revisionOf(r);storage.removeItem(key);return r.status;}}
     }catch{}
     return 'unknown';
    });
@@ -74,7 +87,7 @@ export function createBrowserJournal({mode,storage,withLock,fetchImpl=fetch,cloc
       let confirmed=false,cancelled=false;
       try{
        const response=await fetchImpl(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'operation.status',operationId:pending.operationId}),redirect:'error',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)});
-       if(response.ok){const status=await response.json();if(status?.status==='committed'&&status.operationId===pending.operationId){revisionOf(status);storage.removeItem(key);confirmed=true;}else if(mode==='local'&&status?.status==='cancelled'&&status.operationId===pending.operationId){storage.removeItem(key);cancelled=true;}}
+       if(response.ok){const status=await response.json();if(status?.status==='committed'&&status.operationId===pending.operationId){revisionOf(status);storage.removeItem(key);confirmed=true;}else if(status?.status==='cancelled'&&status.operationId===pending.operationId){storage.removeItem(key);cancelled=true;}}
       }catch{}
       if(cancelled)throw new JournalError('40001','La operación anterior no se registró. Recarga los datos y revisa el borrador antes de continuar.');
       if(confirmed)throw new JournalError('FARMI_SYNC_RECONCILED','La operación anterior fue confirmada. Recarga y verifica su resultado antes de registrar otra.');
@@ -132,7 +145,7 @@ export function createBrowserJournal({mode,storage,withLock,fetchImpl=fetch,cloc
      else{const packet=confirmed.operation?.body;ensure(packet?.operationId===pending.operationId&&packet.actor===userId&&packet.kind===command.kind&&packet.direction==='cloud-to-local'&&canonical(packet.payload)===canonical(command.payload),'Confirmación distinta.')}
      const rev=revisionOf(confirmed),receipt=settlementResultOf(body,userId,confirmed.result);
      storage.removeItem(key);
-     return {...rev,...(receipt??{}),...(command.kind==='workspace.personal'?{workspace_revision:pending.operationId}:{}),...(command.kind==='branch.save'?{branch_id:command.payload.id??pending.operationId}:{})};
+     return {...rev,...(receipt??{}),...(command.kind==='workspace.personal'?{workspace_revision:pending.operationId}:{}),...(command.kind==='branch.save'?{branch_id:command.payload.id??pending.operationId}:{}),...(command.kind==='historical.review'?{confirmed:command.payload.confirm,source_code:command.payload.source,candidate_id:command.payload.candidate}:{})};
     }catch{throw uncertain()}
    });
   }

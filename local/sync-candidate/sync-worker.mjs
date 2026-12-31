@@ -187,7 +187,7 @@ export async function createBoundLocalRuntime({identity,cloudOrigin,cloudFingerp
     // transaction is the mutex. Do not make a checkout wait behind an
     // Internet pull/retry. Pass null to prevent a race from falling through
     // to a cloud-authoritative write outside the process queue.
-    if(['operation.enqueue','operation.stage'].includes(request?.body?.action)){
+    if(['operation.enqueue','operation.stage','operation.cancel'].includes(request?.body?.action)){
      await checkBinding();const status=await local.status();
      if(status?.device===identity.device&&status.authorityHolder===identity.device&&status.sealed===null)return await mutation(request,null);
     }

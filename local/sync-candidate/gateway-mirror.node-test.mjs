@@ -24,6 +24,7 @@ function adapter(db){
   farmi_sync_service_finish_pairing_candidate:['$1,$2,$3,$4',a=>[a.p_admin,a.p_challenge,a.p_device,a.p_nonce_hex]],
   farmi_sync_service_device_candidate:['$1',a=>[a.p_device]],
   farmi_sync_service_grant_candidate:['$1,$2,$3,$4,$5',a=>[a.p_actor,a.p_grant,a.p_device,a.p_epoch,a.p_kinds]],
+  farmi_sync_cancel_pending_candidate:['$1,$2,$3',a=>[a.p_actor,a.p_operation,a.p_mode]],
   farmi_sync_service_operation_status_candidate:['$1,$2',a=>[a.p_actor,a.p_operation]],
   farmi_sync_service_cancel_online_candidate:['$1,$2::jsonb,$3',a=>[a.p_actor,JSON.stringify(a.p_intent),a.p_fingerprint]],
   farmi_sync_service_enqueue_online_candidate:['$1,$2::jsonb,$3',a=>[a.p_actor,JSON.stringify(a.p_intent),a.p_fingerprint]],
@@ -112,7 +113,9 @@ test('one gateway mirrors cloud sales-side commands, catches up, then receives o
     farmi_sync_local_require_admin_candidate:['$1',[args.p_actor]],
     farmi_sync_local_seal_actor_candidate:['$1',[args.p_actor]],
     farmi_sync_local_prepare_online_candidate:['$1,$2,$3,$4::jsonb,$5,$6',[args.p_actor,args.p_operation,args.p_kind,JSON.stringify(args.p_payload),args.p_inventory,args.p_personal]],
+    farmi_sync_local_cancel_online_candidate:['$1,$2::jsonb',[args.p_actor,JSON.stringify(args.p_intent)]],
     farmi_sync_local_finish_online_candidate:['$1,$2',[args.p_actor,args.p_operation]],
+    farmi_sync_cancel_pending_candidate:['$1,$2,$3',[args.p_actor,args.p_operation,args.p_mode]],
     farmi_sync_local_operation_status_candidate:['$1,$2',[args.p_actor,args.p_operation]],
     farmi_sync_local_save_grant_candidate:['$1::jsonb,$2',[JSON.stringify(args.p_envelope),args.p_cloud_fingerprint]]
    };
@@ -233,6 +236,19 @@ test('one gateway mirrors cloud sales-side commands, catches up, then receives o
   const getCloudAccessToken=async actor=>actor===ADMIN?'synthetic-session':null;
   const onlineGateway=createLocalMutationGateway({device,cloudPublicKey:server.publicKey,cloudFingerprint:publicFingerprint(server.publicKey),verifyUser:async token=>token==='synthetic-local-session'?{id:ADMIN}:null,rpc:localRpc,online:{local:localAdapter,cloud:gatewayClient,worker,getCloudAccessToken}});
   assert.equal((await onlineGateway({method:'POST',authorization:'Bearer synthetic-local-session',body:{action:'operation.stage',operationId:onlineBody.operationId,kind:onlineBody.kind,manifest:stageOnline.manifest,index:0,chunk:stageOnline.chunk}})).status,200);
+  // Negative confirmation and cleanup are bound to the exact browser ID.
+  const uncommittedId=randomUUID(),uncommitted=stagePayload(customer(80));
+  assert.equal((await request('operation.stage',{operationId:uncommittedId,kind:'customer.create',manifest:uncommitted.manifest,index:0,chunk:uncommitted.chunk},true)).status,200);
+  assert.deepEqual((await request('operation.cancel',{operationId:uncommittedId},true)).body,{status:'cancelled',operationId:uncommittedId});
+  assert.equal(await q(cloud,'SELECT count(*)::int result FROM sync_transport_candidate.payload_manifests WHERE operation_id=$1',[uncommittedId]),0);
+  assert.deepEqual((await request('operation.status',{operationId:uncommittedId},true)).body,{status:'cancelled',operationId:uncommittedId});
+  assert.notEqual((await request('mirror.enqueue',{operationId:uncommittedId,kind:'customer.create',payload:customer(80),revision:{inventory_revision:afterOnline.inventory_revision,personal_revision:afterOnline.personal_revision}},true)).status,200);
+  assert.equal((await request('operation.cancel',{operationId:writeId},true)).body.status,'committed');
+  const localAbandoned=randomUUID();
+  assert.equal((await onlineGateway({method:'POST',authorization:'Bearer synthetic-local-session',body:{action:'operation.stage',operationId:localAbandoned,kind:'customer.create',manifest:uncommitted.manifest,index:0,chunk:uncommitted.chunk}})).status,200);
+  assert.deepEqual((await onlineGateway({method:'POST',authorization:'Bearer synthetic-local-session',body:{action:'operation.cancel',operationId:localAbandoned}})).body,{status:'cancelled',operationId:localAbandoned});
+  for(const db of [cloud,local])assert.equal(await q(db,'SELECT count(*)::int result FROM sync_transport_candidate.payload_manifests WHERE operation_id=$1',[localAbandoned]),0);
+  assert.notEqual((await onlineGateway({method:'POST',authorization:'Bearer synthetic-local-session',body:{...onlineBody,operationId:localAbandoned,payload:customer(80)}})).status,200);
   failOnline=true;
   const firstAttempt=await onlineGateway({method:'POST',authorization:'Bearer synthetic-local-session',body:onlineBody});
   assert.notEqual(firstAttempt.status,200);
@@ -256,8 +272,7 @@ test('one gateway mirrors cloud sales-side commands, catches up, then receives o
   await claims(local,ADMIN);const refreshed=await q(local,'SELECT public.farmi_shared_inventory_read() result');
   const nextIntent=await service(local,prepare,[ADMIN,randomUUID(),'customer.create',JSON.stringify(customer(8)),refreshed.inventory_revision,refreshed.personal_revision]);
   assert.equal(nextIntent.lastSequence,staleIntent.lastSequence+1);
-  const abandoned=await gatewayClient.cancelOnline(nextIntent,'synthetic-session');
-  await service(local,'SELECT public.farmi_sync_local_cancel_online_candidate($1,$2::jsonb) result',[ADMIN,JSON.stringify(abandoned.intent)]);
+  const explicit=await onlineGateway({method:'POST',authorization:'Bearer synthetic-local-session',body:{action:'operation.cancel',operationId:nextIntent.operationId}});assert.deepEqual(explicit.body,{status:'cancelled',operationId:nextIntent.operationId});
   const handoffBaseline=await localAdapter.baseline(),staleHandoff=gatewayClient.prepareHandoff(ADMIN,handoffBaseline);
   await localAdapter.storeHandoff(staleHandoff);
   await claims(cloud,ADMIN);const advanceSnap=await q(cloud,'SELECT public.farmi_shared_inventory_read() result');

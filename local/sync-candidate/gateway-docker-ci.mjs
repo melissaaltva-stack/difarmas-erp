@@ -130,6 +130,11 @@ try{
  const locationResponse=await fetch(origin+'/api/farmi-sync-candidate',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+logins.get(ADMIN).token},body:JSON.stringify({action:'mirror.enqueue',operationId:randomUUID(),kind:'inventory.maintenance',payload:{mode:'location',patch:{},changedProducts:[{...oldProduct,physicalLocations:[location]}]},revision:{inventory_revision:locationRead.inventory_revision,personal_revision:locationRead.personal_revision}})});
  assert.equal(locationResponse.status,200,'Actual new command transport failed');
  assert.equal((await worker.runOnce()).applied,1);
+ const canceledId=randomUUID(),canceledStage=stagePayload(customer(90));
+ assert.equal(await machineClient.stageBrowser(canceledId,'customer.create',canceledStage.manifest,0,canceledStage.chunk,logins.get(ADMIN).token),true);
+ assert.deepEqual(await machineClient.cancelBrowser(canceledId,logins.get(ADMIN).token),{status:'cancelled',operationId:canceledId});
+ assert.equal(db("SELECT count(*) FROM sync_transport_candidate.payload_manifests WHERE operation_id='"+canceledId+"';"),'0');
+ assert.equal((await machineClient.cancelBrowser(cloudStagedId,logins.get(ADMIN).token)).status,'committed');
  // Real signed handoff over HTTPS. Request persisted before cloud acquisition.
  const baseline=await localService(replica,'SELECT public.farmi_sync_local_baseline_candidate() result');
  const pending=machineClient.prepareHandoff(ADMIN,baseline);

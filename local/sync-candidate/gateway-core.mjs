@@ -139,11 +139,11 @@ export function createSyncGateway({issuer,cloudPrivateKey,verifyUser,rpc,createI
     requireThat(receipt?.operationId===packet.operationId&&receipt.device===device&&receipt.epoch===packet.epoch&&receipt.sequence===packet.sequence&&receipt.postDigest===packet.postDigest,503);
     return response(200,{receipt:signFrame(receipt,{issuer,audience:device,kind:'receipt',direction:'local-to-cloud'},cloudPrivateKey)});
    }
-   if(body.action==='operation.status'){
+   if(body.action==='operation.status'||body.action==='operation.cancel'){
     requireThat(fields(body,['action','operationId'])&&uuid(body.operationId));
-    const actor=await user(authorization),status=await call('farmi_sync_service_operation_status_candidate',{p_actor:actor,p_operation:body.operationId});
-    requireThat(status?.operationId===body.operationId&&['unknown','committed'].includes(status.status),503);
-    return response(200,status.status==='unknown'?{status:'unknown',operationId:body.operationId}:{status:'committed',operationId:body.operationId,...revisionOf(status)});
+    const actor=await user(authorization),cancel=body.action==='operation.cancel',status=await call(cancel?'farmi_sync_cancel_pending_candidate':'farmi_sync_service_operation_status_candidate',{p_actor:actor,p_operation:body.operationId,...(cancel?{p_mode:'cloud'}:{})});
+    requireThat(status?.operationId===body.operationId&&['unknown','committed','cancelled'].includes(status.status),503);
+    return response(200,status.status!=='committed'?{status:status.status,operationId:body.operationId}:{status:'committed',operationId:body.operationId,...revisionOf(status)});
    }
    if(body.action==='online.enqueue'||body.action==='online.cancel'){
     requireThat(fields(body,['action','request'])&&uuid(body.request?.body?.intent?.device));
