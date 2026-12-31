@@ -10,11 +10,15 @@ export class UnsupportedSyncRoute extends Error{
 }
 const unsupported=route=>{throw new UnsupportedSyncRoute(route)};
 export function planSnapshotSyncCommand(patch,changedProducts=[]){
- if(!plain(patch)||!Object.keys(patch).length||!Array.isArray(changedProducts))return unsupported('snapshot');
+ if(!plain(patch)||!Array.isArray(changedProducts)||(!Object.keys(patch).length&&!changedProducts.length))return unsupported('snapshot');
  const {products,...rest}=patch;
  if(products!==undefined&&(!Array.isArray(products)||changedProducts.length===0))return unsupported('catalog-bulk');
  const keys=Object.keys(rest);
- if(!keys.length)return unsupported('catalog-bulk');
+ if(!keys.length){
+  if(changedProducts.length&&changedProducts.every(p=>Array.isArray(p?.physicalLocations)))return {kind:'inventory.maintenance',payload:{mode:'location',patch:{},changedProducts}};
+  return unsupported('catalog-bulk');
+ }
+ if(keys.length===1&&keys[0]==='inventoryMovements'&&changedProducts.length)return {kind:'inventory.maintenance',payload:{mode:'count',patch:rest,changedProducts}};
  if(keys.includes('inventoryTransfers')&&keys.every(k=>transferKeys.has(k)))return {kind:'inventory.transfer',payload:{patch:rest,changedProducts}};
  if((keys.includes('orders')||keys.includes('sales'))&&keys.every(k=>documentKeys.has(k)))return {kind:'document.commit',payload:{patch:rest,changedProducts}};
  if(changedProducts.length===0&&keys.every(k=>recordKeys.has(k)))return {kind:'workspace.records',payload:{patch:rest}};
@@ -27,6 +31,9 @@ export function planRpcSyncCommand(name,args,occurredAt){
   case 'farmi_save_catalog_delta':return planSnapshotSyncCommand(args.p_patch,args.p_changed_products);
   case 'farmi_save_shared_product_delta':return {kind:'catalog.save',payload:{product:args.p_product,isNew:args.p_is_new,movement:args.p_movement??null}};
   case 'farmi_edit_pos_product':return {kind:'pos.product.edit',payload:{productId:args.p_product_id,changes:args.p_changes}};
+  case 'farmi_save_purchase_delta':
+   if(!Array.isArray(args.p_changed_products)||!args.p_changed_products.length||!plain(args.p_patch)||!Array.isArray(args.p_patch.purchases))return unsupported(name);
+   return {kind:'purchase.receive',payload:{changedProducts:args.p_changed_products,patch:args.p_patch,additions:null}};
   case 'farmi_candidate_purchase_incremental':return {kind:'purchase.receive',payload:{changedProducts:args.p_changed_products,patch:args.p_patch,additions:args.p_additions}};
   case 'farmi_save_pos_sale_delta':return {kind:'pos.sale',payload:{sale:args.p_sale,movements:args.p_movements}};
   case 'farmi_register_inventory_loss':return {kind:'inventory.loss',payload:{movement:args.p_movement,lotMovement:args.p_lot_movement??null}};

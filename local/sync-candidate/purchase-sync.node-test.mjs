@@ -70,5 +70,15 @@ test('FEFO purchase, separate lot and credit payable replay once through real in
   assert.equal(paid.state.payables.find(x=>x.id===purchaseId).paid,5);
   assert.equal(paid.state.paymentTransactions.filter(x=>x.id===tx.id).length,1);
   assert.equal(paid.state.paymentTransactions.find(x=>x.id===tx.id).date,tx.date);
+  const invoice2='SYNC-PURCHASE-2',pid2=99501304;
+  const nextLot={...lot,id:'sync-received-second',lotCode:'SECOND',quantityReceived:1,quantityRemaining:1,sourceReference:invoice2};
+  const legacy={changedProducts:[{...paid.state.products.find(x=>x.id===pid),stock:3}],patch:{inventoryLots:[...paid.state.inventoryLots,nextLot],purchases:[{id:pid2,supplier,total:10,paymentMethod:'Efectivo',invoiceNumber:invoice2,date:stamp},...paid.state.purchases],purchaseCostHistory:[{id:pid2,purchaseId:pid2,productId:pid,supplier,unitCost:10,quantity:1,date:stamp},...paid.state.purchaseCostHistory],inventoryMovements:[...paid.state.inventoryMovements,{id:pid2,productId:pid,type:'Compra',quantity:1,stockBefore:2,stockAfter:3,unitCost:10,referenceId:pid2,date:stamp}],lotKardex:[...paid.state.lotKardex,{...ledger,id:'sync-ledger-second',lotId:nextLot.id,lotCode:nextLot.lotCode,quantity:1,stockAfter:1,reference:invoice2}]},additions:null};
+  const legacyPacket=await queue(local,7,legacy);
+  const legacyReceipt=await q(cloud,'select sync_transport_candidate.receive($1::jsonb) result',[JSON.stringify(legacyPacket)]);
+  await q(local,'select sync_transport_candidate.acknowledge($1::jsonb) result',[JSON.stringify(legacyReceipt)]);
+  const afterLegacy=await read(cloud);
+  assert.equal(afterLegacy.state.products.find(x=>x.id===pid).stock,3);
+  assert.equal(afterLegacy.state.inventoryLots.find(x=>x.id===nextLot.id).quantityRemaining,1);
+  assert.deepEqual(afterLegacy.state,(await read(local)).state);
  }finally{await cloud.close();await local.close()}
 });

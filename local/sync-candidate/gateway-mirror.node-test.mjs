@@ -51,7 +51,8 @@ test('one gateway mirrors cloud sales-side commands, catches up, then receives o
   assert.equal((await request('pair.finish',{challenge,response:answerPairingChallenge(challenge,cloudTrust,client.privateKey),publicSpkiHex:spki},true)).status,200);
   await cloud.query("UPDATE sync_gate_candidate.control SET enabled=true,online_journal=true,mirror_device=$1 WHERE singleton",[device]);
   await local.query("UPDATE sync_gate_candidate.control SET enabled=true,node_kind='local',online_journal=true,mirror_device=$1 WHERE singleton",[device]);
-  assert.equal(await service(local,'SELECT public.farmi_sync_local_bind_device_candidate($1,$2,$3,$4) result',[ADMIN,device,spki,publicFingerprint(server.publicKey)]),publicFingerprint(client.publicKey));
+  assert.equal(await service(local,'SELECT public.farmi_sync_local_bind_device_candidate($1,$2,$3,$4,$5) result',[ADMIN,device,spki,publicFingerprint(server.publicKey),'https://farmi-testing.example.invalid']),publicFingerprint(client.publicKey));
+  assert.deepEqual(await service(local,'SELECT public.farmi_sync_local_binding_candidate() result'),{device,deviceFingerprint:publicFingerprint(client.publicKey),cloudFingerprint:publicFingerprint(server.publicKey),cloudOrigin:'https://farmi-testing.example.invalid'});
   await claims(cloud,ADMIN);
   const initial=await q(cloud,'SELECT public.farmi_shared_inventory_read() result');
   const writeId=randomUUID(),writeArgs=[ADMIN,writeId,'customer.create',JSON.stringify(customer(1)),initial.inventory_revision,initial.personal_revision];

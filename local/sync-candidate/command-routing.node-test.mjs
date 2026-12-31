@@ -15,3 +15,14 @@ test('unsupported financial, fiscal or bulk paths cannot silently fall back',()=
  const date='2026-12-31T20:00:00.000Z';
  assert.equal(planRpcSyncCommand('farmi_open_cash_shift',{p_id:'x',p_opening:0},date).payload.occurredAt,date);
 });
+
+test('inventory location and physical count requests map to restricted maintenance commands',()=>{
+ const changed=[{id:1,stock:3,physicalLocations:[{container:'Estante',level:'2',compartment:'B'}]}];
+ assert.deepEqual(planSnapshotSyncCommand({products:changed},changed),{kind:'inventory.maintenance',payload:{mode:'location',patch:{},changedProducts:changed}});
+ assert.equal(planSnapshotSyncCommand({products:changed,inventoryMovements:[{id:2}]},changed).payload.mode,'count');
+});
+
+test('existing non-incremental purchase RPC preserves its closed purchase patch',()=>{
+ const changed=[{id:1,stock:2}],patch={purchases:[{id:5}],inventoryMovements:[]};
+ assert.deepEqual(planRpcSyncCommand('farmi_save_purchase_delta',{p_changed_products:changed,p_patch:patch}),{kind:'purchase.receive',payload:{changedProducts:changed,patch,additions:null}});
+});

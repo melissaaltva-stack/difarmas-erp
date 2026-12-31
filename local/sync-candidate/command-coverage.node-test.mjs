@@ -49,6 +49,16 @@ test('actual ERP validates supplier, quotation, product maintenance and order re
   const posEdited=await state(cloud);assert.equal(posEdited.state.products[0].laboratory,'Synthetic laboratory');assert.equal(posEdited.state.products[0].retail,21);assert.equal(posEdited.state.products[0].stock,2);
   await assert.rejects(journal('pos.product.edit',{productId:baseProduct.id,changes:{stock:100}}),/campos de producto/i);
   assert.deepEqual(posEdited.state,(await state(local)).state);
+  const location={container:'Estante A',level:'2',compartment:'B'};
+  await sync('inventory.maintenance',{mode:'location',patch:{},changedProducts:[{...posEdited.state.products[0],physicalLocations:[location]}]});
+  const located=(await state(local)).state;
+  assert.deepEqual(located.products[0].physicalLocations,[location]);
+  await assert.rejects(journal('inventory.maintenance',{mode:'location',patch:{},changedProducts:[{...located.products[0],stock:99}]}),/location/i);
+  const countMovement={id:880020,productId:located.products[0].id,productName:located.products[0].name,type:'Ajuste',quantity:1,stockBefore:2,stockAfter:3,unitCost:located.products[0].cost,date:now,note:'Conteo físico '+randomUUID()+' · revisión de inventario'};
+  await assert.rejects(journal('inventory.maintenance',{mode:'count',patch:{inventoryMovements:located.inventoryMovements},changedProducts:[{...located.products[0],stock:3}]}),/count/i);
+  await sync('inventory.maintenance',{mode:'count',patch:{inventoryMovements:[...located.inventoryMovements,countMovement]},changedProducts:[{...located.products[0],stock:3}]});
+  assert.equal((await state(cloud)).state.products[0].stock,3);assert.deepEqual((await state(cloud)).state,(await state(local)).state);
+
 
 
 

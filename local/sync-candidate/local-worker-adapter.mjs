@@ -5,6 +5,7 @@ export function createLocalWorkerAdapter(rpc){
  if(typeof rpc!=='function')throw Error('Local worker RPC required');
  return {
   status:()=>rpc('farmi_sync_local_status_candidate',{}),
+  binding:()=>rpc('farmi_sync_local_binding_candidate',{}),
   pendingMirrorAcks:limit=>rpc('farmi_sync_local_pending_mirror_acks_candidate',{p_limit:limit}),
   receiveCloud:packet=>rpc('farmi_sync_local_receive_cloud_candidate',{p_packet:packet}),
   confirmMirrorAck:receipt=>rpc('farmi_sync_local_confirm_mirror_ack_candidate',{p_receipt:receipt}),

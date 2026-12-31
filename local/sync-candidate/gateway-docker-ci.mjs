@@ -99,7 +99,7 @@ try{
  assert.equal((await machineClient.pairDevice(ADMIN,logins.get(ADMIN).token)).device,device);
  db("UPDATE sync_gate_candidate.control SET enabled=true,online_journal=true,mirror_device='"+device+"'::uuid WHERE singleton;");
  await replica.query("UPDATE sync_gate_candidate.control SET enabled=true,node_kind='local',online_journal=true,mirror_device=$1 WHERE singleton",[device]);
- assert.equal(await localService(replica,'SELECT public.farmi_sync_local_bind_device_candidate($1,$2,$3,$4) result',[ADMIN,device,machine.publicKey.export({format:'der',type:'spki'}).toString('hex'),publicFingerprint(cloudKey.publicKey)]),publicFingerprint(machine.publicKey));
+ assert.equal(await localService(replica,'SELECT public.farmi_sync_local_bind_device_candidate($1,$2,$3,$4,$5) result',[ADMIN,device,machine.publicKey.export({format:'der',type:'spki'}).toString('hex'),publicFingerprint(cloudKey.publicKey),origin]),publicFingerprint(machine.publicKey));
  const initial=(await logins.get(ADMIN).client.rpc('farmi_shared_inventory_read')).data;assert.ok(initial?.inventory_revision);
  const response=await fetch(origin+'/api/farmi-sync-candidate',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+logins.get(ADMIN).token},body:JSON.stringify({action:'mirror.enqueue',operationId:randomUUID(),kind:'customer.create',payload:customer(1),revision:{inventory_revision:initial.inventory_revision,personal_revision:initial.personal_revision}})});
  assert.equal(response.status,200,'Actual authenticated cloud command failed');

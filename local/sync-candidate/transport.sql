@@ -187,9 +187,32 @@ BEGIN
   ELSE
    PERFORM public.farmi_shared_inventory_commit(inv.revision,own.updated_at,patch);
   END IF;
+ ELSIF p_kind='inventory.maintenance' THEN
+  patch:=p_payload->'patch';
+  IF NOT(p_payload?&array['mode','patch','changedProducts']) OR (p_payload-array['mode','patch','changedProducts'])<>'{}'::jsonb OR jsonb_typeof(patch) IS DISTINCT FROM 'object' OR jsonb_typeof(p_payload->'changedProducts') IS DISTINCT FROM 'array' OR jsonb_array_length(p_payload->'changedProducts') NOT BETWEEN 1 AND 250 OR (SELECT count(DISTINCT n->>'id') FROM jsonb_array_elements(p_payload->'changedProducts') n)<>jsonb_array_length(p_payload->'changedProducts') THEN RAISE EXCEPTION 'Invalid inventory maintenance command';END IF;
+  IF NOT private.farmi_has_module(private.farmi_current_erp_access(),array['inventario']) AND private.farmi_current_erp_access()->>'farmi_role'<>'Administrador' THEN RAISE EXCEPTION 'Inventory maintenance permission denied' USING ERRCODE='42501';END IF;
+  products:=private.farmi_expand_inventory_images(inv.state)->'products';
+  IF p_payload->>'mode'='location' THEN
+   IF patch<>'{}'::jsonb OR EXISTS(SELECT 1 FROM jsonb_array_elements(p_payload->'changedProducts') n WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(products) o WHERE o->'id'=n->'id' AND o-'physicalLocations'=n-'physicalLocations' AND nullif(o->>'archivedAt','') IS NULL) OR jsonb_typeof(n->'physicalLocations') IS DISTINCT FROM 'array' OR jsonb_array_length(n->'physicalLocations') NOT BETWEEN 1 AND 20) THEN RAISE EXCEPTION 'Invalid inventory location changes';END IF;
+   IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_payload->'changedProducts') n CROSS JOIN LATERAL jsonb_array_elements(n->'physicalLocations') l WHERE jsonb_typeof(l) IS DISTINCT FROM 'object' OR NOT(l?&array['container','level','compartment']) OR (l-array['container','level','compartment'])<>'{}'::jsonb OR jsonb_typeof(l->'container') IS DISTINCT FROM 'string' OR jsonb_typeof(l->'level') IS DISTINCT FROM 'string' OR jsonb_typeof(l->'compartment') IS DISTINCT FROM 'string' OR length(btrim(l->>'container')) NOT BETWEEN 1 AND 80 OR length(l->>'level')>80 OR length(l->>'compartment')>80) THEN RAISE EXCEPTION 'Invalid physical location';END IF;
+  ELSIF p_payload->>'mode'='count' THEN
+   movs:=coalesce(inv.state->'inventoryMovements','[]'::jsonb);
+   IF NOT(patch?'inventoryMovements') OR (patch-'inventoryMovements')<>'{}'::jsonb OR jsonb_typeof(patch->'inventoryMovements') IS DISTINCT FROM 'array' OR jsonb_array_length(patch->'inventoryMovements')<>jsonb_array_length(movs)+jsonb_array_length(p_payload->'changedProducts') OR EXISTS(SELECT 1 FROM generate_series(0,jsonb_array_length(movs)-1) i WHERE movs->i IS DISTINCT FROM patch->'inventoryMovements'->i) THEN RAISE EXCEPTION 'Invalid physical count movement history';END IF;
+   IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_payload->'changedProducts') n WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(products) o WHERE o->'id'=n->'id' AND o-'stock'=n-'stock' AND o->'stock'<>n->'stock' AND nullif(o->>'archivedAt','') IS NULL AND coalesce(o->>'itemType','')<>'Servicio' AND coalesce(o->>'unitInventoryEnabled','false')<>'true') OR jsonb_typeof(n->'stock') IS DISTINCT FROM 'number' OR (n->>'stock')::numeric<0 OR trunc((n->>'stock')::numeric)<>(n->>'stock')::numeric OR coalesce(inv.state->'fefoProductIds','[]'::jsonb)@>jsonb_build_array(n->'id') OR EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(inv.state->'inventoryLots','[]'::jsonb)) l WHERE l->'productId'=n->'id') OR EXISTS(SELECT 1 FROM public.erp_state w CROSS JOIN LATERAL jsonb_array_elements(coalesce(w.state->'orders','[]'::jsonb)) ord CROSS JOIN LATERAL jsonb_array_elements(coalesce(ord->'items','[]'::jsonb)) it WHERE ord->>'status'='Pendiente' AND it->'id'=n->'id')) THEN RAISE EXCEPTION 'Invalid physical count product or reserved stock';END IF;
+   FOR item IN SELECT n FROM jsonb_array_elements(p_payload->'changedProducts') n LOOP
+    SELECT o INTO STRICT product FROM jsonb_array_elements(products) o WHERE o->'id'=item->'id';
+    IF (SELECT count(*) FROM jsonb_array_elements(patch->'inventoryMovements') WITH ORDINALITY m(x,i) WHERE i>jsonb_array_length(movs) AND x->'productId'=item->'id' AND x->>'type'='Ajuste' AND x->'stockBefore'=product->'stock' AND x->'stockAfter'=item->'stock' AND x->'quantity'=to_jsonb(abs((item->>'stock')::numeric-(product->>'stock')::numeric)) AND x->'unitCost'=product->'cost' AND x->>'note' LIKE 'Conteo físico % · %' AND nullif(x->>'id','') IS NOT NULL AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(movs) old WHERE old->'id'=x->'id'))<>1 THEN RAISE EXCEPTION 'Missing or invalid physical count movement';END IF;
+   END LOOP;
+   IF (SELECT count(DISTINCT x->>'id') FROM jsonb_array_elements(patch->'inventoryMovements') WITH ORDINALITY m(x,i) WHERE i>jsonb_array_length(movs))<>jsonb_array_length(p_payload->'changedProducts') THEN RAISE EXCEPTION 'Duplicate physical count movement';END IF;
+  ELSE RAISE EXCEPTION 'Unknown inventory maintenance mode';END IF;
+  PERFORM public.farmi_save_catalog_delta(inv.revision,own.updated_at,p_payload->'changedProducts',patch);
  ELSIF p_kind='purchase.receive' THEN
   IF NOT(p_payload ?& array['changedProducts','patch','additions']) OR (p_payload-array['changedProducts','patch','additions'])<>'{}' THEN RAISE EXCEPTION 'Invalid purchase command';END IF;
-  PERFORM public.farmi_candidate_purchase_incremental(inv.revision,own.updated_at,p_payload->'changedProducts',p_payload->'patch',p_payload->'additions');
+  IF p_payload->'additions'='null'::jsonb THEN
+   PERFORM public.farmi_save_purchase_delta(inv.revision,own.updated_at,p_payload->'changedProducts',p_payload->'patch');
+  ELSE
+   PERFORM public.farmi_candidate_purchase_incremental(inv.revision,own.updated_at,p_payload->'changedProducts',p_payload->'patch',p_payload->'additions');
+  END IF;
  ELSE RAISE EXCEPTION 'Unsupported command';
  END IF;
 END $$;

@@ -1,6 +1,8 @@
 // Candidate durable synchronization loop. Database inbox/outbox and receipt
 // confirmations persist across restarts; no business payload is logged.
 // Cloud/local adapters MUST authenticate frames and use the service RPCs.
+import {createPublicKey} from 'node:crypto';
+import {publicFingerprint} from './signed-frame.mjs';
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const int=(x,min=0)=>Number.isSafeInteger(x)&&x>=min;
 const ensure=(ok,message)=>{if(!ok)throw Error(message)};
@@ -118,4 +120,34 @@ export async function runSyncWorkerLoop({worker,signal,intervalMs=2000,maxBackof
   await sleep(delay,signal);
   if(failed)delay=Math.min(maxBackoffMs,delay*2);
  }
+}
+
+// Trusted machine runtime. The DPAPI-protected identity, cloud fingerprint,
+// and registered local database binding must agree before any write or pull.
+export async function createBoundLocalRuntime({identity,cloudOrigin,cloudFingerprint,local,cloud,mutation,audit}){
+ ensure(uuid(identity?.device)&&/^[a-f0-9]{64}$/.test(identity?.fingerprint??'')&&/^[a-f0-9]{64}$/.test(cloudFingerprint??'')&&typeof local?.binding==='function'&&typeof local?.getGrant==='function'&&typeof mutation==='function'&&typeof audit==='function','Invalid bound runtime configuration');
+ const url=new URL(cloudOrigin);
+ ensure(url.protocol==='https:'&&url.origin===cloudOrigin&&identity.privateKey?.type==='private'&&publicFingerprint(createPublicKey(identity.privateKey))===identity.fingerprint,'Invalid protected device or pinned origin');
+ async function checkBinding(){
+  ensure(await audit()===true,'Dedicated local network not verified');
+  const b=await local.binding();
+  ensure(b?.device===identity.device&&b.deviceFingerprint===identity.fingerprint&&b.cloudFingerprint===cloudFingerprint&&b.cloudOrigin===cloudOrigin,'Local device binding differs from protected identity');
+ }
+ await checkBinding();
+ const worker=createSyncWorker({local,cloud,device:identity.device,getGrant:p=>local.getGrant(p)});
+ let running=false;
+ return {
+  async run(options){
+   ensure(!running,'Local sync runtime already running');
+   running=true;
+   try{
+    await checkBinding();
+    return await runSyncWorkerLoop({...options,worker:{runOnce:async()=>{await checkBinding();return worker.runOnce()}}});
+   }finally{running=false;}
+  },
+  async mutate(request){
+   try{await checkBinding();return await mutation(request)}
+   catch{return {status:503,body:{error:'No se confirmó la protección del equipo local.'}}}
+  }
+ };
 }
