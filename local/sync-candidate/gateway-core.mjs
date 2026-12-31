@@ -10,6 +10,7 @@ import {verifyMirrorPull} from './mirror-request.mjs';
 import {verifyMirrorChunk} from './mirror-chunk-request.mjs';
 import {stagedKind,validChunk,manifestOf} from './staged-payload.mjs';
 import {verifyHandoffRequest} from './handoff-request.mjs';
+import {validCutoverManifest,sameCutoverManifest,signCutoverProof,verifyCutoverProof} from './cutover-proof.mjs';
 import {validRevision,revisionOf,settlementResultOf} from './revision-contract.mjs';
 import {commandKinds as knownKinds} from './command-kinds.mjs';
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
@@ -63,6 +64,28 @@ export function createSyncGateway({issuer,cloudPrivateKey,verifyUser,rpc,createI
     const proof=verifyPairingResponse(body.challenge,body.response,trust(admin,device),fromSpkiHex(body.publicSpkiHex));
     const fingerprint=await call('farmi_sync_service_finish_pairing_candidate',{p_admin:admin,p_challenge:proof.challengeId,p_device:device,p_nonce_hex:proof.nonce.toString('hex')});
     requireThat(fingerprint===proof.fingerprint,503);return response(200,{device,fingerprint});
+   }
+   if(body.action==='cutover.pair-status'){
+    requireThat(fields(body,['action','device','fingerprint'])&&uuid(body.device)&&hex(body.fingerprint));
+    const admin=await user(authorization),registered=await call('farmi_sync_cutover_pair_status_candidate',{p_admin:admin,p_device:body.device,p_fingerprint:body.fingerprint});
+    requireThat(typeof registered==='boolean',503);
+    return response(200,{device:body.device,fingerprint:body.fingerprint,registered});
+   }
+   if(body.action==='cutover.manifest'){
+    requireThat(fields(body,['action','device','exportId'])&&uuid(body.device)&&uuid(body.exportId));
+    const admin=await user(authorization),registered=await paired(body.device);
+    const m=await call('farmi_sync_cutover_manifest_candidate',{p_admin:admin,p_device:body.device,p_export:body.exportId,p_cloud_fingerprint:cloudFingerprint});
+    requireThat(validCutoverManifest(m)&&m.admin===admin&&m.device===body.device&&m.exportId===body.exportId&&m.deviceFingerprint===registered.fingerprint&&m.cloudFingerprint===cloudFingerprint,503);
+    return response(200,{manifest:signCutoverProof('manifest',issuer,m,cloudPrivateKey)});
+   }
+   if(body.action==='cutover.activate'){
+    requireThat(fields(body,['action','ready'])&&validCutoverManifest(body.ready?.manifest));
+    const admin=await user(authorization),m=body.ready.manifest,registered=await paired(m.device);
+    requireThat(m.admin===admin&&m.cloudFingerprint===cloudFingerprint&&m.deviceFingerprint===registered.fingerprint,403);
+    let verified;try{verified=verifyCutoverProof(body.ready,{kind:'ready',issuer,device:m.device,cloudFingerprint,deviceFingerprint:registered.fingerprint,cloudOrigin:m.cloudOrigin,publicKey:registered.key});}catch{throw new SyncGatewayError(403);}
+    const confirmed=await call('farmi_sync_cutover_activate_candidate',{p_admin:admin,p_manifest:verified,p_device_fingerprint:registered.fingerprint,p_cloud_fingerprint:cloudFingerprint});
+    requireThat(sameCutoverManifest(confirmed,verified),503);
+    return response(200,{active:signCutoverProof('active',issuer,confirmed,cloudPrivateKey)});
    }
    if(body.action==='identity.create'){
     requireThat(fields(body,['action','operationId','plan','password'])&&uuid(body.operationId)&&fields(body.plan,['email','username','name','role','permissions'])&&['email','username','name','role'].every(k=>typeof body.plan[k]==='string')&&Array.isArray(body.plan.permissions)&&body.plan.permissions.every(k=>typeof k==='string')&&typeof body.password==='string'&&body.password.length>=12&&body.password.length<=2048&&typeof createIdentityStage==='function');

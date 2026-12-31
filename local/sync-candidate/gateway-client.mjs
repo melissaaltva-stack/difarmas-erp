@@ -1,3 +1,4 @@
+import {signCutoverProof,verifyCutoverProof,validCutoverManifest} from './cutover-proof.mjs';
 // Candidate machine client. The endpoint origin and cloud public-key
 // fingerprint must be provisioned by the verified pairing flow. HTTPS,
 // no redirects, and no business records/keys/tokens in logs.
@@ -60,6 +61,21 @@ export function createGatewayClient({origin,issuer,device,devicePrivateKey,cloud
  async function sendIdentityInvitation(targetId,accessToken){
   ensure(uuid(targetId),'Invalid invitation target');
   const result=await post('identity.invite-mail',{targetId},accessToken);ensure(result?.targetId===targetId&&['submitted','unknown'].includes(result.status),'Invitation status mismatch');return result;
+ }
+ async function cutoverPairStatus(accessToken){
+  const fingerprint=publicFingerprint(devicePublicKey),r=await post('cutover.pair-status',{device,fingerprint},accessToken);
+  ensure(r?.device===device&&r.fingerprint===fingerprint&&typeof r.registered==='boolean','Pairing status mismatch');return r.registered;
+ }
+ async function cutoverManifest(admin,exportId,accessToken){
+  ensure(uuid(admin)&&uuid(exportId),'Invalid cutover request');
+  const result=await post('cutover.manifest',{device,exportId},accessToken);
+  const manifest=verifyCutoverProof(result.manifest,{kind:'manifest',issuer,device,cloudFingerprint,deviceFingerprint:publicFingerprint(devicePublicKey),cloudOrigin:url.origin,publicKey:cloud});
+  ensure(manifest.admin===admin&&manifest.exportId===exportId,'Cutover manifest does not match the receipt');return manifest;
+ }
+ async function activateCutover(manifest,accessToken){
+  ensure(validCutoverManifest(manifest)&&manifest.device===device&&manifest.deviceFingerprint===publicFingerprint(devicePublicKey)&&manifest.cloudFingerprint===cloudFingerprint&&manifest.cloudOrigin===url.origin,'Cutover device or origin mismatch');
+  const result=await post('cutover.activate',{ready:signCutoverProof('ready',issuer,manifest,devicePrivateKey)},accessToken);
+  return verifyCutoverProof(result.active,{kind:'active',issuer,device,cloudFingerprint,deviceFingerprint:publicFingerprint(devicePublicKey),cloudOrigin:url.origin,expectedManifest:manifest,publicKey:cloud});
  }
  async function pendingIdentities(accessToken){
   const result=await post('identity.pending',{},accessToken);ensure(Array.isArray(result?.pending),'Invalid pending identity list');return result;
@@ -155,5 +171,5 @@ export function createGatewayClient({origin,issuer,device,devicePrivateKey,cloud
   const result=await post('handoff.release',{seal:signed}),receipt=verifyFrame(result.release,serverTrust('release','local-to-cloud'));
   ensure(receipt.device===device&&receipt.epoch===seal.epoch&&receipt.releasedEpoch===seal.epoch+1,'Release receipt mismatch');return receipt;
  }
- return {pairDevice,createIdentity,sendIdentityInvitation,pendingIdentities,cancelIdentity,authorizePassword,createGrant,enqueueOnline,cancelOnline,pull,ackMirror,receiveOffline,cancelBrowser,stageBrowser,stageOffline,mirrorChunk,prepareHandoff,refreshHandoff,acquireHandoff,cancelHandoff,recoverHandoff,releaseHandoff};
+ return {pairDevice,cutoverPairStatus,cutoverManifest,activateCutover,createIdentity,sendIdentityInvitation,pendingIdentities,cancelIdentity,authorizePassword,createGrant,enqueueOnline,cancelOnline,pull,ackMirror,receiveOffline,cancelBrowser,stageBrowser,stageOffline,mirrorChunk,prepareHandoff,refreshHandoff,acquireHandoff,cancelHandoff,recoverHandoff,releaseHandoff};
 }

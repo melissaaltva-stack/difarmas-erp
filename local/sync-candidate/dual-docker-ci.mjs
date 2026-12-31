@@ -76,24 +76,18 @@ try{
  assert.notEqual(cloudSessions.get(ADMIN).password,localSessions.get(ADMIN).password);
  const wrong=createClient(l.api,l.key,authOptions);assert.ok((await wrong.auth.signInWithPassword({email:cloudSessions.get(ADMIN).email,password:cloudSessions.get(ADMIN).password})).error);
  const install=await Promise.all(['bootstrap-restore-marker.sql','bootstrap-export.sql','bootstrap-restore.sql'].map(n=>read('./'+n)));
- const common=await Promise.all(['protocol.sql','write-gate.sql','transport.sql','mirror.sql','device-registry.sql','gateway-service.sql','gateway-mirror.sql','worker-local.sql','gateway-handoff.sql','worker-grants.sql','gateway-revisions.sql','external-intake.sql'].map(n=>read('./'+n)));
- for(const project of [cloudProject,localProject]){
-  db(project,['BEGIN;',...install,'COMMIT;'].join('\n'));
-  assert.equal(JSON.parse(db(project,restoreSnapshotPsqlInput(envelope.payloadText,envelope.checksum,ADMIN))).restored,true);
-  for(const sql of common)db(project,sql);
-  db(project,"SELECT set_config('request.jwt.claims','{\"sub\":\""+ADMIN+"\",\"role\":\"authenticated\"}',false); SELECT set_config('request.jwt.claim.sub','"+ADMIN+"',false); SELECT sync_transport_candidate.prepare_existing_workspaces();");
-  if(project===localProject)db(project,"UPDATE sync_gate_candidate.control SET node_kind='local' WHERE singleton;");
-  else {
-   // Both profiles were initialized from the synthetic snapshot, but
-   // restore intentionally keeps LOCAL public settings disabled and local
-   // method timestamps independent. Reconstitute the synthetic SOURCE policy
-   // on the cloud fixture only, from its verified retained snapshot section.
-   db(project,`WITH s AS (SELECT jsonb_populate_recordset(NULL::private.farmi_store_settings,(source_policy->'private.farmi_store_settings'->>'rowsText')::jsonb) r FROM farmi_restore_target_v1.source_policy WHERE singleton) UPDATE private.farmi_store_settings t SET enabled=(s.r).enabled,requests_enabled=(s.r).requests_enabled,wholesale_enabled=(s.r).wholesale_enabled,promotions_enabled=(s.r).promotions_enabled,customer_portal_enabled=(s.r).customer_portal_enabled FROM s WHERE t.singleton;
-   WITH s AS (SELECT jsonb_populate_recordset(NULL::private.farmi_web_payment_methods,(source_policy->'private.farmi_web_payment_methods'->>'rowsText')::jsonb) r FROM farmi_restore_target_v1.source_policy WHERE singleton) UPDATE private.farmi_web_payment_methods t SET enabled=(s.r).enabled,updated_at=(s.r).updated_at,updated_by=(s.r).updated_by FROM s WHERE t.code=(s.r).code;`);
-  }
-  db(project,"SELECT sync_external_candidate.initialize_policy_shadow(); NOTIFY pgrst, 'reload schema';");
- }
- await Promise.all([waitApi(c),waitApi(l)]);
+ const common=await Promise.all(['bootstrap-admin-api.sql','protocol.sql','write-gate.sql','transport.sql','mirror.sql','device-registry.sql','gateway-service.sql','gateway-mirror.sql','worker-local.sql','gateway-handoff.sql','worker-grants.sql','gateway-revisions.sql','external-intake.sql','cutover.sql'].map(n=>read('./'+n)));
+ // Bootstrap the disposable cloud fixture. The local target stays pristine,
+ // with separately provisioned Auth accounts until the final frozen export.
+ db(cloudProject,['BEGIN;',...install,'COMMIT;'].join('\n'));
+ assert.equal(JSON.parse(db(cloudProject,restoreSnapshotPsqlInput(envelope.payloadText,envelope.checksum,ADMIN))).restored,true);
+ for(const sql of common)db(cloudProject,sql);
+ // A restored profile keeps its public settings disabled and its payment
+ // timestamps local. Restore the synthetic SOURCE policy on cloud only.
+ db(cloudProject,`WITH s AS (SELECT jsonb_populate_recordset(NULL::private.farmi_store_settings,(source_policy->'private.farmi_store_settings'->>'rowsText')::jsonb) r FROM farmi_restore_target_v1.source_policy WHERE singleton) UPDATE private.farmi_store_settings t SET enabled=(s.r).enabled,requests_enabled=(s.r).requests_enabled,wholesale_enabled=(s.r).wholesale_enabled,promotions_enabled=(s.r).promotions_enabled,customer_portal_enabled=(s.r).customer_portal_enabled FROM s WHERE t.singleton;
+ WITH s AS (SELECT jsonb_populate_recordset(NULL::private.farmi_web_payment_methods,(source_policy->'private.farmi_web_payment_methods'->>'rowsText')::jsonb) r FROM farmi_restore_target_v1.source_policy WHERE singleton) UPDATE private.farmi_web_payment_methods t SET enabled=(s.r).enabled,updated_at=(s.r).updated_at,updated_by=(s.r).updated_by FROM s WHERE t.code=(s.r).code;`);
+ db(cloudProject,"NOTIFY pgrst, 'reload schema';");
+ await waitApi(c);
  const cloudKey=generateKeyPairSync('ed25519'),machine=generateKeyPairSync('ed25519'),cloudFingerprint=publicFingerprint(cloudKey.publicKey);
  const gateway=createSupabaseSyncGateway({apiUrl:c.api,serviceKey:c.secret,cloudPrivateKey:cloudKey.privateKey,issuer});
  const cert=await readFile(process.env.FARMI_SYNC_CI_TLS_CERT),tlsKey=await readFile(process.env.FARMI_SYNC_CI_TLS_KEY);
@@ -102,10 +96,39 @@ try{
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});
  const origin='https://127.0.0.1:'+server.address().port,cloud=createGatewayClient({origin,issuer,device,devicePrivateKey:machine.privateKey,cloudPublicKey:cloudKey.publicKey,cloudFingerprint});
  const cloudToken=cloudSessions.get(ADMIN).token,localToken=localSessions.get(ADMIN).token;
+ assert.equal(await cloud.cutoverPairStatus(cloudToken),false);
  assert.equal((await cloud.pairDevice(ADMIN,cloudToken)).device,device);
- db(cloudProject,"UPDATE sync_gate_candidate.control SET enabled=true,online_journal=true,mirror_device='"+device+"' WHERE singleton;");
- db(localProject,"UPDATE sync_gate_candidate.control SET enabled=true,online_journal=true,mirror_device='"+device+"' WHERE singleton;");
- assert.equal(await rpc(l,'farmi_sync_local_bind_device_candidate',{p_admin:ADMIN,p_device:device,p_spki_hex:machine.publicKey.export({format:'der',type:'spki'}).toString('hex'),p_cloud_fingerprint:cloudFingerprint,p_cloud_origin:origin}),publicFingerprint(machine.publicKey));
+ assert.equal(await cloud.cutoverPairStatus(cloudToken),true);
+ const ticket=randomUUID();
+ assert.ok((await cloudSessions.get(ADMIN).client.rpc('farmi_sync_bootstrap_export_candidate')).error,'Export must require the source freeze');
+ const freeze=db(cloudProject,`SELECT set_config('request.jwt.claim.sub','${ADMIN}',false); SELECT sync_cutover_candidate.freeze_source('${ticket}','${ADMIN}','${device}','${cloudFingerprint}','${origin}');`);
+ assert.equal(JSON.parse(freeze.split('\n').at(-1)).phase,'frozen');
+ assert.throws(()=>db(cloudProject,'UPDATE private.farmi_shared_inventory SET state=state WHERE singleton;'),'Legacy source write must remain blocked');
+ const finalExport=await cloudSessions.get(ADMIN).client.rpc('farmi_sync_bootstrap_export_candidate');
+ assert.equal(finalExport.error,null,'Frozen cloud export failed');
+ const finalEnvelope=finalExport.data.envelope;
+ const manifest=await cloud.cutoverManifest(ADMIN,finalExport.data.exportId,cloudToken);
+ assert.equal(manifest.checksum,finalEnvelope.checksum);
+ db(localProject,['BEGIN;',...install,await read('./bootstrap-restore-hold.sql'),'COMMIT;'].join('\n'));
+ assert.equal(JSON.parse(db(localProject,restoreSnapshotPsqlInput(finalEnvelope.payloadText,finalEnvelope.checksum,ADMIN))).restored,true);
+ for(const sql of common)db(localProject,sql);
+ db(localProject,"NOTIFY pgrst, 'reload schema';");
+ await waitApi(l);
+ assert.equal((await rpc(l,'farmi_sync_cutover_local_state_candidate')).phase,'held');
+ const spki=machine.publicKey.export({format:'der',type:'spki'}).toString('hex');
+ await assert.rejects(rpc(l,'farmi_sync_cutover_local_prepare_candidate',{p_manifest:{...manifest,checksum:'0'.repeat(64)},p_spki_hex:spki}));
+ assert.deepEqual(await rpc(l,'farmi_sync_cutover_local_prepare_candidate',{p_manifest:manifest,p_spki_hex:spki}),manifest);
+ assert.deepEqual(await rpc(l,'farmi_sync_cutover_local_prepare_candidate',{p_manifest:manifest,p_spki_hex:spki}),manifest);
+ assert.equal(db(localProject,'SELECT farmi_restore_target_v1.snapshot_is_held();'),'t');
+ assert.throws(()=>db(localProject,'UPDATE private.farmi_shared_inventory SET state=state WHERE singleton;'));
+ const confirmation=await cloud.activateCutover(manifest,cloudToken);
+ assert.deepEqual(await cloud.activateCutover(manifest,cloudToken),confirmation);
+ assert.equal(db(localProject,'SELECT farmi_restore_target_v1.snapshot_is_held();'),'t');
+ assert.deepEqual(await rpc(l,'farmi_sync_cutover_local_complete_candidate',{p_manifest:confirmation}),manifest);
+ assert.equal(db(localProject,'SELECT farmi_restore_target_v1.snapshot_is_held();'),'f');
+ assert.equal((await rpc(l,'farmi_sync_cutover_local_state_candidate')).phase,'active');
+ assert.throws(()=>db(localProject,'UPDATE private.farmi_shared_inventory SET state=state WHERE singleton;'));
+ console.log('Verified actual two-provider source freeze, exact final export, held restore and signed activation with repeatable confirmation.');
  const localPasswords=new Map(),passFor=id=>{if(!localPasswords.has(id))localPasswords.set(id,credential());return localPasswords.get(id);};
  const local=createLocalWorkerAdapter((name,args)=>rpc(l,name,args),(id,plan)=>ensureProviderStage(l.admin.auth.admin,id,plan,passFor(id),{allowFinalized:true}),(id,email)=>ensurePortalShadow(l.admin.auth.admin,id,email,passFor(id)));
  const worker=createSyncWorker({local,cloud,device,getGrant:p=>local.getGrant(p)});

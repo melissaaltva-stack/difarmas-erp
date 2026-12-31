@@ -4,6 +4,7 @@ on:
     branches: ['candidate/farmi-bidirectional-sync-20261231']
     paths:
       - 'local/sync-candidate/dual-docker-ci.mjs'
+      - 'local/sync-candidate/cutover*'
       - 'local/sync-candidate/*.sql'
       - 'local/sync-candidate/gateway-*.mjs'
       - 'local/sync-candidate/identity-provider.mjs'
