@@ -11,7 +11,7 @@ const printFormatFixture=(title,paper='A5')=>({
  paper,margin:paper==='ticket'?4:13,font:'Georgia',orientation:'landscape',logoWidth:30,columns:{},
 });
 const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
-async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,moduleSettingsLimited=false,hrRecords={},socialLeads=[],fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,workspaceLoseAckOnce=false,companyAccountingFixture=false,persistFixture=false,writeLatencyMs=0,writeBandwidthBytesPerMs=0,posHistoryDelay=0,saleLoseAck=false,returnLoseAck=false,exhaustInvoiceRange=false,routeScope=page,abandonSaleResponse=false,initialReadDelay=0,initialReadFailure=false,authRefreshDelay=0,extraAppMetadata={}}={}){
+async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,moduleSettingsLimited=false,hrRecords={},socialLeads=[],fixture=empty,workspaceDelay=450,workspaceWriteDelay=0,workspaceMissing=false,workspaceDeny=false,workspaceLoseAckOnce=false,companyAccountingFixture=false,persistFixture=false,writeLatencyMs=0,writeBandwidthBytesPerMs=0,posHistoryDelay=0,saleLoseAck=false,returnLoseAck=false,exhaustInvoiceRange=false,routeScope=page,abandonSaleResponse=false,initialReadDelay=0,initialReadFailure=false,authRefreshDelay=0,extraAppMetadata={},cashShiftFixture=null}={}){
  let commits=0;let lostWorkspaceAck=false;let lostSaleCommitted=false;const recoveryReads=[];const patches=[];const writeMetrics=[];const invoiceNumberRequests=[];const imageReads=[];const historyReads=[];const workspaceReads=[],workspaceWrites=[],workspaceSaved=[];const workspaceRows=new Map();let released=false;let resolveCommit;const gate=new Promise(r=>resolveCommit=r);
  const user={id:'11111111-1111-4111-8111-111111111111',aud:'authenticated',role:'authenticated',email:'audit@farmi.invalid',app_metadata:{farmi_active:true,farmi_role:hr?'RRHH':readOnly?'Solo lectura':moduleSettingsLimited?'Supervisor':'Administrador',farmi_permissions:hr?['rrhh']:moduleSettingsLimited?['dashboard','inventario','configuracion']:['dashboard','ventas','inventario','facturacion_estandar'],...extraAppMetadata},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
  const token=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:user.id,aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600,app_metadata:user.app_metadata})+'.test';
@@ -107,6 +107,17 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,moduleS
    const page=Math.min(body.p_page,Math.max(1,Math.ceil(rows.length/25)));
    return json({total:rows.length,page,rows:rows.slice((page-1)*25,page*25)});
   }
+  if(url.pathname==='/rest/v1/rpc/farmi_cash_shift_status')return json(cashShiftFixture??{enabled:false,canOpen:true,canReview:false,current:null,history:[]});
+  if(url.pathname==='/rest/v1/rpc/farmi_open_cash_shift'){
+   const b=route.request().postDataJSON();if(!cashShiftFixture?.enabled||cashShiftFixture.current)return json({code:'23505',message:'Cash shift already open'},409);
+   const shift={id:b.p_id,ownerId:user.id,ownerName:user.email,openedAt:new Date().toISOString(),opening:b.p_opening,closedAt:null,counted:null,difference:null,expected:b.p_opening,incoming:0,outgoing:0,posSales:0,cashSales:0,entries:0,note:''};
+   cashShiftFixture.current=shift;cashShiftFixture.history.unshift(shift);return json(cashShiftFixture);
+  }
+  if(url.pathname==='/rest/v1/rpc/farmi_close_cash_shift'){
+   const b=route.request().postDataJSON(),shift=cashShiftFixture?.current;if(!shift||shift.id!==b.p_id)return json({code:'42501',message:'Invalid current shift'},403);
+   Object.assign(shift,{closedAt:new Date().toISOString(),counted:b.p_counted,difference:b.p_counted-shift.expected,note:b.p_note,countDetails:b.p_denominations});
+   cashShiftFixture.current=null;return json(cashShiftFixture);
+  }
   if(url.pathname==='/rest/v1/rpc/farmi_next_invoice_number'){
    const kind=route.request().postDataJSON().p_kind;
    invoiceNumberRequests.push(kind);
@@ -154,6 +165,11 @@ async function setup(page,{demo=false,deny=false,readOnly=false,hr=false,moduleS
     patch={...patch,products:fixture.products.map(p=>body.p_changed_products.find(next=>next.id===p.id)??p)};
    }
    if(!patch||typeof patch!=='object')return json({code:'22023',message:'Missing patch'},400);
+   if(cashShiftFixture?.enabled&&Array.isArray(patch.sales)){
+    const additions=patch.sales.filter(s=>!(fixture.sales??[]).some(old=>old.id===s.id)&&['minorista','mayorista'].includes(s.type));
+    if(additions.some(s=>!cashShiftFixture.current||s.cashShiftId!==cashShiftFixture.current.id))return json({code:'42501',message:'POS requires the current open cash shift'},403);
+    for(const sale of additions){const shift=cashShiftFixture.current;const cash=sale.payments?.length?sale.payments.filter(p=>p.kind==='cash').reduce((a,p)=>a+p.amount,0):sale.payment==='Efectivo'?sale.total:0;shift.expected+=cash;shift.incoming+=cash;shift.cashSales+=cash;shift.posSales++;shift.entries++;}
+   }
    commits++;patches.push(patch);await gate;
    if(writeLatencyMs||writeBandwidthBytesPerMs)await new Promise(resolve=>setTimeout(resolve,writeLatencyMs+(writeBandwidthBytesPerMs?Math.ceil(requestBytes/writeBandwidthBytesPerMs):0)));
    writeMetrics.push({rpc,requestBytes,requestAt,responseReadyAt:Date.now()});
@@ -10273,4 +10289,47 @@ test('POS percentage discounts show all digits with room for decimals in compact
  await line.focus();await line.press('ArrowUp');await expect(line).toHaveValue('12.6');
  if(process.env.FARMI_VISUAL_EVIDENCE==='true')await page.screenshot({path:testInfo.outputPath('pos-descuentos.png'),timeout:30000});
  expect(backend.commits()).toBe(0);
+});
+
+test('cash shift mandatory POS opening, sale attribution, denominations and second shift',async({page})=>{
+ test.skip(process.env.VITE_FARMI_CASH_SHIFTS!=='true','Isolated cash shift build');
+ const shiftStatus={enabled:true,canOpen:true,canReview:false,current:null,history:[]};
+ const fixture=structuredClone({...empty,settings:printSettings,products:[{...product,taxEnabled:false}]});
+ const backend=await setup(page,{fixture,persistFixture:true,cashShiftFixture:shiftStatus,extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['ventas','dashboard']}});
+ backend.release();await openPos(page);
+ const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'}),pay=page.getByRole('button',{name:'Cobrar',exact:true});
+ await search.fill(product.code);await search.press('Enter');
+ await expect(page.locator('.cart-row')).toHaveCount(1);await expect(pay).toBeDisabled();await expect(page.locator('#pos-cash-shift-required')).toBeVisible();
+ expect(backend.invoiceNumberRequests).toHaveLength(0);expect(backend.commits()).toBe(0);
+ await page.getByRole('button',{name:'Abrir caja',exact:true}).click();
+ const turn=page.getByRole('dialog',{name:'Turnos de caja'});
+ await expect(turn.getByText('Caja cerrada',{exact:true})).toBeVisible();
+ await turn.getByRole('textbox',{name:'Fondo inicial de efectivo'}).fill('L 100.00');
+ await turn.getByRole('button',{name:'Confirmar apertura de caja'}).click();
+ await expect(turn.getByText('Caja abierta',{exact:true})).toBeVisible();const first=shiftStatus.current.id;
+ await turn.getByRole('button',{name:'Cerrar ventana de turnos'}).click();await expect(pay).toBeEnabled();
+ await pay.click();const payment=page.getByRole('dialog',{name:'Cobro y emisión de factura'});await payment.getByRole('spinbutton',{name:'Monto entregado por el cliente'}).fill('20');
+ await payment.getByRole('button',{name:'Confirmar cobro',exact:true}).click();
+ await expect(payment.getByRole('heading',{name:'Factura lista'})).toBeVisible();
+ expect(fixture.sales).toHaveLength(1);expect(fixture.sales[0].cashShiftId).toBe(first);expect(shiftStatus.current.expected).toBe(120);
+ await payment.getByRole('button',{name:'Cerrar',exact:true}).click();
+ await page.getByRole('button',{name:'Ver turno de caja',exact:true}).click();
+ await expect(turn.locator('.cash-shift-expected')).toContainText('120.00');
+ await turn.getByRole('checkbox',{name:'Contar por denominación'}).check();
+ await turn.getByRole('spinbutton',{name:'Billetes de 100 lempiras'}).fill('1');
+ await turn.getByRole('spinbutton',{name:'Billetes de 20 lempiras'}).fill('1');
+ await turn.getByRole('button',{name:'Confirmar cierre de turno'}).click();
+ await expect(turn.getByText('Caja cerrada',{exact:true})).toBeVisible();expect(shiftStatus.history[0].difference).toBe(0);
+ await turn.getByRole('button',{name:'Cerrar ventana de turnos'}).click();
+ await search.fill(product.code);await search.press('Enter');await expect(pay).toBeDisabled();
+ await page.getByRole('button',{name:'Abrir caja',exact:true}).click();
+ await turn.getByRole('textbox',{name:'Fondo inicial de efectivo'}).fill('50');
+ await turn.getByRole('button',{name:'Confirmar apertura de caja'}).click();
+ await expect(turn.getByText('Caja abierta',{exact:true})).toBeVisible();expect(shiftStatus.current.id).not.toBe(first);expect(shiftStatus.current.expected).toBe(50);
+ await turn.getByRole('button',{name:'Cerrar ventana de turnos'}).click();
+ await page.reload();await expect(page.locator('.topbar')).toBeVisible();
+ // Workspace selection after refresh may start at Dashboard.
+ if(!await search.isVisible())await page.locator('.sidebar').getByRole('button',{name:'POS Venta',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Ver turno de caja',exact:true})).toBeVisible();
+ expect(shiftStatus.history).toHaveLength(2);expect(backend.commits()).toBe(1);
 });

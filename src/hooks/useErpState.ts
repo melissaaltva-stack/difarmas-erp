@@ -791,7 +791,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       setAccountingEntries(nextEntries);
     });
   };
-  const recordSale=async(sold:CartItem[],customer='',dueDate='',customerRtn='',invoiceNumber='',invoiceDetails?:StandardInvoiceDetails,invoiceSequence?:number,payments?:SalePayment[],posReceipt?:PosReceiptDetails):Promise<SaleRecord|false>=>{
+  const recordSale=async(sold:CartItem[],customer='',dueDate='',customerRtn='',invoiceNumber='',invoiceDetails?:StandardInvoiceDetails,invoiceSequence?:number,payments?:SalePayment[],posReceipt?:PosReceiptDetails,cashShiftId?:string):Promise<SaleRecord|false>=>{
     if (!canWriteSnapshotNow() || saleInProgress.current) return false;
     if (!sold.length || sold.some(item => !Number.isInteger(item.qty) || item.qty <= 0 || !validBaseMultiplier(item.baseUnitsPerSale))) return false;
     const isPricedPos=!invoiceDetails&&sold.every(item=>item.originalUnitPrice!==undefined);
@@ -853,6 +853,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     }) : base.items;
     const sale:SaleRecord={
       ...base,
+      ...(!invoiceDetails&&cashShiftId?{cashShiftId}:{}),
       ...(mixedPayments?{payments:mixedPayments}:{}),
       ...(!invoiceDetails&&posReceipt&&(posReceipt.format==='ticket'||posReceipt.format==='carta')?{posReceipt}:{}),
       type:invoiceDetails?'factura_estandar':base.type,

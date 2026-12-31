@@ -1,0 +1,9 @@
+# Cash shifts Implementation Plan (Testing)
+**Goal:** each authenticated POS user opens and closes independent shifts; every new POS invoice requires the exact active shift.
+**Architecture:** private PostgreSQL shift and append-only transaction ledger, serialized with existing per-user ERP snapshot writes. Authenticated RPCs for own status/open/close, server-side trigger validates every POS insertion (including older clients and direct/fallback saves). Feature control starts disabled until deployed UI is ready; historical daily cash openings/closures are not copied or changed.
+**Stack:** PostgreSQL/Supabase, React/TypeScript, Vitest/Playwright. No production changes.
+- [x] Test isolated SQL authorization, two users, multiple shifts, client bypass, stale shift, zero opening, mixed payments, cash movements/expenses/collections, closure balances and operation rollback.
+- [x] Implement private tables, nonpublic ledger, RPCs with row locks, feature switch; preserve existing guards. Record actual committed operations while shift is open and do not count historical transactions again. Non-POS operations outside shifts continue to use their legacy daily history; no retroactive attribution.
+- [x] Implement controlled POS turn manager, open and close from POS even for users without Finanzas, explicit shift history, optional company history for authorized admin; status fails closed for configured Testing deployment. Include shift ID on saved POS sale; prevent both checkout and final confirm when closed. Keep checkout markers and existing pricing/stock/fiscal validators.
+- [x] Test frontend synthetic backend open/close/reopen, no invoice without shift, reload, decimal amounts, stale shift, two cashier sessions; build and check old behavior with flag disabled.
+- [ ] Deploy Testing with SQL installed disabled; activate only after verified matching UI deployment and confirm flag and no changes to prior records. Production remains at original revision.

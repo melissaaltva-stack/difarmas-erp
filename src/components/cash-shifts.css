@@ -1,0 +1,25 @@
+@media screen{
+ #root .app .cash-shift-dialog{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 38px);overflow:auto;padding:16px;border:1px solid var(--farmi-ui-line);border-radius:10px;background:var(--farmi-ui-paper);color:var(--farmi-ui-ink)}
+ #root .app .cash-shift-dialog::backdrop{background:#0b182a65}
+ #root .app .cash-shift-panel{display:grid;gap:12px;min-width:0}
+ #root .app .cash-shift-status{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--farmi-ui-line);background:var(--farmi-ui-primary-soft);border-radius:8px}
+ #root .app .cash-shift-status>div{flex:1;display:grid;gap:3px}
+ #root .app .cash-shift-form{display:grid;gap:8px;min-width:0}
+ #root .app .cash-shift-form>label{display:grid;gap:5px;min-width:0}
+ #root .app .cash-shift-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ #root .app .cash-shift-metrics>div{display:grid;gap:4px;padding:8px;border:1px solid var(--farmi-ui-line);border-radius:6px}
+ #root .app .cash-shift-expected{grid-column:1/-1}
+ #root .app .cash-shift-history-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+ #root .app .cash-shift-history-head h3{margin:0}
+ #root .app .cash-shift-history-list{display:grid;gap:6px;max-height:250px;overflow:auto}
+ #root .app .cash-shift-history-list>article{display:grid;gap:5px;border:1px solid var(--farmi-ui-line);padding:8px;border-radius:6px;overflow-wrap:anywhere}
+ #root .app .cash-shift-history-list>article>div{display:flex;flex-wrap:wrap;gap:6px 12px}
+ #root .app .cash-shift-notice{padding:7px 9px;border:1px solid var(--farmi-ui-line);border-radius:6px;font-size:12px;color:var(--farmi-ui-ink);background:var(--farmi-ui-primary-soft)}
+ #root .app .cash-shift-dialog .modal-head h2{display:flex;gap:7px;align-items:center}
+}
+@media screen{
+ #root .app .cash-shift-form>.cash-shift-count-option{display:flex;align-items:center;gap:7px}
+ #root .app .cash-shift-bills{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ #root .app .cash-shift-bills>label{display:grid;gap:3px;min-width:0}
+ #root .app .cash-shift-bills>.summary-line{grid-column:1/-1}
+}

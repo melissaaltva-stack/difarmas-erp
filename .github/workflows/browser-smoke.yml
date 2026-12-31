@@ -77,6 +77,18 @@ jobs:
           VITE_FARMI_SHARED_INVENTORY: 'true'
           VITE_FARMI_CLOUD_WORKSPACES: 'true'
           VITE_FARMI_ADDITIONAL_PRICING: '1'
+      - name: Cash shift opening and closure in isolated browser build
+        if: always() && github.ref == 'refs/heads/feat/qa-farmi-81-revalidation'
+        run: |
+          npm run build
+          npm run test:browser -- --grep 'cash shift mandatory POS opening'
+        env:
+          VERCEL: '1'
+          VITE_SUPABASE_URL: https://farmi-e2e.invalid
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_fixture
+          VITE_FARMI_SHARED_INVENTORY: 'true'
+          VITE_FARMI_CLOUD_WORKSPACES: 'true'
+          VITE_FARMI_CASH_SHIFTS: 'true'
       - name: Print browser failure context
         if: failure()
         run: |
