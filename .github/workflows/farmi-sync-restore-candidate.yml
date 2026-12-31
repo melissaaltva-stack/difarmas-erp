@@ -7,6 +7,8 @@ on:
       - 'local/local.node-test.mjs'
       - 'local/sync-candidate/identity-plan*.mjs'
       - 'local/sync-candidate/restore-profile-ci.mjs'
+      - 'local/sync-candidate/bootstrap-restore*.sql'
+      - 'local/sync-candidate/bootstrap-restore-sql.node-test.mjs'
       - '.github/workflows/farmi-sync-restore-candidate.yml'
 permissions:
   contents: read
@@ -33,6 +35,12 @@ jobs:
             grep -Ei '(^error|^failed|^invalid|^unexpected|^applying migration|^stopping|^.*unhealthy|SQLSTATE)' "$RUNNER_TEMP/restore-start.log" | tail -20
             exit 1
           fi
+      - name: Install isolated synthetic source engine
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pglite" --no-fund --no-audit @electric-sql/pglite@0.4.1
+          echo "FARMI_PGLITE_MODULE=file://$RUNNER_TEMP/pglite/node_modules/@electric-sql/pglite/dist/index.js" >> "$GITHUB_ENV"
+          echo "FARMI_PGLITE_CRYPTO_MODULE=file://$RUNNER_TEMP/pglite/node_modules/@electric-sql/pglite/dist/contrib/pgcrypto.js" >> "$GITHUB_ENV"
+      - run: node --test local/sync-candidate/bootstrap-restore-sql.node-test.mjs
       - run: node local/sync-candidate/restore-profile-ci.mjs
       - if: always() && steps.cli.conclusion == 'success'
         run: cd .farmi-local-restore-v1 && supabase stop

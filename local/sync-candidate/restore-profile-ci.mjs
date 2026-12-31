@@ -2,7 +2,11 @@
 // containing real records. Confirms actual GoTrue UUID provisioning contract.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {randomBytes} from 'node:crypto';
+import {randomBytes,createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {replaySchema} from './replay-schema.mjs';
+import {seedOperations,claims,ADMIN,q} from './restore-fixture.mjs';
+import {verifyBootstrapEnvelope} from './bootstrap-verify.mjs';
 import {createClient} from '@supabase/supabase-js';
 import {prepareRestoreProfile,localChildEnv,publicKey} from '../local-lib.mjs';
 import {planLocalIdentities} from './identity-plan.mjs';
@@ -24,8 +28,9 @@ const rows=[
  {id:'22222222-2222-4222-8222-222222222222',email:'restore-ci-seller@users.farmi.invalid',username:'restore-ci-seller',name:'CI synthetic seller',role:'Ventas',active:true,permissions:['ventas'],posEditProduct:false,banned:false},
  {id:'33333333-3333-4333-8333-333333333333',email:'restore-ci-banned@users.farmi.invalid',username:'restore-ci-banned',name:'CI synthetic suspended',role:'Ventas',active:true,permissions:['ventas'],posEditProduct:false,banned:true}
 ];
+const passwords=new Map();
 for(const attributes of planLocalIdentities(rows)){
- const password='Fl!'+randomBytes(18).toString('base64url')+'9';
+ const password='Fl!'+randomBytes(18).toString('base64url')+'9';passwords.set(attributes.id,password);
  const result=await admin.auth.admin.createUser({...attributes,password});
  assert.equal(result.error,null,'Local Auth createUser failed: '+(result.error?.code??''));
  assert.equal(result.data.user.id,attributes.id,'Pinned Auth implementation did not preserve source UUID');
@@ -42,3 +47,60 @@ for(const attributes of planLocalIdentities(rows)){
 }
 assert.ok((await createClient(api,key,opts).rpc('farmi_shared_inventory_read')).error,'Anonymous ERP read accepted');
 console.log('Restore stack migrated, preserved synthetic identity UUIDs, local credentials and roles; suspended/anonymous ERP access denied.');
+
+// Real PostgreSQL restore test; source is synthetic and the Docker target is
+// the exact fresh, isolated profile. Do not allow arbitrary DSNs or containers.
+const container='supabase_db_farmi-testing-restore-isolated-v1';
+const infoDocker=spawnSync('docker',['inspect',container],{env,encoding:'utf8',timeout:30000});
+assert.equal(infoDocker.status,0,'Dedicated database container missing');
+const inspected=JSON.parse(infoDocker.stdout);
+assert.equal(inspected.length,1);assert.equal(inspected[0].Name,'/'+container);
+assert.ok(inspected[0].NetworkSettings.Ports['5432/tcp'].some(p=>p.HostPort==='15422'),'Wrong database port');
+const source=await replaySchema();
+let envelope;
+try{
+ for(const a of rows){
+  const meta={farmi_role:a.role,farmi_active:a.active,farmi_permissions:a.permissions,farmi_pos_edit_product:a.posEditProduct};
+  await source.query('insert into auth.users(id,email,raw_app_meta_data,raw_user_meta_data,banned_until) values($1,$2,$3,$4,$5) on conflict(id) do update set email=excluded.email,raw_app_meta_data=excluded.raw_app_meta_data,raw_user_meta_data=excluded.raw_user_meta_data,banned_until=excluded.banned_until',[a.id,a.email,meta,{username:a.username,full_name:a.name},a.banned?'2099-01-01T00:00:00Z':null]);
+ }
+ await claims(source,ADMIN);await seedOperations(source);
+ await source.exec(await readFile(new URL('./bootstrap-export.sql',import.meta.url),'utf8'));
+ envelope=await q(source,'select sync_bootstrap_candidate.export_snapshot() result');
+ assert.equal(verifyBootstrapEnvelope(envelope,envelope.checksum).reviewRequired,false);
+}finally{await source.close()}
+const readSql=n=>readFile(new URL(n,import.meta.url),'utf8');
+const db=(sql,expectedError)=> {
+ const r=spawnSync('docker',['exec','-i',container,'psql','-X','-qAt','-v','ON_ERROR_STOP=1','-U','postgres','-d','postgres','-f','-'],{input:sql,env,encoding:'utf8',timeout:120000,maxBuffer:4*1024*1024});
+ if(expectedError){assert.notEqual(r.status,0,'Rejected restore unexpectedly succeeded');assert.match(r.stderr,expectedError);return ''}
+ assert.equal(r.status,0,'Synthetic restore SQL failed: '+r.stderr.split('\n').filter(x=>x.includes('ERROR')).slice(0,1).join(''));
+ return r.stdout.trim();
+};
+db(await readSql('./bootstrap-export.sql'));
+db(await readSql('./bootstrap-restore.sql'),/restore profile/i);
+db(await readSql('./bootstrap-restore-marker.sql'));
+db(await readSql('./bootstrap-restore.sql'));
+const restore=(body,digest,expectedError)=>{
+ const delimiter='$farmi_'+randomBytes(16).toString('hex')+'$';
+ assert.ok(!body.includes(delimiter));
+ return db("SET request.jwt.claims = '{\"sub\":\""+ADMIN+"\"}'; SELECT sync_bootstrap_candidate.restore_snapshot("+delimiter+body+delimiter+",'"+digest+"');",expectedError);
+};
+const invalid=JSON.parse(envelope.payloadText);invalid.derived['private.farmi_sale_history_rows'].sha256='0'.repeat(64);
+const wrong=JSON.stringify(invalid);restore(wrong,createHash('sha256').update(wrong).digest('hex'),/projection mismatch/i);
+assert.equal(db('SELECT count(*) FROM public.erp_state;'),'0');
+assert.equal(JSON.parse(restore(envelope.payloadText,envelope.checksum)).restored,true);
+restore(envelope.payloadText,envelope.checksum,/already restored|not pristine/i);
+for(const attributes of planLocalIdentities(rows)){
+ const client=createClient(api,key,opts);
+ const login=await client.auth.signInWithPassword({email:attributes.email,password:passwords.get(attributes.id)});
+ assert.equal(login.error,null,'Local password was changed by restore');
+ if(attributes.app_metadata.farmi_active){
+  const stock=await client.rpc('farmi_shared_inventory_read');assert.equal(stock.error,null);assert.equal(stock.data.state.products[0].stock,3);
+  const cash=await client.rpc('farmi_cash_shift_status',{p_company:false});
+  if(attributes.id===ADMIN){
+   assert.equal(cash.error,null);assert.equal(cash.data.history[0].expected,120.7);
+   assert.equal(cash.data.history[0].difference,0);
+  }
+ }else assert.ok((await client.rpc('farmi_shared_inventory_read')).error,'Suspended account gained ERP access');
+ await client.auth.signOut();
+}
+console.log('Real PostgreSQL restored synthetic inventory, invoice and cash ledger; verified rollback, duplicate restore denial and unchanged local login.');
