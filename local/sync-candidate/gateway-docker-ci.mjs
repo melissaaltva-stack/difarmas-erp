@@ -48,6 +48,8 @@ function localAdapter(replica){
    farmi_sync_local_grant_candidate:['$1,$2,$3',[args.p_actor,args.p_epoch,args.p_kind]],
    farmi_sync_local_save_grant_candidate:['$1::jsonb,$2',[JSON.stringify(args.p_envelope),args.p_cloud_fingerprint]]
   };assert.ok(map[name]);return localService(replica,'SELECT public.'+name+'('+map[name][0]+') result',map[name][1]);
+ },async(id,plan)=>{
+  await replica.query("INSERT INTO auth.users(id,email,raw_user_meta_data,raw_app_meta_data,encrypted_password) VALUES($1,$2,$3::jsonb,$4::jsonb,$5) ON CONFLICT(id) DO NOTHING",[id,plan.email,JSON.stringify({full_name:plan.name,username:plan.username}),JSON.stringify({farmi_sync_provision_id:id}),'independent-local-ci-credential']);return true;
  });
 }
 const customer=i=>({customer:{id:990000+i,code:'TLS-CI-'+i,name:'Synthetic TLS customer '+i,active:true,phone:''}});
@@ -77,7 +79,7 @@ try{
  assert.ok((await logins.get(ADMIN).client.rpc('farmi_sync_service_device_candidate',{p_device:device})).error,'Authenticated browser invoked trusted server RPC');
  const cloudKey=generateKeyPairSync('ed25519'),machine=generateKeyPairSync('ed25519');
  const gateway=createSupabaseSyncGateway({apiUrl:api,serviceKey:secret,cloudPrivateKey:cloudKey.privateKey,issuer});
- let failMirror=true,failOffline=true,failOnline=true;
+ let failMirror=true,failOffline=true,failOnline=true,failIdentity=true;
  const cert=await readFile(process.env.FARMI_SYNC_CI_TLS_CERT),tlsKey=await readFile(process.env.FARMI_SYNC_CI_TLS_KEY);
  httpsServer=createServer({cert,key:tlsKey},async(req,res)=>{
   try{
@@ -85,6 +87,7 @@ try{
    for await(const c of req){size+=c.length;if(size>2*1024*1024){res.writeHead(413);res.end();return;}chunks.push(c);}
    const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
    const result=await gateway({method:req.method,authorization:req.headers.authorization,body});
+   if(body.action==='identity.create'&&result.status===200&&failIdentity){failIdentity=false;req.socket.destroy();return;}
    if(body.action==='mirror.ack'&&result.status===200&&failMirror){failMirror=false;req.socket.destroy();return;}
    if(body.action==='operation.receive'&&result.status===200&&failOffline){failOffline=false;req.socket.destroy();return;}
    if(body.action==='online.enqueue'&&result.status===200&&failOnline){failOnline=false;req.socket.destroy();return;}
@@ -163,6 +166,18 @@ try{
  await assert.rejects(machineClient.acquireHandoff(staleAcquisition,logins.get(ADMIN).token),e=>e.status===409);
  assert.equal((await worker.runOnce()).applied,1);
  console.log('Actual HTTPS race: stale acquisition cancelled using signed negative confirmation; both authority and subsequent mirroring preserved.');
+ const identityId=randomUUID(),identityPlan={email:'new-ci-seller@users.farmi.invalid',username:'new-ci-seller',name:'CI Seller',role:'Ventas',permissions:['ventas']},identityPassword='Fl!'+randomBytes(24).toString('base64url')+'9';
+ await assert.rejects(machineClient.createIdentity(SELLER,identityId,identityPlan,identityPassword,logins.get(SELLER).token));
+ await assert.rejects(machineClient.createIdentity(ADMIN,identityId,identityPlan,identityPassword,logins.get(ADMIN).token),/unavailable/i);
+ const provision=await machineClient.createIdentity(ADMIN,identityId,identityPlan,identityPassword,logins.get(ADMIN).token);
+ assert.equal(provision.operationId,identityId);
+ assert.equal((await worker.runOnce()).applied,1);
+ const provisioned=await adminClient.auth.admin.getUserById(identityId);assert.equal(provisioned.error,null);assert.equal(provisioned.data.user.app_metadata.farmi_role,'Ventas');
+ assert.equal(await q(replica,'SELECT encrypted_password result FROM auth.users WHERE id=$1',[identityId]),'independent-local-ci-credential');
+ assert.equal(db("SELECT count(*) FROM sync_transport_candidate.outbox WHERE operation_id='"+identityId+"';"),'1');
+ const newClient=createClient(api,key,options);const newLogin=await newClient.auth.signInWithPassword({email:identityPlan.email,password:identityPassword});assert.equal(newLogin.error,null);await newClient.auth.signOut();
+ assert.equal(db("SELECT sync_transport_candidate.state_digest('"+ADMIN+"');"),await q(replica,'SELECT sync_transport_candidate.state_digest($1) result',[ADMIN]));
+ console.log('Actual cloud GoTrue identity provision, lost response, exact replay and independent local identity credential verified.');
  console.log('Actual HTTPS, Supabase Auth and PostgREST: paired device, signed two-way operations, durable retry after lost acknowledgments, signed authority transfer and return, exact state; ordinary user denied server RPC. Synthetic fixture only.');
  for(const a of logins.values())await a.client.auth.signOut();
 }finally{

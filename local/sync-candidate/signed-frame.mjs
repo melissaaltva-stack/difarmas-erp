@@ -1,7 +1,7 @@
 // Candidate network framing; private keys never travel in frames. This module
 // alone is NOT device enrollment, TLS, actor delegation, or activation.
 import {createHash,createPublicKey,sign,verify} from 'node:crypto';
-import {commandKinds} from './command-kinds.mjs';
+import {commandKinds,cloudOnlyCommandKinds} from './command-kinds.mjs';
 const format='farmi-sync-signed-frame-v1';
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 const hex=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v);
@@ -36,7 +36,7 @@ function bodyCheck(b,o){
  if(!int(b.epoch))throw Error('Invalid frame body epoch');
  if(o.kind==='operation'){
   const expected=['operationId','device','epoch','sequence','actor','kind','payload','preDigest','postDigest',...(!forward?['direction']:[])];
-  if(!fields(b,expected)||(!forward&&b.direction!=='cloud-to-local')||!uuid(b.operationId)||!uuid(b.actor)||!int(b.sequence,1)||!commandKinds.includes(b.kind)||!b.payload||typeof b.payload!=='object'||Array.isArray(b.payload)||!hex(b.preDigest)||!hex(b.postDigest))throw Error('Invalid frame body operation');
+  if(!fields(b,expected)||(!forward&&b.direction!=='cloud-to-local')||!uuid(b.operationId)||!uuid(b.actor)||!int(b.sequence,1)||(!commandKinds.includes(b.kind)||forward&&cloudOnlyCommandKinds.includes(b.kind))||!b.payload||typeof b.payload!=='object'||Array.isArray(b.payload)||!hex(b.preDigest)||!hex(b.postDigest))throw Error('Invalid frame body operation');
  }else if(o.kind==='receipt'){
   if(!fields(b,['operationId','device','epoch','sequence','packetHash','postDigest'])||!uuid(b.operationId)||!int(b.sequence,1)||!hex(b.packetHash)||!hex(b.postDigest))throw Error('Invalid frame body receipt');
  }else if(o.kind==='grant'||o.kind==='handoff-cancel'){

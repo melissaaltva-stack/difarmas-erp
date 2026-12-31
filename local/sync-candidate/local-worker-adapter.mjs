@@ -1,7 +1,9 @@
 // Candidate local-only adapter. Never put the local service role in browser
 // code. The worker is a trusted OS process; the public UI uses user auth.
+import {randomBytes} from 'node:crypto';
+import {ensureProviderStage} from './identity-provider.mjs';
 import {createClient} from '@supabase/supabase-js';
-export function createLocalWorkerAdapter(rpc){
+export function createLocalWorkerAdapter(rpc,prepareProviderIdentity){
  if(typeof rpc!=='function')throw Error('Local worker RPC required');
  return {
   status:()=>rpc('farmi_sync_local_status_candidate',{}),
@@ -10,7 +12,13 @@ export function createLocalWorkerAdapter(rpc){
   cancelOnline:(actor,intent)=>rpc('farmi_sync_local_cancel_online_candidate',{p_actor:actor,p_intent:intent}),
   binding:()=>rpc('farmi_sync_local_binding_candidate',{}),
   pendingMirrorAcks:limit=>rpc('farmi_sync_local_pending_mirror_acks_candidate',{p_limit:limit}),
-  receiveCloud:packet=>rpc('farmi_sync_local_receive_cloud_candidate',{p_packet:packet}),
+  receiveCloud:async packet=>{
+   if(packet.kind==='identity.provision'){
+    if(typeof prepareProviderIdentity!=='function'||packet.operationId!==packet.payload?.targetId||await prepareProviderIdentity(packet.operationId,packet.payload.plan)!==true)throw Error('Local provider stage unconfirmed');
+   }
+   return rpc('farmi_sync_local_receive_cloud_candidate',{p_packet:packet});
+  },
+  identityProvisionStatus:(actor,id)=>rpc('farmi_sync_local_identity_provision_status_candidate',{p_actor:actor,p_request:id}),
   confirmMirrorAck:receipt=>rpc('farmi_sync_local_confirm_mirror_ack_candidate',{p_receipt:receipt}),
   pendingOffline:limit=>rpc('farmi_sync_local_pending_offline_candidate',{p_limit:limit}),
   confirmOffline:receipt=>rpc('farmi_sync_local_confirm_offline_receipt_candidate',{p_receipt:receipt}),
@@ -34,7 +42,7 @@ export function openLocalWorkerAdapter(apiUrl,serviceKey){
  const client=createClient(u.origin,serviceKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
  return createLocalWorkerAdapter(async(name,args)=>{
   const r=await client.rpc(name,args);if(r.error)throw Error('Local synchronization transaction not confirmed');return r.data;
- });
+ },(id,plan)=>ensureProviderStage(client.auth.admin,id,plan,'Fl!'+randomBytes(32).toString('base64url')+'9',{allowFinalized:true}));
 }
 
 // Only a trusted server handles the service key and derives the actor
@@ -140,11 +148,46 @@ async function offlineControl(runtime,actor,action,device){
  if(await local.saveGrant(grant,cloudFingerprint)!==grant?.body?.grantId)throw Error('Actor authorization not saved');
  return {authority:'local',authorized:true};
 }
-export function createLocalMutationGateway({device,cloudPublicKey,cloudFingerprint,clock=Date.now,verifyUser,rpc,online}){
+export function createLocalMutationGateway({device,cloudPublicKey,cloudFingerprint,clock=Date.now,verifyUser,rpc,online,resetLocalPassword}){
  const pinned=cloudPublicKey?.type==='public'?cloudPublicKey:createPublicKey(cloudPublicKey);
  if(!uuid(device)||pinned.asymmetricKeyType!=='ed25519'||publicFingerprint(pinned)!==cloudFingerprint||typeof verifyUser!=='function'||typeof rpc!=='function')throw Error('Invalid local mutation configuration');
  return async function handle({method,authorization,body},runtimeOnline=online,runtimeHealth){
   if(method!=='POST')return reject(405);
+  if(body?.action==='identity.create'){
+   if(!fields(body,['action','operationId','plan','password'])||!uuid(body.operationId)||!fields(body.plan,['email','username','name','role','permissions'])||typeof body.password!=='string'||body.password.length<12||body.password.length>2048)return reject(400);
+   if(typeof authorization!=='string'||!/^Bearer [A-Za-z0-9._~-]{1,8192}$/.test(authorization))return reject(403);
+   try{
+    const principal=await verifyUser(authorization.slice(7));if(!uuid(principal?.id))return reject(403);
+    if(!runtimeOnline||await runtimeOnline.local.requireAdmin(principal.id)!==true)return reject(403);
+    const status=await runtimeOnline.local.status();if(status?.device!==device||status.authorityHolder!==null||status.sealed!==null)return reject(409);
+    const token=await runtimeOnline.getCloudAccessToken(principal.id);if(!token)return reject(403);
+    const packet=await runtimeOnline.cloud.createIdentity(principal.id,body.operationId,body.plan,body.password,token);
+    if(packet?.operationId!==body.operationId||packet.actor!==principal.id||packet.device!==device||packet.kind!=='identity.provision')return reject(503);
+    for(let i=0;i<50;i++){
+     if(await runtimeOnline.local.identityProvisionStatus(principal.id,body.operationId)===true)return {status:200,body:{userId:body.operationId}};
+     const work=await runtimeOnline.worker.runOnce();if(work.blocked||work.busy||work.applied===0&&work.confirmed===0)break;
+    }
+    if(await runtimeOnline.local.identityProvisionStatus(principal.id,body.operationId)===true)return {status:200,body:{userId:body.operationId}};
+    return reject(503);
+   }catch(e){return reject([403,409].includes(e?.status)?e.status:503)}
+  }
+  if(body?.action==='identity.local-password'){
+   if(!fields(body,['action','targetId','password'])||!uuid(body.targetId)||typeof body.password!=='string'||body.password.length<12||body.password.length>2048)return reject(400);
+   if(typeof authorization!=='string'||!/^Bearer [A-Za-z0-9._~-]{1,8192}$/.test(authorization))return reject(403);
+   try{
+    const principal=await verifyUser(authorization.slice(7));if(!uuid(principal?.id))return reject(403);
+    if(typeof resetLocalPassword!=='function')return reject(503);
+    const status=await rpc('farmi_sync_local_status_candidate',{});
+    if(status?.device!==device||status.sealed!==null||status.authorityHolder!==null&&status.authorityHolder!==device)return reject(409);
+    if(await rpc('farmi_sync_local_password_authorize_candidate',{p_actor:principal.id,p_target:body.targetId})!==true)return reject(403);
+    if(status.authorityHolder===null){
+     const token=await runtimeOnline?.getCloudAccessToken?.(principal.id);
+     if(!token||await runtimeOnline?.cloud?.authorizePassword?.(principal.id,body.targetId,token)!==true)return reject(403);
+    }
+    if(await resetLocalPassword(body.targetId,body.password)!==true)return reject(503);
+    return {status:200,body:{message:'Contraseña local actualizada.'}};
+   }catch(e){return reject([403,409].includes(e?.status)?e.status:503)}
+  }
   if(body?.action==='sync.health'){
    if(!fields(body,['action']))return reject(400);
    if(typeof authorization!=='string'||!/^Bearer [A-Za-z0-9._~-]{1,8192}$/.test(authorization))return reject(403);
@@ -224,6 +267,8 @@ export function createLocalSupabaseMutationGateway({apiUrl,serviceKey,...trust})
  const client=createClient(u.origin,serviceKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
  return createLocalMutationGateway({...trust,
   verifyUser:async token=>{const r=await client.auth.getUser(token);return r.error||!r.data.user?null:{id:r.data.user.id}},
+  resetLocalPassword:async(id,password)=>{const r=await client.auth.admin.updateUserById(id,{password});return !r.error&&r.data?.user?.id===id;},
+
   rpc:async(name,args)=>{
    const r=await client.rpc(name,args);
    if(r.error){const status=r.error.code==='42501'?403:['40001','55000','P0001','23505','22023'].includes(r.error.code)?409:503;throw Object.assign(Error('Local transaction not confirmed'),{status})}

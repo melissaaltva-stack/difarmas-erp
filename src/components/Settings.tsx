@@ -44,7 +44,9 @@ const rolePermissions:Record<UserAccess['role'],Module[]> = {
 };
 const roleOptions:UserAccess['role'][]=['Administrador','Supervisor','Ventas','Compras','Finanzas','RRHH','Solo lectura'];
 type SettingsTab='modules'|'empresa'|'documentos'|'usuarios'|'sistema'|'monedas'|'locations'|'backups'|'preferences'|'appearance';
-type ManagedUser = {id:string;email:string;username?:string;name:string;role:UserAccess['role'];permissions:Module[];active:boolean;createdAt:string;lastSignInAt:string|null;emailConfirmed:boolean;isAdmin:boolean;posEditProduct?:boolean};
+import {candidateAdminHandled,callSyncIdentityAdmin} from "../services/syncIdentityAdmin";
+
+type ManagedUser = {id:string;email:string;username?:string;name:string;role:UserAccess['role'];permissions:Module[];active:boolean;createdAt:string;lastSignInAt:string|null;emailConfirmed:boolean;isAdmin:boolean;posEditProduct?:boolean;accessRevision?:string};
 type AdminApiResult = {isAdmin?:boolean;canBootstrap?:boolean;users?:ManagedUser[];user?:ManagedUser;message?:string;error?:string};
 function formatFiscalSeries(value:string):string {
   const digits=value.replace(/\D/g,'').slice(0,8);
@@ -180,6 +182,7 @@ export function Settings({settings,setSettings,saveDocumentSettings,userEmail,us
   const saveQuotePrintFormat=()=>{setSettings({...draftSettings,quotePrintFormat});setNotice('');};
 
   const callAdminApi=async(payload:Record<string,unknown>):Promise<AdminApiResult>=>{
+    if(candidateAdminHandled(payload.action))return await callSyncIdentityAdmin(payload) as AdminApiResult;
     const client=requireSupabase();
     const {data:sessionData,error:sessionError}=await client.auth.getSession();
     if(sessionError||!sessionData.session?.access_token)throw new Error('La sesión ha caducado. Inicia sesión de nuevo.');
@@ -244,7 +247,7 @@ export function Settings({settings,setSettings,saveDocumentSettings,userEmail,us
     if(accountMode!=='username'&&(!email||!email.includes('@'))){fail('Escribe un correo válido para la cuenta.');return;}
     if(!name){fail('Escribe el nombre del colaborador.');return;}
     if(accountMode!=='invite'&&newPassword.length<12){fail('La contraseña debe tener al menos 12 caracteres.');return;}
-    if(accountMode==='username'&&managedUsers.some(user=>user.username?.toLowerCase()===username||user.email.toLowerCase()===username+'@users.farmi.invalid')){fail('Ese nombre de usuario ya está registrado. Elige otro o cambia la contraseña de la cuenta existente.');return;}
+    if(!candidateAdminHandled('create-username')&&accountMode==='username'&&managedUsers.some(user=>user.username?.toLowerCase()===username||user.email.toLowerCase()===username+'@users.farmi.invalid')){fail('Ese nombre de usuario ya está registrado. Elige otro o cambia la contraseña de la cuenta existente.');return;}
     setAdminBusy(true);setNotice('');setCreateNotice(null);
     try{
       const action=accountMode==='username'?'create-username':accountMode;
@@ -253,13 +256,13 @@ export function Settings({settings,setSettings,saveDocumentSettings,userEmail,us
       const confirmed=result.user;
       setManagedUsers(current=>[...current.filter(user=>user.id!==confirmed.id),confirmed].sort((a,b)=>a.name.localeCompare(b.name,'es')));
       setNewEmail('');setNewUsername('');setNewName('');setNewPassword('');setShowNewPassword(false);setNewRole('Ventas');setNewPermissions([...rolePermissions.Ventas]);
-      const success=accountMode==='invite'?'Invitación solicitada.':accountMode==='username'?'Vendedor creado correctamente. Entrégale su usuario y contraseña por un canal seguro.':'Cuenta creada correctamente.';
+      const success=candidateAdminHandled(action)?'Cuenta registrada. La contraseña pertenece a Farmi Testing; asigna una contraseña independiente en Farmi Local.':accountMode==='invite'?'Invitación solicitada.':accountMode==='username'?'Vendedor creado correctamente. Entrégale su usuario y contraseña por un canal seguro.':'Cuenta creada correctamente.';
       publishFloatingFeedback('success','Cuenta registrada',success);
       // Auth is authoritative. A failed secondary list refresh must not
       // report an already-created account as a failed creation.
       try{await refreshManagedUsers();}catch{setCreateNotice({error:true,text:'No se pudo actualizar la lista completa; pulsa Actualizar.'});}
       const entry:UserAccess={id:confirmed.id,email:confirmed.email,name:confirmed.name,role:confirmed.role,permissions:confirmed.permissions,active:confirmed.active};
-      try{setSettings({...settings,users:[...(settings.users??[]).filter(user=>user.id!==entry.id&&user.email.toLowerCase()!==entry.email.toLowerCase()),entry]});}catch{setNotice('Cuenta creada en Supabase; no se actualizó la copia local de configuración.');}
+      try{if(!candidateAdminHandled(action))setSettings({...settings,users:[...(settings.users??[]).filter(user=>user.id!==entry.id&&user.email.toLowerCase()!==entry.email.toLowerCase()),entry]});}catch{setNotice('Cuenta creada en Supabase; no se actualizó la copia local de configuración.');}
     }catch(error){fail(error instanceof Error?error.message:'No se pudo crear la cuenta.');}
     finally{setAdminBusy(false);}
   };
@@ -267,10 +270,10 @@ export function Settings({settings,setSettings,saveDocumentSettings,userEmail,us
     const next={...user,...patch};
     setAdminBusy(true);setNotice('');
     try{
-      const result=await callAdminApi(patch.posEditProduct===undefined?{action:'update',userId:user.id,role:next.role,active:next.active,permissions:next.permissions}:{action:'update',userId:user.id,posEditProduct:patch.posEditProduct});
+      const result=await callAdminApi(patch.posEditProduct===undefined?{action:'update',userId:user.id,role:next.role,active:next.active,permissions:next.permissions,...(user.accessRevision?{accessRevision:user.accessRevision}:{})}:{action:'update',userId:user.id,posEditProduct:patch.posEditProduct,...(user.accessRevision?{accessRevision:user.accessRevision}:{})});
       if(!result.user)throw Error('El servidor no confirmó el permiso. Actualiza la lista.');
       setManagedUsers(current=>current.map(currentUser=>currentUser.id===user.id?result.user!:currentUser));
-      if(patch.role!==undefined||patch.active!==undefined||patch.permissions!==undefined)setSettings({...settings,users:settings.users.map(currentUser=>currentUser.id===user.id?{...currentUser,role:result.user!.role,active:result.user!.active,permissions:result.user!.permissions}:currentUser)});
+      if(!candidateAdminHandled('update')&&(patch.role!==undefined||patch.active!==undefined||patch.permissions!==undefined))setSettings({...settings,users:settings.users.map(currentUser=>currentUser.id===user.id?{...currentUser,role:result.user!.role,active:result.user!.active,permissions:result.user!.permissions}:currentUser)});
       publishFloatingFeedback('success','Acceso actualizado','Los cambios de acceso se guardaron en Supabase.');
     }catch(error){setNotice(error instanceof Error?error.message:'No se pudieron guardar los cambios del usuario.');}
     finally{setAdminBusy(false);}

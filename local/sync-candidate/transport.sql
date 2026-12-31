@@ -12,9 +12,142 @@ CREATE TABLE sync_transport_candidate.inbox(
  UNIQUE(device,epoch,sequence)
 );
 CREATE FUNCTION sync_transport_candidate.hash_json(j jsonb) RETURNS text LANGUAGE sql IMMUTABLE SET search_path='' AS $$SELECT encode(sha256(convert_to(j::text,'UTF8')),'hex')$$;
+-- Normalized business identity (not Auth secrets or provider/session state).
+-- Inactive/banned/pending accounts can have different local login internals;
+-- the effective authorization matches the source snapshot restore contract.
+CREATE FUNCTION sync_transport_candidate.identity_projection(u auth.users) RETURNS jsonb
+LANGUAGE sql STABLE SET search_path='' AS $$
+ SELECT jsonb_build_object('id',u.id,'email',u.email,'username',u.raw_user_meta_data->'username','name',u.raw_user_meta_data->'full_name','role',u.raw_app_meta_data->'farmi_role','active',coalesce(u.raw_app_meta_data->'farmi_active'='true'::jsonb,false) AND (u.banned_until IS NULL OR u.banned_until<=now()) AND u.deleted_at IS NULL,
+ 'permissions',u.raw_app_meta_data->'farmi_permissions','posEditProduct',coalesce(u.raw_app_meta_data->'farmi_active'='true'::jsonb,false) AND (u.banned_until IS NULL OR u.banned_until<=now()) AND u.deleted_at IS NULL AND
+ (u.raw_app_meta_data->>'farmi_role'='Administrador' OR (u.raw_app_meta_data->>'farmi_role' IN ('Ventas','Supervisor') AND coalesce(u.raw_app_meta_data->'farmi_permissions'?'ventas',false))) AND (coalesce(u.raw_app_meta_data->'farmi_pos_edit_product'='true'::jsonb,false) OR (u.raw_app_meta_data->>'farmi_role'='Administrador' AND NOT coalesce(u.raw_app_meta_data?'farmi_pos_edit_product',false))))
+$$;
+CREATE FUNCTION sync_transport_candidate.identity_revision(p_target uuid) RETURNS text
+LANGUAGE sql STABLE SET search_path='' AS $$SELECT sync_transport_candidate.hash_json(sync_transport_candidate.identity_projection(u)) FROM auth.users u WHERE u.id=p_target AND u.raw_app_meta_data->>'farmi_role' IS NOT NULL$$;
+CREATE FUNCTION sync_transport_candidate.identity_role_modules(p_role text) RETURNS text[]
+LANGUAGE sql IMMUTABLE SET search_path='' AS $$
+ SELECT CASE p_role
+ WHEN 'Administrador' THEN ARRAY['dashboard','facturacion_estandar','ventas','redes_sociales','inventario','clientes','cotizaciones','compras','finanzas','cuentas_cobrar','cuentas_pagar','reportes','asistente_ia','proveedores','rrhh','configuracion']
+ WHEN 'Supervisor' THEN ARRAY['dashboard','facturacion_estandar','ventas','redes_sociales','clientes','cotizaciones','inventario','compras','finanzas','cuentas_cobrar','cuentas_pagar','reportes','asistente_ia','proveedores','rrhh']
+ WHEN 'Ventas' THEN ARRAY['dashboard','facturacion_estandar','ventas','redes_sociales','clientes','cotizaciones']
+ WHEN 'Compras' THEN ARRAY['dashboard','inventario','compras','proveedores']
+ WHEN 'Finanzas' THEN ARRAY['dashboard','facturacion_estandar','finanzas','cuentas_cobrar','cuentas_pagar','reportes','asistente_ia','compras']
+ WHEN 'RRHH' THEN ARRAY['rrhh']
+ WHEN 'Solo lectura' THEN ARRAY['dashboard','ventas','redes_sociales','clientes','cotizaciones','inventario','compras','finanzas','cuentas_cobrar','cuentas_pagar','reportes','asistente_ia','proveedores']
+ ELSE NULL END
+$$;
+CREATE FUNCTION sync_transport_candidate.identity_safe_permissions(p_role text,p_raw jsonb) RETURNS jsonb
+LANGUAGE sql STABLE SET search_path='' AS $$
+ SELECT CASE WHEN p_role='Administrador' OR jsonb_typeof(p_raw) IS DISTINCT FROM 'array' THEN to_jsonb(sync_transport_candidate.identity_role_modules(p_role))
+ ELSE (SELECT coalesce(jsonb_agg(to_jsonb(k) ORDER BY first_ord),'[]') FROM (SELECT k,min(ord) first_ord FROM jsonb_array_elements_text(p_raw) WITH ORDINALITY x(k,ord) WHERE k=ANY(sync_transport_candidate.identity_role_modules(p_role)) GROUP BY k) v) END
+$$;
+CREATE FUNCTION sync_transport_candidate.identity_user_view(u auth.users) RETURNS jsonb
+LANGUAGE sql STABLE SET search_path='' AS $$
+ SELECT jsonb_build_object('id',u.id,'email',coalesce(u.email,''),'name',coalesce(u.raw_user_meta_data->>'full_name',u.raw_user_meta_data->>'name',split_part(u.email,'@',1),'Usuario'),'username',coalesce(u.raw_user_meta_data->>'username',''),'createdAt',coalesce(to_jsonb(u)->>'created_at',''),'lastSignInAt',to_jsonb(u)->'last_sign_in_at','emailConfirmed',to_jsonb(u)->>'email_confirmed_at' IS NOT NULL,'role',u.raw_app_meta_data->>'farmi_role','permissions',sync_transport_candidate.identity_safe_permissions(u.raw_app_meta_data->>'farmi_role',u.raw_app_meta_data->'farmi_permissions'),'active',sync_transport_candidate.identity_projection(u)->'active','posEditProduct',sync_transport_candidate.identity_projection(u)->'posEditProduct','isAdmin',u.raw_app_meta_data->>'farmi_role'='Administrador' AND sync_transport_candidate.identity_projection(u)->>'active'='true','accessRevision',sync_transport_candidate.hash_json(sync_transport_candidate.identity_projection(u)))
+$$;
+CREATE FUNCTION public.farmi_sync_identity_read_candidate(p_action text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER STABLE SET search_path='' AS $$
+DECLARE meta jsonb;role text;cfg sync_gate_candidate.control%rowtype;a sync_candidate.authority%rowtype;
+BEGIN
+ IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Identity authentication required' USING ERRCODE='42501';END IF;
+ SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton;
+ IF NOT cfg.enabled OR NOT cfg.online_journal THEN RAISE EXCEPTION 'Identity candidate disabled';END IF;
+ SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton;
+ meta:=sync_candidate.require_actor(NULL);role:=meta->>'farmi_role';
+ IF p_action='status' THEN RETURN jsonb_build_object('isAdmin',role='Administrador','canBootstrap',false,'canManageAccess',role='Administrador' AND a.device IS NULL);END IF;
+ IF p_action='list-sellers' THEN
+  IF role='Solo lectura' OR NOT coalesce(sync_transport_candidate.identity_safe_permissions(role,meta->'farmi_permissions')?'clientes',false) THEN RAISE EXCEPTION 'Seller directory permission denied' USING ERRCODE='42501';END IF;
+  RETURN jsonb_build_object('sellers',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',u.id,'name',coalesce(u.raw_user_meta_data->>'full_name',u.raw_user_meta_data->>'name',split_part(u.email,'@',1),'Usuario')) ORDER BY u.id),'[]') FROM auth.users u WHERE u.raw_app_meta_data->>'farmi_role'='Ventas' AND sync_transport_candidate.identity_projection(u)->>'active'='true'));
+ END IF;
+ IF p_action<>'list' OR role IS DISTINCT FROM 'Administrador' THEN RAISE EXCEPTION 'Identity administrator required' USING ERRCODE='42501';END IF;
+ RETURN jsonb_build_object('users',(SELECT coalesce(jsonb_agg(sync_transport_candidate.identity_user_view(u) ORDER BY u.id),'[]') FROM auth.users u WHERE u.raw_app_meta_data->>'farmi_role' IS NOT NULL AND u.deleted_at IS NULL));
+END $$;
+REVOKE ALL ON FUNCTION public.farmi_sync_identity_read_candidate(text) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.farmi_sync_identity_read_candidate(text) TO authenticated;
+CREATE FUNCTION sync_transport_candidate.identity_write(p_payload jsonb) RETURNS void
+LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE target auth.users%rowtype;projection jsonb;metadata jsonb;changes jsonb:=p_payload->'changes';role text;oldrole text;allowed text[];permissions jsonb;active boolean;eligible boolean;preserve_pending boolean;cfg sync_gate_candidate.control%rowtype;a sync_candidate.authority%rowtype;uid uuid;admins bigint;
+BEGIN
+ IF private.farmi_current_erp_access()->>'farmi_role' IS DISTINCT FROM 'Administrador' THEN RAISE EXCEPTION 'Identity administrator required' USING ERRCODE='42501';END IF;
+ IF jsonb_typeof(p_payload) IS DISTINCT FROM 'object' OR NOT(p_payload?&array['targetId','expectedRevision','changes']) OR (p_payload-array['targetId','expectedRevision','changes'])<>'{}' OR jsonb_typeof(changes) IS DISTINCT FROM 'object' OR NOT coalesce(p_payload->>'expectedRevision'~'^[0-9a-f]{64}$',false) THEN RAISE EXCEPTION 'Invalid identity command';END IF;
+ SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR SHARE;
+ SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR UPDATE;
+ IF NOT cfg.enabled OR NOT cfg.online_journal OR a.device IS NOT NULL OR NOT EXISTS(SELECT 1 FROM sync_gate_candidate.replay_context x WHERE x.backend=pg_backend_pid() AND x.tx=txid_current() AND x.device=cfg.mirror_device AND x.epoch=a.epoch AND x.actor=auth.uid() AND (cfg.node_kind='cloud' AND NOT x.is_replay OR cfg.node_kind='local' AND x.is_replay)) THEN RAISE EXCEPTION 'Identity requires cloud authority';END IF;
+ uid:=(p_payload->>'targetId')::uuid;
+ SELECT * INTO target FROM auth.users WHERE id=uid FOR UPDATE;
+ IF NOT FOUND OR target.raw_app_meta_data->>'farmi_role' IS NULL OR target.deleted_at IS NOT NULL THEN RAISE EXCEPTION 'Identity not found';END IF;
+ projection:=sync_transport_candidate.identity_projection(target);
+ IF p_payload->>'expectedRevision' IS DISTINCT FROM sync_transport_candidate.hash_json(projection) THEN RAISE EXCEPTION 'Identity revision conflict' USING ERRCODE='40001';END IF;
+ metadata:=coalesce(target.raw_app_meta_data,'{}');oldrole:=metadata->>'farmi_role';
+ IF (changes-array['posEditProduct'])='{}' AND jsonb_typeof(changes->'posEditProduct')='boolean' THEN
+  IF (changes->>'posEditProduct')::boolean AND (projection->>'active' IS DISTINCT FROM 'true' OR NOT (oldrole='Administrador' OR (oldrole IN ('Ventas','Supervisor') AND coalesce(metadata->'farmi_permissions'?'ventas',false)))) THEN RAISE EXCEPTION 'POS permission requires active POS role' USING ERRCODE='42501';END IF;
+  metadata:=metadata||jsonb_build_object('farmi_pos_edit_product',changes->'posEditProduct');
+ ELSE
+  IF NOT(changes?&array['role','permissions','active']) OR (changes-array['role','permissions','active'])<>'{}' OR jsonb_typeof(changes->'permissions') IS DISTINCT FROM 'array' OR jsonb_typeof(changes->'active') IS DISTINCT FROM 'boolean' OR jsonb_array_length(changes->'permissions')>64 THEN RAISE EXCEPTION 'Invalid identity permission scope';END IF;
+  role:=changes->>'role';allowed:=sync_transport_candidate.identity_role_modules(role);
+  IF allowed IS NULL OR EXISTS(SELECT 1 FROM jsonb_array_elements(changes->'permissions') x WHERE jsonb_typeof(x)<>'string') THEN RAISE EXCEPTION 'Invalid identity role or permissions';END IF;
+  IF role='Administrador' THEN permissions:=to_jsonb(allowed);ELSE SELECT coalesce(jsonb_agg(to_jsonb(k) ORDER BY first_ord),'[]') INTO permissions FROM (SELECT k,min(ord) first_ord FROM jsonb_array_elements_text(changes->'permissions') WITH ORDINALITY x(k,ord) WHERE k=ANY(allowed) GROUP BY k) v;END IF;
+  preserve_pending:=coalesce(metadata->'farmi_active','null'::jsonb)='null'::jsonb AND (target.banned_until IS NULL OR target.banned_until<=now()) AND changes->>'active'='false';
+  active:=(changes->>'active')::boolean AND NOT preserve_pending;
+  SELECT count(*) INTO admins FROM auth.users u WHERE u.raw_app_meta_data->>'farmi_role'='Administrador' AND u.raw_app_meta_data->'farmi_active'='true'::jsonb AND (u.banned_until IS NULL OR u.banned_until<=now()) AND u.deleted_at IS NULL;
+  IF ((oldrole='Administrador' AND projection->>'active'='true' AND role<>'Administrador') OR NOT active) AND (uid=auth.uid() OR oldrole='Administrador' AND projection->>'active'='true' AND admins<=1) THEN RAISE EXCEPTION 'Last administrator or self access forbidden' USING ERRCODE='42501';END IF;
+  IF cfg.node_kind='cloud' AND (role<>'Administrador' OR NOT active) AND EXISTS(SELECT 1 FROM sync_transport_candidate.identity_provision_intents i WHERE i.actor=uid AND i.finished_at IS NULL) THEN RAISE EXCEPTION 'Pending identity provision must be reconciled';END IF;
+  metadata:=metadata||jsonb_build_object('farmi_role',role,'farmi_admin',role='Administrador','farmi_permissions',permissions,'farmi_active',CASE WHEN preserve_pending THEN 'null'::jsonb ELSE to_jsonb(active) END);
+  eligible:=role='Administrador' OR role IN ('Ventas','Supervisor') AND permissions?'ventas';
+  IF NOT active OR NOT eligible THEN metadata:=metadata||'{"farmi_pos_edit_product":false}'::jsonb;
+  ELSIF oldrole<>role THEN metadata:=metadata||jsonb_build_object('farmi_pos_edit_product',role='Administrador');END IF;
+ END IF;
+ UPDATE sync_gate_candidate.replay_context SET command_kind='identity.access' WHERE backend=pg_backend_pid() AND tx=txid_current() AND actor=auth.uid();
+ IF NOT FOUND THEN RAISE EXCEPTION 'Identity requires trusted replay context';END IF;
+ -- Preserve unrelated provider metadata and credentials. Existing access
+ -- deactivation is a live ERP fence and GoTrue ban; do not journal passwords.
+ IF changes?'role' THEN
+  UPDATE auth.users SET raw_app_meta_data=metadata,banned_until=CASE WHEN active OR preserve_pending THEN NULL ELSE '9999-12-30T00:00:00Z'::timestamptz END WHERE id=uid;
+ ELSE UPDATE auth.users SET raw_app_meta_data=metadata WHERE id=uid;END IF;
+END $$;
+-- A durable cloud reservation precedes the external GoTrue create call.
+-- A stage has no ERP role or permissions, so a crash cannot activate it.
+CREATE TABLE sync_transport_candidate.identity_provision_intents(
+ request_id uuid PRIMARY KEY,actor uuid NOT NULL,plan jsonb NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),finished_at timestamptz
+);
+CREATE UNIQUE INDEX farmi_candidate_pending_email ON sync_transport_candidate.identity_provision_intents(lower(plan->>'email')) WHERE finished_at IS NULL;
+ALTER TABLE sync_transport_candidate.identity_provision_intents ENABLE ROW LEVEL SECURITY;
+CREATE FUNCTION sync_transport_candidate.identity_provision_plan(p_input jsonb) RETURNS jsonb
+LANGUAGE plpgsql STABLE SET search_path='' AS $$
+DECLARE email text;username text;display_name text;role text;permissions jsonb;
+BEGIN
+ IF jsonb_typeof(p_input) IS DISTINCT FROM 'object' OR NOT(p_input?&array['email','username','name','role','permissions']) OR (p_input-array['email','username','name','role','permissions'])<>'{}' OR jsonb_typeof(p_input->'permissions') IS DISTINCT FROM 'array' OR jsonb_array_length(p_input->'permissions')>64 OR EXISTS(SELECT 1 FROM jsonb_array_elements(p_input->'permissions') a WHERE jsonb_typeof(a)<>'string') THEN RAISE EXCEPTION 'Invalid identity provision plan';END IF;
+ email:=lower(btrim(p_input->>'email'));username:=lower(btrim(coalesce(p_input->>'username','')));display_name:=btrim(p_input->>'name');role:=p_input->>'role';
+ IF email IS NULL OR email!~'^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$' OR length(email)>254 OR display_name IS NULL OR length(display_name) NOT BETWEEN 1 AND 160 OR sync_transport_candidate.identity_role_modules(role) IS NULL OR (username<>'' AND (username!~'^[a-z0-9][a-z0-9._-]{2,29}$' OR email<>username||'@users.farmi.invalid')) THEN RAISE EXCEPTION 'Invalid identity provision fields';END IF;
+ permissions:=sync_transport_candidate.identity_safe_permissions(role,p_input->'permissions');
+ RETURN jsonb_build_object('email',email,'username',username,'name',display_name,'role',role,'permissions',permissions);
+END $$;
+CREATE FUNCTION sync_transport_candidate.identity_provision_write(p_payload jsonb) RETURNS void
+LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE target_id_value uuid;plan jsonb;target auth.users%rowtype;cfg sync_gate_candidate.control%rowtype;a sync_candidate.authority%rowtype;c sync_gate_candidate.replay_context%rowtype;reserved sync_transport_candidate.identity_provision_intents%rowtype;
+BEGIN
+ IF private.farmi_current_erp_access()->>'farmi_role' IS DISTINCT FROM 'Administrador' THEN RAISE EXCEPTION 'Identity administrator required' USING ERRCODE='42501';END IF;
+ IF jsonb_typeof(p_payload) IS DISTINCT FROM 'object' OR NOT(p_payload?&array['targetId','plan']) OR (p_payload-array['targetId','plan'])<>'{}' THEN RAISE EXCEPTION 'Invalid identity provision';END IF;
+ target_id_value:=(p_payload->>'targetId')::uuid;plan:=sync_transport_candidate.identity_provision_plan(p_payload->'plan');
+ IF plan IS DISTINCT FROM p_payload->'plan' THEN RAISE EXCEPTION 'Noncanonical provision plan';END IF;
+ SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR SHARE;
+ SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR UPDATE;
+ SELECT * INTO c FROM sync_gate_candidate.replay_context x WHERE x.backend=pg_backend_pid() AND x.tx=txid_current() AND x.device=cfg.mirror_device AND x.epoch=a.epoch AND x.actor=auth.uid() AND x.operation_id=target_id_value;
+ IF NOT FOUND OR NOT cfg.enabled OR NOT cfg.online_journal OR a.device IS NOT NULL OR NOT (cfg.node_kind='cloud' AND NOT c.is_replay OR cfg.node_kind='local' AND c.is_replay) THEN RAISE EXCEPTION 'Provision requires cloud authority';END IF;
+ IF cfg.node_kind='cloud' THEN
+  SELECT * INTO reserved FROM sync_transport_candidate.identity_provision_intents i WHERE i.request_id=target_id_value FOR UPDATE;
+  IF NOT FOUND OR reserved.finished_at IS NOT NULL OR reserved.actor IS DISTINCT FROM auth.uid() OR reserved.plan IS DISTINCT FROM plan THEN RAISE EXCEPTION 'Provision reservation mismatch';END IF;
+ END IF;
+ SELECT * INTO target FROM auth.users u WHERE u.id=target_id_value FOR UPDATE;
+ IF NOT FOUND OR target.deleted_at IS NOT NULL OR target.raw_app_meta_data->>'farmi_role' IS NOT NULL OR target.raw_app_meta_data->>'farmi_sync_provision_id' IS DISTINCT FROM target_id_value::text OR target.email IS DISTINCT FROM plan->>'email' OR target.raw_user_meta_data->>'full_name' IS DISTINCT FROM plan->>'name' OR coalesce(target.raw_user_meta_data->>'username','') IS DISTINCT FROM plan->>'username' THEN RAISE EXCEPTION 'Provider stage identity mismatch';END IF;
+ IF EXISTS(SELECT 1 FROM public.erp_state e WHERE e.user_id=target_id_value) THEN RAISE EXCEPTION 'Provision workspace already exists';END IF;
+ UPDATE sync_gate_candidate.replay_context SET command_kind='identity.provision' WHERE backend=pg_backend_pid() AND tx=txid_current() AND actor=auth.uid();
+ UPDATE auth.users u SET raw_app_meta_data=coalesce(u.raw_app_meta_data,'{}')||jsonb_build_object('farmi_role',plan->>'role','farmi_admin',plan->>'role'='Administrador','farmi_permissions',plan->'permissions','farmi_active',true,'farmi_pos_edit_product',plan->>'role'='Administrador'),banned_until=NULL WHERE u.id=target_id_value;
+ INSERT INTO public.erp_state(user_id,state) VALUES(target_id_value,'{}'::jsonb);
+END $$;
 CREATE FUNCTION sync_transport_candidate.state_digest(p_actor uuid) RETURNS text
 LANGUAGE sql STABLE SET search_path='' SET timezone='UTC' AS $$
- SELECT sync_transport_candidate.hash_json(jsonb_build_object('owner',p_actor,'workspaces',(SELECT coalesce(jsonb_object_agg(user_id::text,state),'{}'::jsonb) FROM public.erp_state),'accountWorkspaces',(SELECT coalesce(jsonb_agg(to_jsonb(w)-'updated_at' ORDER BY w.user_id,w.scope),'[]'::jsonb) FROM public.farmi_account_workspaces w),'hrEmployees',(SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY e.id),'[]'::jsonb) FROM public.hr_employees e),'hrAttendance',(SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY a.id),'[]'::jsonb) FROM public.hr_attendance a),'hrLeave',(SELECT coalesce(jsonb_agg(to_jsonb(l) ORDER BY l.id),'[]'::jsonb) FROM public.hr_leave_requests l),'branchDirectory',(SELECT coalesce(jsonb_agg(to_jsonb(b) ORDER BY b.id),'[]'::jsonb) FROM private.farmi_branch_directory b),'companyReceipts',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.request_id),'[]'::jsonb) FROM private.farmi_company_collection_receipts c),'shared',(SELECT state FROM private.farmi_shared_inventory WHERE singleton),
+ SELECT sync_transport_candidate.hash_json(jsonb_build_object('owner',p_actor,'identities',(SELECT coalesce(jsonb_agg(sync_transport_candidate.identity_projection(u) ORDER BY u.id),'[]'::jsonb) FROM auth.users u WHERE u.raw_app_meta_data->>'farmi_role' IS NOT NULL),'workspaces',(SELECT coalesce(jsonb_object_agg(user_id::text,state),'{}'::jsonb) FROM public.erp_state),'accountWorkspaces',(SELECT coalesce(jsonb_agg(to_jsonb(w)-'updated_at' ORDER BY w.user_id,w.scope),'[]'::jsonb) FROM public.farmi_account_workspaces w),'hrEmployees',(SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY e.id),'[]'::jsonb) FROM public.hr_employees e),'hrAttendance',(SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY a.id),'[]'::jsonb) FROM public.hr_attendance a),'hrLeave',(SELECT coalesce(jsonb_agg(to_jsonb(l) ORDER BY l.id),'[]'::jsonb) FROM public.hr_leave_requests l),'branchDirectory',(SELECT coalesce(jsonb_agg(to_jsonb(b) ORDER BY b.id),'[]'::jsonb) FROM private.farmi_branch_directory b),'companyReceipts',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.request_id),'[]'::jsonb) FROM private.farmi_company_collection_receipts c),'shared',(SELECT state FROM private.farmi_shared_inventory WHERE singleton),
  'invoiceRegistry',(SELECT coalesce(jsonb_agg(to_jsonb(r)-'registered_at' ORDER BY r.invoice_number),'[]'::jsonb) FROM private.farmi_invoice_registry r),
  'cashShifts',(SELECT coalesce(jsonb_agg(to_jsonb(s) ORDER BY s.id),'[]'::jsonb) FROM private.farmi_cash_shifts s),
  'cashEntries',(SELECT coalesce(jsonb_agg(to_jsonb(e)-array['id','posted_at'] ORDER BY e.shift_id,e.kind,e.source_id,e.reference,e.amount),'[]'::jsonb) FROM private.farmi_cash_shift_entries e)))
@@ -317,6 +450,8 @@ BEGIN
  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Actor required' USING ERRCODE='42501';END IF;
  PERFORM sync_candidate.require_actor(p_kind);
  IF p_kind='hr.record' THEN PERFORM sync_transport_candidate.hr_write(p_payload);RETURN;END IF;
+ IF p_kind='identity.provision' THEN PERFORM sync_transport_candidate.identity_provision_write(p_payload);RETURN;END IF;
+ IF p_kind='identity.access' THEN PERFORM sync_transport_candidate.identity_write(p_payload);RETURN;END IF;
  IF p_kind='branch.save' THEN PERFORM sync_transport_candidate.branch_write(p_payload);RETURN;END IF;
  SELECT * INTO STRICT inv FROM private.farmi_shared_inventory WHERE singleton FOR UPDATE;
  SELECT * INTO STRICT own FROM public.erp_state WHERE user_id=auth.uid() FOR UPDATE;

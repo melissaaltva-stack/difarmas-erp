@@ -25,7 +25,7 @@ function fromSpkiHex(value){
 }
 const response=(status,body)=>({status,body});
 const errorText={400:'Solicitud de sincronización inválida.',403:'Equipo, cuenta o autorización no válidos.',405:'Método no permitido.',409:'Operación no confirmada. Conserva la cola y reconcilia el estado.',503:'Servicio de sincronización temporalmente no disponible.'};
-export function createSyncGateway({issuer,cloudPrivateKey,verifyUser,rpc,clock=Date.now}){
+export function createSyncGateway({issuer,cloudPrivateKey,verifyUser,rpc,createIdentityStage,clock=Date.now}){
  requireThat(typeof issuer==='string'&&/^[a-zA-Z0-9._-]{3,100}$/.test(issuer)&&cloudPrivateKey?.type==='private'&&cloudPrivateKey.asymmetricKeyType==='ed25519'&&typeof verifyUser==='function'&&typeof rpc==='function');
  const cloudPublicKey=createPublicKey(cloudPrivateKey),cloudFingerprint=publicFingerprint(cloudPublicKey);
  async function user(authorization){
@@ -61,6 +61,26 @@ export function createSyncGateway({issuer,cloudPrivateKey,verifyUser,rpc,clock=D
     const proof=verifyPairingResponse(body.challenge,body.response,trust(admin,device),fromSpkiHex(body.publicSpkiHex));
     const fingerprint=await call('farmi_sync_service_finish_pairing_candidate',{p_admin:admin,p_challenge:proof.challengeId,p_device:device,p_nonce_hex:proof.nonce.toString('hex')});
     requireThat(fingerprint===proof.fingerprint,503);return response(200,{device,fingerprint});
+   }
+   if(body.action==='identity.create'){
+    requireThat(fields(body,['action','operationId','plan','password'])&&uuid(body.operationId)&&fields(body.plan,['email','username','name','role','permissions'])&&['email','username','name','role'].every(k=>typeof body.plan[k]==='string')&&Array.isArray(body.plan.permissions)&&body.plan.permissions.every(k=>typeof k==='string')&&typeof body.password==='string'&&body.password.length>=12&&body.password.length<=2048&&typeof createIdentityStage==='function');
+    const actor=await user(authorization),operationId=body.operationId;
+    const started=await call('farmi_sync_service_begin_identity_candidate',{p_actor:actor,p_request:operationId,p_input:body.plan});
+    let packet;
+    if(started?.status==='committed')packet=started.operation;
+    else{
+     requireThat(started?.status==='pending'&&fields(started.plan,['email','username','name','role','permissions']),503);
+     requireThat(await createIdentityStage(operationId,started.plan,body.password)===true,503);
+     packet=(await call('farmi_sync_service_finish_identity_candidate',{p_actor:actor,p_request:operationId}))?.operation;
+    }
+    requireThat(packet?.actor===actor&&packet.operationId===operationId&&packet.payload?.targetId===operationId&&packet.kind==='identity.provision'&&packet.direction==='cloud-to-local'&&uuid(packet.device),503);
+    return response(200,{operation:signFrame(packet,{issuer,audience:packet.device,kind:'operation',direction:'cloud-to-local'},cloudPrivateKey)});
+   }
+   if(body.action==='identity.password-check'){
+    requireThat(fields(body,['action','targetId'])&&uuid(body.targetId));
+    const actor=await user(authorization);
+    requireThat(await call('farmi_sync_service_password_authorize_candidate',{p_actor:actor,p_target:body.targetId})===true,403);
+    return response(200,{actor,targetId:body.targetId,authorized:true});
    }
    if(body.action==='grant.create'){
     requireThat(fields(body,['action','device','epoch','allowedKinds'])&&uuid(body.device)&&Number.isSafeInteger(body.epoch)&&body.epoch>=1&&Array.isArray(body.allowedKinds)&&body.allowedKinds.length>=1&&body.allowedKinds.length<=knownKinds.length&&new Set(body.allowedKinds).size===body.allowedKinds.length&&body.allowedKinds.every(k=>knownKinds.includes(k)));

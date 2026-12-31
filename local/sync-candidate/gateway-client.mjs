@@ -49,6 +49,17 @@ export function createGatewayClient({origin,issuer,device,devicePrivateKey,cloud
   const result=await post('pair.finish',{challenge:started.challenge,response:answer,publicSpkiHex},accessToken);
   ensure(result.device===device&&result.fingerprint===publicFingerprint(devicePublicKey),'Pairing confirmation mismatch');return result;
  }
+ async function createIdentity(actor,operationId,plan,password,accessToken){
+  ensure(uuid(actor)&&uuid(operationId)&&typeof password==='string','Invalid provision request');
+  const result=await post('identity.create',{operationId,plan,password},accessToken),packet=verifyFrame(result.operation,serverTrust('operation','cloud-to-local'));
+  ensure(packet.operationId===operationId&&packet.actor===actor&&packet.device===device&&packet.kind==='identity.provision'&&packet.payload?.targetId===operationId,'Identity provision receipt mismatch');
+  return packet;
+ }
+ async function authorizePassword(actor,targetId,accessToken){
+  ensure(uuid(actor)&&uuid(targetId),'Invalid identity');
+  const result=await post('identity.password-check',{targetId},accessToken);
+  ensure(result?.actor===actor&&result.targetId===targetId&&result.authorized===true,'Cloud identity authorization mismatch');return true;
+ }
  async function createGrant(actor,epoch,allowedKinds,accessToken){
   const {grant}=await post('grant.create',{device,epoch,allowedKinds},accessToken);
   const body=verifyActorGrantSignature({actor,device,epoch,kind:allowedKinds[0]},grant,grantTrust(epoch));
@@ -114,5 +125,5 @@ export function createGatewayClient({origin,issuer,device,devicePrivateKey,cloud
   const result=await post('handoff.release',{seal:signed}),receipt=verifyFrame(result.release,serverTrust('release','local-to-cloud'));
   ensure(receipt.device===device&&receipt.epoch===seal.epoch&&receipt.releasedEpoch===seal.epoch+1,'Release receipt mismatch');return receipt;
  }
- return {pairDevice,createGrant,enqueueOnline,cancelOnline,pull,ackMirror,receiveOffline,prepareHandoff,refreshHandoff,acquireHandoff,cancelHandoff,recoverHandoff,releaseHandoff};
+ return {pairDevice,createIdentity,authorizePassword,createGrant,enqueueOnline,cancelOnline,pull,ackMirror,receiveOffline,prepareHandoff,refreshHandoff,acquireHandoff,cancelHandoff,recoverHandoff,releaseHandoff};
 }

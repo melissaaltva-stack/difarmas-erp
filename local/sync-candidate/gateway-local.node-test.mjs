@@ -48,3 +48,17 @@ test('local sync health exposes only queue counts and worker status after verifi
  const result=await handle(request,null,{state:'retrying',lastChecked:'2026-12-31T20:00:00.000Z'});
  assert.deepEqual(result,{status:200,body:{pendingWrites:2,pendingAcks:1,handoffPending:false,workerState:'retrying',lastChecked:'2026-12-31T20:00:00.000Z'}});
 });
+test('local password reset uses the local provider only, never a sync command, and requires a live admin',async()=>{
+ const target='22222222-2222-4222-8222-222222222222',calls=[],password='synthetic-local-password';
+ const handle=module.createLocalMutationGateway({device,cloudPublicKey:keys.publicKey,cloudFingerprint:publicFingerprint(keys.publicKey),verifyUser:async token=>token==='local-session'?{id:actor}:null,rpc:async(name,args)=>{
+  assert(!JSON.stringify(args).includes(password));calls.push(name);
+  if(name==='farmi_sync_local_status_candidate')return {device,epoch:1,authorityHolder:device,sealed:null};
+  if(name==='farmi_sync_local_password_authorize_candidate'){assert.deepEqual(args,{p_actor:actor,p_target:target});return true;}
+  throw Error('unexpected RPC');
+ },resetLocalPassword:async(id,secret)=>{assert.equal(id,target);assert.equal(secret,password);calls.push('provider');return true;}});
+ const request={method:'POST',authorization:'Bearer local-session',body:{action:'identity.local-password',targetId:target,password}};
+ assert.equal((await handle({...request,authorization:'Bearer wrong'})).status,403);assert.equal(calls.length,0);
+ const result=await handle(request);
+ assert.deepEqual(result,{status:200,body:{message:'Contraseña local actualizada.'}});
+ assert.deepEqual(calls,['farmi_sync_local_status_candidate','farmi_sync_local_password_authorize_candidate','provider']);
+});

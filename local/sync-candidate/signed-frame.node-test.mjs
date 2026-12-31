@@ -49,9 +49,9 @@ test('validated non-fiscal return is representable in both signed directions',()
  assert.deepEqual(verifyFrame(signFrame(mirrored,mirrorOpts,cloud.privateKey),{...mirrorOpts,publicKey:cloud.publicKey,fingerprint:publicFingerprint(cloud.publicKey)}),mirrored);
 });
 test('each closed command kind is transportable and unknown operations fail closed',async()=>{
- const {commandKinds}=await import('./command-kinds.mjs');
+ const {commandKinds,cloudOnlyCommandKinds}=await import('./command-kinds.mjs');
  for(const kind of commandKinds){
-  const body={...packet,kind};assert.deepEqual(verifyFrame(signFrame(body,opts,local.privateKey),expected),body);
+  const body={...packet,kind};if(cloudOnlyCommandKinds.includes(kind))assert.throws(()=>signFrame(body,opts,local.privateKey),/frame body/i);else assert.deepEqual(verifyFrame(signFrame(body,opts,local.privateKey),expected),body);
   const mirrored={...body,direction:'cloud-to-local'},c={issuer:'farmi-testing-sync',audience:device,kind:'operation',direction:'cloud-to-local'};
   assert.deepEqual(verifyFrame(signFrame(mirrored,c,cloud.privateKey),{...c,publicKey:cloud.publicKey,fingerprint:publicFingerprint(cloud.publicKey)}),mirrored);
  }

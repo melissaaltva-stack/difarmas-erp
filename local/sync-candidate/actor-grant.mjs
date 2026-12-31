@@ -3,7 +3,7 @@
 // A device signature alone never authorizes a commercial action.
 import {createPublicKey,randomUUID,sign,verify} from 'node:crypto';
 import {canonical,publicFingerprint} from './signed-frame.mjs';
-import {commandModules} from './command-kinds.mjs';
+import {commandModules,cloudOnlyCommandKinds} from './command-kinds.mjs';
 const FORMAT='farmi-sync-actor-grant-v1',TTL=24*60*60*1000;
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 const fields=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join('\0')===keys.slice().sort().join('\0');
@@ -15,10 +15,10 @@ const roleModules={
 
 const bodyKeys=['grantId','actor','device','epoch','allowedKinds','issuedAt','expiresAt'];
 function active(p){if(!p||!uuid(p.id)||p.active!==true||p.banned===true||!['Administrador',...Object.keys(roleModules)].includes(p.role))throw Error('Actor inactive or unavailable')}
-function permits(p,kind){const needs=commandModules[kind];return !!needs&&(p.role==='Administrador'||needs.some(k=>roleModules[p.role]?.includes(k)&&Array.isArray(p.permissions)&&p.permissions.includes(k)))}
+function permits(p,kind){const needs=commandModules[kind];return !!needs&&!cloudOnlyCommandKinds.includes(kind)&&(p.role==='Administrador'||needs.some(k=>roleModules[p.role]?.includes(k)&&Array.isArray(p.permissions)&&p.permissions.includes(k)))}
 function time(t){return Number.isSafeInteger(t)&&t>=0;}
 function validBody(b){
- if(!fields(b,bodyKeys)||!uuid(b.grantId)||!uuid(b.actor)||!uuid(b.device)||!time(b.epoch)||!time(b.issuedAt)||!time(b.expiresAt)||b.expiresAt<=b.issuedAt||b.expiresAt-b.issuedAt>TTL||!Array.isArray(b.allowedKinds)||b.allowedKinds.length===0||new Set(b.allowedKinds).size!==b.allowedKinds.length||b.allowedKinds.some(k=>!Object.hasOwn(commandModules,k)))throw Error('Invalid actor grant');
+ if(!fields(b,bodyKeys)||!uuid(b.grantId)||!uuid(b.actor)||!uuid(b.device)||!time(b.epoch)||!time(b.issuedAt)||!time(b.expiresAt)||b.expiresAt<=b.issuedAt||b.expiresAt-b.issuedAt>TTL||!Array.isArray(b.allowedKinds)||b.allowedKinds.length===0||new Set(b.allowedKinds).size!==b.allowedKinds.length||b.allowedKinds.some(k=>!Object.hasOwn(commandModules,k)||cloudOnlyCommandKinds.includes(k)))throw Error('Invalid actor grant');
 }
 export function issueActorGrant(verifiedPrincipal,request,privateKey,now){
  active(verifiedPrincipal);

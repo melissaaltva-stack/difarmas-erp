@@ -69,3 +69,41 @@ CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE 
 CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON public.hr_attendance FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
 CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON public.hr_employees FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
 CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON public.hr_leave_requests FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+
+
+-- Auth credentials and provider/session bookkeeping are never replicated.
+-- Only ERP identity metadata is frozen here; portal-only identities may
+-- continue their independent authentication lifecycle.
+CREATE FUNCTION sync_gate_candidate.require_identity_authority() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE cfg sync_gate_candidate.control%rowtype;a sync_candidate.authority%rowtype;changed boolean;
+BEGIN
+ SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR SHARE;
+ IF NOT cfg.enabled THEN IF TG_OP='DELETE' THEN RETURN OLD;ELSIF TG_OP='TRUNCATE' THEN RETURN NULL;ELSE RETURN NEW;END IF;END IF;
+ IF TG_OP='TRUNCATE' THEN RAISE EXCEPTION 'Identity truncate forbidden' USING ERRCODE='55000';END IF;
+ IF TG_OP='INSERT' THEN
+  changed:=NEW.raw_app_meta_data->>'farmi_role' IS NOT NULL;
+  IF NEW.raw_app_meta_data->>'farmi_sync_provision_id' IS NOT NULL THEN
+   IF NEW.raw_app_meta_data->>'farmi_sync_provision_id'<>NEW.id::text THEN RAISE EXCEPTION 'Invalid provider identity stage';END IF;
+   IF cfg.node_kind='cloud' THEN
+    PERFORM 1 FROM sync_transport_candidate.identity_provision_intents i WHERE i.request_id=NEW.id AND i.finished_at IS NULL AND i.plan->>'email'=NEW.email AND i.plan->>'name'=NEW.raw_user_meta_data->>'full_name' AND i.plan->>'username'=coalesce(NEW.raw_user_meta_data->>'username','') FOR SHARE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Provider identity stage not reserved';END IF;
+   END IF;
+  END IF;
+ ELSIF TG_OP='DELETE' THEN changed:=OLD.raw_app_meta_data->>'farmi_role' IS NOT NULL OR OLD.raw_app_meta_data->>'farmi_sync_provision_id' IS NOT NULL;
+ ELSE
+  changed:=(OLD.raw_app_meta_data->>'farmi_role' IS NOT NULL OR NEW.raw_app_meta_data->>'farmi_role' IS NOT NULL OR OLD.raw_app_meta_data->>'farmi_sync_provision_id' IS NOT NULL OR NEW.raw_app_meta_data->>'farmi_sync_provision_id' IS NOT NULL)
+    AND (OLD.id,OLD.email,OLD.banned_until,OLD.deleted_at,OLD.raw_app_meta_data->'farmi_role',OLD.raw_app_meta_data->'farmi_active',OLD.raw_app_meta_data->'farmi_permissions',OLD.raw_app_meta_data->'farmi_pos_edit_product',OLD.raw_app_meta_data->'farmi_admin',OLD.raw_app_meta_data->'farmi_sync_provision_id',OLD.raw_user_meta_data->'username',OLD.raw_user_meta_data->'full_name') IS DISTINCT FROM
+        (NEW.id,NEW.email,NEW.banned_until,NEW.deleted_at,NEW.raw_app_meta_data->'farmi_role',NEW.raw_app_meta_data->'farmi_active',NEW.raw_app_meta_data->'farmi_permissions',NEW.raw_app_meta_data->'farmi_pos_edit_product',NEW.raw_app_meta_data->'farmi_admin',NEW.raw_app_meta_data->'farmi_sync_provision_id',NEW.raw_user_meta_data->'username',NEW.raw_user_meta_data->'full_name');
+ END IF;
+ IF changed THEN
+  SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR SHARE;
+  IF TG_OP<>'UPDATE' OR NOT cfg.online_journal OR a.device IS NOT NULL OR NOT EXISTS (
+    SELECT 1 FROM sync_gate_candidate.replay_context x WHERE x.backend=pg_backend_pid() AND x.tx=txid_current() AND x.device=cfg.mirror_device AND x.epoch=a.epoch AND x.actor=auth.uid() AND x.command_kind IN ('identity.access','identity.provision') AND (cfg.node_kind='cloud' AND NOT x.is_replay OR cfg.node_kind='local' AND x.is_replay)
+  ) THEN RAISE EXCEPTION 'ERP identity requires cloud journal authority' USING ERRCODE='55000';END IF;
+ END IF;
+ IF TG_OP='DELETE' THEN RETURN OLD;END IF;RETURN NEW;
+END $$;
+CREATE TRIGGER farmi_candidate_identity_gate BEFORE INSERT OR UPDATE OF id,email,banned_until,deleted_at,raw_app_meta_data,raw_user_meta_data OR DELETE ON auth.users FOR EACH ROW EXECUTE FUNCTION sync_gate_candidate.require_identity_authority();
+CREATE TRIGGER farmi_candidate_identity_truncate BEFORE TRUNCATE ON auth.users FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_identity_authority();
+REVOKE ALL ON FUNCTION sync_gate_candidate.require_identity_authority() FROM PUBLIC,anon,authenticated,service_role;

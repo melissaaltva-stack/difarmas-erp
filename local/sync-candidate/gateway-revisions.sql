@@ -332,3 +332,83 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.farmi_sync_local_queue_health_candidate(uuid) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.farmi_sync_local_queue_health_candidate(uuid) TO service_role;
+
+-- Provider-only password reset authorization: no credential is accepted,
+-- returned or journaled by either SQL function.
+CREATE FUNCTION public.farmi_sync_local_password_authorize_candidate(p_actor uuid,p_target uuid) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ PERFORM public.farmi_sync_local_require_admin_candidate(p_actor);
+ IF NOT EXISTS(SELECT 1 FROM auth.users u WHERE u.id=p_target AND u.raw_app_meta_data->>'farmi_role' IS NOT NULL AND u.deleted_at IS NULL) THEN RAISE EXCEPTION 'ERP target unavailable' USING ERRCODE='42501';END IF;
+ RETURN true;
+END $$;
+CREATE FUNCTION public.farmi_sync_service_password_authorize_candidate(p_actor uuid,p_target uuid) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE previous text[];cfg sync_gate_candidate.control%rowtype;a sync_candidate.authority%rowtype;
+BEGIN
+ SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR SHARE;
+ SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR SHARE;
+ IF NOT cfg.enabled OR NOT cfg.online_journal OR cfg.node_kind<>'cloud' OR a.device IS NOT NULL THEN RAISE EXCEPTION 'Cloud authority required' USING ERRCODE='42501';END IF;
+ previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM private.farmi_require_backup_admin();PERFORM sync_identity_candidate.leave_service_actor(previous);
+ IF NOT EXISTS(SELECT 1 FROM auth.users u WHERE u.id=p_target AND u.raw_app_meta_data->>'farmi_role' IS NOT NULL AND u.deleted_at IS NULL) THEN RAISE EXCEPTION 'ERP target unavailable' USING ERRCODE='42501';END IF;
+ RETURN true;
+END $$;
+REVOKE ALL ON FUNCTION public.farmi_sync_local_password_authorize_candidate(uuid,uuid),public.farmi_sync_service_password_authorize_candidate(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.farmi_sync_local_password_authorize_candidate(uuid,uuid),public.farmi_sync_service_password_authorize_candidate(uuid,uuid) TO service_role;
+
+-- GoTrue user creation is external to the journal transaction. Reserve an
+-- exact request first, create a provider account with no ERP privileges, then
+-- activate only through a signed mirrored command. Passwords never reach SQL.
+CREATE FUNCTION public.farmi_sync_service_begin_identity_candidate(p_actor uuid,p_request uuid,p_input jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE previous text[];cfg sync_gate_candidate.control%rowtype;a sync_candidate.authority%rowtype;intent sync_transport_candidate.identity_provision_intents%rowtype;plan jsonb;packet jsonb;
+BEGIN
+ IF p_request IS NULL THEN RAISE EXCEPTION 'Identity provision request required';END IF;
+ previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM private.farmi_require_backup_admin();PERFORM sync_identity_candidate.leave_service_actor(previous);
+ plan:=sync_transport_candidate.identity_provision_plan(p_input);
+ SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR SHARE;
+ SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR UPDATE;
+ IF NOT cfg.enabled OR NOT cfg.online_journal OR cfg.node_kind<>'cloud' OR cfg.mirror_device IS NULL THEN RAISE EXCEPTION 'Cloud provision fence required';END IF;
+ SELECT * INTO intent FROM sync_transport_candidate.identity_provision_intents WHERE request_id=p_request FOR UPDATE;
+ IF FOUND THEN
+  IF intent.actor IS DISTINCT FROM p_actor OR intent.plan IS DISTINCT FROM plan THEN RAISE EXCEPTION 'Identity provision mismatch' USING ERRCODE='40001';END IF;
+  IF intent.finished_at IS NOT NULL THEN
+   SELECT o.packet INTO STRICT packet FROM sync_transport_candidate.outbox o WHERE o.operation_id=p_request AND o.actor=p_actor;
+   RETURN jsonb_build_object('status','committed','operation',packet);
+  END IF;
+ ELSE
+  IF EXISTS(SELECT 1 FROM auth.users u WHERE u.id=p_request OR lower(u.email)=plan->>'email' OR (plan->>'username'<>'' AND lower(u.raw_user_meta_data->>'username')=plan->>'username')) THEN RAISE EXCEPTION 'Identity already exists' USING ERRCODE='23505';END IF;
+  IF EXISTS(SELECT 1 FROM sync_transport_candidate.outbox WHERE operation_id=p_request) OR EXISTS(SELECT 1 FROM sync_transport_candidate.inbox WHERE operation_id=p_request) THEN RAISE EXCEPTION 'Identity operation conflict' USING ERRCODE='40001';END IF;
+  IF a.device IS NOT NULL THEN RAISE EXCEPTION 'Cloud authority required';END IF;
+  INSERT INTO sync_transport_candidate.identity_provision_intents(request_id,actor,plan) VALUES(p_request,p_actor,plan);
+ END IF;
+ IF a.device IS NOT NULL THEN RAISE EXCEPTION 'Cloud authority required';END IF;
+ RETURN jsonb_build_object('status','pending','plan',plan);
+END $$;
+CREATE FUNCTION public.farmi_sync_service_finish_identity_candidate(p_actor uuid,p_request uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE previous text[];cfg sync_gate_candidate.control%rowtype;a sync_candidate.authority%rowtype;intent sync_transport_candidate.identity_provision_intents%rowtype;packet jsonb;
+BEGIN
+ previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM private.farmi_require_backup_admin();PERFORM sync_identity_candidate.leave_service_actor(previous);
+ SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR SHARE;
+ SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR UPDATE;
+ IF NOT cfg.enabled OR NOT cfg.online_journal OR cfg.node_kind<>'cloud' OR cfg.mirror_device IS NULL THEN RAISE EXCEPTION 'Cloud provision fence required';END IF;
+ SELECT * INTO intent FROM sync_transport_candidate.identity_provision_intents WHERE request_id=p_request AND actor=p_actor FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Identity provision not reserved';END IF;
+ IF intent.finished_at IS NOT NULL THEN
+  SELECT o.packet INTO STRICT packet FROM sync_transport_candidate.outbox o WHERE o.operation_id=p_request AND o.actor=p_actor;
+  RETURN jsonb_build_object('operation',packet);
+ END IF;
+ IF a.device IS NOT NULL THEN RAISE EXCEPTION 'Cloud authority required';END IF;
+ packet:=public.farmi_sync_service_enqueue_cloud_candidate(p_actor,p_request,'identity.provision',jsonb_build_object('targetId',p_request,'plan',intent.plan));
+ UPDATE sync_transport_candidate.identity_provision_intents SET finished_at=clock_timestamp() WHERE request_id=p_request;
+ RETURN jsonb_build_object('operation',packet);
+END $$;
+CREATE FUNCTION public.farmi_sync_local_identity_provision_status_candidate(p_actor uuid,p_request uuid) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ PERFORM public.farmi_sync_local_require_admin_candidate(p_actor);
+ RETURN EXISTS(SELECT 1 FROM sync_transport_candidate.inbox i JOIN sync_worker_candidate.mirror_ack_confirmations c USING(operation_id) WHERE i.operation_id=p_request AND i.actor=p_actor AND i.packet->>'kind'='identity.provision');
+END $$;
+REVOKE ALL ON FUNCTION public.farmi_sync_service_begin_identity_candidate(uuid,uuid,jsonb),public.farmi_sync_service_finish_identity_candidate(uuid,uuid),public.farmi_sync_local_identity_provision_status_candidate(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.farmi_sync_service_begin_identity_candidate(uuid,uuid,jsonb),public.farmi_sync_service_finish_identity_candidate(uuid,uuid),public.farmi_sync_local_identity_provision_status_candidate(uuid,uuid) TO service_role;

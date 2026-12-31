@@ -1,5 +1,6 @@
 // Candidate trusted server adapter. Only callers with server-side service
 // credentials and an independently validated destination may instantiate it.
+import {ensureProviderStage} from './identity-provider.mjs';
 import {createClient} from '@supabase/supabase-js';
 import {createSyncGateway,SyncGatewayError} from './gateway-core.mjs';
 export function createSupabaseSyncGateway({apiUrl,serviceKey,cloudPrivateKey,issuer='farmi-testing-sync'}){
@@ -8,6 +9,7 @@ export function createSupabaseSyncGateway({apiUrl,serviceKey,cloudPrivateKey,iss
  const adminClient=createClient(url.origin,serviceKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
  return createSyncGateway({
   issuer,cloudPrivateKey,
+  createIdentityStage:(id,plan,password)=>ensureProviderStage(adminClient.auth.admin,id,plan,password),
   verifyUser:async token=>{const r=await adminClient.auth.getUser(token);return r.error||!r.data.user?null:{id:r.data.user.id}},
   rpc:async(name,args)=>{
    const r=await adminClient.rpc(name,args);

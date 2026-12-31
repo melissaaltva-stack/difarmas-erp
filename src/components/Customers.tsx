@@ -19,6 +19,7 @@ import {CustomerCommercialDetail} from './CommercialCRM';
 import type {SaleRecord,SaleAdjustmentRecord} from '../domain/types';
 
 import { supabase } from '../services/supabaseClient';
+import {candidateAdminHandled,callSyncIdentityAdmin} from '../services/syncIdentityAdmin';
 import { catalogPriceLevelLabel,catalogPriceLevels, builtInPriceLevels, additionalPricingEnabled, localSellerChoices, type SellerChoice } from '../services/customerSelections';
 
 const NO_USERS:UserAccess[]=[];
@@ -35,9 +36,12 @@ function useActiveSellerChoices(users:UserAccess[],demoMode=false){
     if(!supabase)throw new Error();
     const {data,error}=await supabase.auth.getSession();
     if(error||!data.session?.access_token)throw new Error();
-    const result=await fetch('/api/admin-users',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:JSON.stringify({action:'list-sellers'})});
-    if(!result.ok)throw new Error();
-    const body=await result.json();
+    let body;
+    if(candidateAdminHandled('list-sellers'))body=await callSyncIdentityAdmin({action:'list-sellers'});
+    else{
+     const result=await fetch('/api/admin-users',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:JSON.stringify({action:'list-sellers'})});
+     if(!result.ok)throw new Error();body=await result.json();
+    }
     if(!Array.isArray(body.sellers))throw new Error();
     if(live)setChoices(body.sellers.filter((item:SellerChoice)=>typeof item.id==='string'&&typeof item.name==='string'));
    } catch {if(live)setWarning('No se pudo consultar los vendedores activos. Se conserva la asignación anterior.');}

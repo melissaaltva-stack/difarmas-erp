@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {generateKeyPairSync,randomUUID,randomBytes} from 'node:crypto';
 import {issuePairingChallenge,answerPairingChallenge,verifyPairingResponse} from './device-pairing.mjs';
 import {publicFingerprint} from './signed-frame.mjs';
-import {commandKinds} from './command-kinds.mjs';
+import {commandKinds,cloudOnlyCommandKinds} from './command-kinds.mjs';
 import {replaySchema} from './replay-schema.mjs';
 import {seedIdentities,claims,ADMIN,SELLER,q} from './restore-fixture.mjs';
 const device='11111111-1111-4111-8111-111111111119',other='11111111-1111-4111-8111-111111111118';
@@ -14,7 +14,7 @@ test('device pairing is one-use, and a live actor grant is required at the trans
   await seedIdentities(db);
   await db.exec(await sql('./protocol.sql'));
   await db.exec(await sql('./device-registry.sql'));
-  await claims(db,ADMIN);for(const kind of commandKinds)assert.equal(await q(db,'SELECT sync_identity_candidate.permits(private.farmi_current_erp_access(),$1) result',[kind]),true,kind);
+  await claims(db,ADMIN);for(const kind of commandKinds)assert.equal(await q(db,'SELECT sync_identity_candidate.permits(private.farmi_current_erp_access(),$1) result',[kind]),!cloudOnlyCommandKinds.includes(kind),kind);
   assert.equal(await q(db,"SELECT sync_identity_candidate.permits(private.farmi_current_erp_access(),'arbitrary.sql') result"),false);
   const local=generateKeyPairSync('ed25519'),cloud=generateKeyPairSync('ed25519'),now=Date.now();
   const issued=issuePairingChallenge({issuer:'farmi-testing-sync',admin:ADMIN,device,publicKey:local.publicKey},cloud.privateKey,now);

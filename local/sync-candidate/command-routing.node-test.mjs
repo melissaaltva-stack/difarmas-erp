@@ -80,3 +80,8 @@ test('branch mapper uses expected directory data, stable operation timestamp and
  assert.deepEqual(planRpcSyncCommand('farmi_sync_branch_write_candidate',{p_id:null,p_input:input,p_expected:null},time),{kind:'branch.save',payload:{id:null,input,expected:null,occurredAt:time}});
  assert.throws(()=>planRpcSyncCommand('farmi_sync_branch_write_candidate',{p_id:'local-id',p_input:input,p_expected:null},time));
 });
+test('identity access routing carries only optimistic role or POS metadata, never credentials',()=>{
+ const args={p_target:'22222222-2222-4222-8222-222222222222',p_expected:'a'.repeat(64),p_changes:{posEditProduct:true}};
+ assert.deepEqual(planRpcSyncCommand('farmi_sync_identity_write_candidate',args),{kind:'identity.access',payload:{targetId:args.p_target,expectedRevision:args.p_expected,changes:args.p_changes}});
+ assert.throws(()=>planRpcSyncCommand('farmi_sync_identity_write_candidate',{...args,p_changes:{...args.p_changes,password:'not allowed'}}));
+});
