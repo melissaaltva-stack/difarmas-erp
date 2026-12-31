@@ -36,6 +36,84 @@ BEGIN
  OR position('Product is not within upcoming expiry window' in original)=0 THEN RAISE EXCEPTION 'Loss validation baseline changed';END IF;
  EXECUTE replace(original,'clock_timestamp()','sync_transport_candidate.loss_clock()');
 END $candidate$;
+-- Validate the actual UI return patch in addition to the existing ERP
+-- return/tax/cash/FEFO validators. In particular, the lot being returned
+-- must have been sold on the original invoice, not merely be a valid lot.
+-- FEFO validation uses the authoritative movement date, not the receiver's
+-- current day. At initial journal admission the date must be near the
+-- trusted local/server clock. Historic dates are accepted only in a
+-- transaction-bound replay created by the authenticated protocol.
+CREATE FUNCTION sync_transport_candidate.fefo_clock() RETURNS timestamptz
+LANGUAGE sql VOLATILE SET search_path='' AS $$
+ SELECT coalesce((SELECT event_time FROM sync_gate_candidate.replay_context x WHERE x.backend=pg_backend_pid() AND x.tx=txid_current() AND x.actor=auth.uid() AND x.command_kind IN ('document.commit','inventory.transfer') AND x.event_time IS NOT NULL),clock_timestamp())
+$$;
+DO $candidate$
+DECLARE original text:=pg_get_functiondef('private.farmi_validate_fefo(jsonb,jsonb,jsonb)'::regprocedure);
+BEGIN
+ IF cardinality(string_to_array(original,'clock_timestamp()'))<>2 OR position('FEFO requires earliest eligible lot' in original)=0 OR position('Expired lots cannot be sold or reserved' in original)=0 THEN RAISE EXCEPTION 'FEFO validation baseline changed';END IF;
+ EXECUTE replace(original,'clock_timestamp()','sync_transport_candidate.fefo_clock()');
+END $candidate$;
+CREATE FUNCTION sync_transport_candidate.set_fefo_event(p_kind text,p_shared jsonb,p_patch jsonb) RETURNS void
+LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE old_moves jsonb:=coalesce(p_shared->'lotKardex','[]');new_moves jsonb:=p_patch->'lotKardex';first_time timestamptz;last_time timestamptz; replay boolean;
+BEGIN
+ IF NOT(p_patch?'lotKardex') THEN RETURN;END IF;
+ IF jsonb_typeof(new_moves) IS DISTINCT FROM 'array' OR jsonb_array_length(new_moves)<jsonb_array_length(old_moves) OR EXISTS(SELECT 1 FROM generate_series(0,jsonb_array_length(old_moves)-1)i WHERE old_moves->i IS DISTINCT FROM new_moves->i) THEN RAISE EXCEPTION 'Invalid FEFO journal history';END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(new_moves) WITH ORDINALITY m(x,i) WHERE i>jsonb_array_length(old_moves) AND x->>'type' IN ('Venta','Reserva') AND (jsonb_typeof(x->'date') IS DISTINCT FROM 'string' OR NOT pg_input_is_valid(x->>'date','timestamptz'))) THEN RAISE EXCEPTION 'Invalid FEFO event time';END IF;
+ SELECT min((x->>'date')::timestamptz),max((x->>'date')::timestamptz) INTO first_time,last_time FROM jsonb_array_elements(new_moves) WITH ORDINALITY m(x,i) WHERE i>jsonb_array_length(old_moves) AND x->>'type' IN ('Venta','Reserva');
+ IF first_time IS NULL THEN RETURN;END IF;
+ SELECT is_replay INTO STRICT replay FROM sync_gate_candidate.replay_context WHERE backend=pg_backend_pid() AND tx=txid_current() AND actor=auth.uid();
+ IF last_time>clock_timestamp()+interval '5 seconds' OR last_time-first_time>interval '5 minutes' OR (last_time AT TIME ZONE 'UTC')::date<>(first_time AT TIME ZONE 'UTC')::date OR (NOT replay AND first_time<clock_timestamp()-interval '5 minutes') OR EXISTS(SELECT 1 FROM jsonb_array_elements(new_moves) WITH ORDINALITY m(x,i) JOIN jsonb_array_elements(coalesce(p_shared->'inventoryLots','[]')) l ON l->>'id'=x->>'lotId' WHERE i>jsonb_array_length(old_moves) AND x->>'type' IN ('Venta','Reserva') AND (x->>'date')::timestamptz<(l->>'receivedAt')::timestamptz) THEN RAISE EXCEPTION 'Invalid FEFO event time or original lot date';END IF;
+ UPDATE sync_gate_candidate.replay_context SET event_time=first_time,command_kind=p_kind WHERE backend=pg_backend_pid() AND tx=txid_current() AND actor=auth.uid();
+END $$;
+REVOKE ALL ON FUNCTION sync_transport_candidate.fefo_clock(),sync_transport_candidate.set_fefo_event(text,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+CREATE FUNCTION sync_transport_candidate.validate_return_patch(p_shared jsonb,p_own jsonb,p_payload jsonb) RETURNS void
+LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE patch jsonb:=p_payload->'patch'; changed jsonb:=p_payload->'changedProducts'; history jsonb:=coalesce(p_own->'saleAdjustments','[]'); new_adj jsonb; original jsonb; active jsonb:=coalesce(p_shared->'fefoProductIds','[]'); lots jsonb:=coalesce(p_shared->'inventoryLots','[]'); old_ledger jsonb:=coalesce(p_shared->'lotKardex','[]'); new_ledger jsonb; added_ledger jsonb; products jsonb:=private.farmi_expand_inventory_images(p_shared)->'products'; line jsonb; p jsonb; allocation jsonb; l jsonb; occurred timestamptz;
+BEGIN
+ IF NOT(p_payload?&array['patch','changedProducts']) OR (p_payload-array['patch','changedProducts'])<>'{}'::jsonb OR jsonb_typeof(patch) IS DISTINCT FROM 'object' OR jsonb_typeof(changed) IS DISTINCT FROM 'array' OR NOT(patch?'saleAdjustments') OR (patch-array['saleAdjustments','inventoryMovements','inventoryLots','lotKardex','receivables','cashMovements'])<>'{}'::jsonb OR jsonb_typeof(patch->'saleAdjustments') IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'Invalid synchronized return patch';END IF;
+ IF jsonb_array_length(patch->'saleAdjustments')<>jsonb_array_length(history)+1 OR EXISTS(SELECT 1 FROM jsonb_array_elements(history) o WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(patch->'saleAdjustments') n WHERE n=o)) OR (SELECT count(*) FROM jsonb_array_elements(patch->'saleAdjustments') n WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(history) o WHERE o->'id'=n->'id'))<>1 THEN RAISE EXCEPTION 'Return must append one adjustment';END IF;
+ SELECT n INTO STRICT new_adj FROM jsonb_array_elements(patch->'saleAdjustments') n WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(history) o WHERE o->'id'=n->'id');
+ SELECT s INTO original FROM jsonb_array_elements(coalesce(p_own->'sales','[]')) s WHERE s->'id'=new_adj->'saleId';
+ IF original IS NULL OR original?'fiscalAuthorization' OR nullif(btrim(p_own#>>'{settings,billingInfo,cai}'),'') IS NOT NULL OR original->>'invoiceNumber' IS DISTINCT FROM new_adj->>'invoiceNumber' OR original->>'payment' IS DISTINCT FROM new_adj->>'paymentMethod' OR jsonb_typeof(new_adj->'date') IS DISTINCT FROM 'string' OR NOT pg_input_is_valid(new_adj->>'date','timestamptz') THEN RAISE EXCEPTION 'Return original invoice, date or fiscal status invalid';END IF;
+ occurred:=(new_adj->>'date')::timestamptz;
+ IF occurred<(original->>'date')::timestamptz OR occurred>clock_timestamp()+interval '5 seconds' OR jsonb_typeof(new_adj->'items') IS DISTINCT FROM 'array' OR jsonb_array_length(new_adj->'items')=0 THEN RAISE EXCEPTION 'Invalid return timestamp or lines';END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(changed) n WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(products) o WHERE o->'id'=n->'id' AND o-'stock'=n-'stock')) OR (SELECT count(DISTINCT n->>'id') FROM jsonb_array_elements(changed)n)<>jsonb_array_length(changed) THEN RAISE EXCEPTION 'Return cannot change catalog metadata';END IF;
+ FOR line IN SELECT value FROM jsonb_array_elements(new_adj->'items') LOOP
+  IF jsonb_typeof(line->'returnToStock') IS DISTINCT FROM 'boolean' OR jsonb_typeof(line->'quantity') IS DISTINCT FROM 'number' OR (line->>'quantity')::numeric<=0 OR (line->>'quantity')::numeric<>trunc((line->>'quantity')::numeric) OR jsonb_typeof(coalesce(line->'baseUnitsPerSale','1')) IS DISTINCT FROM 'number' OR coalesce((line->>'baseUnitsPerSale')::numeric,1)<=0 OR coalesce((line->>'baseUnitsPerSale')::numeric,1)<>trunc(coalesce((line->>'baseUnitsPerSale')::numeric,1)) THEN RAISE EXCEPTION 'Invalid return line';END IF;
+  SELECT o INTO p FROM jsonb_array_elements(products) o WHERE o->'id'=line->'productId';
+  IF line->'returnToStock'='true'::jsonb AND (p IS NULL OR nullif(p->>'archivedAt','') IS NOT NULL) THEN RAISE EXCEPTION 'Return product unavailable';END IF;
+  IF line->'returnToStock'='true'::jsonb AND active@>jsonb_build_array(line->'productId') THEN
+   IF jsonb_typeof(line->'lotAllocations') IS DISTINCT FROM 'array' OR jsonb_array_length(line->'lotAllocations')=0 THEN RAISE EXCEPTION 'Return requires original lot allocation';END IF;
+   FOR allocation IN SELECT value FROM jsonb_array_elements(line->'lotAllocations') LOOP
+    SELECT x INTO l FROM jsonb_array_elements(lots) x WHERE x->>'id'=allocation->>'lotId' AND x->'productId'=line->'productId';
+    IF l IS NULL OR jsonb_typeof(allocation->'quantity') IS DISTINCT FROM 'number' OR (allocation->>'quantity')::numeric<=0 OR (allocation->>'quantity')::numeric<>trunc((allocation->>'quantity')::numeric) OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(original->'lotAllocations','[]')) s WHERE s->>'lotId'=allocation->>'lotId' AND s-'quantity'=allocation-'quantity') OR l->'lotCode' IS DISTINCT FROM allocation->'lotCode' OR l->'expiry' IS DISTINCT FROM allocation->'expiry' OR l->'unitCost' IS DISTINCT FROM allocation->'unitCost' THEN RAISE EXCEPTION 'Return lot not on original invoice';END IF;
+   END LOOP;
+   IF (SELECT sum((a->>'quantity')::numeric) FROM jsonb_array_elements(line->'lotAllocations') a) IS DISTINCT FROM (line->>'quantity')::numeric*coalesce((line->>'baseUnitsPerSale')::numeric,1) THEN RAISE EXCEPTION 'Return lot quantities do not reconcile';END IF;
+  ELSIF coalesce(line->'lotAllocations','[]')<>'[]'::jsonb OR (line->'returnToStock'='true'::jsonb AND EXISTS(SELECT 1 FROM jsonb_array_elements(lots) x WHERE x->'productId'=line->'productId')) THEN RAISE EXCEPTION 'Unexpected or unactivated lot return';END IF;
+ END LOOP;
+ IF EXISTS(
+  WITH sold AS (SELECT a->>'lotId' id,sum((a->>'quantity')::numeric) qty FROM jsonb_array_elements(coalesce(original->'lotAllocations','[]')) a GROUP BY 1),
+  returned AS (SELECT a->>'lotId' id,sum((a->>'quantity')::numeric) qty FROM jsonb_array_elements(patch->'saleAdjustments') r CROSS JOIN LATERAL jsonb_array_elements(r->'items') z CROSS JOIN LATERAL jsonb_array_elements(coalesce(z->'lotAllocations','[]')) a WHERE r->'saleId'=new_adj->'saleId' GROUP BY 1)
+  SELECT 1 FROM returned r LEFT JOIN sold s USING(id) WHERE s.qty IS NULL OR r.qty>s.qty
+ ) THEN RAISE EXCEPTION 'Return exceeds original lot allocation';END IF;
+ IF EXISTS(
+  WITH expected AS (SELECT z->>'productId' id,sum((z->>'quantity')::numeric*coalesce((z->>'baseUnitsPerSale')::numeric,1)) q FROM jsonb_array_elements(new_adj->'items') z WHERE z->'returnToStock'='true'::jsonb GROUP BY 1),
+  actual AS (SELECT n->>'id' id,(n->>'stock')::numeric-(o->>'stock')::numeric q FROM jsonb_array_elements(changed)n JOIN jsonb_array_elements(products)o ON o->'id'=n->'id')
+  SELECT 1 FROM expected e FULL JOIN actual a USING(id) WHERE e.q IS DISTINCT FROM a.q
+ ) THEN RAISE EXCEPTION 'Return stock delta mismatch';END IF;
+ new_ledger:=coalesce(patch->'lotKardex',old_ledger);
+ IF jsonb_typeof(new_ledger) IS DISTINCT FROM 'array' OR jsonb_array_length(new_ledger)<jsonb_array_length(old_ledger) OR EXISTS(SELECT 1 FROM generate_series(0,jsonb_array_length(old_ledger)-1) i WHERE old_ledger->i IS DISTINCT FROM new_ledger->i) THEN RAISE EXCEPTION 'Return lot ledger cannot edit history';END IF;
+ SELECT coalesce(jsonb_agg(x ORDER BY i),'[]') INTO added_ledger FROM jsonb_array_elements(new_ledger) WITH ORDINALITY m(x,i) WHERE i>jsonb_array_length(old_ledger);
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(added_ledger) m WHERE m->>'type' IS DISTINCT FROM 'Devolución' OR m->>'reference' IS DISTINCT FROM original->>'invoiceNumber') OR (jsonb_array_length(added_ledger)>0 AND NOT(patch?'inventoryLots')) OR (jsonb_array_length(added_ledger)=0 AND patch?'inventoryLots' AND patch->'inventoryLots' IS DISTINCT FROM lots) THEN RAISE EXCEPTION 'Unexpected return lot movement';END IF;
+ IF EXISTS(
+  WITH expected AS (SELECT a->>'lotId' id,sum((a->>'quantity')::numeric) q FROM jsonb_array_elements(new_adj->'items') z CROSS JOIN LATERAL jsonb_array_elements(coalesce(z->'lotAllocations','[]')) a GROUP BY 1),
+  actual AS (SELECT m->>'lotId' id,sum((m->>'quantity')::numeric) q FROM jsonb_array_elements(added_ledger)m GROUP BY 1)
+  SELECT 1 FROM expected e FULL JOIN actual a USING(id) WHERE e.q IS DISTINCT FROM a.q
+ ) THEN RAISE EXCEPTION 'Return lot movements do not match allocation';END IF;
+END $$;
+REVOKE ALL ON FUNCTION sync_transport_candidate.validate_return_patch(jsonb,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE FUNCTION sync_transport_candidate.dispatch(p_kind text,p_payload jsonb) RETURNS void
 LANGUAGE plpgsql SET search_path='' AS $$
 DECLARE inv private.farmi_shared_inventory%rowtype; own public.erp_state%rowtype; customers jsonb; movs jsonb; item jsonb; debt_field text; party_field text; debts jsonb; debt jsonb; next_debts jsonb; payments jsonb; occurred timestamptz; target_shift_id uuid; shift_row private.farmi_cash_shifts%rowtype; adjustment jsonb; original_sale jsonb; returns_history jsonb; products jsonb; product jsonb; line jsonb; movement_id jsonb; movement_index int:=0; quantity numeric; cash_refund numeric; credit_reduction numeric; patch jsonb;
@@ -106,6 +184,26 @@ BEGIN
   IF EXISTS(SELECT 1 FROM jsonb_array_elements(payments) x WHERE x->'id'=item->'id' OR (nullif(btrim(item->>'reference'),'') IS NOT NULL AND lower(btrim(x->>'reference'))=lower(btrim(item->>'reference')))) THEN RAISE EXCEPTION 'Duplicate settlement';END IF;
   SELECT jsonb_agg(CASE WHEN d->'id'=item->'accountId' THEN d||jsonb_build_object('paid',(d->>'paid')::numeric+(item->>'amount')::numeric,'lastPaymentDate',item->>'date') ELSE d END ORDER BY ord) INTO next_debts FROM jsonb_array_elements(debts) WITH ORDINALITY a(d,ord);
   PERFORM public.farmi_shared_inventory_commit(inv.revision,own.updated_at,jsonb_build_object(debt_field,next_debts,'paymentTransactions',payments||jsonb_build_array(item)));
+ ELSIF p_kind='supplier.return' THEN
+  patch:=p_payload->'patch';
+  IF NOT(p_payload?&array['patch','changedProducts']) OR (p_payload-array['patch','changedProducts'])<>'{}'::jsonb OR jsonb_typeof(patch) IS DISTINCT FROM 'object' OR jsonb_typeof(p_payload->'changedProducts') IS DISTINCT FROM 'array' OR NOT(patch?'supplierReturns') OR (patch-array['supplierReturns','inventoryMovements','inventoryLots','lotKardex','payables'])<>'{}'::jsonb OR jsonb_typeof(patch->'supplierReturns') IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'Invalid supplier return patch';END IF;
+  returns_history:=coalesce(own.state->'supplierReturns','[]'::jsonb);
+  IF patch->'supplierReturns'=returns_history OR (SELECT count(*) FROM jsonb_array_elements(patch->'supplierReturns') n WHERE NOT returns_history@>jsonb_build_array(n))<>1 THEN RAISE EXCEPTION 'Expected one supplier return transition';END IF;
+  SELECT n INTO STRICT adjustment FROM jsonb_array_elements(patch->'supplierReturns') n WHERE NOT returns_history@>jsonb_build_array(n);
+  products:=private.farmi_expand_inventory_images(inv.state)->'products';
+  IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_payload->'changedProducts') n WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(products) o WHERE o->'id'=n->'id' AND o-array['stock','cost']=n-array['stock','cost'])) OR (SELECT count(DISTINCT n->>'id') FROM jsonb_array_elements(p_payload->'changedProducts') n)<>jsonb_array_length(p_payload->'changedProducts') THEN RAISE EXCEPTION 'Supplier return cannot change catalog metadata';END IF;
+  movs:=coalesce(inv.state->'lotKardex','[]');
+  IF patch?'lotKardex' THEN
+   IF jsonb_typeof(patch->'lotKardex') IS DISTINCT FROM 'array' OR jsonb_array_length(patch->'lotKardex')<jsonb_array_length(movs) OR EXISTS(SELECT 1 FROM generate_series(0,jsonb_array_length(movs)-1)i WHERE movs->i IS DISTINCT FROM patch->'lotKardex'->i) THEN RAISE EXCEPTION 'Supplier return lot history cannot be edited';END IF;
+   IF EXISTS(SELECT 1 FROM jsonb_array_elements(patch->'lotKardex') WITH ORDINALITY m(x,i) WHERE i>jsonb_array_length(movs) AND (adjustment->>'status' IS DISTINCT FROM 'Enviado al proveedor' OR x->>'type' IS DISTINCT FROM 'Devolución a proveedor' OR x->>'reference' IS DISTINCT FROM 'DEV-PROV-'||(adjustment->>'id'))) THEN RAISE EXCEPTION 'Supplier return lot movement mismatch';END IF;
+  END IF;
+  IF jsonb_array_length(p_payload->'changedProducts')>0 THEN PERFORM public.farmi_save_catalog_delta(inv.revision,own.updated_at,p_payload->'changedProducts',patch);
+  ELSE PERFORM public.farmi_shared_inventory_commit(inv.revision,own.updated_at,patch);END IF;
+ ELSIF p_kind='sale.return' AND p_payload?'patch' THEN
+  PERFORM sync_transport_candidate.validate_return_patch(inv.state,own.state,p_payload);
+  IF jsonb_array_length(p_payload->'changedProducts')>0 THEN
+   PERFORM public.farmi_save_catalog_delta(inv.revision,own.updated_at,p_payload->'changedProducts',p_payload->'patch');
+  ELSE PERFORM public.farmi_shared_inventory_commit(inv.revision,own.updated_at,p_payload->'patch');END IF;
  ELSIF p_kind='sale.return' THEN
   adjustment:=p_payload->'adjustment';
   IF NOT(p_payload ?& array['adjustment','movementIds']) OR (p_payload-array['adjustment','movementIds'])<>'{}' OR jsonb_typeof(adjustment) IS DISTINCT FROM 'object' OR NOT(adjustment ?& array['id','saleId','invoiceNumber','date','type','reason','amount','netAmount','taxAmount','debtReduction','cashRefund','refundPending','paymentMethod','items']) OR (adjustment-array['id','saleId','invoiceNumber','date','type','reason','amount','netAmount','taxAmount','debtReduction','cashRefund','refundPending','paymentMethod','items','notes'])<>'{}' OR jsonb_typeof(p_payload->'movementIds') IS DISTINCT FROM 'array' OR jsonb_typeof(adjustment->'items') IS DISTINCT FROM 'array' OR jsonb_array_length(adjustment->'items')=0 OR nullif(btrim(adjustment->>'reason'),'') IS NULL OR adjustment->>'type' NOT IN ('Devolución total','Devolución parcial','Anulación') THEN RAISE EXCEPTION 'Invalid return command';END IF;
@@ -171,6 +269,7 @@ BEGIN
  ELSIF p_kind='inventory.transfer' THEN
   patch:=p_payload->'patch';
   IF NOT(p_payload?&array['patch','changedProducts']) OR (p_payload-array['patch','changedProducts'])<>'{}'::jsonb OR jsonb_typeof(patch) IS DISTINCT FROM 'object' OR jsonb_typeof(p_payload->'changedProducts') IS DISTINCT FROM 'array' OR NOT(patch?'inventoryTransfers') OR (patch-array['inventoryTransfers','inventoryMovements','inventoryLots','lotKardex'])<>'{}'::jsonb THEN RAISE EXCEPTION 'Unsupported inventory transfer command';END IF;
+  PERFORM sync_transport_candidate.set_fefo_event(p_kind,inv.state,patch);
   products:=private.farmi_expand_inventory_images(inv.state)->'products';
   IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_payload->'changedProducts') n WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(products) o WHERE o->'id'=n->'id' AND o-'stock'=n-'stock')) THEN RAISE EXCEPTION 'Transfer cannot change catalog metadata';END IF;
   IF jsonb_array_length(p_payload->'changedProducts')>0 THEN
@@ -179,7 +278,13 @@ BEGIN
  ELSIF p_kind='document.commit' THEN
   patch:=p_payload->'patch';
   IF NOT(p_payload?&array['patch','changedProducts']) OR (p_payload-array['patch','changedProducts'])<>'{}'::jsonb OR jsonb_typeof(patch) IS DISTINCT FROM 'object' OR jsonb_typeof(p_payload->'changedProducts') IS DISTINCT FROM 'array' OR NOT(patch?|array['orders','sales']) OR (patch-array['orders','sales','quotes','inventoryMovements','inventoryLots','lotKardex','fefoProductIds','receivables','settings','cashMovements'])<>'{}'::jsonb THEN RAISE EXCEPTION 'Unsupported document command';END IF;
-  IF nullif(btrim(own.state#>>'{settings,billingInfo,cai}'),'') IS NOT NULL OR nullif(btrim(patch#>>'{settings,billingInfo,cai}'),'') IS NOT NULL OR EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(patch->'sales','[]'::jsonb)) n WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(own.state->'sales','[]'::jsonb)) o WHERE o=n) AND (n->>'type' IS DISTINCT FROM 'factura_estandar' OR n?'fiscalAuthorization')) THEN RAISE EXCEPTION 'Unsupported fiscal or nonstandard invoice command';END IF;
+  IF nullif(btrim(own.state#>>'{settings,billingInfo,cai}'),'') IS NOT NULL OR nullif(btrim(patch#>>'{settings,billingInfo,cai}'),'') IS NOT NULL OR EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(patch->'sales','[]'::jsonb)) n WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(own.state->'sales','[]'::jsonb)) o WHERE o=n) AND (coalesce(n->>'type','') NOT IN ('factura_estandar','minorista','mayorista') OR n?'fiscalAuthorization')) THEN RAISE EXCEPTION 'Unsupported fiscal or invoice command';END IF;
+  FOR item IN SELECT n FROM jsonb_array_elements(coalesce(patch->'sales','[]')) n WHERE n->>'type' IN ('minorista','mayorista') AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(own.state->'sales','[]'))o WHERE o=n) LOOP
+   IF EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(own.state->'sales','[]')) o WHERE o->'id'=item->'id') OR jsonb_typeof(item->'date') IS DISTINCT FROM 'string' OR NOT pg_input_is_valid(item->>'date','timestamptz') THEN RAISE EXCEPTION 'POS invoice cannot be edited or have invalid dates';END IF;
+   SELECT * INTO shift_row FROM private.farmi_cash_shifts WHERE id=(item->>'cashShiftId')::uuid AND owner_id=auth.uid() AND closed_at IS NULL;
+   IF NOT FOUND OR (item->>'date')::timestamptz<shift_row.opened_at OR (item->>'date')::timestamptz>clock_timestamp()+interval '5 seconds' THEN RAISE EXCEPTION 'POS sale requires an open cash shift';END IF;
+  END LOOP;
+  PERFORM sync_transport_candidate.set_fefo_event(p_kind,inv.state,patch);
   products:=private.farmi_expand_inventory_images(inv.state)->'products';
   IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_payload->'changedProducts') n WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(products) o WHERE o->'id'=n->'id' AND o-'stock'=n-'stock')) THEN RAISE EXCEPTION 'Document cannot change catalog metadata';END IF;
   IF jsonb_array_length(p_payload->'changedProducts')>0 THEN
@@ -261,7 +366,7 @@ BEGIN
  IF NOT (SELECT enabled AND node_kind='cloud' FROM sync_gate_candidate.control WHERE singleton) THEN RAISE EXCEPTION 'Cloud write fence required';END IF;
  IF p_packet->>'preDigest' IS DISTINCT FROM sync_transport_candidate.state_digest(actor) THEN RAISE EXCEPTION 'State conflict before replay' USING ERRCODE='40001';END IF;
  -- This private context is bound to transaction and actor; no GUC bypass.
- INSERT INTO sync_gate_candidate.replay_context(backend,tx,device,epoch,actor) VALUES(pg_backend_pid(),txid_current(),device,epoch,actor);
+ INSERT INTO sync_gate_candidate.replay_context(backend,tx,device,epoch,actor,is_replay) VALUES(pg_backend_pid(),txid_current(),device,epoch,actor,true);
  PERFORM sync_transport_candidate.dispatch(p_packet->>'kind',p_packet->'payload');
  IF p_packet->>'postDigest' IS DISTINCT FROM sync_transport_candidate.state_digest(actor) THEN RAISE EXCEPTION 'State conflict after replay' USING ERRCODE='40001';END IF;
  DELETE FROM sync_gate_candidate.replay_context WHERE backend=pg_backend_pid() AND tx=txid_current();

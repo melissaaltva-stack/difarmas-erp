@@ -10,7 +10,7 @@ INSERT INTO sync_gate_candidate.control(singleton,enabled) VALUES(true,false);
 -- context. Browser roles cannot write or read it; no user-modifiable GUC bypass.
 CREATE TABLE sync_gate_candidate.replay_context(
  backend integer NOT NULL, tx bigint NOT NULL, device uuid NOT NULL, epoch bigint NOT NULL, actor uuid NOT NULL,
- command_kind text, event_time timestamptz,
+ command_kind text, event_time timestamptz, is_replay boolean NOT NULL DEFAULT false,
  PRIMARY KEY(backend,tx)
 );
 CREATE FUNCTION sync_gate_candidate.require_cloud_authority() RETURNS trigger

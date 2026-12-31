@@ -3,6 +3,8 @@
 // engine is eventually active. This module is not wired into Farmi yet.
 const recordKeys=new Set(['customers','quotes','suppliers','expenses','monthlyGoal','fixedExpenses','accountingAccounts','accountingEntries','missingProductRequests','purchaseLogistics','settings']);
 const documentKeys=new Set(['orders','sales','quotes','inventoryMovements','inventoryLots','lotKardex','fefoProductIds','receivables','settings','cashMovements']);
+const returnKeys=new Set(['saleAdjustments','inventoryMovements','inventoryLots','lotKardex','receivables','cashMovements']);
+const supplierReturnKeys=new Set(['supplierReturns','inventoryMovements','inventoryLots','lotKardex','payables']);
 const transferKeys=new Set(['inventoryTransfers','inventoryMovements','inventoryLots','lotKardex']);
 const plain=x=>x&&typeof x==='object'&&!Array.isArray(x);
 export class UnsupportedSyncRoute extends Error{
@@ -19,6 +21,8 @@ export function planSnapshotSyncCommand(patch,changedProducts=[]){
   return unsupported('catalog-bulk');
  }
  if(keys.length===1&&keys[0]==='inventoryMovements'&&changedProducts.length)return {kind:'inventory.maintenance',payload:{mode:'count',patch:rest,changedProducts}};
+ if(keys.includes('saleAdjustments'))return keys.every(k=>returnKeys.has(k))?{kind:'sale.return',payload:{patch:rest,changedProducts}}:unsupported('combined-sale-return');
+ if(keys.includes('supplierReturns'))return keys.every(k=>supplierReturnKeys.has(k))?{kind:'supplier.return',payload:{patch:rest,changedProducts}}:unsupported('combined-supplier-return');
  if(keys.includes('inventoryTransfers')&&keys.every(k=>transferKeys.has(k)))return {kind:'inventory.transfer',payload:{patch:rest,changedProducts}};
  if((keys.includes('orders')||keys.includes('sales'))&&keys.every(k=>documentKeys.has(k)))return {kind:'document.commit',payload:{patch:rest,changedProducts}};
  if(changedProducts.length===0&&keys.every(k=>recordKeys.has(k)))return {kind:'workspace.records',payload:{patch:rest}};

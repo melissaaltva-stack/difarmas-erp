@@ -26,3 +26,14 @@ test('existing non-incremental purchase RPC preserves its closed purchase patch'
  const changed=[{id:1,stock:2}],patch={purchases:[{id:5}],inventoryMovements:[]};
  assert.deepEqual(planRpcSyncCommand('farmi_save_purchase_delta',{p_changed_products:changed,p_patch:patch}),{kind:'purchase.receive',payload:{changedProducts:changed,patch,additions:null}});
 });
+test('returns including lot restitution route as one journalled ERP patch',()=>{
+ const adjustment={id:30,saleId:12,items:[{productId:1,lotAllocations:[{lotId:'lot-original',quantity:1}]}]};
+ const changes=[{id:1,stock:4}],patch={saleAdjustments:[adjustment],inventoryMovements:[{id:31}],inventoryLots:[{id:'lot-original',quantityRemaining:2}],lotKardex:[{id:'lot-return'}]};
+ assert.deepEqual(planSnapshotSyncCommand({products:changes,...patch},changes),{kind:'sale.return',payload:{patch,changedProducts:changes}});
+ assert.throws(()=>planSnapshotSyncCommand({...patch,sales:[]},changes),UnsupportedSyncRoute);
+});
+test('supplier return transitions preserve one bounded journalled purchase patch',()=>{
+ const changes=[{id:1,stock:2}],patch={supplierReturns:[{id:30,status:'Enviado al proveedor'}],inventoryMovements:[{id:31}],inventoryLots:[],lotKardex:[]};
+ assert.deepEqual(planSnapshotSyncCommand({products:changes,...patch},changes),{kind:'supplier.return',payload:{patch,changedProducts:changes}});
+ assert.throws(()=>planSnapshotSyncCommand({...patch,cashMovements:[]},changes),UnsupportedSyncRoute);
+});
