@@ -14,12 +14,13 @@ jobs:
         with:
           node-version: 22
       - run: npm run local:test && npm run local:prepare
-      - run: npm run local:install
       - name: Install pinned local Supabase CLI
+        id: cli
         shell: bash
         run: |
           npm install --prefix "$RUNNER_TEMP/cli" --no-fund --no-audit supabase@2.122.1
           echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
+      - run: npm run local:install
       - name: Start real isolated Docker stack and apply exact schema
         shell: bash
         run: |
@@ -32,5 +33,5 @@ jobs:
       - run: npm run local:status
       - name: Auth, local storage, cash, branch directory, restart, exact browser UI
         run: node local/ci-session.mjs
-      - if: always()
+      - if: always() && steps.cli.conclusion == 'success'
         run: npm run local:stop

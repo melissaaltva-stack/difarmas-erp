@@ -21,24 +21,24 @@
     "local:serve": "node scripts/farmi-local.mjs serve"
   },
   "dependencies": {
-    "@vitejs/plugin-react": "latest",
-    "vite": "latest",
+    "@vitejs/plugin-react": "6.4.0",
+    "vite": "8.4.6",
     "typescript": "6.0.3",
-    "react": "latest",
-    "react-dom": "latest",
-    "lucide-react": "latest",
-    "@supabase/supabase-js": "^2.57.0",
-    "jsbarcode": "^3.12.1",
-    "@zxing/browser": "^0.1.5",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "lucide-react": "1.96.0",
+    "@supabase/supabase-js": "2.121.0",
+    "jsbarcode": "3.12.3",
+    "@zxing/browser": "0.1.5",
     "pdf-lib": "1.17.1",
     "qz-tray": "2.3.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
-    "@types/react": "latest",
-    "@types/react-dom": "latest",
-    "vitest": "^4.1.12",
-    "@types/jsbarcode": "^3.11.3",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "vitest": "4.1.12",
+    "@types/jsbarcode": "3.11.4",
     "@playwright/test": "1.65.1"
   }
 }
