@@ -11,6 +11,9 @@ on:
       - 'local/sync-candidate/bootstrap-restore-sql.node-test.mjs'
       - 'local/sync-candidate/bootstrap-verify*.mjs'
       - 'local/sync-candidate/restore-network*.mjs'
+      - 'local/sync-candidate/bootstrap-browser.d.mts'
+      - 'src/components/BackupSettings.tsx'
+      - 'src/components/SyncTransferExport*'
       - '.github/workflows/farmi-sync-restore-candidate.yml'
 permissions:
   contents: read
@@ -30,6 +33,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/cli" --no-fund --no-audit supabase@2.122.1
           echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
       - run: npm run local:install
+      - run: npm run build && npx vitest run src/components/SyncTransferExport.test.ts
       - name: Start isolated candidate Docker stack
         run: |
           docker network create --driver bridge --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 farmi-restore-loopback-v1
