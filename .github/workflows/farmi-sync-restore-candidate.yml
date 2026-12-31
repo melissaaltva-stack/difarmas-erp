@@ -9,6 +9,8 @@ on:
       - 'local/sync-candidate/restore-profile-ci.mjs'
       - 'local/sync-candidate/bootstrap-restore*.sql'
       - 'local/sync-candidate/bootstrap-restore-sql.node-test.mjs'
+      - 'local/sync-candidate/bootstrap-verify*.mjs'
+      - 'local/sync-candidate/restore-network*.mjs'
       - '.github/workflows/farmi-sync-restore-candidate.yml'
 permissions:
   contents: read
@@ -21,7 +23,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
-      - run: npm run local:test && node --test local/sync-candidate/identity-plan.node-test.mjs && npm run local:prepare-restore
+      - run: npm run local:test && node --test local/sync-candidate/identity-plan.node-test.mjs local/sync-candidate/restore-network.node-test.mjs local/sync-candidate/bootstrap-verify.node-test.mjs && npm run local:prepare-restore
       - name: Install pinned Supabase CLI
         id: cli
         run: |
@@ -30,11 +32,13 @@ jobs:
       - run: npm run local:install
       - name: Start isolated candidate Docker stack
         run: |
+          docker network create --driver bridge --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 farmi-restore-loopback-v1
           cd .farmi-local-restore-v1
-          if ! supabase start > "$RUNNER_TEMP/restore-start.log" 2>&1; then
+          if ! supabase start --network-id farmi-restore-loopback-v1 > "$RUNNER_TEMP/restore-start.log" 2>&1; then
             grep -Ei '(^error|^failed|^invalid|^unexpected|^applying migration|^stopping|^.*unhealthy|SQLSTATE)' "$RUNNER_TEMP/restore-start.log" | tail -20
             exit 1
           fi
+      - run: node local/sync-candidate/restore-network.mjs
       - name: Install isolated synthetic source engine
         run: |
           npm install --prefix "$RUNNER_TEMP/pglite" --no-fund --no-audit @electric-sql/pglite@0.4.1

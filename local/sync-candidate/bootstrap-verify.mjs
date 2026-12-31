@@ -2,6 +2,7 @@
 // or printed source records. A validated manifest is NOT a restored database.
 import {createHash,randomBytes,webcrypto} from 'node:crypto';
 import {tableClasses} from './bootstrap-coverage.mjs';
+import {planLocalIdentities} from './identity-plan.mjs';
 const hash=s=>createHash('sha256').update(s,'utf8').digest('hex');
 const hex=x=>typeof x==='string'&&/^[0-9a-f]{64}$/.test(x);
 const max=64*1024*1024;
@@ -76,9 +77,30 @@ async function decryptEnvelope(e,checksum,phrase){
 export async function decryptBootstrap(e,checksum,phrase){return (await decryptEnvelope(e,checksum,phrase)).assessment}
 // Local transfer preflight; no database write. Consumer is intentionally
 // explicit (future restore transaction) and never receives an unverified file.
-export async function inspectTransferFile(file,phrase,expectedChecksum){
+async function openTransferFile(file,phrase,expectedChecksum){
  if(!fields(file,['format','receipt','encrypted'])||file.format!=='farmi-sync-transfer-file-v1'||!fields(file.receipt,['exportId','checksum','bytes','createdAt'])||typeof file.receipt.exportId!=='string'||!/^[a-f0-9-]{36}$/.test(file.receipt.exportId)||!Number.isSafeInteger(file.receipt.bytes)||file.receipt.bytes<1||file.receipt.bytes>max||!Number.isFinite(Date.parse(file.receipt.createdAt))||file.receipt.checksum!==expectedChecksum)throw Error('Transfer receipt mismatch');
- const {envelope,assessment}=await decryptEnvelope(file.encrypted,expectedChecksum,phrase);
- if(Buffer.byteLength(envelope.payloadText)!==file.receipt.bytes)throw Error('Transfer byte count mismatch');
- return assessment;
+ const result=await decryptEnvelope(file.encrypted,expectedChecksum,phrase);
+ if(Buffer.byteLength(result.envelope.payloadText)!==file.receipt.bytes)throw Error('Transfer byte count mismatch');
+ return result;
+}
+export async function inspectTransferFile(file,phrase,expectedChecksum){
+ return (await openTransferFile(file,phrase,expectedChecksum)).assessment;
+}
+// Import-specific preflight is intentionally stricter than a custody check.
+// The independently obtained receipt identifies the exact export. A verified
+// envelope alone does not authorize a restore or fiscal issuance.
+async function prepareVerifiedRestore(file,phrase,receipt){
+ if(!fields(receipt,['exportId','checksum','bytes','createdAt'])||!fields(file?.receipt,['exportId','checksum','bytes','createdAt'])||Object.keys(receipt).some(k=>receipt[k]!==file.receipt[k]))throw Error('Independent restore receipt mismatch');
+ const {envelope,assessment}=await openTransferFile(file,phrase,receipt.checksum);
+ if(assessment.reviewRequired)throw Error('Source records require reconciliation before restore');
+ const p=JSON.parse(envelope.payloadText);
+ const states=JSON.parse(p.tables['public.erp_state'].rowsText);
+ if(states.some(w=>String(w.state?.settings?.billingInfo?.cai??'').trim()!==''))throw Error('Fiscal authorization requires review; local restore blocked');
+ const identities=planLocalIdentities(JSON.parse(p.accounts.rowsText));
+ return {envelope,assessment,identities};
+}
+// Exposes no identities, record contents or passwords in the public preview.
+export async function inspectRestoreReadiness(file,phrase,receipt){
+ const {assessment,identities}=await prepareVerifiedRestore(file,phrase,receipt);
+ return {...assessment,readyForIsolatedRestore:true,identityCount:identities.length,activeErpAccounts:identities.filter(a=>a.app_metadata.farmi_active).length};
 }

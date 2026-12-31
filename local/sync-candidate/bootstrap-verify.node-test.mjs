@@ -83,3 +83,21 @@ test('browser export transport checks session around each request, never sends p
  client.rpc=async(...args)=>{const r=await original(...args);session='33333333-3333-4333-8333-333333333333';return r};
  await assert.rejects(readAndEncryptBootstrap(client,uid,phrase),/session/i);assert.equal(calls.length,3);
 });
+
+test('import preflight requires independent receipt, valid identities, reconciled records and no CAI',async()=>{
+ const {inspectRestoreReadiness}=await import('./bootstrap-verify.mjs');
+ const p=fixture();p.accounts=entry([{id:a,email:'admin@example.invalid',username:'synthetic',name:'Synthetic admin',role:'Administrador',active:true,permissions:[],posEditProduct:true,banned:false}]);
+ const phrase='synthetic restore readiness phrase';
+ async function transfer(p){
+  const e=envelope(p),receipt={exportId:'11111111-1111-4111-8111-111111111111',checksum:e.checksum,bytes:Buffer.byteLength(e.payloadText),createdAt:'2026-12-31T00:00:00Z'};
+  return {format:'farmi-sync-transfer-file-v1',receipt,encrypted:await encryptBootstrap(e,e.checksum,phrase)};
+ }
+ const good=await transfer(p),r=await inspectRestoreReadiness(good,phrase,{...good.receipt});
+ assert.equal(r.readyForIsolatedRestore,true);assert.equal(r.databaseRestored,false);assert.equal(r.activeErpAccounts,1);
+ assert.ok(!JSON.stringify(r).includes('admin@example.invalid'));
+ await assert.rejects(inspectRestoreReadiness(good,phrase,{...good.receipt,exportId:'22222222-2222-4222-8222-222222222222'}),/independent/i);
+ let bad=structuredClone(p);const rows=JSON.parse(bad.tables['public.erp_state'].rowsText);rows[0].state.settings={billingInfo:{cai:'SYNTHETIC-FISCAL-AUTHORIZATION'}};bad.tables['public.erp_state']=entry(rows);
+ let file=await transfer(bad);await assert.rejects(inspectRestoreReadiness(file,phrase,file.receipt),/fiscal/i);
+ bad=structuredClone(p);const identities=JSON.parse(bad.accounts.rowsText);identities[0].active=false;bad.accounts=entry(identities);file=await transfer(bad);await assert.rejects(inspectRestoreReadiness(file,phrase,file.receipt),/administrator/i);
+ bad=structuredClone(p);bad.tables['private.farmi_invoice_registry']=entry([{owner_id:a,sale_id:'missing',invoice_number:'FAC-1'}]);file=await transfer(bad);await assert.rejects(inspectRestoreReadiness(file,phrase,file.receipt),/reconciliation/i);
+});
