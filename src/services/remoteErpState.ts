@@ -4,6 +4,7 @@ import type {
   Receivable, SaleRecord, OrderRecord, MissingProductRequest, SupplierReturnRecord, SaleAdjustmentRecord, QuoteRecord, AccountingAccount, AccountingEntry, HrEmployee, HrAttendanceRecord, HrLeaveRequest, InventoryLot, LotKardexMovement, InventoryTransfer,
 } from '../domain/types';
 import { requireSupabase } from './supabaseClient';
+import {syncCandidateRequested,syncCandidateRpc} from './syncCandidateRpc';
 import {readSelectiveSnapshot} from './selectiveSnapshot';
 import {planHistoryAddition,planIdentifiedHistoryAddition} from './historyDelta';
 
@@ -193,10 +194,10 @@ async function saveSharedSnapshot(userId:string,next:ErpSnapshot){
  let result;
  if(changed?.length){
   const {products:_products,...rest}=patch;
-  result=await client.rpc('farmi_save_catalog_delta',{...args,p_changed_products:changed,p_patch:rest});
+  result=await syncCandidateRpc('farmi_save_catalog_delta',{...args,p_changed_products:changed,p_patch:rest},baseline);
   // Only an absent endpoint permits a compatibility fallback; never retry conflicts or timeouts.
-  if(result.error?.code==='PGRST202')result=await client.rpc('farmi_shared_inventory_commit',{...args,p_patch:patch});
- }else result=await client.rpc('farmi_shared_inventory_commit',{...args,p_patch:patch});
+  if(result.error?.code==='PGRST202')result=await syncCandidateRpc('farmi_shared_inventory_commit',{...args,p_patch:patch},baseline);
+ }else result=await syncCandidateRpc('farmi_shared_inventory_commit',{...args,p_patch:patch},baseline);
  const {data,error}=result;
  if(error?.code==='40001')throw new Error('Otra sesión cambió el inventario o tus registros. Recarga antes de repetir la operación.');
  if(error?.code==='23505')throw new Error('Correlativo o identificador duplicado. No se guardó la operación.');
@@ -256,6 +257,7 @@ const saveQueues = new Map<string, Promise<void>>();
 
 async function saveErpSnapshotNow(userId: string, snapshot: ErpSnapshot): Promise<void> {
   if(sharedInventoryEnabled())return saveSharedSnapshot(userId,snapshot);
+  if(syncCandidateRequested())throw new Error('No se permite guardar fuera del diario de sincronización.');
   const client = requireSupabase();
   const expectedRevision = lastSeenRevision.get(userId);
 
@@ -302,6 +304,7 @@ async function saveErpSnapshotNow(userId: string, snapshot: ErpSnapshot): Promis
 
 async function saveQuotesForUserNow(userId: string, quotes: QuoteRecord[], fallbackSnapshot: ErpSnapshot): Promise<void> {
   if(sharedInventoryEnabled())return saveSharedSnapshot(userId,{...fallbackSnapshot,quotes});
+  if(syncCandidateRequested())throw new Error('No se permite guardar fuera del diario de sincronización.');
   const client = requireSupabase();
   const expectedRevision = lastSeenRevision.get(userId);
   const { data, error } = await client.from('erp_state').select('user_id,state,updated_at').eq('user_id', userId).maybeSingle();
@@ -358,7 +361,7 @@ export function saveInventoryLoss(userId:string,nextSnapshot:ErpSnapshot,movemen
   if(!revision||!baseline)throw new Error('No se ha cargado el inventario compartido.');
   const patch=buildSnapshotPatch(baseline,nextSnapshot);
   if(!movement.loss||!patch.products||!patch.inventoryMovements||Object.keys(patch).some(k=>!['products','inventoryMovements','inventoryLots','lotKardex'].includes(k)))throw new Error('La baja debe guardarse como una operación independiente.');
-  const {data,error}=await requireSupabase().rpc('farmi_register_inventory_loss',{p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision,p_movement:movement,p_lot_movement:lotMovement??null});
+  const {data,error}=await syncCandidateRpc('farmi_register_inventory_loss',{p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision,p_movement:movement,p_lot_movement:lotMovement??null});
   if(error?.code==='40001')throw new Error('Otra sesión modificó el inventario. Recarga antes de registrar la baja.');
   if(error?.code==='23505')throw new Error('La referencia de la baja ya existe. Verifica el historial.');
   if(error)throw new Error(error.message);
@@ -381,7 +384,7 @@ export function savePosProductEdit(userId:string,productId:number,changes:PosPro
   if(!revision||!baseline)throw new Error('No se ha cargado el inventario compartido.');
   const patch=buildSnapshotPatch(baseline,nextSnapshot);
   if(!patch.products||Object.keys(patch).some(key=>key!=='products'))throw new Error('La edición debe guardarse de forma independiente.');
-  const {data,error}=await requireSupabase().rpc('farmi_edit_pos_product',{p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision,p_product_id:productId,p_changes:changes});
+  const {data,error}=await syncCandidateRpc('farmi_edit_pos_product',{p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision,p_product_id:productId,p_changes:changes});
   if(error?.code==='42501')throw new Error('No tienes permiso vigente para editar productos desde POS Venta.');
   if(error?.code==='40001')throw new Error('Otra sesión modificó el inventario. Recarga antes de guardar.');
   if(error)throw new Error(error.message);
@@ -404,7 +407,7 @@ export function saveProductDelta(userId:string,product:Product,isNew:boolean,mov
    assertDeferredWriteSafe(userId,nextSnapshot);
    const revision=sharedRevisions.get(userId);
    if(!revision||!sharedBaselines.has(userId))throw new Error('No se ha cargado el inventario compartido.');
-   const {data,error}=await client.rpc('farmi_save_shared_product_delta',{...common,p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision});
+   const {data,error}=await syncCandidateRpc('farmi_save_shared_product_delta',{...common,p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision});
    if(error?.code==='PGRST202'||error?.code==='42883'){await saveSharedSnapshot(userId,nextSnapshot);return;}
    if(error?.code==='40001')throw new Error('Otra sesión modificó el inventario. Recarga antes de guardar.');
    if(error)throw new Error(error.message);
@@ -412,6 +415,7 @@ export function saveProductDelta(userId:string,product:Product,isNew:boolean,mov
    sharedRevisions.set(userId,{inventory_revision:data.inventory_revision,personal_revision:data.personal_revision as string|null});
    sharedBaselines.set(userId,structuredClone(nextSnapshot));return;
   }
+  if(syncCandidateRequested())throw new Error('No se permite guardar fuera del diario de sincronización.');
   const revision=lastSeenRevision.get(userId);
   if(!revision){await saveErpSnapshotNow(userId,nextSnapshot);return;}
   const {data,error}=await client.rpc('farmi_save_product_delta',{...common,p_expected_revision:revision});
@@ -461,9 +465,9 @@ export function savePurchaseDelta(userId:string,nextSnapshot:ErpSnapshot):Promis
   const client=requireSupabase();
   const common={p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision,p_changed_products:changed};
   const incremental=import.meta.env.VITE_FARMI_INCREMENTAL_PURCHASE==='true'?planPurchaseHistoryDelta(baseline,nextSnapshot,patch):null;
-  let result=incremental?await client.rpc('farmi_candidate_purchase_incremental',{...common,p_patch:incremental.patch,p_additions:incremental.additions}):await client.rpc('farmi_save_purchase_delta',{...common,p_patch:patch});
+  let result=incremental?await syncCandidateRpc('farmi_candidate_purchase_incremental',{...common,p_patch:incremental.patch,p_additions:incremental.additions}):await syncCandidateRpc('farmi_save_purchase_delta',{...common,p_patch:patch});
   // Only an absent RPC permits fallback; a rejected or ambiguous write never replays.
-  if(incremental&&result.error?.code==='PGRST202')result=await client.rpc('farmi_save_purchase_delta',{...common,p_patch:patch});
+  if(incremental&&result.error?.code==='PGRST202')result=await syncCandidateRpc('farmi_save_purchase_delta',{...common,p_patch:patch});
   const {data,error}=result;
   if(error?.code==='PGRST202'){await saveSharedSnapshot(userId,nextSnapshot);return;}
   if(error?.code==='40001')throw new Error('Otra sesión modificó el inventario. Recarga antes de confirmar la compra.');
@@ -522,7 +526,7 @@ export function savePosSaleDelta(userId:string,nextSnapshot:ErpSnapshot,sale:Sal
   if(!revision||!baseline)throw new Error('No se ha cargado el inventario compartido.');
   const plan=planPosSaleDelta(baseline,nextSnapshot,sale,sequence);
   if(!plan){await saveSharedSnapshot(userId,nextSnapshot);return;}
-  const {data,error}=await requireSupabase().rpc('farmi_save_pos_sale_delta',{p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision,p_sale:plan.sale,p_movements:plan.movements});
+  const {data,error}=await syncCandidateRpc('farmi_save_pos_sale_delta',{p_inventory_revision:revision.inventory_revision,p_personal_revision:revision.personal_revision,p_sale:plan.sale,p_movements:plan.movements});
   // Only a missing RPC permits fallback: a timeout or conflict may already have committed.
   if(error?.code==='PGRST202'){await saveSharedSnapshot(userId,nextSnapshot);return;}
   if(error?.code==='40001')throw new Error('Otra sesión modificó el inventario o el correlativo. Recarga antes de confirmar la venta.');

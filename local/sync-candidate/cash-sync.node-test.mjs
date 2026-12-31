@@ -37,18 +37,25 @@ test('offline opening, sale and counted closure retain source times when replaye
   const ret=await queue(local,10,'sale.return',refund);assert.equal(ret.sequence,4);
   assert.equal((await read(local)).state.products[0].stock,4);
   await assert.rejects(queue(local,11,'sale.return',{...refund,adjustment:{...adjustment,id:997302556},movementIds:[997302557]}),/return|refund/i);
-  const closure={id:shift,counted:105,note:'Synthetic',denominations:{bills:{100:1,5:1},coins:0},occurredAt:closed};
+  const beforeEdit=(await read(local)).state;
+  const reversal={...cashMovement,id:997302559,type:'Salida',cashCorrectionOf:cashMovement.id,cashCorrectionKind:'reversal',description:'Reversión de movimiento #'+cashMovement.id+' · '+cashMovement.description};
+  const replacement={...cashMovement,id:997302560,amount:7,cashCorrectionOf:cashMovement.id,cashCorrectionKind:'replacement'};
+  const edited={cashMovements:[reversal,replacement,...beforeEdit.cashMovements]};
+  const correction=await queue(local,12,'finance.patch',{patch:edited});assert.equal(correction.sequence,5);
+  assert.equal((await q(local,'select public.farmi_cash_shift_status(false) result')).current.expected,107);
+  const closure={id:shift,counted:107,note:'Synthetic',denominations:{bills:{100:1,5:1},coins:2},occurredAt:closed};
   await assert.rejects(queue(local,4,'cash.close',{...closure,occurredAt:opened}),/invalid shift time/i);
   await assert.rejects(queue(local,5,'cash.close',{...closure,counted:121}),/denomination count mismatch/i);
-  const c=await queue(local,6,'cash.close',closure);assert.equal(c.sequence,5);
-  for(const packet of [a,b,m,ret,c]){
+  const c=await queue(local,6,'cash.close',closure);assert.equal(c.sequence,6);
+  await assert.rejects(queue(local,13,'finance.patch',{patch:{cashMovements:[{...replacement,id:997302561,type:'Salida',cashCorrectionOf:replacement.id,cashCorrectionKind:'reversal'},{...replacement,id:997302562,amount:8,cashCorrectionOf:replacement.id},...edited.cashMovements]}}),/closed|shift|cash/i);
+  for(const packet of [a,b,m,ret,correction,c]){
    const receipt=await receive(cloud,packet);assert.deepEqual(await receive(cloud,packet),receipt);
    await q(local,'select sync_transport_candidate.acknowledge($1::jsonb) result',[JSON.stringify(receipt)]);
   }
   const cs=await q(cloud,'select public.farmi_cash_shift_status(false) result'),ls=await q(local,'select public.farmi_cash_shift_status(false) result');
   assert.deepEqual(cs,ls);assert.equal(cs.current,null);assert.equal(cs.history.length,1);
   assert.equal(new Date(cs.history[0].openedAt).toISOString(),opened);assert.equal(new Date(cs.history[0].closedAt).toISOString(),closed);
-  assert.equal(cs.history[0].expected,105);assert.equal(cs.history[0].difference,0);assert.equal(cs.history[0].entries,3);assert.equal(cs.history[0].countDetails.bills['100'],1);
+  assert.equal(cs.history[0].expected,107);assert.equal(cs.history[0].difference,0);assert.equal(cs.history[0].entries,5);assert.equal(cs.history[0].countDetails.bills['100'],1);
   assert.equal((await read(cloud)).state.products[0].stock,4);
   assert.equal(await q(cloud,'select count(*)::int result from private.farmi_invoice_registry'),1);
   assert.equal((await read(cloud)).state.saleAdjustments.length,1);

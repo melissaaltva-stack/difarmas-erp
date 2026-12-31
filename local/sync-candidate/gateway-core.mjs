@@ -77,6 +77,12 @@ export function createSyncGateway({issuer,cloudPrivateKey,verifyUser,rpc,clock=D
     requireThat(receipt?.operationId===packet.operationId&&receipt.device===device&&receipt.epoch===packet.epoch&&receipt.sequence===packet.sequence&&receipt.postDigest===packet.postDigest,503);
     return response(200,{receipt:signFrame(receipt,{issuer,audience:device,kind:'receipt',direction:'local-to-cloud'},cloudPrivateKey)});
    }
+   if(body.action==='operation.status'){
+    requireThat(fields(body,['action','operationId'])&&uuid(body.operationId));
+    const actor=await user(authorization),status=await call('farmi_sync_service_operation_status_candidate',{p_actor:actor,p_operation:body.operationId});
+    requireThat(status?.operationId===body.operationId&&['unknown','committed'].includes(status.status),503);
+    return response(200,status.status==='unknown'?{status:'unknown',operationId:body.operationId}:{status:'committed',operationId:body.operationId,...revisionOf(status)});
+   }
    if(body.action==='mirror.enqueue'){
     requireThat(fields(body,['action','operationId','kind','payload','revision'])&&validRevision(body.revision)&&uuid(body.operationId)&&knownKinds.includes(body.kind)&&body.payload&&typeof body.payload==='object'&&!Array.isArray(body.payload));
     const actor=await user(authorization);

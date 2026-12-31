@@ -11,10 +11,11 @@ async function parseBody(req){
  if(!size)return undefined;
  try{return JSON.parse(Buffer.concat(parts).toString('utf8'));}catch{throw Object.assign(Error('JSON inválido.'),{status:400});}
 }
-export function createLocalServer({staticRoot,handlers={},snapshotPreview=false}){
+export function createLocalServer({staticRoot,handlers={},snapshotPreview=false,syncCandidate=false}){
  const root=realpathSync(staticRoot);
+ if((syncCandidate&&snapshotPreview)||(!syncCandidate&&Object.hasOwn(handlers,'farmi-sync-local-candidate'))||(syncCandidate&&(Object.keys(handlers).length!==1||typeof handlers['farmi-sync-local-candidate']!=='function')))throw Error('Ruta de sincronización candidata no autorizada.');
  if(snapshotPreview&&Object.keys(handlers).length)throw Error('La vista de copia local no admite rutas administrativas.');
- const csp=snapshotPreview?originalCsp.replaceAll('57421','15421').replace(' wss://localhost:8181 ws://localhost:8182 wss://127.0.0.1:8181 ws://127.0.0.1:8182',''):originalCsp;
+ const csp=snapshotPreview?originalCsp.replaceAll('57421','15421').replace(' wss://localhost:8181 ws://localhost:8182 wss://127.0.0.1:8181 ws://127.0.0.1:8182',''):syncCandidate?originalCsp.replaceAll('57421','15421'):originalCsp;
  return createServer(async(req,res)=>{
   const port=req.socket.localPort,allowedHosts=['127.0.0.1:'+port,'localhost:'+port];
   res.setHeader('Content-Security-Policy',csp);res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cache-Control','no-store');

@@ -11,7 +11,7 @@ test('existing ERP document and catalog writes map to validated closed commands'
 });
 test('unsupported financial, fiscal or bulk paths cannot silently fall back',()=>{
  for(const [name,args] of [['farmi_company_collect',{}],['farmi_save_purchase_delta',{}],['farmi_open_cash_shift',{p_id:'x',p_opening:0}],['farmi_shared_inventory_commit',{p_patch:{products:[{id:1}]}}]])assert.throws(()=>planRpcSyncCommand(name,args),UnsupportedSyncRoute);
- assert.throws(()=>planSnapshotSyncCommand({paymentTransactions:[]}),UnsupportedSyncRoute);
+ assert.throws(()=>planSnapshotSyncCommand({paymentTransactions:[],customers:[]}),UnsupportedSyncRoute);
  const date='2026-12-31T20:00:00.000Z';
  assert.equal(planRpcSyncCommand('farmi_open_cash_shift',{p_id:'x',p_opening:0},date).payload.occurredAt,date);
 });
@@ -48,4 +48,19 @@ test('company settlement maps explicit request, target revision and authoritativ
 test('opening lots and FEFO activation use scoped inventory commands',()=>{
  assert.deepEqual(planSnapshotSyncCommand({inventoryLots:[],lotKardex:[]}),{kind:'inventory.lots',payload:{patch:{inventoryLots:[],lotKardex:[]},changedProducts:[]}});
  assert.equal(planSnapshotSyncCommand({fefoProductIds:[1]}).kind,'inventory.lots');
+});
+test('catalog import, fraction and new product with lots are reduced to bounded product deltas',()=>{
+ const source={id:1,code:'PKG',stock:2,cost:12},baseline={products:[source],inventoryMovements:[]};
+ const added={id:2,code:'NEW',stock:3};
+ assert.deepEqual(planSnapshotSyncCommand({products:[source,added]},[],baseline),{kind:'catalog.batch',payload:{mode:'import',patch:{},changedProducts:[],addedProducts:[added]}});
+ const derived={id:2,code:'FR',stock:4,fractionParentId:1},updated={...source,stock:1},moves=[{id:3,fraction:{role:'source'}},{id:4,fraction:{role:'child'}}];
+ assert.deepEqual(planSnapshotSyncCommand({products:[updated,derived],inventoryMovements:moves},[],baseline),{kind:'catalog.batch',payload:{mode:'fraction',patch:{inventoryMovements:moves},changedProducts:[updated],addedProducts:[derived]}});
+ assert.equal(planSnapshotSyncCommand({products:[source,added],inventoryLots:[],lotKardex:[],fefoProductIds:[2]},[],baseline).payload.mode,'product-lots');
+ assert.throws(()=>planSnapshotSyncCommand({products:[]},[],baseline),UnsupportedSyncRoute);
+});
+test('own payments, cash edits and credit notes preserve the exact finance patch',()=>{
+ const patch={cashMovements:[{id:1,amount:30}]};
+ assert.deepEqual(planSnapshotSyncCommand(patch),{kind:'finance.patch',payload:{patch}});
+ assert.equal(planSnapshotSyncCommand({receivables:[],paymentTransactions:[]}).kind,'finance.patch');
+ assert.throws(()=>planSnapshotSyncCommand({cashMovements:[],products:[]}),UnsupportedSyncRoute);
 });

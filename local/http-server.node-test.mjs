@@ -33,3 +33,17 @@ test('snapshot preview permits only its exact isolated API and no admin route',a
   assert.equal((await fetch(base,{method:'POST',body:'{}'})).status,405);
  }finally{await new Promise(r=>server.close(r));rmSync(root,{recursive:true,force:true});}
 });
+test('active sync route is explicit and isolated from ordinary Local and read-only preview',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'farmi-sync-http-'));writeFileSync(join(root,'index.html'),'<h1>Farmi candidato</h1>');
+ const handlers={'farmi-sync-local-candidate':async(req,res)=>res.status(req.headers.authorization==='Bearer synthetic'?200:403).json({confirmed:true})};
+ assert.throws(()=>createLocalServer({staticRoot:root,handlers}),/sincronización/i);
+ assert.throws(()=>createLocalServer({staticRoot:root,snapshotPreview:true,syncCandidate:true,handlers}),/sincronización|copia/i);
+ const server=createLocalServer({staticRoot:root,syncCandidate:true,handlers});await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const base='http://127.0.0.1:'+server.address().port;
+ try{
+  const res=await fetch(base);assert.match(res.headers.get('content-security-policy'),/127.0.0.1:15421/);assert.doesNotMatch(res.headers.get('content-security-policy'),/57421/);
+  const call=(headers={})=>fetch(base+'/api/farmi-sync-local-candidate',{method:'POST',headers:{'Content-Type':'application/json',...headers},body:'{}'});
+  assert.equal((await call()).status,403);assert.equal((await call({Authorization:'Bearer synthetic'})).status,200);
+  assert.equal((await call({Authorization:'Bearer synthetic',Origin:'https://outside.invalid'})).status,403);
+ }finally{await new Promise(r=>server.close(r));rmSync(root,{recursive:true,force:true});}
+});

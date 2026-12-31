@@ -24,6 +24,7 @@ function adapter(db){
   farmi_sync_service_finish_pairing_candidate:['$1,$2,$3,$4',a=>[a.p_admin,a.p_challenge,a.p_device,a.p_nonce_hex]],
   farmi_sync_service_device_candidate:['$1',a=>[a.p_device]],
   farmi_sync_service_grant_candidate:['$1,$2,$3,$4,$5',a=>[a.p_actor,a.p_grant,a.p_device,a.p_epoch,a.p_kinds]],
+  farmi_sync_service_operation_status_candidate:['$1,$2',a=>[a.p_actor,a.p_operation]],
   farmi_sync_service_enqueue_cloud_revision_candidate:['$1,$2,$3,$4::jsonb,$5,$6',a=>[a.p_actor,a.p_operation,a.p_kind,JSON.stringify(a.p_payload),a.p_inventory,a.p_personal]],
   farmi_sync_service_mirror_pull_candidate:['$1,$2,$3,$4,$5',a=>[a.p_device,a.p_epoch,a.p_after,a.p_limit,a.p_fingerprint]],
   farmi_sync_service_mirror_ack_candidate:['$1::jsonb,$2',a=>[JSON.stringify(a.p_receipt),a.p_fingerprint]],
@@ -64,6 +65,7 @@ test('one gateway mirrors cloud sales-side commands, catches up, then receives o
   await claims(cloud,ADMIN);const afterWrite=await q(cloud,'SELECT public.farmi_shared_inventory_read() result');
   assert.equal(afterWrite.inventory_revision,firstWrite.inventory_revision);
   assert.equal(afterWrite.personal_revision,firstWrite.personal_revision);
+  const checked=await request('operation.status',{operationId:writeId},true);assert.deepEqual(checked.body,{status:'committed',operationId:writeId,inventory_revision:firstWrite.inventory_revision,personal_revision:firstWrite.personal_revision});
   await claims(cloud,ADMIN);await assert.rejects(q(cloud,'SELECT sync_candidate.grant_offline($1,0) result',[device]),/mirror not caught up/i);
   // The machine client signs wire requests and validates replies; mimic a
   // lost network response AFTER the cloud transaction, not a failed write.

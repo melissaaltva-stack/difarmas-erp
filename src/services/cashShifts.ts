@@ -1,4 +1,5 @@
 import {requireSupabase} from './supabaseClient';
+import {syncCandidateRequested,syncCandidateRpc} from './syncCandidateRpc';
 import type {CashDenominationCount} from '../domain/types';
 import {parseCashAmount} from './cashMovementEditing';
 
@@ -34,6 +35,7 @@ export function canChargeWithShift(configured:boolean,status:CashShiftStatus|nul
  return !configured||!!status&&(!status.enabled||status.canOpen&&status.current?.ownerId===owner&&status.current.closedAt===null);
 }
 async function request(name:string,args:Record<string,unknown>):Promise<CashShiftStatus>{
+ if(syncCandidateRequested()&&name!=='farmi_cash_shift_status'){const saved=await syncCandidateRpc(name,args);if(saved.error)throw saved.error;return request('farmi_cash_shift_status',{p_company:false});}
  const {data,error}=await requireSupabase().rpc(name,args);
  if(error)throw error;
  return validateCashShiftStatus(data);

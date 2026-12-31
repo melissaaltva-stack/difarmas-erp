@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createBrowserJournal} from './browser-journal.mjs';
+const user='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',revision={inventory_revision:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',personal_revision:'2026-12-31T20:00:00+00:00'};
+const resultRev={inventory_revision:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',personal_revision:'2026-12-31T20:01:00+00:00'};
+function fixture(fetchImpl){const m=new Map();return {m,journal:createBrowserJournal({mode:'local',storage:{getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)},withLock:(_,f)=>f(),fetchImpl})}}
+test('browser journal retries the same operation without storing business records, token or changing event date',async()=>{
+ const attempts=[];const {m,journal}=fixture(async(url,init)=>{assert.equal(url,'/api/farmi-sync-local-candidate');const body=JSON.parse(init.body);attempts.push(body);if(attempts.length===1)throw Error('lost reply');if(body.action==='operation.status')return Response.json({status:'unknown',operationId:body.operationId});return Response.json({operationId:body.operationId,epoch:1,sequence:1,...resultRev});});
+ const input={userId:user,token:'private-test-token',name:'farmi_shared_inventory_commit',args:{p_patch:{customers:[{id:1,name:'Sensitive customer'}]}},revision};
+ await assert.rejects(journal.submit(input),/no se confirmó/i);
+ assert.equal(m.size,1);assert.ok(!JSON.stringify([...m]).includes('Sensitive customer'));assert.ok(!JSON.stringify([...m]).includes('private-test-token'));
+ await assert.rejects(journal.submit({...input,args:{p_patch:{customers:[{id:2}]}}}),/pendiente/i);assert.equal(attempts.length,2);
+ const confirmed=await journal.submit(input);assert.deepEqual(confirmed,resultRev);assert.deepEqual(attempts[0],attempts[2]);assert.equal(m.size,0);
+});
+test('unsupported routes and incorrect confirmations never fall back or clear an uncertain operation',async()=>{
+ let n=0;const {m,journal}=fixture(async()=>{n++;return Response.json({operationId:'wrong',epoch:1,sequence:1,...resultRev});});
+ await assert.rejects(journal.submit({userId:user,token:'token',revision,name:'arbitrary.rpc',args:{}}),/no es compatible/i);assert.equal(n,0);
+ await assert.rejects(journal.submit({userId:user,token:'token',revision,name:'farmi_open_cash_shift',args:{p_id:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',p_opening:100}}),/no se confirmó/i);
+ assert.equal(n,1);assert.equal(m.size,1);
+});
+test('a verified committed receipt clears a lost browser response without sending the next mutation',async()=>{
+ const attempted=[];const {m,journal}=fixture(async(url,init)=>{const body=JSON.parse(init.body);attempted.push(body);if(body.action==='operation.status')return Response.json({status:'committed',operationId:body.operationId,...resultRev});throw Error('lost response')});
+ const input={userId:user,token:'token',name:'farmi_shared_inventory_commit',args:{p_patch:{customers:[{id:1}]}},revision};
+ await assert.rejects(journal.submit(input),/no se confirmó/i);
+ await assert.rejects(journal.submit({...input,revision:resultRev,args:{p_patch:{customers:[{id:2}]}}}),/confirmada/i);
+ assert.equal(m.size,0);assert.deepEqual(attempted.map(x=>x.action),['operation.enqueue','operation.status']);
+});

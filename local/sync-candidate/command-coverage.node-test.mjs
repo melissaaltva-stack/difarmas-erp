@@ -78,6 +78,25 @@ test('actual ERP validates supplier, quotation, product maintenance and order re
   const reconciled=(await state(cloud)).state;
   assert.equal(reconciled.products[0].stock,4);assert.equal(reconciled.inventoryLots.find(x=>x.id===lotId).quantityRemaining,4);
   assert.deepEqual(reconciled,(await state(local)).state);
+  const packaged={id:880040,code:'SYN-PACKAGE',name:'Synthetic package',presentation:'Caja x 12',category:'Medicamentos',laboratory:'Synthetic',supplier:'Synthetic supplier',lot:'PACKAGE',expiry,cost:12,retail:20,wholesale:15,stock:2,minStock:0};
+  await assert.rejects(journal('catalog.batch',{mode:'import',patch:{},changedProducts:[],addedProducts:[{...packaged,id:lotProduct.id}]}),/catalog|product|duplicate/i);
+  await sync('catalog.batch',{mode:'import',patch:{},changedProducts:[],addedProducts:[packaged]});
+  const imported=(await state(local)).state;
+  const child={...packaged,id:880041,code:'FR-880040-3-880041',name:'Synthetic package — Blister x 3 Unidad',presentation:'Blister x 3 Unidad',stock:4,cost:3,retail:5,wholesale:3.75,additionalPrices:[],costHistory:[],baseUnitName:'Unidad',unitInventoryEnabled:false,unitPresentations:[],fractionPackageUnits:3,fractionParentId:packaged.id,fractionUnitsPerPresentation:3,fractionPresentationName:'Blister',fractionBaseUnitName:'Unidad'};
+  const fraction={sourceId:packaged.id,childId:child.id,packages:1,unitsPerPackage:12,unitsPerPresentation:3};
+  const fracDate=new Date().toISOString(),fractionMoves=[{id:880042,productId:packaged.id,productName:packaged.name,type:'Ajuste',quantity:1,stockBefore:2,stockAfter:1,unitCost:12,date:fracDate,referenceId:880042,fraction:{...fraction,role:'source'},note:'Fraccionamiento: 12 Unidad convertidos en 4 Blister'},{id:880043,productId:child.id,productName:child.name,type:'Ajuste',quantity:4,stockBefore:0,stockAfter:4,unitCost:3,date:fracDate,referenceId:880042,fraction:{...fraction,role:'child'},note:'Ingreso por fraccionamiento desde producto original #'+packaged.id}];
+  const convert={mode:'fraction',patch:{inventoryMovements:[...imported.inventoryMovements,...fractionMoves]},changedProducts:[{...packaged,stock:1,fractionPackageUnits:12}],addedProducts:[child]};
+  await assert.rejects(journal('catalog.batch',{...convert,addedProducts:[{...child,cost:100}]}),/fraction|value/i);
+  await sync('catalog.batch',convert);
+  const converted=(await state(local)).state;assert.equal(converted.products.find(x=>x.id===child.id).stock,4);
+  const newProduct={...packaged,id:880044,code:'SYN-PRODUCT-LOTS',name:'Synthetic product with opening lots',presentation:'Unidad',lot:'',stock:2};
+  const newOpening={...openingLot,id:'fixture-new-product-lot',productId:newProduct.id,lotCode:'NEW-LOT',quantityReceived:2,quantityRemaining:2,unitCost:12};
+  const newLedger={...openLedger,id:'fixture-new-product-ledger',lotId:newOpening.id,productId:newProduct.id,productName:newProduct.name,lotCode:newOpening.lotCode,quantity:2,stockAfter:2,unitCost:12};
+  const productLots={mode:'product-lots',patch:{inventoryLots:[...converted.inventoryLots,newOpening],lotKardex:[...converted.lotKardex,newLedger],fefoProductIds:[...converted.fefoProductIds,newProduct.id]},changedProducts:[],addedProducts:[newProduct]};
+  await sync('catalog.batch',productLots);
+  const finalCatalog=(await state(cloud)).state;assert.equal(finalCatalog.products.find(x=>x.id===newProduct.id).stock,2);
+  assert.equal(finalCatalog.inventoryLots.find(x=>x.id===newOpening.id).quantityRemaining,2);
+  assert.deepEqual(finalCatalog,(await state(local)).state);
 
 
 

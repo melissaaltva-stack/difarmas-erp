@@ -43,6 +43,16 @@ export function createLocalMutationGateway({device,cloudPublicKey,cloudFingerpri
  if(!uuid(device)||pinned.asymmetricKeyType!=='ed25519'||publicFingerprint(pinned)!==cloudFingerprint||typeof verifyUser!=='function'||typeof rpc!=='function')throw Error('Invalid local mutation configuration');
  return async function handle({method,authorization,body}){
   if(method!=='POST')return reject(405);
+  if(body?.action==='operation.status'){
+   if(!fields(body,['action','operationId'])||!uuid(body.operationId))return reject(400);
+   if(typeof authorization!=='string'||!/^Bearer [A-Za-z0-9._~-]{1,8192}$/.test(authorization))return reject(403);
+   try{
+    const principal=await verifyUser(authorization.slice(7));if(!uuid(principal?.id))return reject(403);
+    const status=await rpc('farmi_sync_local_operation_status_candidate',{p_actor:principal.id,p_operation:body.operationId});
+    if(status?.operationId!==body.operationId||!['unknown','committed'].includes(status.status))return reject(503);
+    return {status:200,body:status.status==='unknown'?{status:'unknown',operationId:body.operationId}:{status:'committed',operationId:body.operationId,...revisionOf(status)}};
+   }catch{return reject(503)}
+  }
   if(!fields(body,['action','operationId','kind','payload','revision'])||!validRevision(body.revision)||body.action!=='operation.enqueue'||!uuid(body.operationId)||typeof body.kind!=='string'||!/^([a-z]+\.)+[a-z]+$/.test(body.kind)||!body.payload||typeof body.payload!=='object'||Array.isArray(body.payload))return reject(400);
   try{if(Buffer.byteLength(canonical(body))>1100000)return reject(400);}catch{return reject(400)}
   if(typeof authorization!=='string'||!/^Bearer [A-Za-z0-9._~-]{1,8192}$/.test(authorization))return reject(403);

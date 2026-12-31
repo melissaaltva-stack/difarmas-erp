@@ -77,7 +77,7 @@ test('cross-workspace collections, supplier payment and refund use stable receip
   const grant=signRegisteredActorGrant(g,cloudKeys.privateKey);
   await service(local,'select public.farmi_sync_local_save_grant_candidate($1::jsonb,$2) result',[JSON.stringify(grant),cloudFp]);
   const localRpc=async(name,args)=>{
-   const routes={farmi_sync_local_status_candidate:['',[]],farmi_sync_local_grant_candidate:['$1,$2,$3',[args.p_actor,args.p_epoch,args.p_kind]],farmi_sync_local_enqueue_revision_candidate:['$1,$2,$3,$4::jsonb,$5,$6,$7::jsonb',[args.p_actor,args.p_operation,args.p_kind,JSON.stringify(args.p_payload),args.p_inventory,args.p_personal,JSON.stringify(args.p_grant)]]};
+   const routes={farmi_sync_local_operation_status_candidate:['$1,$2',[args.p_actor,args.p_operation]],farmi_sync_local_status_candidate:['',[]],farmi_sync_local_grant_candidate:['$1,$2,$3',[args.p_actor,args.p_epoch,args.p_kind]],farmi_sync_local_enqueue_revision_candidate:['$1,$2,$3,$4::jsonb,$5,$6,$7::jsonb',[args.p_actor,args.p_operation,args.p_kind,JSON.stringify(args.p_payload),args.p_inventory,args.p_personal,JSON.stringify(args.p_grant)]]};
    assert.ok(routes[name]);return service(local,'select public.'+name+'('+routes[name][0]+') result',routes[name][1]);
   };
   const mutation=createLocalMutationGateway({device,cloudPublicKey:cloudKeys.publicKey,cloudFingerprint:cloudFp,verifyUser:async token=>token==='synthetic-local-token'?{id:ADMIN}:null,rpc:localRpc});
@@ -86,6 +86,9 @@ test('cross-workspace collections, supplier payment and refund use stable receip
   const body={action:'operation.enqueue',operationId:last.requestId,kind:'company.settlement',payload:last,revision:{inventory_revision:snap.inventory_revision,personal_revision:snap.personal_revision}};
   const firstResult=await mutation({method:'POST',authorization:'Bearer synthetic-local-token',body});assert.equal(firstResult.status,200);assert.equal(firstResult.body.result.balance,40);
   assert.deepEqual((await mutation({method:'POST',authorization:'Bearer synthetic-local-token',body})).body,firstResult.body);
+  const committed=await mutation({method:'POST',authorization:'Bearer synthetic-local-token',body:{action:'operation.status',operationId:last.requestId}});
+  assert.deepEqual(committed.body,{status:'committed',operationId:last.requestId,inventory_revision:firstResult.body.inventory_revision,personal_revision:firstResult.body.personal_revision});
+  assert.deepEqual(await service(local,'select public.farmi_sync_local_operation_status_candidate($1,$2) result',[SELLER,last.requestId]),{status:'unknown',operationId:last.requestId});
   const lastPacket=await q(local,'select packet result from sync_transport_candidate.outbox where operation_id=$1',[last.requestId]);
   const cloudGateway=createSyncGateway({issuer,cloudPrivateKey:cloudKeys.privateKey,verifyUser:async()=>null,rpc:async(name,args)=>{
    const routes={farmi_sync_service_device_candidate:['$1',[args.p_device]],farmi_sync_service_receive_candidate:['$1::jsonb,$2::jsonb,$3',[JSON.stringify(args.p_packet),JSON.stringify(args.p_grant),args.p_fingerprint]]};

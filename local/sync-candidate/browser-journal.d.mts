@@ -1,0 +1,2 @@
+export function createBrowserJournal(options:{mode:'cloud'|'local';storage:Pick<Storage,'getItem'|'setItem'|'removeItem'>;withLock:<T>(name:string,fn:()=>Promise<T>)=>Promise<T>;fetchImpl?:typeof fetch;clock?:()=>number}):{submit(input:{userId:string;token:string;name:string;args:Record<string,unknown>;revision:{inventory_revision:string;personal_revision:string|null};baseline?:unknown}):Promise<Record<string,unknown>>};
+export class JournalError extends Error {code:string;constructor(code:string,message:string)}

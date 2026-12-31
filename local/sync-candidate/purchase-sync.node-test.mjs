@@ -126,6 +126,10 @@ test('FEFO purchase, separate lot and credit payable replay once through real in
   assert.equal(credit.supplierReturns[0].status,'Nota de crédito recibida');
   assert.deepEqual(credit,(await read(local)).state);
   await assert.rejects(journal(16,'supplier.return',creditPatch),/supplier|return/i);
+  const ownPayment={id:99501322,type:'Pago proveedor',accountId:purchaseId,party:supplier,amount:5,paymentMethod:'Transferencia',date:new Date().toISOString(),reference:'SYN-OWN-FINAL',balanceBefore:5,balanceAfter:0};
+  const ownFinance={patch:{payables:credit.payables.map(x=>x.id===purchaseId?{...x,paid:10,lastPaymentDate:ownPayment.date}:x),paymentTransactions:[ownPayment,...credit.paymentTransactions]}};
+  await replay(await journal(21,'finance.patch',ownFinance));
+  assert.equal((await read(cloud)).state.payables.find(x=>x.id===purchaseId).paid,10);
   const shift='c0c0c0c0-1234-4123-8123-123456789abc';
   const openedAt=new Date().toISOString();
   await replay(await journal(17,'cash.open',{id:shift,opening:100,occurredAt:openedAt}));

@@ -1,19 +1,44 @@
 // Candidate mapping of existing frontend write paths to the closed command
 // vocabulary. No fallback to an unjournalled RPC is permitted when the sync
 // engine is eventually active. This module is not wired into Farmi yet.
-const recordKeys=new Set(['customers','quotes','suppliers','expenses','monthlyGoal','fixedExpenses','accountingAccounts','accountingEntries','missingProductRequests','purchaseLogistics','settings']);
+const recordKeys=new Set(['customers','quotes','suppliers','monthlyGoal','fixedExpenses','accountingAccounts','accountingEntries','missingProductRequests','purchaseLogistics','settings']);
 const documentKeys=new Set(['orders','sales','quotes','inventoryMovements','inventoryLots','lotKardex','fefoProductIds','receivables','settings','cashMovements']);
 const returnKeys=new Set(['saleAdjustments','inventoryMovements','inventoryLots','lotKardex','receivables','cashMovements']);
 const supplierReturnKeys=new Set(['supplierReturns','inventoryMovements','inventoryLots','lotKardex','payables']);
 const lotKeys=new Set(['inventoryLots','lotKardex','fefoProductIds','inventoryMovements']);
+const financeKeys=new Set(['expenses','cashMovements','cashOpenings','cashClosures','paymentTransactions','receivables','payables']);
 const transferKeys=new Set(['inventoryTransfers','inventoryMovements','inventoryLots','lotKardex']);
 const plain=x=>x&&typeof x==='object'&&!Array.isArray(x);
 export class UnsupportedSyncRoute extends Error{
  constructor(route){super('Write route not yet supported by synchronized mode: '+route);this.route=route;}
 }
 const unsupported=route=>{throw new UnsupportedSyncRoute(route)};
-export function planSnapshotSyncCommand(patch,changedProducts=[]){
+// The browser already holds its immutable baseline. Derive only the
+// changed/new rows for catalog operations; reject removal/reordering rather
+// than serializing a 1,700-product full catalog as a journal packet.
+function catalogPlan(patch,changedProducts,baseline){
+ if(!plain(baseline)||!Array.isArray(baseline.products))return null;
+ const old=baseline.products;
+ const next=Array.isArray(patch.products)?patch.products:changedProducts.length?old.map(p=>changedProducts.find(n=>n.id===p.id)??p):old;
+ if(next.length<old.length||old.some((p,i)=>p.id!==next[i]?.id)||new Set(next.map(p=>p?.id)).size!==next.length)return unsupported('catalog-removal-or-reorder');
+ const added=next.slice(old.length),changed=old.flatMap((p,i)=>JSON.stringify(p)===JSON.stringify(next[i])?[]:[next[i]]);
+ if(!added.length&&!changed.length)return null;
+ const {products,...rest}=patch,keys=Object.keys(rest);
+ let mode;
+ if(!keys.length&&added.length&&!changed.length)mode='import';
+ else if(keys.length===1&&keys[0]==='inventoryMovements'&&Array.isArray(rest.inventoryMovements)&&Array.isArray(baseline.inventoryMovements)){
+  const prior=baseline.inventoryMovements,after=rest.inventoryMovements;
+  if(after.length===prior.length+2&&prior.every((m,i)=>JSON.stringify(m)===JSON.stringify(after[i]))&&after.slice(prior.length).every(m=>plain(m.fraction)))mode='fraction';
+ }
+ if(!mode&&keys.some(k=>['inventoryLots','lotKardex','fefoProductIds'].includes(k))&&keys.every(k=>lotKeys.has(k))&&added.length+changed.length===1)mode='product-lots';
+ if(!mode&&!keys.length&&!added.length&&changed.length&&changed.every(p=>{const before=old.find(o=>o.id===p.id),strip=x=>Object.fromEntries(Object.entries(x).filter(([k])=>!['archivedAt','archiveReason'].includes(k)));return JSON.stringify(strip(p))===JSON.stringify(strip(before));}))mode='archive';
+ if(!mode)return added.length?unsupported('catalog-addition-combined'):null;
+ if(added.length+changed.length>250)return unsupported('catalog-batch-limit');
+ return {kind:'catalog.batch',payload:{mode,patch:rest,changedProducts:changed,addedProducts:added}};
+}
+export function planSnapshotSyncCommand(patch,changedProducts=[],baseline){
  if(!plain(patch)||!Array.isArray(changedProducts)||(!Object.keys(patch).length&&!changedProducts.length))return unsupported('snapshot');
+ const planned=catalogPlan(patch,changedProducts,baseline);if(planned)return planned;
  const {products,...rest}=patch;
  if(products!==undefined&&(!Array.isArray(products)||changedProducts.length===0))return unsupported('catalog-bulk');
  const keys=Object.keys(rest);
@@ -27,14 +52,15 @@ export function planSnapshotSyncCommand(patch,changedProducts=[]){
  if(keys.includes('inventoryTransfers')&&keys.every(k=>transferKeys.has(k)))return {kind:'inventory.transfer',payload:{patch:rest,changedProducts}};
  if((keys.includes('orders')||keys.includes('sales'))&&keys.every(k=>documentKeys.has(k)))return {kind:'document.commit',payload:{patch:rest,changedProducts}};
  if(keys.some(k=>['inventoryLots','lotKardex','fefoProductIds'].includes(k))&&keys.every(k=>lotKeys.has(k)))return {kind:'inventory.lots',payload:{patch:rest,changedProducts}};
+ if(!changedProducts.length&&keys.every(k=>financeKeys.has(k)))return {kind:'finance.patch',payload:{patch:rest}};
  if(changedProducts.length===0&&keys.every(k=>recordKeys.has(k)))return {kind:'workspace.records',payload:{patch:rest}};
  return unsupported('snapshot:'+keys.sort().join(','));
 }
-export function planRpcSyncCommand(name,args,occurredAt){
+export function planRpcSyncCommand(name,args,occurredAt,baseline){
  if(!plain(args))return unsupported(name);
  switch(name){
-  case 'farmi_shared_inventory_commit':return planSnapshotSyncCommand(args.p_patch,[]);
-  case 'farmi_save_catalog_delta':return planSnapshotSyncCommand(args.p_patch,args.p_changed_products);
+  case 'farmi_shared_inventory_commit':return planSnapshotSyncCommand(args.p_patch,[],baseline);
+  case 'farmi_save_catalog_delta':return planSnapshotSyncCommand(args.p_patch,args.p_changed_products,baseline);
   case 'farmi_save_shared_product_delta':return {kind:'catalog.save',payload:{product:args.p_product,isNew:args.p_is_new,movement:args.p_movement??null}};
   case 'farmi_edit_pos_product':return {kind:'pos.product.edit',payload:{productId:args.p_product_id,changes:args.p_changes}};
   case 'farmi_save_purchase_delta':

@@ -11,6 +11,15 @@ on:
       - 'local/sync-candidate/revision-contract.mjs'
       - 'local/sync-candidate/command-kinds.mjs'
       - 'local/sync-candidate/company-settlement.node-test.mjs'
+      - 'local/sync-candidate/browser-journal*'
+      - 'local/sync-candidate/active-preview.mjs'
+      - 'local/http-server*'
+      - 'src/services/syncCandidateRpc*'
+      - 'src/services/remoteErpState.ts'
+      - 'src/services/cashShifts.ts'
+      - 'src/services/localEnvironment.ts'
+      - 'src/services/supabaseClient.ts'
+      - 'src/components/Company*.tsx'
       - 'local/sync-candidate/mirror-request*.mjs'
       - 'local/sync-candidate/handoff-request.mjs'
       - 'local/sync-candidate/worker-grants.sql'
@@ -41,7 +50,9 @@ jobs:
         with:
           node-version: 22
       - run: npm run local:install
-      - run: npx vitest run api/farmi-sync-candidate.test.ts
+      - run: npx vitest run api/farmi-sync-candidate.test.ts src/services/remoteErpState.test.ts src/services/syncCandidateRpc.test.ts
+      - run: npx tsc -b
+      - run: node --test local/http-server.node-test.mjs local/sync-candidate/browser-journal.node-test.mjs
       - name: Install candidate fixtures and local Supabase CLI
         id: cli
         run: |

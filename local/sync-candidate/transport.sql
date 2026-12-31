@@ -168,6 +168,61 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION sync_transport_candidate.company_clock(),sync_transport_candidate.company_settlement(jsonb) FROM PUBLIC,anon,authenticated,service_role;
 
+-- Catalog fraction expiry uses the same transaction-bound event-time rule
+-- as FEFO. Outside candidate dispatch the original live clock is unchanged.
+CREATE FUNCTION sync_transport_candidate.fraction_clock() RETURNS timestamptz
+LANGUAGE sql VOLATILE SET search_path='' AS $$
+ SELECT coalesce((SELECT event_time FROM sync_gate_candidate.replay_context x WHERE x.backend=pg_backend_pid() AND x.tx=txid_current() AND x.actor=auth.uid() AND x.command_kind='catalog.fraction' AND x.event_time IS NOT NULL),clock_timestamp())
+$$;
+DO $candidate$
+DECLARE original text:=pg_get_functiondef('private.farmi_validate_fraction(jsonb,jsonb)'::regprocedure);
+BEGIN
+ IF cardinality(string_to_array(original,'clock_timestamp()'))<>2 OR position('Expired product cannot be fractioned' in original)=0 THEN RAISE EXCEPTION 'Fraction validation baseline changed';END IF;
+ EXECUTE replace(original,'clock_timestamp()','sync_transport_candidate.fraction_clock()');
+END $candidate$;
+REVOKE ALL ON FUNCTION sync_transport_candidate.fraction_clock() FROM PUBLIC,anon,authenticated,service_role;
+
+-- Cash edits use Farmi's existing immutable reversal + replacement pair.
+-- The original cash trigger posts the two new rows to the current shift.
+CREATE FUNCTION sync_transport_candidate.finance_patch(p_own jsonb,p_inventory uuid,p_revision timestamptz,p_payload jsonb) RETURNS void
+LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE patch jsonb:=p_payload->'patch';field text;old_rows jsonb;new_rows jsonb;added jsonb;item jsonb;original jsonb;reversal jsonb;replacement jsonb;correction_id jsonb;shift private.farmi_cash_shifts%rowtype;item_date timestamptz;
+BEGIN
+ IF NOT(p_payload?'patch') OR (p_payload-'patch')<>'{}'::jsonb OR jsonb_typeof(patch) IS DISTINCT FROM 'object' OR patch='{}'::jsonb OR (patch-array['expenses','cashMovements','cashOpenings','cashClosures','paymentTransactions','receivables','payables'])<>'{}'::jsonb THEN RAISE EXCEPTION 'Invalid finance patch';END IF;
+ PERFORM private.farmi_cash_shift_lock(auth.uid());
+ SELECT * INTO shift FROM private.farmi_cash_shifts WHERE owner_id=auth.uid() AND closed_at IS NULL;
+ FOREACH field IN ARRAY ARRAY['cashMovements','expenses'] LOOP
+  IF NOT(patch?field) THEN CONTINUE;END IF;
+  old_rows:=coalesce(p_own->field,'[]');new_rows:=patch->field;
+  IF jsonb_typeof(new_rows) IS DISTINCT FROM 'array' OR EXISTS(SELECT 1 FROM jsonb_array_elements(old_rows)o WHERE NOT new_rows@>jsonb_build_array(o)) THEN RAISE EXCEPTION 'Cash history is immutable; use a reversal and replacement';END IF;
+  SELECT coalesce(jsonb_agg(n),'[]') INTO added FROM jsonb_array_elements(new_rows)n WHERE NOT old_rows@>jsonb_build_array(n);
+  FOR item IN SELECT value FROM jsonb_array_elements(added) LOOP
+   IF item?|array['companyCashRequestId','refundAdjustmentId','refundReference'] THEN RAISE EXCEPTION 'Company or refund cash movements require dedicated workflow';END IF;
+   IF (field='cashMovements' AND item->>'category' IS DISTINCT FROM 'Banco') OR (field='expenses' AND coalesce(item->>'paymentMethod','Efectivo')='Efectivo') THEN
+    IF NOT pg_input_is_valid(item->>'date','timestamptz') THEN RAISE EXCEPTION 'Invalid cash movement date';END IF;
+    item_date:=(item->>'date')::timestamptz;
+    IF shift.id IS NULL OR item_date<shift.opened_at OR item_date>clock_timestamp()+interval '5 seconds' THEN RAISE EXCEPTION 'Cash movement requires current open shift';END IF;
+   END IF;
+   IF item?|array['cashCorrectionKind','cashCorrectionOf'] AND (field<>'cashMovements' OR jsonb_typeof(item->'cashCorrectionOf') IS DISTINCT FROM 'number' OR coalesce(item->>'cashCorrectionKind','') NOT IN ('reversal','replacement')) THEN RAISE EXCEPTION 'Invalid cash correction markers';END IF;
+  END LOOP;
+  IF field='cashMovements' THEN
+   FOR correction_id IN SELECT DISTINCT n->'cashCorrectionOf' FROM jsonb_array_elements(added)n WHERE n?'cashCorrectionOf' LOOP
+    SELECT o INTO original FROM jsonb_array_elements(old_rows)o WHERE o->'id'=correction_id;
+    IF original IS NULL OR original?|array['companyCashRequestId','refundAdjustmentId','refundReference'] OR coalesce(original->>'cashCorrectionKind','')='reversal' OR EXISTS(SELECT 1 FROM jsonb_array_elements(old_rows)o WHERE o->'cashCorrectionOf'=correction_id) OR (SELECT count(*) FROM jsonb_array_elements(added)n WHERE n->'cashCorrectionOf'=correction_id)<>2 THEN RAISE EXCEPTION 'Cash correction original or count invalid';END IF;
+    SELECT n INTO reversal FROM jsonb_array_elements(added)n WHERE n->'cashCorrectionOf'=correction_id AND n->>'cashCorrectionKind'='reversal';
+    SELECT n INTO replacement FROM jsonb_array_elements(added)n WHERE n->'cashCorrectionOf'=correction_id AND n->>'cashCorrectionKind'='replacement';
+    IF reversal IS NULL OR replacement IS NULL OR reversal->'amount' IS DISTINCT FROM original->'amount' OR reversal->'category' IS DISTINCT FROM original->'category' OR reversal->>'type' IS DISTINCT FROM (CASE WHEN original->>'type'='Entrada' THEN 'Salida' ELSE 'Entrada' END) OR private.farmi_cash_day(original->>'date') IS DISTINCT FROM private.farmi_cash_day(reversal->>'date') OR private.farmi_cash_day(reversal->>'date') IS DISTINCT FROM private.farmi_cash_day(replacement->>'date') THEN RAISE EXCEPTION 'Cash correction reversal does not match original';END IF;
+    IF original->>'category' IS DISTINCT FROM 'Banco' AND (shift.id IS NULL OR NOT EXISTS(SELECT 1 FROM private.farmi_cash_shift_entries e WHERE e.shift_id=shift.id AND e.kind='cash_movement' AND e.source_id=original->>'id') OR EXISTS(SELECT 1 FROM private.farmi_cash_shift_entries e JOIN private.farmi_cash_shifts s ON s.id=e.shift_id WHERE s.owner_id=auth.uid() AND e.kind='cash_movement' AND e.source_id=original->>'id' AND e.shift_id<>shift.id)) THEN RAISE EXCEPTION 'Cash correction belongs to a closed or different shift';END IF;
+   END LOOP;
+  END IF;
+ END LOOP;
+ IF patch?'paymentTransactions' THEN
+  IF jsonb_typeof(patch->'paymentTransactions') IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'Invalid settlement history';END IF;
+  IF EXISTS(SELECT 1 FROM jsonb_array_elements(patch->'paymentTransactions') n WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(p_own->'paymentTransactions','[]')) o WHERE o->'id'=n->'id') AND n->>'type' IN ('Cobro','Pago proveedor') AND n->>'paymentMethod'='Efectivo' AND (shift.id IS NULL OR NOT pg_input_is_valid(n->>'date','timestamptz') OR (n->>'date')::timestamptz<shift.opened_at OR (n->>'date')::timestamptz>clock_timestamp()+interval '5 seconds')) THEN RAISE EXCEPTION 'Cash settlement requires current shift';END IF;
+ END IF;
+ PERFORM public.farmi_shared_inventory_commit(p_inventory,p_revision,patch);
+END $$;
+REVOKE ALL ON FUNCTION sync_transport_candidate.finance_patch(jsonb,uuid,timestamptz,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 CREATE FUNCTION sync_transport_candidate.dispatch(p_kind text,p_payload jsonb) RETURNS void
 LANGUAGE plpgsql SET search_path='' AS $$
 DECLARE inv private.farmi_shared_inventory%rowtype; own public.erp_state%rowtype; customers jsonb; movs jsonb; item jsonb; debt_field text; party_field text; debts jsonb; debt jsonb; next_debts jsonb; payments jsonb; occurred timestamptz; target_shift_id uuid; shift_row private.farmi_cash_shifts%rowtype; adjustment jsonb; original_sale jsonb; returns_history jsonb; products jsonb; product jsonb; line jsonb; movement_id jsonb; movement_index int:=0; quantity numeric; cash_refund numeric; credit_reduction numeric; patch jsonb;
@@ -221,6 +276,8 @@ BEGIN
   movs:=coalesce(own.state->'cashMovements','[]'::jsonb);
   IF EXISTS(SELECT 1 FROM jsonb_array_elements(movs) x WHERE x->'id'=item->'id') THEN RAISE EXCEPTION 'Duplicate cash movement';END IF;
   PERFORM public.farmi_shared_inventory_commit(inv.revision,own.updated_at,jsonb_build_object('cashMovements',movs||jsonb_build_array(item)));
+ ELSIF p_kind='finance.patch' THEN
+  PERFORM sync_transport_candidate.finance_patch(own.state,inv.revision,own.updated_at,p_payload);
  ELSIF p_kind='company.settlement' THEN
   PERFORM sync_transport_candidate.company_settlement(p_payload);
  ELSIF p_kind='settlement.record' THEN
@@ -313,9 +370,37 @@ BEGIN
   PERFORM public.farmi_register_inventory_loss(inv.revision,own.updated_at,p_payload->'movement',nullif(p_payload->'lotMovement','null'::jsonb));
  ELSIF p_kind='workspace.records' THEN
   patch:=p_payload->'patch';
-  IF (p_payload-'patch')<>'{}' OR jsonb_typeof(patch) IS DISTINCT FROM 'object' OR patch='{}'::jsonb OR (patch-array['customers','quotes','suppliers','expenses','monthlyGoal','fixedExpenses','accountingAccounts','accountingEntries','missingProductRequests','purchaseLogistics','settings'])<>'{}'::jsonb THEN RAISE EXCEPTION 'Unsupported workspace record patch';END IF;
+  IF (p_payload-'patch')<>'{}' OR jsonb_typeof(patch) IS DISTINCT FROM 'object' OR patch='{}'::jsonb OR (patch-array['customers','quotes','suppliers','monthlyGoal','fixedExpenses','accountingAccounts','accountingEntries','missingProductRequests','purchaseLogistics','settings'])<>'{}'::jsonb THEN RAISE EXCEPTION 'Unsupported workspace record patch';END IF;
   IF patch?'settings' AND (nullif(btrim(patch#>>'{settings,billingInfo,cai}'),'') IS NOT NULL OR nullif(btrim(own.state#>>'{settings,billingInfo,cai}'),'') IS NOT NULL) THEN RAISE EXCEPTION 'Fiscal settings are not supported by sync';END IF;
   PERFORM public.farmi_shared_inventory_commit(inv.revision,own.updated_at,patch);
+ ELSIF p_kind='catalog.batch' THEN
+  patch:=p_payload->'patch';
+  IF NOT(p_payload?&array['mode','patch','changedProducts','addedProducts']) OR (p_payload-array['mode','patch','changedProducts','addedProducts'])<>'{}'::jsonb OR jsonb_typeof(patch) IS DISTINCT FROM 'object' OR jsonb_typeof(p_payload->'changedProducts') IS DISTINCT FROM 'array' OR jsonb_typeof(p_payload->'addedProducts') IS DISTINCT FROM 'array' OR jsonb_array_length(p_payload->'changedProducts')+jsonb_array_length(p_payload->'addedProducts') NOT BETWEEN 1 AND 250 THEN RAISE EXCEPTION 'Invalid catalog batch';END IF;
+  IF NOT private.farmi_has_module(private.farmi_current_erp_access(),array['inventario']) AND private.farmi_current_erp_access()->>'farmi_role'<>'Administrador' THEN RAISE EXCEPTION 'Catalog batch permission required' USING ERRCODE='42501';END IF;
+  products:=private.farmi_expand_inventory_images(inv.state)->'products';item:=(p_payload->'changedProducts')||(p_payload->'addedProducts');
+  IF (SELECT count(DISTINCT n->>'id') FROM jsonb_array_elements(item)n)<>jsonb_array_length(item) OR EXISTS(SELECT 1 FROM jsonb_array_elements(item)n WHERE jsonb_typeof(n->'id') IS DISTINCT FROM 'number' OR (n->>'id')::numeric<=0 OR (n->>'id')::numeric>9007199254740991 OR (n->>'id')::numeric<>trunc((n->>'id')::numeric) OR nullif(btrim(n->>'name'),'') IS NULL) OR EXISTS(SELECT 1 FROM jsonb_array_elements(p_payload->'changedProducts')n WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(products)o WHERE o->'id'=n->'id')) OR EXISTS(SELECT 1 FROM jsonb_array_elements(p_payload->'addedProducts')n WHERE EXISTS(SELECT 1 FROM jsonb_array_elements(products)o WHERE o->'id'=n->'id')) THEN RAISE EXCEPTION 'Catalog product identity mismatch';END IF;
+  SELECT coalesce(jsonb_agg(coalesce((SELECT n FROM jsonb_array_elements(p_payload->'changedProducts') n WHERE n->'id'=o->'id'),o) ORDER BY i),'[]')||(p_payload->'addedProducts') INTO next_debts FROM jsonb_array_elements(products) WITH ORDINALITY x(o,i);
+  IF p_payload->>'mode'='import' THEN
+   IF patch<>'{}'::jsonb OR jsonb_array_length(p_payload->'changedProducts')<>0 OR EXISTS(SELECT 1 FROM jsonb_array_elements(p_payload->'addedProducts')n WHERE nullif(btrim(n->>'code'),'') IS NOT NULL AND (SELECT count(*) FROM jsonb_array_elements(next_debts)o WHERE lower(btrim(o->>'code'))=lower(btrim(n->>'code')))<>1) THEN RAISE EXCEPTION 'Invalid catalog import or duplicate product code';END IF;
+  ELSIF p_payload->>'mode'='archive' THEN
+   IF patch<>'{}'::jsonb OR jsonb_array_length(p_payload->'addedProducts')<>0 OR EXISTS(SELECT 1 FROM jsonb_array_elements(p_payload->'changedProducts')n WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(products)o WHERE o->'id'=n->'id' AND o-array['archivedAt','archiveReason']=n-array['archivedAt','archiveReason'])) THEN RAISE EXCEPTION 'Catalog archive cannot change other product fields';END IF;
+  ELSIF p_payload->>'mode'='fraction' THEN
+   movs:=coalesce(inv.state->'inventoryMovements','[]');
+   IF NOT(patch?'inventoryMovements') OR (patch-'inventoryMovements')<>'{}'::jsonb OR jsonb_typeof(patch->'inventoryMovements') IS DISTINCT FROM 'array' OR jsonb_array_length(patch->'inventoryMovements')<>jsonb_array_length(movs)+2 OR jsonb_array_length(item)<>2 OR EXISTS(SELECT 1 FROM generate_series(0,jsonb_array_length(movs)-1)i WHERE movs->i IS DISTINCT FROM patch->'inventoryMovements'->i) OR EXISTS(SELECT 1 FROM jsonb_array_elements(patch->'inventoryMovements') WITH ORDINALITY m(x,i) WHERE i>jsonb_array_length(movs) AND (jsonb_typeof(x->'fraction') IS DISTINCT FROM 'object' OR jsonb_typeof(x->'date') IS DISTINCT FROM 'string' OR NOT pg_input_is_valid(x->>'date','timestamptz'))) THEN RAISE EXCEPTION 'Invalid catalog fraction movements';END IF;
+   SELECT min((x->>'date')::timestamptz) INTO occurred FROM jsonb_array_elements(patch->'inventoryMovements') WITH ORDINALITY m(x,i) WHERE i>jsonb_array_length(movs);
+   IF occurred>clock_timestamp()+interval '5 seconds' OR EXISTS(SELECT 1 FROM jsonb_array_elements(patch->'inventoryMovements') WITH ORDINALITY m(x,i) WHERE i>jsonb_array_length(movs) AND ((x->>'date')::timestamptz>clock_timestamp()+interval '5 seconds' OR (x->>'date')::timestamptz-occurred>interval '5 minutes')) OR EXISTS(SELECT 1 FROM sync_gate_candidate.replay_context c WHERE c.backend=pg_backend_pid() AND c.tx=txid_current() AND NOT c.is_replay AND occurred<clock_timestamp()-interval '5 minutes') THEN RAISE EXCEPTION 'Invalid fraction event time';END IF;
+   UPDATE sync_gate_candidate.replay_context SET command_kind='catalog.fraction',event_time=occurred WHERE backend=pg_backend_pid() AND tx=txid_current() AND actor=auth.uid();
+  ELSIF p_payload->>'mode'='product-lots' THEN
+   IF jsonb_array_length(item)<>1 OR NOT(patch?|array['inventoryLots','lotKardex','fefoProductIds']) OR (patch-array['inventoryLots','lotKardex','fefoProductIds','inventoryMovements'])<>'{}'::jsonb THEN RAISE EXCEPTION 'Product lot edit must be a single product';END IF;
+   product:=item->0;
+   IF EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(patch->'inventoryLots',inv.state->'inventoryLots','[]'::jsonb)) l WHERE l->'productId' IS DISTINCT FROM product->'id' AND NOT coalesce(inv.state->'inventoryLots','[]'::jsonb)@>jsonb_build_array(l)) OR EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(patch->'fefoProductIds',inv.state->'fefoProductIds','[]'::jsonb)) f WHERE f IS DISTINCT FROM product->'id' AND NOT coalesce(inv.state->'fefoProductIds','[]'::jsonb)@>jsonb_build_array(f)) THEN RAISE EXCEPTION 'Product lot edit cannot affect unrelated products';END IF;
+   IF EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(patch->'fefoProductIds',inv.state->'fefoProductIds','[]'::jsonb)) f WHERE NOT coalesce(inv.state->'fefoProductIds','[]'::jsonb)@>jsonb_build_array(f) AND (EXISTS(SELECT 1 FROM public.erp_state w CROSS JOIN LATERAL jsonb_array_elements(coalesce(w.state->'orders','[]'))o CROSS JOIN LATERAL jsonb_array_elements(coalesce(o->'items','[]'))i WHERE o->>'status'='Pendiente' AND i->'id'=f) OR EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(inv.state->'inventoryTransfers','[]'))t WHERE t->>'status'='En tránsito' AND t->'productId'=f))) THEN RAISE EXCEPTION 'Product lot edit requires no pending reservations';END IF;
+   FOREACH debt_field IN ARRAY ARRAY['lotKardex','inventoryMovements'] LOOP
+    movs:=coalesce(inv.state->debt_field,'[]');line:=coalesce(patch->debt_field,movs);
+    IF jsonb_typeof(line) IS DISTINCT FROM 'array' OR jsonb_array_length(line)<jsonb_array_length(movs) OR EXISTS(SELECT 1 FROM generate_series(0,jsonb_array_length(movs)-1)i WHERE movs->i IS DISTINCT FROM line->i) OR EXISTS(SELECT 1 FROM jsonb_array_elements(line) WITH ORDINALITY m(x,i) WHERE i>jsonb_array_length(movs) AND (x->'productId' IS DISTINCT FROM product->'id' OR (debt_field='lotKardex' AND x->>'type' NOT IN ('Apertura','Ajuste')) OR (debt_field='inventoryMovements' AND (x->>'type' IS DISTINCT FROM 'Ajuste' OR x?'loss')))) THEN RAISE EXCEPTION 'Product lot history or movement scope invalid';END IF;
+   END LOOP;
+  ELSE RAISE EXCEPTION 'Unsupported catalog batch mode';END IF;
+  PERFORM public.farmi_shared_inventory_commit(inv.revision,own.updated_at,patch||jsonb_build_object('products',next_debts));
  ELSIF p_kind='catalog.save' THEN
   IF NOT(p_payload?&array['product','isNew','movement']) OR (p_payload-array['product','isNew','movement'])<>'{}'::jsonb OR jsonb_typeof(p_payload->'product') IS DISTINCT FROM 'object' OR jsonb_typeof(p_payload->'isNew') IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'Invalid catalog command';END IF;
   PERFORM public.farmi_save_shared_product_delta(inv.revision,own.updated_at,p_payload->'product',(p_payload->>'isNew')::boolean,nullif(p_payload->'movement','null'::jsonb));
