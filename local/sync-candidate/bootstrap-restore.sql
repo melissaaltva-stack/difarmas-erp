@@ -113,6 +113,8 @@ BEGIN
  IF target_after->'derived' IS DISTINCT FROM p->'derived' THEN RAISE EXCEPTION 'Derived projection mismatch';END IF;
  IF NOT EXISTS(SELECT 1 FROM private.farmi_cash_shift_control WHERE singleton AND enabled) THEN RAISE EXCEPTION 'Cash gate unavailable';END IF;
  IF target_after->'policy'->'private.farmi_store_settings' IS DISTINCT FROM target_before->'policy'->'private.farmi_store_settings' OR target_after->'policy'->'private.farmi_web_payment_methods' IS DISTINCT FROM target_before->'policy'->'private.farmi_web_payment_methods' THEN RAISE EXCEPTION 'Local policy changed';END IF;
+ INSERT INTO farmi_restore_target_v1.source_policy(singleton,source_checksum,source_policy)
+ VALUES(true,p_checksum,jsonb_build_object('private.farmi_store_settings',p->'policy'->'private.farmi_store_settings','private.farmi_web_payment_methods',p->'policy'->'private.farmi_web_payment_methods'));
  UPDATE farmi_restore_target_v1.marker SET restored_checksum=p_checksum,restored_at=clock_timestamp() WHERE singleton;
  RETURN jsonb_build_object('restored',true,'checksum',p_checksum);
 END $$;

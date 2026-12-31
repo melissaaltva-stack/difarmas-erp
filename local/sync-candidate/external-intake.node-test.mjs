@@ -36,14 +36,18 @@ test('verified staged requests enter an automatic signed cloud-only journal afte
  const cloud=await replaySchema(),local=await replaySchema(),system='00000000-0000-4000-8000-000000000000';
  try{
   const {generateKeyPairSync}=await import('node:crypto');
-  const {restoreToSyntheticTarget}=await import('./bootstrap-restore-fixture.mjs');
   await seedIdentities(cloud);await seedOperations(cloud);await q(cloud,"SELECT public.farmi_store_set_product('99730239',true) result");await q(cloud,"SELECT public.farmi_store_set_enabled(true) result");await q(cloud,"SELECT public.farmi_web_intake_set(true) result");
   await cloud.exec(await read('./bootstrap-export.sql'));const envelope=await q(cloud,'SELECT sync_bootstrap_candidate.export_snapshot() result');
-  await seedIdentities(local);await local.exec(await read('./bootstrap-export.sql'));await restoreToSyntheticTarget(local,envelope,envelope.checksum);
+  await seedIdentities(local);await local.exec(await read('./bootstrap-export.sql'));await local.exec(await read('./bootstrap-restore-marker.sql'));await local.exec(await read('./bootstrap-restore.sql'));assert.equal((await q(local,'SELECT sync_bootstrap_candidate.restore_snapshot($1,$2) result',[envelope.payloadText,envelope.checksum])).restored,true);
   for(const db of [cloud,local]){
    for(const f of ['protocol.sql','write-gate.sql','transport.sql','mirror.sql','device-registry.sql','gateway-service.sql','gateway-mirror.sql','external-intake.sql'])await db.exec(await read('./'+f));
-   await db.query("UPDATE sync_gate_candidate.control SET enabled=true,online_journal=true,node_kind=$2,mirror_device=$1 WHERE singleton",[device,db===cloud?'cloud':'local']);
+   await db.query("UPDATE sync_gate_candidate.control SET node_kind=$1 WHERE singleton",[db===cloud?'cloud':'local']);
+   assert.equal(await q(db,'SELECT sync_external_candidate.initialize_policy_shadow() result'),true);
+   await db.query("UPDATE sync_gate_candidate.control SET enabled=true,online_journal=true,mirror_device=$1 WHERE singleton",[device]);
+
   }
+  assert.deepEqual(await q(cloud,'SELECT to_jsonb(s) result FROM sync_transport_candidate.store_policy_shadow s'),await q(local,'SELECT to_jsonb(s) result FROM sync_transport_candidate.store_policy_shadow s'));
+  assert.equal(await q(local,'SELECT enabled result FROM private.farmi_store_settings WHERE singleton'),false);
   const spki=generateKeyPairSync('ed25519').publicKey.export({format:'der',type:'spki'});const fingerprint=await q(cloud,"SELECT encode(sha256($1),'hex') result",[spki]);
   await cloud.query("INSERT INTO sync_identity_candidate.devices(id,public_spki,fingerprint,registered_by) VALUES($1,$2,$3,$4)",[device,spki,fingerprint,ADMIN]);
   const key=randomUUID(),request=await q(cloud,"SELECT public.farmi_web_verified_submit($1,$2,'Synthetic buyer','99887766','Consultar retiro en farmacia',$3::jsonb,true,NULL) result",['1'.repeat(64),key,JSON.stringify([{id:'99730239',qty:2}])]);

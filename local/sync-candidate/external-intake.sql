@@ -200,3 +200,31 @@ BEGIN
  END IF;
 END $$;
 REVOKE ALL ON FUNCTION sync_external_candidate.write_delivery_zone(jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Initialize once under a disabled authority gate. The Local profile reads
+-- ONLY verified source snapshot policy metadata, never enabling the target's
+-- actual public storefront, portal, or payment methods.
+CREATE FUNCTION sync_external_candidate.initialize_policy_shadow() RETURNS boolean
+LANGUAGE plpgsql SET search_path='' SET timezone='UTC' AS $$
+DECLARE cfg sync_gate_candidate.control%rowtype; source jsonb; settings_json jsonb; methods_json jsonb; item jsonb;
+BEGIN
+ SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR UPDATE;
+ IF cfg.enabled OR EXISTS(SELECT 1 FROM sync_transport_candidate.store_policy_shadow) THEN RAISE EXCEPTION 'Policy shadow initialization requires disabled pristine fence';END IF;
+ IF cfg.node_kind='cloud' THEN
+  SELECT to_jsonb(s) INTO STRICT settings_json FROM private.farmi_store_settings s WHERE singleton;
+  SELECT jsonb_agg(to_jsonb(m) ORDER BY m.code) INTO methods_json FROM private.farmi_web_payment_methods m;
+ ELSE
+  IF to_regclass('farmi_restore_target_v1.source_policy') IS NULL THEN RAISE EXCEPTION 'Verified restore policy unavailable';END IF;
+  SELECT p.source_policy INTO STRICT source FROM farmi_restore_target_v1.source_policy p JOIN farmi_restore_target_v1.marker m ON m.singleton=p.singleton AND m.restored_checksum=p.source_checksum WHERE p.singleton;
+  FOR item IN SELECT value FROM jsonb_each(source) LOOP
+   IF encode(sha256(convert_to(item->>'rowsText','UTF8')),'hex') IS DISTINCT FROM item->>'sha256' OR jsonb_array_length((item->>'rowsText')::jsonb) IS DISTINCT FROM (item->>'count')::integer THEN RAISE EXCEPTION 'Verified source policy mismatch';END IF;
+  END LOOP;
+  SELECT to_jsonb(s) INTO STRICT settings_json FROM jsonb_populate_recordset(NULL::private.farmi_store_settings,(source->'private.farmi_store_settings'->>'rowsText')::jsonb) s WHERE singleton;
+  SELECT jsonb_agg(to_jsonb(m) ORDER BY m.code) INTO methods_json FROM jsonb_populate_recordset(NULL::private.farmi_web_payment_methods,(source->'private.farmi_web_payment_methods'->>'rowsText')::jsonb) m;
+  IF EXISTS(SELECT 1 FROM private.farmi_store_settings WHERE enabled OR requests_enabled OR wholesale_enabled OR promotions_enabled OR customer_portal_enabled) OR EXISTS(SELECT 1 FROM private.farmi_web_payment_methods WHERE enabled) THEN RAISE EXCEPTION 'Local network publication policy must remain disabled';END IF;
+ END IF;
+ IF settings_json IS NULL OR jsonb_array_length(methods_json) IS DISTINCT FROM 3 OR (SELECT array_agg(m->>'code' ORDER BY m->>'code') FROM jsonb_array_elements(methods_json)m) IS DISTINCT FROM ARRAY['efectivo_domicilio','efectivo_retiro','transferencia'] THEN RAISE EXCEPTION 'Invalid effective cloud policy';END IF;
+ INSERT INTO sync_transport_candidate.store_policy_shadow VALUES(true,settings_json,methods_json);
+ RETURN true;
+END $$;
+REVOKE ALL ON FUNCTION sync_external_candidate.initialize_policy_shadow() FROM PUBLIC,anon,authenticated,service_role;
