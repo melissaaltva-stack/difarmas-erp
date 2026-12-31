@@ -59,5 +59,32 @@ test('verified staged requests enter an automatic signed cloud-only journal afte
   assert.deepEqual(await q(local,'SELECT to_jsonb(r) result FROM private.farmi_web_requests r'),await q(cloud,'SELECT to_jsonb(r) result FROM private.farmi_web_requests r'));
   assert.deepEqual(await q(cloud,'SELECT state result FROM private.farmi_shared_inventory WHERE singleton'),before);
   assert.equal(await q(cloud,'SELECT sync_transport_candidate.state_digest($1) result',[ADMIN]),await q(local,'SELECT sync_transport_candidate.state_digest($1) result',[ADMIN]));
+  await claims(cloud,ADMIN);await claims(local,ADMIN);
+  const stamp=new Date(Date.now()+100).toISOString(), prior=await q(cloud,'SELECT updated_at::text result FROM private.farmi_web_requests WHERE id=$1',[request.reference]);
+  const change={mode:'status',id:request.reference,expectedUpdatedAt:prior,expected:'Pendiente',next:'Atendida',note:'Synthetic checked',occurredAt:stamp};
+  const adminPacket=await q(cloud,"SELECT sync_mirror_candidate.enqueue_cloud($1,0,$2,'web.admin',$3::jsonb) result",[device,randomUUID(),JSON.stringify(change)]);
+  await q(local,'SELECT public.farmi_sync_local_receive_cloud_candidate($1::jsonb) result',[JSON.stringify(adminPacket)]);
+  assert.equal(await q(local,'SELECT status result FROM private.farmi_web_requests WHERE id=$1',[request.reference]),'Atendida');
+  const updated=await q(cloud,'SELECT updated_at::text result FROM private.farmi_web_requests WHERE id=$1',[request.reference]);
+  const next={mode:'logistics',id:request.reference,expectedUpdatedAt:updated,expected:'Sin iniciar',next:'Confirmado',fulfillmentMode:'Retiro',courier:'',occurredAt:new Date(Date.now()+500).toISOString()};
+  const logisticsPacket=await q(cloud,"SELECT sync_mirror_candidate.enqueue_cloud($1,0,$2,'web.admin',$3::jsonb) result",[device,randomUUID(),JSON.stringify(next)]);
+  await q(local,'SELECT public.farmi_sync_local_receive_cloud_candidate($1::jsonb) result',[JSON.stringify(logisticsPacket)]);
+  assert.equal(await q(local,'SELECT logistics_status result FROM private.farmi_web_requests WHERE id=$1',[request.reference]),'Confirmado');
+  const customerPacket=await q(cloud,"SELECT sync_mirror_candidate.enqueue_cloud($1,0,$2,'customer.create',$3::jsonb) result",[device,randomUUID(),JSON.stringify({customer:{id:990001,code:'WEB-CI',name:'Synthetic buyer',active:true,phone:''}})]);
+  await q(local,'SELECT public.farmi_sync_local_receive_cloud_candidate($1::jsonb) result',[JSON.stringify(customerPacket)]);
+  const prep={mode:'prepare',id:request.reference,expectedUpdatedAt:await q(cloud,'SELECT updated_at::text result FROM private.farmi_web_requests WHERE id=$1',[request.reference]),expected:'Atendida',customerId:'990001',occurredAt:new Date(Date.now()+1000).toISOString()};
+  const prepPacket=await q(cloud,"SELECT sync_mirror_candidate.enqueue_cloud($1,0,$2,'web.admin',$3::jsonb) result",[device,randomUUID(),JSON.stringify(prep)]);
+  await q(local,'SELECT public.farmi_sync_local_receive_cloud_candidate($1::jsonb) result',[JSON.stringify(prepPacket)]);
+  assert.equal(await q(local,'SELECT draft_customer_id result FROM private.farmi_web_requests WHERE id=$1',[request.reference]),'990001');
+  assert.equal(await q(local,'SELECT draft_prepared_by::text result FROM private.farmi_web_requests WHERE id=$1',[request.reference]),ADMIN);
+  const zoneId=randomUUID(),zone={id:null,expected:null,name:'Synthetic delivery',fee:12.5,freeFrom:100,active:true,occurredAt:new Date(Date.now()+1000).toISOString()};
+  const zonePacket=await q(cloud,"SELECT sync_mirror_candidate.enqueue_cloud($1,0,$2,'web.zone',$3::jsonb) result",[device,zoneId,JSON.stringify(zone)]);
+  await q(local,'SELECT public.farmi_sync_local_receive_cloud_candidate($1::jsonb) result',[JSON.stringify(zonePacket)]);
+  assert.equal(await q(local,'SELECT name result FROM private.farmi_delivery_zones WHERE id=$1',[zoneId]),zone.name);
+
+
+  await assert.rejects(q(cloud,"SELECT sync_mirror_candidate.enqueue_cloud($1,0,$2,'web.admin',$3::jsonb) result",[device,randomUUID(),JSON.stringify(change)]),/conflict/i);
+  assert.equal(await q(cloud,'SELECT sync_transport_candidate.state_digest($1) result',[ADMIN]),await q(local,'SELECT sync_transport_candidate.state_digest($1) result',[ADMIN]));
+
  }finally{await cloud.close();await local.close()}
 });

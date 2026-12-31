@@ -85,7 +85,7 @@ BEGIN
   IF NEW.id='00000000-0000-4000-8000-000000000000'::uuid THEN RAISE EXCEPTION 'Reserved identity forbidden';END IF;
   changed:=NEW.raw_app_meta_data->>'farmi_role' IS NOT NULL;
   IF NEW.raw_app_meta_data->>'farmi_sync_provision_id' IS NOT NULL THEN
-   IF NEW.raw_app_meta_data->>'farmi_sync_provision_id'<>NEW.id::text THEN RAISE EXCEPTION 'Invalid provider identity stage';END IF;
+   IF NEW.raw_app_meta_data->>'farmi_sync_provision_id'<>NEW.id::text OR coalesce(NEW.raw_app_meta_data,'{}')?|array['farmi_role','farmi_active','farmi_permissions','farmi_pos_edit_product','farmi_admin'] THEN RAISE EXCEPTION 'Invalid provider identity stage';END IF;
    IF cfg.node_kind='cloud' THEN
     PERFORM 1 FROM sync_transport_candidate.identity_provision_intents i WHERE i.request_id=NEW.id AND i.finished_at IS NULL AND i.cancelled_at IS NULL AND i.plan->>'email'=NEW.email AND i.plan->>'name'=NEW.raw_user_meta_data->>'full_name' AND i.plan->>'username'=coalesce(NEW.raw_user_meta_data->>'username','') FOR SHARE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Provider identity stage not reserved';END IF;
@@ -93,6 +93,21 @@ BEGIN
   END IF;
  ELSIF TG_OP='DELETE' THEN changed:=OLD.raw_app_meta_data->>'farmi_role' IS NOT NULL OR OLD.raw_app_meta_data->>'farmi_sync_provision_id' IS NOT NULL;
  ELSE
+  -- GoTrue creates an unprivileged row and may set app_metadata in a
+  -- subsequent UPDATE in the same provider transaction. Permit ONLY the
+  -- first exact reservation marker; adding ERP access still requires the
+  -- signed journal and all later stage identity changes remain fenced.
+  IF OLD.raw_app_meta_data->>'farmi_sync_provision_id' IS NULL
+     AND NEW.raw_app_meta_data->>'farmi_sync_provision_id'=NEW.id::text
+     AND (OLD.id,OLD.email,OLD.banned_until,OLD.deleted_at) IS NOT DISTINCT FROM (NEW.id,NEW.email,NEW.banned_until,NEW.deleted_at)
+     AND NOT (coalesce(OLD.raw_app_meta_data,'{}')?|array['farmi_role','farmi_active','farmi_permissions','farmi_pos_edit_product','farmi_admin'])
+     AND NOT (coalesce(NEW.raw_app_meta_data,'{}')?|array['farmi_role','farmi_active','farmi_permissions','farmi_pos_edit_product','farmi_admin']) THEN
+   IF cfg.node_kind='cloud' THEN
+    PERFORM 1 FROM sync_transport_candidate.identity_provision_intents i WHERE i.request_id=NEW.id AND i.finished_at IS NULL AND i.cancelled_at IS NULL AND i.plan->>'email'=NEW.email AND i.plan->>'name'=NEW.raw_user_meta_data->>'full_name' AND i.plan->>'username'=coalesce(NEW.raw_user_meta_data->>'username','') FOR SHARE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Provider identity stage not reserved';END IF;
+   END IF;
+   RETURN NEW;
+  END IF;
   changed:=(OLD.raw_app_meta_data->>'farmi_role' IS NOT NULL OR NEW.raw_app_meta_data->>'farmi_role' IS NOT NULL OR OLD.raw_app_meta_data->>'farmi_sync_provision_id' IS NOT NULL OR NEW.raw_app_meta_data->>'farmi_sync_provision_id' IS NOT NULL)
     AND (OLD.id,OLD.email,OLD.banned_until,OLD.deleted_at,OLD.raw_app_meta_data->'farmi_role',OLD.raw_app_meta_data->'farmi_active',OLD.raw_app_meta_data->'farmi_permissions',OLD.raw_app_meta_data->'farmi_pos_edit_product',OLD.raw_app_meta_data->'farmi_admin',OLD.raw_app_meta_data->'farmi_sync_provision_id',OLD.raw_user_meta_data->'username',OLD.raw_user_meta_data->'full_name') IS DISTINCT FROM
         (NEW.id,NEW.email,NEW.banned_until,NEW.deleted_at,NEW.raw_app_meta_data->'farmi_role',NEW.raw_app_meta_data->'farmi_active',NEW.raw_app_meta_data->'farmi_permissions',NEW.raw_app_meta_data->'farmi_pos_edit_product',NEW.raw_app_meta_data->'farmi_admin',NEW.raw_app_meta_data->'farmi_sync_provision_id',NEW.raw_user_meta_data->'username',NEW.raw_user_meta_data->'full_name');

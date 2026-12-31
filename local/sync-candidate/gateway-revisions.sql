@@ -304,7 +304,7 @@ DECLARE previous text[];meta jsonb;allowed text[];
 BEGIN
  PERFORM sync_worker_candidate.require_local_config();
  previous:=sync_identity_candidate.enter_service_actor(p_actor);meta:=sync_candidate.require_actor(NULL);
- SELECT coalesce(array_agg(k ORDER BY k),array[]::text[]) INTO allowed FROM unnest(array['pos.sale','customer.create','purchase.receive','cash.open','cash.close','cash.movement','inventory.loss','sale.return','settlement.record','workspace.records','catalog.save','pos.product.edit','document.commit','inventory.transfer','inventory.maintenance','supplier.return','company.settlement','inventory.lots','catalog.batch','finance.patch','workspace.personal','hr.record','branch.save']) k WHERE coalesce(sync_identity_candidate.permits(meta,k),false);
+ SELECT coalesce(array_agg(k ORDER BY k),array[]::text[]) INTO allowed FROM unnest(array['pos.sale','customer.create','purchase.receive','cash.open','cash.close','cash.movement','inventory.loss','sale.return','settlement.record','workspace.records','catalog.save','pos.product.edit','document.commit','inventory.transfer','inventory.maintenance','supplier.return','company.settlement','inventory.lots','catalog.batch','finance.patch','workspace.personal','hr.record','branch.save','web.admin']) k WHERE coalesce(sync_identity_candidate.permits(meta,k),false);
  PERFORM sync_identity_candidate.leave_service_actor(previous);RETURN allowed;
 END $$;
 CREATE FUNCTION public.farmi_sync_local_seal_actor_candidate(p_actor uuid) RETURNS jsonb

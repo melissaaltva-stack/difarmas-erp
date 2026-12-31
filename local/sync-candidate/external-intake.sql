@@ -142,3 +142,61 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.farmi_web_requests_list(text,integer) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.farmi_web_requests_list(text,integer) TO authenticated;
+
+-- Existing administrator operations travel in the same journal as stock
+-- changes, preserving the original transition validators. Status/history
+-- times are frozen to the signed event, rather than replay time.
+CREATE FUNCTION sync_external_candidate.write_web_admin(p_payload jsonb) RETURNS void
+LANGUAGE plpgsql SET search_path='' SET timezone='UTC' AS $$
+DECLARE r private.farmi_web_requests%rowtype; mode text; stamp timestamptz; before_history bigint;
+BEGIN
+ PERFORM private.farmi_require_store_admin();
+ IF jsonb_typeof(p_payload) IS DISTINCT FROM 'object' OR NOT (p_payload?&array['mode','id','expectedUpdatedAt','expected','occurredAt']) OR NOT pg_input_is_valid(p_payload->>'occurredAt','timestamptz') OR NOT pg_input_is_valid(p_payload->>'expectedUpdatedAt','timestamptz') THEN RAISE EXCEPTION 'Invalid web administration command';END IF;
+ mode:=p_payload->>'mode';stamp:=(p_payload->>'occurredAt')::timestamptz;
+ IF stamp>clock_timestamp()+interval '5 seconds' THEN RAISE EXCEPTION 'Invalid web event time';END IF;
+ SELECT * INTO r FROM private.farmi_web_requests WHERE id=(p_payload->>'id')::uuid FOR UPDATE;
+ IF NOT FOUND OR r.updated_at IS DISTINCT FROM (p_payload->>'expectedUpdatedAt')::timestamptz OR stamp<r.updated_at THEN RAISE EXCEPTION 'Web request conflict' USING ERRCODE='40001';END IF;
+ IF NOT EXISTS(SELECT 1 FROM sync_gate_candidate.replay_context WHERE backend=pg_backend_pid() AND tx=txid_current() AND actor=auth.uid()) THEN RAISE EXCEPTION 'Web command requires journal';END IF;
+ SELECT coalesce(max(id),0) INTO before_history FROM private.farmi_web_request_history WHERE request_id=r.id;
+ IF mode='status' THEN
+  IF (p_payload-array['mode','id','expectedUpdatedAt','expected','occurredAt','next','note'])<>'{}' OR NOT(p_payload?&array['next','note']) OR jsonb_typeof(p_payload->'note') IS DISTINCT FROM 'string' OR r.status IS DISTINCT FROM p_payload->>'expected' OR r.status=p_payload->>'next' THEN RAISE EXCEPTION 'Web status conflict';END IF;
+  PERFORM public.farmi_web_request_update(r.id,r.status,p_payload->>'next',p_payload->>'note');
+  UPDATE private.farmi_web_requests SET updated_at=stamp WHERE id=r.id;
+ ELSIF mode='logistics' THEN
+  IF (p_payload-array['mode','id','expectedUpdatedAt','expected','occurredAt','next','fulfillmentMode','courier'])<>'{}' OR NOT(p_payload?&array['next','fulfillmentMode','courier']) OR r.logistics_status IS DISTINCT FROM p_payload->>'expected' THEN RAISE EXCEPTION 'Web logistics conflict';END IF;
+  PERFORM public.farmi_web_logistics_update(r.id,r.logistics_status,p_payload->>'next',p_payload->>'fulfillmentMode',p_payload->>'courier');
+  UPDATE private.farmi_web_requests SET updated_at=stamp WHERE id=r.id;
+ ELSIF mode='prepare' THEN
+  IF (p_payload-array['mode','id','expectedUpdatedAt','expected','occurredAt','customerId'])<>'{}' OR NOT(p_payload?'customerId') OR r.status IS DISTINCT FROM p_payload->>'expected' OR r.draft_prepared_at IS NOT NULL OR NOT EXISTS(SELECT 1 FROM public.erp_state e CROSS JOIN LATERAL jsonb_array_elements(coalesce(e.state->'customers','[]')) c WHERE e.user_id=auth.uid() AND c->>'id'=p_payload->>'customerId' AND c->>'active'='true') THEN RAISE EXCEPTION 'Web preparation conflict';END IF;
+  PERFORM public.farmi_web_prepare_draft(r.id,p_payload->>'customerId');
+  UPDATE private.farmi_web_requests SET draft_prepared_at=stamp WHERE id=r.id;
+ ELSE RAISE EXCEPTION 'Unsupported web administration mode';END IF;
+ UPDATE private.farmi_web_request_history SET recorded_at=stamp WHERE request_id=r.id AND id>before_history;
+END $$;
+REVOKE ALL ON FUNCTION sync_external_candidate.write_web_admin(jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Delivery pricing changes public offers, so they are cloud-authoritative
+-- only. Reuse the original bounds and optimistic version, but derive the
+-- new row id and timestamp from the signed command.
+CREATE FUNCTION sync_external_candidate.write_delivery_zone(p jsonb) RETURNS void
+LANGUAGE plpgsql SET search_path='' SET timezone='UTC' AS $$
+DECLARE cfg sync_gate_candidate.control%rowtype;a sync_candidate.authority%rowtype;ctx sync_gate_candidate.replay_context%rowtype;stamp timestamptz;n text;fee_value numeric;free_from_value numeric;active_value boolean;zone_id uuid;
+BEGIN
+ PERFORM private.farmi_require_store_admin();
+ IF jsonb_typeof(p) IS DISTINCT FROM 'object' OR NOT(p?&array['id','expected','name','fee','freeFrom','active','occurredAt']) OR (p-array['id','expected','name','fee','freeFrom','active','occurredAt'])<>'{}' OR jsonb_typeof(p->'fee') IS DISTINCT FROM 'number' OR jsonb_typeof(p->'active') IS DISTINCT FROM 'boolean' OR jsonb_typeof(p->'freeFrom') NOT IN ('null','number') OR NOT pg_input_is_valid(p->>'occurredAt','timestamptz') THEN RAISE EXCEPTION 'Invalid delivery command';END IF;
+ SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR SHARE;
+ SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR UPDATE;
+ SELECT * INTO ctx FROM sync_gate_candidate.replay_context WHERE backend=pg_backend_pid() AND tx=txid_current() AND actor=auth.uid() AND device=cfg.mirror_device AND epoch=a.epoch;
+ IF NOT FOUND OR NOT cfg.enabled OR NOT cfg.online_journal OR a.device IS NOT NULL OR NOT(cfg.node_kind='cloud' AND NOT ctx.is_replay OR cfg.node_kind='local' AND ctx.is_replay) THEN RAISE EXCEPTION 'Cloud delivery authority required';END IF;
+ n:=btrim(coalesce(p->>'name',''));fee_value:=(p->>'fee')::numeric;free_from_value:=(p->>'freeFrom')::numeric;active_value:=(p->>'active')::boolean;stamp:=(p->>'occurredAt')::timestamptz;zone_id:=(p->>'id')::uuid;
+ IF length(n) NOT BETWEEN 2 AND 100 OR fee_value IS NULL OR fee_value NOT BETWEEN 0 AND 100000 OR fee_value<>round(fee_value,2) OR free_from_value IS NOT NULL AND (free_from_value<=0 OR free_from_value>1000000 OR free_from_value<>round(free_from_value,2)) OR stamp>clock_timestamp()+interval '5 seconds' THEN RAISE EXCEPTION 'Tarifa o zona inválida';END IF;
+ PERFORM pg_advisory_xact_lock(823041,3);
+ IF zone_id IS NULL THEN
+  IF p->>'expected' IS NOT NULL OR (SELECT count(*) FROM private.farmi_delivery_zones)>=100 THEN RAISE EXCEPTION 'Máximo 100 zonas';END IF;
+  INSERT INTO private.farmi_delivery_zones(id,name,fee,free_from,active,updated_at,updated_by) VALUES(ctx.operation_id,n,fee_value,free_from_value,active_value,stamp,auth.uid());
+ ELSE
+  UPDATE private.farmi_delivery_zones SET name=n,fee=fee_value,free_from=free_from_value,active=active_value,updated_at=stamp,updated_by=auth.uid() WHERE id=zone_id AND updated_at=(p->>'expected')::timestamptz AND stamp>=updated_at;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Delivery zone conflict' USING ERRCODE='40001';END IF;
+ END IF;
+END $$;
+REVOKE ALL ON FUNCTION sync_external_candidate.write_delivery_zone(jsonb) FROM PUBLIC,anon,authenticated,service_role;

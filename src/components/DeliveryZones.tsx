@@ -2,13 +2,20 @@ import {FarmiInput} from './FarmiFields';
 import {FarmiButton} from './FarmiButton';
 import {useEffect,useRef,useState} from 'react';
 import {requireSupabase} from '../services/supabaseClient';
+import {syncCandidateRequested,syncCandidateRpc} from '../services/syncCandidateRpc';
+import {localActiveSyncEnvironment} from '../services/localEnvironment';
+import {localCloudConnection} from '../services/localCloudConnection';
 type Zone={id:string;name:string;fee:number;freeFrom:number|null;active:boolean;version:string};
 type Draft={id:string|null;name:string;fee:string;freeFrom:string;active:boolean;version:string|null};
 const empty=():Draft=>({id:null,name:'',fee:'',freeFrom:'',active:false,version:null});
 export function DeliveryZones(){
  const [zones,setZones]=useState<Zone[]>([]),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[draft,setDraft]=useState<Draft|null>(null),[search,setSearch]=useState('');
  const mounted=useRef(false),lock=useRef(false);
- async function run(rpc:string,args?:Record<string,unknown>){if(lock.current)return false;lock.current=true;setBusy(true);setError('');try{const {data,error}=await requireSupabase().rpc(rpc,args);if(error)throw error;if(!Array.isArray(data))throw Error('Respuesta inválida');if(mounted.current){setZones(data);setLoaded(true);}return true;}catch(e){if(mounted.current)setError((e as Error).message||'No se confirmó la operación.');return false;}finally{lock.current=false;if(mounted.current)setBusy(false);}}
+ async function run(rpc:string,args?:Record<string,unknown>){if(lock.current)return false;lock.current=true;setBusy(true);setError('');try{const client=requireSupabase();if(syncCandidateRequested()&&rpc==='farmi_delivery_zone_save'){
+ const status=await client.rpc('farmi_sync_identity_read_candidate',{p_action:'status'});if(status.error||status.data?.canManageAccess!==true)throw Error('Devuelve la autoridad a Farmi Testing antes de cambiar tarifas.');
+ if(localActiveSyncEnvironment()){const local=await localCloudConnection.status();if(local.authority!=='cloud'||!local.connected)throw Error('Vincula Farmi Testing para guardar tarifas.');}
+ const saved=await syncCandidateRpc(rpc,args??{});if(saved.error)throw saved.error;rpc='farmi_delivery_zones_admin';args=undefined;
+ }const {data,error}=await client.rpc(rpc,args);if(error)throw error;if(!Array.isArray(data))throw Error('Respuesta inválida');if(mounted.current){setZones(data);setLoaded(true);}return true;}catch(e){if(mounted.current)setError((e as Error).message||'No se confirmó la operación.');return false;}finally{lock.current=false;if(mounted.current)setBusy(false);}}
  useEffect(()=>{mounted.current=true;void run('farmi_delivery_zones_admin');return()=>{mounted.current=false;};},[]);
  function open(z?:Zone){setDraft(z?{id:z.id,name:z.name,fee:String(z.fee),freeFrom:z.freeFrom==null?'':String(z.freeFrom),active:z.active,version:z.version}:empty());}
  async function save(){if(!draft||busy)return;const fee=Number(draft.fee),free=draft.freeFrom.trim()===''?null:Number(draft.freeFrom);if(draft.name.trim().length<2||!draft.fee.trim()||!Number.isFinite(fee)||fee<0||fee>100000||!/^\d+(\.\d{1,2})?$/.test(draft.fee.trim())||(free!==null&&(!Number.isFinite(free)||free<=0||free>1000000||!/^\d+(\.\d{1,2})?$/.test(draft.freeFrom.trim())))){setError('Verifica el nombre, tarifa y mínimo de envío gratuito.');return;}if(draft.active&&!window.confirm('¿Publicar esta zona y tarifa en el catálogo?'))return;if(await run('farmi_delivery_zone_save',{p_id:draft.id,p_name:draft.name.trim(),p_fee:fee,p_free_from:free,p_active:draft.active,p_expected:draft.version})&&mounted.current)setDraft(null);}

@@ -43,11 +43,11 @@ BEGIN
 END $$;
 CREATE FUNCTION sync_identity_candidate.permits(meta jsonb,kind text) RETURNS boolean
 LANGUAGE sql STABLE SET search_path='' AS $$
- SELECT CASE WHEN kind NOT IN ('pos.sale','customer.create','purchase.receive','cash.open','cash.close','cash.movement','inventory.loss','sale.return','settlement.record','workspace.records','catalog.save','pos.product.edit','document.commit','inventory.transfer','inventory.maintenance','supplier.return','company.settlement','inventory.lots','catalog.batch','finance.patch','workspace.personal','hr.record','branch.save') THEN false
+ SELECT CASE WHEN kind NOT IN ('pos.sale','customer.create','purchase.receive','cash.open','cash.close','cash.movement','inventory.loss','sale.return','settlement.record','workspace.records','catalog.save','pos.product.edit','document.commit','inventory.transfer','inventory.maintenance','supplier.return','company.settlement','inventory.lots','catalog.batch','finance.patch','workspace.personal','hr.record','branch.save','web.admin') THEN false
  WHEN kind='hr.record' THEN private.farmi_live_scoped_access('rrhh')
  WHEN meta->>'farmi_role'='RRHH' THEN false
  WHEN meta->>'farmi_role'='Administrador' THEN true
- WHEN kind IN ('inventory.loss','branch.save') THEN false
+ WHEN kind IN ('inventory.loss','branch.save','web.admin') THEN false
  WHEN kind='workspace.personal' THEN private.farmi_live_scoped_access('order_drafts') OR private.farmi_live_scoped_access('social_sales')
  ELSE private.farmi_has_module(meta,CASE kind
  WHEN 'pos.sale' THEN array['ventas'] WHEN 'cash.open' THEN array['ventas'] WHEN 'cash.close' THEN array['ventas']

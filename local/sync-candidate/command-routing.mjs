@@ -69,6 +69,16 @@ export function planRpcSyncCommand(name,args,occurredAt,baseline){
   case 'farmi_candidate_purchase_incremental':return {kind:'purchase.receive',payload:{changedProducts:args.p_changed_products,patch:args.p_patch,additions:args.p_additions}};
   case 'farmi_save_pos_sale_delta':return {kind:'pos.sale',payload:{sale:args.p_sale,movements:args.p_movements}};
   case 'farmi_register_inventory_loss':return {kind:'inventory.loss',payload:{movement:args.p_movement,lotMovement:args.p_lot_movement??null}};
+  case 'farmi_delivery_zone_save':
+   if(Object.keys(args).sort().join(',')!=='p_active,p_expected,p_fee,p_free_from,p_id,p_name'||!(args.p_id===null&&args.p_expected===null||typeof args.p_id==='string'&&typeof args.p_expected==='string')||typeof args.p_name!=='string'||typeof args.p_fee!=='number'||!(args.p_free_from===null||typeof args.p_free_from==='number')||typeof args.p_active!=='boolean'||typeof occurredAt!=='string')return unsupported(name);
+   return {kind:'web.zone',payload:{id:args.p_id,expected:args.p_expected,name:args.p_name,fee:args.p_fee,freeFrom:args.p_free_from,active:args.p_active,occurredAt}};
+  case 'farmi_sync_web_admin_candidate': {
+   const p=args.p_command;
+   if(Object.keys(args).join(',')!=='p_command'||!plain(p)||typeof p.id!=='string'||typeof p.expectedUpdatedAt!=='string'||typeof p.expected!=='string'||typeof occurredAt!=='string')return unsupported(name);
+   const keys=Object.keys(p).sort().join(',');
+   if(!(p.mode==='status'&&keys==='expected,expectedUpdatedAt,id,mode,next,note'&&typeof p.next==='string'&&typeof p.note==='string'||p.mode==='logistics'&&keys==='courier,expected,expectedUpdatedAt,fulfillmentMode,id,mode,next'&&[p.next,p.fulfillmentMode,p.courier].every(v=>typeof v==='string')||p.mode==='prepare'&&keys==='customerId,expected,expectedUpdatedAt,id,mode'&&typeof p.customerId==='string'))return unsupported(name);
+   return {kind:'web.admin',payload:{...p,occurredAt}};
+  }
   case 'farmi_sync_identity_write_candidate': {
    const changes=args.p_changes;
    if(Object.keys(args).sort().join(',')!=='p_changes,p_expected,p_target'||typeof args.p_target!=='string'||typeof args.p_expected!=='string'||!/^[a-f0-9]{64}$/.test(args.p_expected)||!plain(changes))return unsupported(name);

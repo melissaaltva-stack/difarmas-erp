@@ -27,7 +27,10 @@ test('two-phase identity provisioning fences handoff, finalizes one account only
   await assert.rejects(begin({...input,name:'Other'}),/mismatch|conflict/i);
   await assert.rejects(q(cloud,'SELECT sync_candidate.grant_offline($1,0) result',[device]),/identity|provision/i);
   const stage=async(db,secret)=>db.query("INSERT INTO auth.users(id,email,raw_user_meta_data,raw_app_meta_data,encrypted_password) VALUES($1,$2,$3::jsonb,$4::jsonb,$5)",[id,input.email,JSON.stringify({full_name:input.name,username:input.username}),JSON.stringify({farmi_sync_provision_id:id}),secret]);
-  await stage(cloud,'CLOUD-NEW-SYNTHETIC');
+  // Actual GoTrue uses an INSERT followed by metadata UPDATE inside its
+  // transaction. The provider marker may appear only in that second step.
+  await cloud.query("INSERT INTO auth.users(id,email,raw_user_meta_data,raw_app_meta_data,encrypted_password) VALUES($1,$2,'{}','{}',$3)",[id,input.email,'CLOUD-NEW-SYNTHETIC']);
+  await cloud.query("UPDATE auth.users SET raw_user_meta_data=$2::jsonb,raw_app_meta_data=$3::jsonb WHERE id=$1",[id,JSON.stringify({full_name:input.name,username:input.username}),JSON.stringify({farmi_sync_provision_id:id})]);
   const stagedList=await q(cloud,'SELECT public.farmi_sync_service_pending_identity_candidate($1) result',[ADMIN]);assert.equal(stagedList.pending[0].providerStaged,true);
   await assert.rejects(q(cloud,'SELECT public.farmi_sync_service_cancel_identity_candidate($1,$2) result',[ADMIN,id]),/stage/i);
   await assert.rejects(cloud.query("UPDATE auth.users SET raw_user_meta_data=raw_user_meta_data||$2::jsonb WHERE id=$1",[id,JSON.stringify({full_name:"Changed"})]),/identity/i);
