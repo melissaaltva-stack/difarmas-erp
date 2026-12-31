@@ -6,7 +6,8 @@ import {randomBytes,createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {replaySchema} from './replay-schema.mjs';
 import {seedOperations,claims,ADMIN,q} from './restore-fixture.mjs';
-import {verifyBootstrapEnvelope} from './bootstrap-verify.mjs';
+import {verifyBootstrapEnvelope,inspectTransferFile} from './bootstrap-verify.mjs';
+import {readAndEncryptBootstrap} from './bootstrap-browser.mjs';
 import {createClient} from '@supabase/supabase-js';
 import {prepareRestoreProfile,localChildEnv,publicKey} from '../local-lib.mjs';
 import {planLocalIdentities} from './identity-plan.mjs';
@@ -104,3 +105,35 @@ for(const attributes of planLocalIdentities(rows)){
  await client.auth.signOut();
 }
 console.log('Real PostgreSQL restored synthetic inventory, invoice and cash ledger; verified rollback, duplicate restore denial and unchanged local login.');
+
+
+// Transport capacity test after all restore assertions, on the same disposable
+// GitHub-hosted target. Generate noncompressible synthetic image payloads:
+// 1,769 products and roughly 37 MB expanded catalogue + original image assets.
+// No customer records or credentials are read from any hosted environment.
+db(`WITH random_images AS (
+ SELECT i, 'data:image/png;base64,' || string_agg(replace(encode(extensions.gen_random_bytes(768),'base64'),chr(10),''),'') AS img
+ FROM generate_series(1,1768) i CROSS JOIN generate_series(1,10) j GROUP BY i
+), catalog AS (
+ SELECT jsonb_agg(jsonb_build_object('id',700000000+i,'code','CI-SIZE-'||i,'name','Synthetic image fixture '||i,'stock',1,'cost',10,'retail',20,'wholesale',15,'taxEnabled',false,'taxRate',0,'priceIncludesTax',false,'imageUrl',img) ORDER BY i) AS products FROM random_images
+)
+UPDATE private.farmi_shared_inventory s SET state=jsonb_set(s.state,'{products}',private.farmi_pack_catalog_images((s.state->'products')||catalog.products)) FROM catalog WHERE s.singleton;`);
+assert.equal(db("SELECT jsonb_array_length(state->'products') FROM private.farmi_shared_inventory WHERE singleton;"),'1769');
+assert.ok(Number(db('SELECT count(*) FROM private.farmi_catalog_image_assets;'))>=1769,'Synthetic image assets missing');
+db(await readSql('./bootstrap-admin-api.sql'));
+const sourceAdmin=planLocalIdentities(rows).find(a=>a.id===ADMIN);
+const sourceClient=createClient(api,key,opts);
+const sourceLogin=await sourceClient.auth.signInWithPassword({email:sourceAdmin.email,password:passwords.get(ADMIN)});
+assert.equal(sourceLogin.error,null);
+const syntheticPhrase='CI-only-'+randomBytes(18).toString('base64url');
+const started=Date.now();
+const transfer=await readAndEncryptBootstrap(sourceClient,ADMIN,syntheticPhrase);
+assert.ok(transfer.receipt.bytes>=35000000&&transfer.receipt.bytes<67108864,'Fixture not representative of the expected payload size');
+const assessment=await inspectTransferFile(transfer,syntheticPhrase,transfer.receipt.checksum);
+assert.equal(assessment.verified,true);
+assert.equal(assessment.reviewRequired,false);
+assert.equal(assessment.counts.products,1769);
+assert.equal(assessment.counts.invoices,1);
+assert.ok(!JSON.stringify(transfer).includes('Synthetic image fixture'),'Plaintext business records leaked');
+await sourceClient.auth.signOut();
+console.log('Real authenticated API and encrypted custody: '+assessment.counts.products+' synthetic products, '+transfer.receipt.bytes+' payload bytes, '+(Date.now()-started)+' ms; offline verification passed.');
