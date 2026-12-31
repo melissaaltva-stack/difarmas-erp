@@ -1,0 +1,34 @@
+# Farmi sincronización bidireccional — plan de implementación
+
+> **For agentic workers:** Execute each step independently; validate each failure scenario before integration.
+
+**Goal:** Farmi Testing y Farmi Local comparten datos sin duplicar ni perder operaciones; local puede trabajar durante una desconexión autorizada.
+
+**Architecture:** El servidor central arbitra las operaciones concurrentes conectadas. Una concesión explícita y sin vencimiento automático transfiere temporalmente la autoridad de escritura comercial a un único equipo local, previa conciliación y confirmación; mientras existe esa concesión, las demás escrituras sobre los mismos recursos se bloquean. Cada cambio local aceptado se registra atómicamente en una cola persistente; la nube confirma una secuencia contigua de operaciones identificadas por UUID, huella, actor y época de autoridad. La autoridad regresa a la nube solo después de sellar y reconciliar la cola.
+
+**Tech Stack:** React/Vite, PostgreSQL 17/Supabase, Node 22+, Docker. Borradores offline si no existe concesión; no facturación fiscal offline hasta autorización y validación separadas.
+
+## Global constraints
+
+- No usar las bases reales ni ramas operativas para ensayos; producción intacta. Candidato deshabilitado.
+- No replicar contraseñas, tokens, secretos, sesiones, clave de servicio o configuración de integraciones externas.
+- No sobrescribir snapshots ni enviar saldos calculados por el cliente como autoridad. Aplicar comandos de negocio con validación de permisos y revisión; el UUID y contenido canónico deben coincidir en cada reintento.
+- Concesión previa a la desconexión, sin caducidad que permita dos escritores. Un fallo de conectividad sin concesión solo permite borradores. El cierre del lote de operaciones congela nuevas escrituras locales; la nube solo vuelve a escribir cuando haya conciliado la última secuencia y las huellas. Recuperación de un equipo perdido exige reconciliación/manual, nunca una reapertura automática.
+- Mantener bloqueo CAI local; sin aprobación fiscal ni correlativos asignados no emitir comprobante fiscal offline. Ante una venta rechazada por stock, precio, rol o turno, mantener pendiente y permitir resolución explícita, no borrar.
+- Una copia inicial debe tomar una vista consistente de datos y versión, preservar 3 relaciones de usuarios (identidades mapeadas con credenciales locales nuevas), historial, imágenes y lotes, movimientos, turnos, registros de facturas, y no instalar datos hasta restaurar un respaldo aislado. Copia actual V1 omite turnos/auditorías y otros registros privados: no basta para certificar cobertura.
+- Conexión TLS a Testing, dispositivo autenticado y revocable, mínimo privilegio, sin guardar claves privilegiadas en navegador; proteger puertos Docker antes de importar datos reales.
+
+## Fases
+1. [x] Contrato de concesión/época, cierre de lote, orden e idempotencia. Prueba SQL sintética aislada; ninguna función ERP conectada.
+2. [ ] Inventario de rutas de escritura y cobertura de exportación. Incluir relaciones de identidad, caja, facturas, inventario y auditoría; comparar conteos y hashes de una vista consistente. Exportación cifrada en el equipo; restauración en instancia aislada, con revisión fiscal y sin credenciales originales.
+3. [ ] Integración de guardas de autoridad en todas las rutas ERP (incluyendo commit de snapshot, delta POS, compra incremental, lote, ajustes, anulaciones, notas, cobros y turnos); prohibir paths directos a tablas; pruebas negativas bajo usuario sin permisos.
+4. [ ] Outbox PostgreSQL en la misma transacción de negocio. Inbox transaccional cloud, reintentos por pérdida de respuesta, orden causal, resolución explícita, cursor de cambios y reconciliación por cantidades, lotes, correlativos, saldos y caja. No aceptar cambios por mera comparación de fecha.
+5. [ ] Interfaz de estado (Al día / Trabajando local / Pendiente / Requiere revisión), concesión explícita, transferencia de retorno, cierre y bloqueo. Reinicio y fallos de red simulados en dos instancias reales PostgreSQL/Docker con navegadores.
+6. [ ] Revisión de seguridad, restauración independiente, conteos actuales, autorización de reglas fiscales y aceptación del usuario. Instalar/activar por separado únicamente en Testing y Local.
+
+## Contrato inicial
+El modelo SQL del candidato prueba control de autoridad, generación monotónica y aceptación idempotente de un diario genérico. No es una ruta de venta ni una implementación de sincronización en producción. El siguiente diseño debe integrar los comandos del ERP y asegurar que efectos y aceptación sean una sola transacción; registrar una operación sin aplicar sus efectos no equivale a sincronizar.
+
+## Evidencia inicial
+- 4 pruebas de PostgreSQL WASM (PGlite 0.4.1): concesión exclusiva, reintento idempotente con efecto de inventario atómico sintético, cierre y reconciliación, roles API denegados.
+- 2 pruebas Node de clasificación de las 41 tablas públicas/privadas observadas en Testing: tablas nuevas o faltantes bloquean el proceso. No se leyó ni copió contenido comercial. El control no está conectado a los RPC ERP.
