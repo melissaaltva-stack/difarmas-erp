@@ -59,5 +59,16 @@ test('FEFO purchase, separate lot and credit payable replay once through real in
   assert.equal(c.state.inventoryMovements.filter(x=>x.loss?.id===lossId).length,1);
   assert.equal(c.state.inventoryMovements.find(x=>x.loss?.id===lossId).date,lossTime);
   assert.equal(c.state.payables.find(x=>x.id===purchaseId).total,20);
+  const tx={id:99501303,type:'Pago proveedor',accountId:purchaseId,party:supplier,amount:5,paymentMethod:'Transferencia',date:new Date(Date.now()-3600000).toISOString(),reference:'SYNC-PAY-1'};
+  const settlement=(id,transaction)=>q(local,'select sync_transport_candidate.enqueue($1,1,$2,$3,$4::jsonb) result',[device,op(id),'settlement.record',JSON.stringify({transaction})]);
+  await assert.rejects(settlement(5,{...tx,amount:21}),/exceeds|overpayment|balance|invalid/i);
+  const settlementPacket=await settlement(6,tx);assert.equal(settlementPacket.sequence,3);
+  const sr=await q(cloud,'select sync_transport_candidate.receive($1::jsonb) result',[JSON.stringify(settlementPacket)]);
+  assert.deepEqual(await q(cloud,'select sync_transport_candidate.receive($1::jsonb) result',[JSON.stringify(settlementPacket)]),sr);
+  await q(local,'select sync_transport_candidate.acknowledge($1::jsonb) result',[JSON.stringify(sr)]);
+  const paid=await read(cloud);assert.deepEqual(paid.state,(await read(local)).state);
+  assert.equal(paid.state.payables.find(x=>x.id===purchaseId).paid,5);
+  assert.equal(paid.state.paymentTransactions.filter(x=>x.id===tx.id).length,1);
+  assert.equal(paid.state.paymentTransactions.find(x=>x.id===tx.id).date,tx.date);
  }finally{await cloud.close();await local.close()}
 });

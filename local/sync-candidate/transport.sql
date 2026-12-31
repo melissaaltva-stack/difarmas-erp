@@ -38,7 +38,7 @@ BEGIN
 END $candidate$;
 CREATE FUNCTION sync_transport_candidate.dispatch(p_kind text,p_payload jsonb) RETURNS void
 LANGUAGE plpgsql SET search_path='' AS $$
-DECLARE inv private.farmi_shared_inventory%rowtype; own public.erp_state%rowtype; customers jsonb; movs jsonb; item jsonb; occurred timestamptz; target_shift_id uuid; shift_row private.farmi_cash_shifts%rowtype;
+DECLARE inv private.farmi_shared_inventory%rowtype; own public.erp_state%rowtype; customers jsonb; movs jsonb; item jsonb; debt_field text; party_field text; debts jsonb; debt jsonb; next_debts jsonb; payments jsonb; occurred timestamptz; target_shift_id uuid; shift_row private.farmi_cash_shifts%rowtype;
 BEGIN
  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Actor required' USING ERRCODE='42501';END IF;
  PERFORM private.farmi_current_erp_access();
@@ -89,6 +89,23 @@ BEGIN
   movs:=coalesce(own.state->'cashMovements','[]'::jsonb);
   IF EXISTS(SELECT 1 FROM jsonb_array_elements(movs) x WHERE x->'id'=item->'id') THEN RAISE EXCEPTION 'Duplicate cash movement';END IF;
   PERFORM public.farmi_shared_inventory_commit(inv.revision,own.updated_at,jsonb_build_object('cashMovements',movs||jsonb_build_array(item)));
+ ELSIF p_kind='settlement.record' THEN
+  item:=p_payload->'transaction';
+  IF (p_payload-'transaction')<>'{}' OR jsonb_typeof(item) IS DISTINCT FROM 'object' OR NOT(item ?& array['id','type','accountId','party','amount','paymentMethod','date']) OR (item-array['id','type','accountId','party','amount','paymentMethod','date','reference'])<>'{}' OR item->>'type' NOT IN ('Cobro','Pago proveedor') OR item->>'paymentMethod' NOT IN ('Efectivo','Transferencia') OR (item->>'paymentMethod'='Transferencia' AND nullif(btrim(item->>'reference'),'') IS NULL) OR jsonb_typeof(item->'amount') IS DISTINCT FROM 'number' OR (item->>'amount')::numeric<=0 THEN RAISE EXCEPTION 'Invalid settlement command';END IF;
+  IF NOT pg_input_is_valid(item->>'date','timestamptz') OR (item->>'date')::timestamptz>clock_timestamp()+interval '5 seconds' THEN RAISE EXCEPTION 'Invalid settlement time';END IF;
+  IF item->>'paymentMethod'='Efectivo' THEN
+   SELECT * INTO shift_row FROM private.farmi_cash_shifts WHERE owner_id=auth.uid() AND closed_at IS NULL;
+   IF NOT FOUND OR (item->>'date')::timestamptz<shift_row.opened_at THEN RAISE EXCEPTION 'Cash settlement requires current shift';END IF;
+  END IF;
+  debt_field:=CASE WHEN item->>'type'='Cobro' THEN 'receivables' ELSE 'payables' END;
+  party_field:=CASE WHEN debt_field='receivables' THEN 'customer' ELSE 'supplier' END;
+  debts:=coalesce(own.state->debt_field,'[]'::jsonb);payments:=coalesce(own.state->'paymentTransactions','[]'::jsonb);
+  IF (SELECT count(*) FROM jsonb_array_elements(debts) d WHERE d->'id'=item->'accountId')<>1 THEN RAISE EXCEPTION 'Invalid settlement account';END IF;
+  SELECT d INTO debt FROM jsonb_array_elements(debts) d WHERE d->'id'=item->'accountId';
+  IF debt->>party_field IS DISTINCT FROM item->>'party' OR (item->>'amount')::numeric>(debt->>'total')::numeric-(debt->>'paid')::numeric THEN RAISE EXCEPTION 'Settlement exceeds outstanding balance or party mismatch';END IF;
+  IF EXISTS(SELECT 1 FROM jsonb_array_elements(payments) x WHERE x->'id'=item->'id' OR (nullif(btrim(item->>'reference'),'') IS NOT NULL AND lower(btrim(x->>'reference'))=lower(btrim(item->>'reference')))) THEN RAISE EXCEPTION 'Duplicate settlement';END IF;
+  SELECT jsonb_agg(CASE WHEN d->'id'=item->'accountId' THEN d||jsonb_build_object('paid',(d->>'paid')::numeric+(item->>'amount')::numeric,'lastPaymentDate',item->>'date') ELSE d END ORDER BY ord) INTO next_debts FROM jsonb_array_elements(debts) WITH ORDINALITY a(d,ord);
+  PERFORM public.farmi_shared_inventory_commit(inv.revision,own.updated_at,jsonb_build_object(debt_field,next_debts,'paymentTransactions',payments||jsonb_build_array(item)));
  ELSIF p_kind='inventory.loss' THEN
   IF NOT(p_payload ?& array['movement','lotMovement']) OR (p_payload-array['movement','lotMovement'])<>'{}' OR jsonb_typeof(p_payload->'movement') IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Invalid loss command';END IF;
   IF jsonb_typeof(p_payload#>'{movement,date}') IS DISTINCT FROM 'string' OR NOT pg_input_is_valid(p_payload#>>'{movement,date}','timestamptz') THEN RAISE EXCEPTION 'Invalid loss time';END IF;
