@@ -29,6 +29,10 @@ test('cross-workspace collections, supplier payment and refund use stable receip
   const ownerState={sales:[creditSale,refundSale],receivables:[{id:7711,saleId:7711,total:100,paid:0,customer:'Synthetic customer',date:stamp,dueDate:'2099-12-31'}],purchases:[purchase],payables:[{id:7714,purchaseId:7714,total:100,paid:0,supplier:'Synthetic supplier',date:stamp,dueDate:'2099-12-31'}],paymentTransactions:[]};
   for(const [i,db] of [cloud,local].entries()){
    await seedIdentities(db);
+   // This fixture intentionally creates the two personal revisions independently,
+   // but authoritative directory identity must match as it would after the
+   // real initial restore. Do not omit it from the state digest.
+   if(i){const principal=await q(cloud,'SELECT to_jsonb(b) result FROM private.farmi_branch_directory b WHERE principal');await db.query('UPDATE private.farmi_branch_directory SET id=$1,created_at=$2,updated_at=$3 WHERE principal',[principal.id,principal.created_at,principal.updated_at]);}
    await db.query('insert into public.erp_state(user_id,state,updated_at) values($1,$2::jsonb,$3)',[ADMIN,JSON.stringify({sales:[],cashOpenings:[{date:day,amount:100,updatedAt:stamp}],cashMovements:[]}),new Date(Date.parse(stamp)+i*1000).toISOString()]);
    await db.query('insert into public.erp_state(user_id,state,updated_at) values($1,$2::jsonb,$3)',[SELLER,JSON.stringify(ownerState),new Date(Date.parse(stamp)+i*1000).toISOString()]);
    await db.query("update public.erp_state set state=state||jsonb_build_object('saleAdjustments',$2::jsonb) where user_id=$1",[SELLER,JSON.stringify([adj])]);

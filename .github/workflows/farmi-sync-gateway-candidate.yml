@@ -17,6 +17,13 @@ on:
       - 'src/services/syncCandidateRpc*'
       - 'src/services/localCloudConnection*'
       - 'src/components/LocalCloudConnection.tsx'
+      - 'src/components/HrModule.tsx'
+      - 'src/components/AiAssistant.tsx'
+      - 'src/components/BranchDirectory.tsx'
+      - 'src/services/branchDirectory*'
+      - 'local/sync-candidate/branch-sync.node-test.mjs'
+      - 'src/services/hrSyncWriter*'
+      - 'local/sync-candidate/hr-sync.node-test.mjs'
       - 'src/App.tsx'
       - 'src/services/remoteErpState.ts'
       - 'src/services/cashShifts.ts'
@@ -56,7 +63,7 @@ jobs:
         with:
           node-version: 22
       - run: npm run local:install
-      - run: npx vitest run api/farmi-sync-candidate.test.ts src/services/remoteErpState.test.ts src/services/syncCandidateRpc.test.ts src/services/localCloudConnection.test.ts
+      - run: npx vitest run api/farmi-sync-candidate.test.ts src/services/remoteErpState.test.ts src/services/syncCandidateRpc.test.ts src/services/localCloudConnection.test.ts src/services/hrSyncWriter.test.ts src/services/branchDirectory.test.ts src/services/branchDirectory.sync.test.ts
       - run: npx tsc -b
       - run: node --test local/http-server.node-test.mjs local/sync-candidate/browser-journal.node-test.mjs
       - name: Install candidate fixtures and local Supabase CLI
@@ -67,7 +74,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/pglite" --no-fund --no-audit @electric-sql/pglite@0.4.1
           echo "FARMI_PGLITE_MODULE=file://$RUNNER_TEMP/pglite/node_modules/@electric-sql/pglite/dist/index.js" >> "$GITHUB_ENV"
           echo "FARMI_PGLITE_CRYPTO_MODULE=file://$RUNNER_TEMP/pglite/node_modules/@electric-sql/pglite/dist/contrib/pgcrypto.js" >> "$GITHUB_ENV"
-      - run: node --test --test-concurrency=2 local/sync-candidate/device-pairing.node-test.mjs local/sync-candidate/device-registry.node-test.mjs local/sync-candidate/actor-grant.node-test.mjs local/sync-candidate/signed-frame.node-test.mjs local/sync-candidate/gateway-core.node-test.mjs local/sync-candidate/gateway-client.node-test.mjs local/sync-candidate/gateway-local.node-test.mjs local/sync-candidate/gateway-transaction.node-test.mjs local/sync-candidate/gateway-mirror.node-test.mjs local/sync-candidate/mirror-request.node-test.mjs local/sync-candidate/online-request.node-test.mjs local/sync-candidate/cloud-session-vault.node-test.mjs local/sync-candidate/sync-worker.node-test.mjs local/sync-candidate/sync-worker-runtime.node-test.mjs local/sync-candidate/command-coverage.node-test.mjs local/sync-candidate/command-routing.node-test.mjs local/sync-candidate/purchase-sync.node-test.mjs local/sync-candidate/company-settlement.node-test.mjs
+      - run: node --test --test-concurrency=2 local/sync-candidate/device-pairing.node-test.mjs local/sync-candidate/device-registry.node-test.mjs local/sync-candidate/actor-grant.node-test.mjs local/sync-candidate/signed-frame.node-test.mjs local/sync-candidate/gateway-core.node-test.mjs local/sync-candidate/gateway-client.node-test.mjs local/sync-candidate/gateway-local.node-test.mjs local/sync-candidate/gateway-transaction.node-test.mjs local/sync-candidate/gateway-mirror.node-test.mjs local/sync-candidate/mirror-request.node-test.mjs local/sync-candidate/online-request.node-test.mjs local/sync-candidate/cloud-session-vault.node-test.mjs local/sync-candidate/sync-worker.node-test.mjs local/sync-candidate/sync-worker-runtime.node-test.mjs local/sync-candidate/command-coverage.node-test.mjs local/sync-candidate/hr-sync.node-test.mjs local/sync-candidate/branch-sync.node-test.mjs local/sync-candidate/command-routing.node-test.mjs local/sync-candidate/purchase-sync.node-test.mjs local/sync-candidate/company-settlement.node-test.mjs
       - name: Create disposable TLS trust root for loopback CI only
         run: |
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=127.0.0.1" -addext "subjectAltName=IP:127.0.0.1" -keyout "$RUNNER_TEMP/gateway-ci-key.pem" -out "$RUNNER_TEMP/gateway-ci-cert.pem" 2>/dev/null

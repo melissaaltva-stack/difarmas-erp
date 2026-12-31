@@ -74,3 +74,22 @@ BEGIN
 END $$;
 REVOKE ALL ON ALL TABLES IN SCHEMA sync_candidate FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA sync_candidate FROM PUBLIC,anon,authenticated,service_role;
+
+-- Preserve the original ERP role boundary. RRHH is admitted ONLY to its
+-- existing live scoped HR policy and scoped transport metadata/receipts;
+-- this helper never changes private.farmi_current_erp_access itself.
+CREATE FUNCTION sync_candidate.require_actor(p_kind text) RETURNS jsonb
+LANGUAGE plpgsql STABLE SET search_path='' AS $$
+DECLARE meta jsonb;
+BEGIN
+ IF p_kind='hr.record' THEN
+  IF NOT private.farmi_live_scoped_access('rrhh') THEN RAISE EXCEPTION 'HR permission required' USING ERRCODE='42501';END IF;
+  SELECT raw_app_meta_data INTO STRICT meta FROM auth.users WHERE id=auth.uid();RETURN meta;
+ END IF;
+ IF p_kind IS NULL AND private.farmi_live_scoped_access('rrhh') THEN
+  SELECT raw_app_meta_data INTO STRICT meta FROM auth.users WHERE id=auth.uid();
+  IF meta->>'farmi_role'='RRHH' THEN RETURN meta;END IF;
+ END IF;
+ RETURN private.farmi_current_erp_access();
+END $$;
+REVOKE ALL ON FUNCTION sync_candidate.require_actor(text) FROM PUBLIC,anon,authenticated,service_role;

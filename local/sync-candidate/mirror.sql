@@ -6,7 +6,7 @@ CREATE FUNCTION sync_mirror_candidate.enqueue_cloud(p_device uuid,p_epoch bigint
 LANGUAGE plpgsql SET search_path='' AS $$
 DECLARE a sync_candidate.authority%rowtype; existing sync_transport_candidate.outbox%rowtype; seq bigint; actor uuid:=auth.uid(); before_hash text; after_hash text; packet jsonb; cfg sync_gate_candidate.control%rowtype;
 BEGIN
- PERFORM private.farmi_current_erp_access();
+ PERFORM sync_candidate.require_actor(p_kind);
  SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR SHARE;
  IF cfg.enabled IS DISTINCT FROM true OR cfg.node_kind<>'cloud' OR cfg.online_journal IS DISTINCT FROM true OR cfg.mirror_device IS DISTINCT FROM p_device THEN RAISE EXCEPTION 'Cloud mirror fence required';END IF;
  SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR UPDATE;
@@ -32,7 +32,7 @@ LANGUAGE plpgsql SET search_path='' AS $$
 DECLARE a sync_candidate.authority%rowtype; old sync_transport_candidate.inbox%rowtype; actor uuid:=auth.uid();cfg sync_gate_candidate.control%rowtype;
  operation uuid; holder uuid; generation bigint; seq bigint; receipt jsonb; required constant text[]:=array['operationId','device','epoch','sequence','actor','kind','payload','preDigest','postDigest','direction'];
 BEGIN
- PERFORM private.farmi_current_erp_access();
+ PERFORM sync_candidate.require_actor(p_packet->>'kind');
  IF jsonb_typeof(p_packet) IS DISTINCT FROM 'object' OR NOT(p_packet ?& required) OR (p_packet-required)<>'{}' OR p_packet->>'direction' IS DISTINCT FROM 'cloud-to-local' OR octet_length(p_packet::text)>1200000 THEN RAISE EXCEPTION 'Invalid mirror packet';END IF;
  IF actor IS NULL OR actor IS DISTINCT FROM (p_packet->>'actor')::uuid THEN RAISE EXCEPTION 'Actor mismatch' USING ERRCODE='42501';END IF;
  operation:=(p_packet->>'operationId')::uuid;holder:=(p_packet->>'device')::uuid;generation:=(p_packet->>'epoch')::bigint;seq:=(p_packet->>'sequence')::bigint;

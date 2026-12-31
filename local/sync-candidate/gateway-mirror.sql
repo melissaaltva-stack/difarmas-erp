@@ -19,7 +19,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE previous text[]; result jsonb; cfg sync_gate_candidate.control%rowtype; a sync_candidate.authority%rowtype; d sync_identity_candidate.devices%rowtype;
 BEGIN
  previous:=sync_identity_candidate.enter_service_actor(p_actor);
- PERFORM private.farmi_current_erp_access();
+ PERFORM sync_candidate.require_actor(p_kind);
  SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR SHARE;
  IF NOT cfg.enabled OR cfg.node_kind<>'cloud' OR NOT cfg.online_journal OR cfg.mirror_device IS NULL THEN RAISE EXCEPTION 'Cloud mirror fence required';END IF;
  SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR UPDATE;

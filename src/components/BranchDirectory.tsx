@@ -2,11 +2,12 @@ import {useId,useRef,useState} from 'react';
 import {Building2,ChevronDown,Plus,Pencil,RefreshCw,Store,X} from 'lucide-react';
 import {FarmiButton} from './FarmiButton';
 import {FarmiInput} from './FarmiFields';
+import {syncCandidateRequested} from '../services/syncCandidateRpc';
 import {readBranchDirectory,saveBranch,validateBranchInput,type BranchDirectory,type BranchInput,type DirectoryBranch} from '../services/branchDirectory';
 import './BranchDirectory.css';
 
 const empty:BranchInput={name:'',code:'',location:''};
-type Editing={id:string|null;principal:boolean;input:BranchInput};
+type Editing={id:string|null;principal:boolean;input:BranchInput;expected:BranchInput|null};
 export function BranchDirectoryButton({admin,placement='header',companyName='DIFARMÁS'}:{admin:boolean;placement?:'header'|'settings'|'sidebar';companyName?:string}){
  const trigger=useRef<HTMLButtonElement>(null),dialog=useRef<HTMLDialogElement>(null),busyRef=useRef(false);
  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[directory,setDirectory]=useState<BranchDirectory|null>(null),[editing,setEditing]=useState<Editing|null>(null),[error,setError]=useState('');
@@ -21,7 +22,7 @@ export function BranchDirectoryButton({admin,placement='header',companyName='DIF
  };
  const show=()=>{if(dialog.current&&!dialog.current.open){dialog.current.showModal();setOpen(true);void refresh();}};
  const close=()=>{if(!busyRef.current)dialog.current?.close();};
- const begin=(branch?:DirectoryBranch)=>{setError('');setEditing(branch?{id:branch.id,principal:branch.status==='operational',input:{name:branch.name,code:branch.code,location:branch.location}}:{id:null,principal:false,input:empty});};
+ const begin=(branch?:DirectoryBranch)=>{setError('');setEditing(branch?{id:branch.id,principal:branch.status==='operational',input:{name:branch.name,code:branch.code,location:branch.location},expected:{name:branch.name,code:branch.code,location:branch.location}}:{id:null,principal:false,input:empty,expected:null});};
  const update=(field:keyof BranchInput,value:string)=>setEditing(current=>current?{...current,input:{...current.input,[field]:value}}:null);
  async function submit(){
   if(busyRef.current||!editing||!directory?.canManage)return;
@@ -30,7 +31,7 @@ export function BranchDirectoryButton({admin,placement='header',companyName='DIF
   try{input=validateBranchInput(editing.input);}catch(error){setError(error instanceof Error?error.message:'Datos inválidos.');return;}
   lock(true);
   try{
-   const saved=await saveBranch(editing.id,input);
+   const saved=await saveBranch(editing.id,input,editing.expected);
    setDirectory(current=>current?{...current,branches:[...current.branches.filter(b=>b.id!==saved.id),saved].sort((a,b)=>a.status===b.status?a.name.localeCompare(b.name,'es-HN'):a.status==='operational'?-1:1)}:null);
    setEditing(null);
   }catch(error){
@@ -38,7 +39,7 @@ export function BranchDirectoryButton({admin,placement='header',companyName='DIF
    setError(message);
    // A duplicate was rejected before writing. Other failures may be a lost
    // acknowledgement; clear the edit and require a fresh read before retry.
-   if(!message.startsWith('Ya existe')){setEditing(null);setDirectory(null);}
+   if(!syncCandidateRequested()&&!message.startsWith('Ya existe')){setEditing(null);setDirectory(null);}
   }finally{lock(false);}
  }
  const principal=directory?.branches.find(branch=>branch.status==='operational');

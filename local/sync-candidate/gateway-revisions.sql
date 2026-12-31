@@ -14,7 +14,7 @@ DECLARE previous text[];cfg sync_gate_candidate.control%rowtype;authz sync_candi
 BEGIN
  IF p_actor IS NULL OR p_operation IS NULL OR p_inventory IS NULL OR p_mode NOT IN ('cloud','local') THEN RAISE EXCEPTION 'Invalid revision command';END IF;
  previous:=sync_identity_candidate.enter_service_actor(p_actor);
- PERFORM private.farmi_current_erp_access();
+ PERFORM sync_candidate.require_actor(p_kind);
  PERFORM sync_identity_candidate.leave_service_actor(previous);
  SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR SHARE;
  IF cfg.enabled IS DISTINCT FROM true OR cfg.node_kind IS DISTINCT FROM p_mode OR cfg.online_journal IS DISTINCT FROM true OR cfg.mirror_device IS NULL THEN RAISE EXCEPTION 'Write fence required';END IF;
@@ -26,7 +26,8 @@ BEGIN
  ELSE
   IF EXISTS(SELECT 1 FROM sync_transport_candidate.outbox WHERE operation_id=p_operation) THEN RAISE EXCEPTION 'Operation has no revision receipt';END IF;
   SELECT revision INTO STRICT inv FROM private.farmi_shared_inventory WHERE singleton FOR UPDATE;
-  SELECT updated_at INTO STRICT personal FROM public.erp_state WHERE user_id=p_actor FOR UPDATE;
+  SELECT updated_at INTO personal FROM public.erp_state WHERE user_id=p_actor FOR UPDATE;
+  IF NOT FOUND AND p_kind IS DISTINCT FROM 'hr.record' THEN RAISE EXCEPTION 'Personal revision unavailable';END IF;
   IF (inv,personal) IS DISTINCT FROM (p_inventory,p_personal) THEN RAISE EXCEPTION 'Snapshot revision conflict' USING ERRCODE='40001';END IF;
  END IF;
  IF p_mode='cloud' THEN
@@ -38,7 +39,8 @@ BEGIN
   inv:=prior.inventory_revision;personal:=prior.personal_revision;
  ELSE
   SELECT revision INTO STRICT inv FROM private.farmi_shared_inventory WHERE singleton;
-  SELECT updated_at INTO STRICT personal FROM public.erp_state WHERE user_id=p_actor;
+  SELECT updated_at INTO personal FROM public.erp_state WHERE user_id=p_actor;
+  IF NOT FOUND AND p_kind IS DISTINCT FROM 'hr.record' THEN RAISE EXCEPTION 'Personal revision unavailable';END IF;
   INSERT INTO sync_transport_candidate.command_revision_receipts VALUES(p_operation,p_actor,p_inventory,p_personal,inv,personal);
  END IF;
  IF p_kind='company.settlement' THEN
@@ -65,10 +67,11 @@ CREATE FUNCTION public.farmi_sync_browser_revision_candidate() RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE inv uuid; personal timestamptz;
 BEGIN
- PERFORM private.farmi_current_erp_access();
+ PERFORM sync_candidate.require_actor(NULL);
  IF NOT EXISTS(SELECT 1 FROM sync_gate_candidate.control WHERE singleton AND enabled AND online_journal) THEN RAISE EXCEPTION 'Synchronization is not active' USING ERRCODE='55000';END IF;
  SELECT revision INTO STRICT inv FROM private.farmi_shared_inventory WHERE singleton FOR SHARE;
- SELECT updated_at INTO STRICT personal FROM public.erp_state WHERE user_id=auth.uid() FOR SHARE;
+ SELECT updated_at INTO personal FROM public.erp_state WHERE user_id=auth.uid() FOR SHARE;
+ IF NOT FOUND AND NOT private.farmi_live_scoped_access('rrhh') THEN RAISE EXCEPTION 'Personal revision unavailable';END IF;
  RETURN jsonb_build_object('inventory_revision',inv,'personal_revision',personal);
 END $$;
 REVOKE ALL ON FUNCTION public.farmi_sync_browser_revision_candidate() FROM PUBLIC,anon,authenticated,service_role;
@@ -80,7 +83,7 @@ CREATE FUNCTION sync_transport_candidate.revision_status(p_actor uuid,p_operatio
 LANGUAGE plpgsql SET search_path='' AS $$
 DECLARE previous text[];recorded sync_transport_candidate.command_revision_receipts%rowtype;
 BEGIN
- previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM private.farmi_current_erp_access();PERFORM sync_identity_candidate.leave_service_actor(previous);
+ previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM sync_candidate.require_actor(NULL);PERFORM sync_identity_candidate.leave_service_actor(previous);
  IF p_operation IS NULL OR NOT EXISTS(SELECT 1 FROM sync_gate_candidate.control WHERE singleton AND enabled AND online_journal AND node_kind=p_mode) THEN RAISE EXCEPTION 'Synchronization status unavailable';END IF;
  SELECT * INTO recorded FROM sync_transport_candidate.command_revision_receipts r WHERE r.operation_id=p_operation AND r.actor=p_actor;
  IF NOT FOUND THEN RETURN jsonb_build_object('status','unknown','operationId',p_operation);END IF;
@@ -121,7 +124,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE previous text[];cfg sync_gate_candidate.control%rowtype;a sync_candidate.authority%rowtype;prior sync_transport_candidate.online_local_intents%rowtype;inv uuid;personal timestamptz;intent jsonb;
 BEGIN
  IF p_operation IS NULL OR p_actor IS NULL OR p_inventory IS NULL OR p_kind IS NULL OR jsonb_typeof(p_payload) IS DISTINCT FROM 'object' OR octet_length(p_payload::text)>1100000 THEN RAISE EXCEPTION 'Invalid online command';END IF;
- previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM private.farmi_current_erp_access();PERFORM sync_identity_candidate.leave_service_actor(previous);
+ previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM sync_candidate.require_actor(p_kind);PERFORM sync_identity_candidate.leave_service_actor(previous);
  cfg:=sync_worker_candidate.require_local_config();
  SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR UPDATE;
  SELECT * INTO prior FROM sync_transport_candidate.online_local_intents WHERE operation_id=p_operation;
@@ -135,7 +138,8 @@ BEGIN
  IF EXISTS(SELECT 1 FROM sync_transport_candidate.inbox WHERE operation_id=p_operation) OR EXISTS(SELECT 1 FROM sync_transport_candidate.outbox WHERE operation_id=p_operation) THEN RAISE EXCEPTION 'Operation already exists';END IF;
  IF EXISTS(SELECT 1 FROM sync_transport_candidate.inbox i WHERE i.device=cfg.mirror_device AND i.packet->>'direction'='cloud-to-local' AND NOT EXISTS(SELECT 1 FROM sync_worker_candidate.mirror_ack_confirmations c WHERE c.operation_id=i.operation_id)) THEN RAISE EXCEPTION 'Mirror acknowledgements pending';END IF;
  SELECT revision INTO STRICT inv FROM private.farmi_shared_inventory WHERE singleton FOR UPDATE;
- SELECT updated_at INTO STRICT personal FROM public.erp_state WHERE user_id=p_actor FOR UPDATE;
+ SELECT updated_at INTO personal FROM public.erp_state WHERE user_id=p_actor FOR UPDATE;
+ IF NOT FOUND AND p_kind IS DISTINCT FROM 'hr.record' THEN RAISE EXCEPTION 'Personal revision unavailable';END IF;
  IF (inv,personal) IS DISTINCT FROM (p_inventory,p_personal) THEN RAISE EXCEPTION 'Local snapshot revision conflict' USING ERRCODE='40001';END IF;
  intent:=jsonb_build_object('operationId',p_operation,'actor',p_actor,'device',cfg.mirror_device,'epoch',a.epoch,'lastSequence',a.applied,'baselineDigest',sync_transport_candidate.state_digest(p_actor),'kind',p_kind,'payload',p_payload);
  INSERT INTO sync_transport_candidate.online_local_intents(operation_id,actor,intent,expected_inventory,expected_personal) VALUES(p_operation,p_actor,intent,p_inventory,p_personal);
@@ -148,7 +152,7 @@ BEGIN
  IF jsonb_typeof(p_intent) IS DISTINCT FROM 'object' OR NOT(p_intent?&required) OR (p_intent-required)<>'{}'::jsonb OR octet_length(p_intent::text)>1150000 OR p_intent->>'actor' IS DISTINCT FROM p_actor::text OR jsonb_typeof(p_intent->'payload') IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Invalid online intent';END IF;
  op:=(p_intent->>'operationId')::uuid;holder:=(p_intent->>'device')::uuid;generation:=(p_intent->>'epoch')::bigint;cursor_seq:=(p_intent->>'lastSequence')::bigint;
  IF op IS NULL OR holder IS NULL OR generation IS NULL OR generation<0 OR cursor_seq IS NULL OR cursor_seq<0 OR NOT coalesce(p_intent->>'baselineDigest'~'^[a-f0-9]{64}$',false) THEN RAISE EXCEPTION 'Invalid online baseline';END IF;
- previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM private.farmi_current_erp_access();PERFORM sync_identity_candidate.leave_service_actor(previous);
+ previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM sync_candidate.require_actor(p_intent->>'kind');PERFORM sync_identity_candidate.leave_service_actor(previous);
  SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR SHARE;
  IF NOT cfg.enabled OR cfg.node_kind<>'cloud' OR NOT cfg.online_journal OR cfg.mirror_device IS DISTINCT FROM holder THEN RAISE EXCEPTION 'Cloud fence required';END IF;
  SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR UPDATE;
@@ -169,7 +173,8 @@ BEGIN
  SELECT coalesce(max(sequence),0) INTO last_seq FROM sync_transport_candidate.outbox WHERE device=holder AND epoch=generation AND packet->>'direction'='cloud-to-local';
  IF last_seq IS DISTINCT FROM cursor_seq OR EXISTS(SELECT 1 FROM sync_transport_candidate.outbox WHERE device=holder AND epoch=generation AND acknowledged_at IS NULL) OR p_intent->>'baselineDigest' IS DISTINCT FROM sync_transport_candidate.state_digest(p_actor) THEN RAISE EXCEPTION 'Online baseline conflict' USING ERRCODE='40001';END IF;
  SELECT revision INTO STRICT inv FROM private.farmi_shared_inventory WHERE singleton FOR UPDATE;
- SELECT updated_at INTO STRICT personal FROM public.erp_state WHERE user_id=p_actor FOR UPDATE;
+ SELECT updated_at INTO personal FROM public.erp_state WHERE user_id=p_actor FOR UPDATE;
+ IF NOT FOUND AND p_intent->>'kind' IS DISTINCT FROM 'hr.record' THEN RAISE EXCEPTION 'Personal revision unavailable';END IF;
  result:=sync_transport_candidate.enqueue_revision('cloud',p_actor,op,p_intent->>'kind',p_intent->'payload',inv,personal,NULL);
  INSERT INTO sync_transport_candidate.online_cloud_intents VALUES(op,p_intent);
  RETURN result;
@@ -186,7 +191,8 @@ BEGIN
  IF NOT FOUND THEN RETURN NEW;END IF;
  IF planned.cancelled OR planned.outcome IS NOT NULL OR (NEW.packet->>'direction',NEW.device,NEW.epoch,NEW.sequence,NEW.actor,NEW.packet->>'kind',NEW.packet->'payload',NEW.packet->>'preDigest') IS DISTINCT FROM ('cloud-to-local'::text,(planned.intent->>'device')::uuid,(planned.intent->>'epoch')::bigint,(planned.intent->>'lastSequence')::bigint+1,planned.actor,planned.intent->>'kind',planned.intent->'payload',planned.intent->>'baselineDigest') THEN RAISE EXCEPTION 'Mirrored online intent mismatch';END IF;
  SELECT revision INTO STRICT inv FROM private.farmi_shared_inventory WHERE singleton;
- SELECT updated_at INTO STRICT personal FROM public.erp_state WHERE user_id=planned.actor;
+ SELECT updated_at INTO personal FROM public.erp_state WHERE user_id=planned.actor;
+ IF NOT FOUND AND NEW.packet->>'kind' IS DISTINCT FROM 'hr.record' THEN RAISE EXCEPTION 'Personal revision unavailable';END IF;
  IF NEW.packet->>'kind'='company.settlement' THEN
   SELECT c.result INTO STRICT detail FROM private.farmi_company_collection_receipts c WHERE c.request_id=NEW.operation_id AND c.actor_id=planned.actor;
  END IF;
@@ -199,7 +205,7 @@ CREATE FUNCTION public.farmi_sync_local_finish_online_candidate(p_actor uuid,p_o
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE previous text[];outcome jsonb;
 BEGIN
- previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM private.farmi_current_erp_access();PERFORM sync_identity_candidate.leave_service_actor(previous);
+ previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM sync_candidate.require_actor(NULL);PERFORM sync_identity_candidate.leave_service_actor(previous);
  PERFORM sync_worker_candidate.require_local_config();
  SELECT l.outcome INTO outcome FROM sync_transport_candidate.online_local_intents l JOIN sync_worker_candidate.mirror_ack_confirmations c USING(operation_id) WHERE l.operation_id=p_operation AND l.actor=p_actor;
  IF outcome IS NULL THEN RAISE EXCEPTION 'Online operation not yet confirmed';END IF;
@@ -237,7 +243,7 @@ BEGIN
  IF jsonb_typeof(p_intent) IS DISTINCT FROM 'object' OR NOT(p_intent?&required) OR (p_intent-required)<>'{}'::jsonb OR octet_length(p_intent::text)>1150000 OR p_intent->>'actor' IS DISTINCT FROM p_actor::text THEN RAISE EXCEPTION 'Invalid cancellation intent';END IF;
  op:=(p_intent->>'operationId')::uuid;holder:=(p_intent->>'device')::uuid;generation:=(p_intent->>'epoch')::bigint;
  IF op IS NULL OR holder IS NULL OR generation IS NULL THEN RAISE EXCEPTION 'Invalid cancellation context';END IF;
- previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM private.farmi_current_erp_access();PERFORM sync_identity_candidate.leave_service_actor(previous);
+ previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM sync_candidate.require_actor(p_intent->>'kind');PERFORM sync_identity_candidate.leave_service_actor(previous);
  SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR SHARE;
  IF NOT cfg.enabled OR cfg.node_kind<>'cloud' OR NOT cfg.online_journal OR cfg.mirror_device IS DISTINCT FROM holder THEN RAISE EXCEPTION 'Cloud fence required';END IF;
  SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR UPDATE;
@@ -271,7 +277,7 @@ CREATE FUNCTION public.farmi_sync_local_cancel_online_candidate(p_actor uuid,p_i
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE previous text[];planned sync_transport_candidate.online_local_intents%rowtype;
 BEGIN
- previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM private.farmi_current_erp_access();PERFORM sync_identity_candidate.leave_service_actor(previous);
+ previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM sync_candidate.require_actor(p_intent->>'kind');PERFORM sync_identity_candidate.leave_service_actor(previous);
  PERFORM sync_worker_candidate.require_local_config();
  PERFORM 1 FROM sync_candidate.authority WHERE singleton FOR UPDATE;
  SELECT * INTO planned FROM sync_transport_candidate.online_local_intents WHERE operation_id=(p_intent->>'operationId')::uuid AND actor=p_actor FOR UPDATE;
@@ -297,8 +303,8 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE previous text[];meta jsonb;allowed text[];
 BEGIN
  PERFORM sync_worker_candidate.require_local_config();
- previous:=sync_identity_candidate.enter_service_actor(p_actor);meta:=private.farmi_current_erp_access();
- SELECT coalesce(array_agg(k ORDER BY k),array[]::text[]) INTO allowed FROM unnest(array['pos.sale','customer.create','purchase.receive','cash.open','cash.close','cash.movement','inventory.loss','sale.return','settlement.record','workspace.records','catalog.save','pos.product.edit','document.commit','inventory.transfer','inventory.maintenance','supplier.return','company.settlement','inventory.lots','catalog.batch','finance.patch','workspace.personal']) k WHERE coalesce(sync_identity_candidate.permits(meta,k),false);
+ previous:=sync_identity_candidate.enter_service_actor(p_actor);meta:=sync_candidate.require_actor(NULL);
+ SELECT coalesce(array_agg(k ORDER BY k),array[]::text[]) INTO allowed FROM unnest(array['pos.sale','customer.create','purchase.receive','cash.open','cash.close','cash.movement','inventory.loss','sale.return','settlement.record','workspace.records','catalog.save','pos.product.edit','document.commit','inventory.transfer','inventory.maintenance','supplier.return','company.settlement','inventory.lots','catalog.batch','finance.patch','workspace.personal','hr.record','branch.save']) k WHERE coalesce(sync_identity_candidate.permits(meta,k),false);
  PERFORM sync_identity_candidate.leave_service_actor(previous);RETURN allowed;
 END $$;
 CREATE FUNCTION public.farmi_sync_local_seal_actor_candidate(p_actor uuid) RETURNS jsonb

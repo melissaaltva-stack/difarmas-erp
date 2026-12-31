@@ -44,3 +44,9 @@ test('a later cancelled status clears only the original pending operation and re
  await assert.rejects(journal.submit(input));await assert.rejects(journal.submit({...input,revision:resultRev,args:{p_patch:{customers:[{id:2}]}}}),/no se registró/i);
  assert.equal(m.size,0);assert.deepEqual(attempted.map(x=>x.action),['operation.enqueue','operation.status']);
 });
+test('new branch identity is the exact durable journal operation ID',async()=>{
+ let id;
+ const {journal}=fixture(async(_url,init)=>{const b=JSON.parse(init.body);id=b.operationId;return Response.json({operationId:id,epoch:1,sequence:1,...resultRev})});
+ const confirmed=await journal.submit({userId:user,token:'token',revision,name:'farmi_sync_branch_write_candidate',args:{p_id:null,p_input:{name:'North',code:'N-01',location:''},p_expected:null}});
+ assert.equal(confirmed.branch_id,id);
+});

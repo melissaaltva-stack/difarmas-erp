@@ -1,4 +1,5 @@
 import {localTestingEnvironment} from './localEnvironment';
+import {syncCandidateRequested,syncCandidateRpc} from './syncCandidateRpc';
 import {requireSupabase} from './supabaseClient';
 export type BranchInput={name:string;code:string;location:string};
 export type DirectoryBranch=BranchInput&{id:string;status:'operational'|'pending';units?:number};
@@ -34,9 +35,19 @@ export async function readBranchDirectory():Promise<BranchDirectory>{
  if(error)throw new Error('No se pudo consultar el directorio de sucursales. Revisa tu conexión o permisos.');
  return parseBranchDirectory(data);
 }
-export async function saveBranch(id:string|null,raw:BranchInput):Promise<DirectoryBranch>{
+export async function saveBranch(id:string|null,raw:BranchInput,expected:BranchInput|null=null):Promise<DirectoryBranch>{
  const input=validateBranchInput(raw);
  if(id!==null&&!uuid.test(id))throw new Error('Sucursal inválida.');
+ if(syncCandidateRequested()){
+  if(id!==null&&!expected)throw new Error('Actualiza el directorio antes de editar.');
+  const {data,error}=await syncCandidateRpc('farmi_sync_branch_write_candidate',{p_id:id,p_input:input,p_expected:expected});
+  if(error)throw new Error(error.message||'No se confirmó el registro. Revisa el directorio antes de volver a intentarlo.');
+  const savedId=data?.branch_id;
+  if(typeof savedId!=='string'||!uuid.test(savedId))throw new Error('El registro no fue confirmado.');
+  const row=(await readBranchDirectory()).branches.find(b=>b.id===savedId);
+  if(!row)throw new Error('No se confirmó la lectura del directorio después del registro.');
+  return row;
+ }
  const {data,error}=await requireSupabase().rpc('farmi_branch_directory_save',{p_id:id,p_name:input.name,p_code:input.code,p_location:input.location});
  if(error)throw new Error(error.code==='23505'?'Ya existe una sucursal con ese nombre o código.':'No se confirmó el registro. Actualiza el directorio antes de volver a intentarlo.');
  return parseRow(data,true);

@@ -13,12 +13,99 @@ CREATE TABLE sync_transport_candidate.inbox(
 );
 CREATE FUNCTION sync_transport_candidate.hash_json(j jsonb) RETURNS text LANGUAGE sql IMMUTABLE SET search_path='' AS $$SELECT encode(sha256(convert_to(j::text,'UTF8')),'hex')$$;
 CREATE FUNCTION sync_transport_candidate.state_digest(p_actor uuid) RETURNS text
-LANGUAGE sql STABLE SET search_path='' AS $$
- SELECT sync_transport_candidate.hash_json(jsonb_build_object('owner',p_actor,'workspaces',(SELECT coalesce(jsonb_object_agg(user_id::text,state),'{}'::jsonb) FROM public.erp_state),'accountWorkspaces',(SELECT coalesce(jsonb_agg(to_jsonb(w)-'updated_at' ORDER BY w.user_id,w.scope),'[]'::jsonb) FROM public.farmi_account_workspaces w),'companyReceipts',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.request_id),'[]'::jsonb) FROM private.farmi_company_collection_receipts c),'shared',(SELECT state FROM private.farmi_shared_inventory WHERE singleton),
+LANGUAGE sql STABLE SET search_path='' SET timezone='UTC' AS $$
+ SELECT sync_transport_candidate.hash_json(jsonb_build_object('owner',p_actor,'workspaces',(SELECT coalesce(jsonb_object_agg(user_id::text,state),'{}'::jsonb) FROM public.erp_state),'accountWorkspaces',(SELECT coalesce(jsonb_agg(to_jsonb(w)-'updated_at' ORDER BY w.user_id,w.scope),'[]'::jsonb) FROM public.farmi_account_workspaces w),'hrEmployees',(SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY e.id),'[]'::jsonb) FROM public.hr_employees e),'hrAttendance',(SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY a.id),'[]'::jsonb) FROM public.hr_attendance a),'hrLeave',(SELECT coalesce(jsonb_agg(to_jsonb(l) ORDER BY l.id),'[]'::jsonb) FROM public.hr_leave_requests l),'branchDirectory',(SELECT coalesce(jsonb_agg(to_jsonb(b) ORDER BY b.id),'[]'::jsonb) FROM private.farmi_branch_directory b),'companyReceipts',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.request_id),'[]'::jsonb) FROM private.farmi_company_collection_receipts c),'shared',(SELECT state FROM private.farmi_shared_inventory WHERE singleton),
  'invoiceRegistry',(SELECT coalesce(jsonb_agg(to_jsonb(r)-'registered_at' ORDER BY r.invoice_number),'[]'::jsonb) FROM private.farmi_invoice_registry r),
  'cashShifts',(SELECT coalesce(jsonb_agg(to_jsonb(s) ORDER BY s.id),'[]'::jsonb) FROM private.farmi_cash_shifts s),
  'cashEntries',(SELECT coalesce(jsonb_agg(to_jsonb(e)-array['id','posted_at'] ORDER BY e.shift_id,e.kind,e.source_id,e.reference,e.amount),'[]'::jsonb) FROM private.farmi_cash_shift_entries e)))
 $$;
+CREATE FUNCTION sync_transport_candidate.hr_write(p_payload jsonb) RETURNS void
+LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE mode text:=p_payload->>'mode';rowdata jsonb:=p_payload->'row';expected timestamptz;emp public.hr_employees%rowtype;att public.hr_attendance%rowtype;lv public.hr_leave_requests%rowtype;previous_leave public.hr_leave_requests%rowtype;keys text[];
+BEGIN
+ IF NOT private.farmi_live_scoped_access('rrhh') OR NOT EXISTS(SELECT 1 FROM sync_gate_candidate.replay_context c WHERE c.backend=pg_backend_pid() AND c.tx=txid_current() AND c.actor=auth.uid()) THEN RAISE EXCEPTION 'HR permission or trusted context required' USING ERRCODE='42501';END IF;
+ IF jsonb_typeof(p_payload) IS DISTINCT FROM 'object' OR NOT(p_payload?&array['mode','row','expectedUpdatedAt']) OR (p_payload-array['mode','row','expectedUpdatedAt'])<>'{}'::jsonb OR jsonb_typeof(rowdata) IS DISTINCT FROM 'object' OR octet_length(rowdata::text)>20000 OR nullif(btrim(rowdata->>'id'),'') IS NULL OR length(rowdata->>'id')>160 THEN RAISE EXCEPTION 'Invalid HR record';END IF;
+ IF p_payload->'expectedUpdatedAt'<>'null'::jsonb THEN
+  IF NOT pg_input_is_valid(p_payload->>'expectedUpdatedAt','timestamptz') THEN RAISE EXCEPTION 'Invalid HR revision';END IF;
+  expected:=(p_payload->>'expectedUpdatedAt')::timestamptz;
+ END IF;
+ IF mode='employee' THEN
+  keys:=array['id','employee_code','full_name','position','department','phone','email','hire_date','contract_type','status','emergency_contact','notes','created_at','updated_at'];
+  IF NOT(rowdata?&keys) OR (rowdata-keys)<>'{}' OR nullif(btrim(rowdata->>'employee_code'),'') IS NULL OR nullif(btrim(rowdata->>'full_name'),'') IS NULL OR nullif(btrim(rowdata->>'position'),'') IS NULL THEN RAISE EXCEPTION 'Invalid employee record';END IF;
+  emp:=jsonb_populate_record(NULL::public.hr_employees,rowdata);
+  IF emp.created_at IS NULL OR emp.updated_at IS NULL OR emp.updated_at<emp.created_at THEN RAISE EXCEPTION 'Invalid employee timestamp';END IF;
+  IF expected IS NULL THEN
+   IF EXISTS(SELECT 1 FROM public.hr_employees e WHERE e.id=emp.id) THEN RAISE EXCEPTION 'Employee revision conflict' USING ERRCODE='40001';END IF;
+   INSERT INTO public.hr_employees SELECT (emp).*;
+  ELSE
+   UPDATE public.hr_employees e SET employee_code=emp.employee_code,full_name=emp.full_name,position=emp.position,department=emp.department,phone=emp.phone,email=emp.email,hire_date=emp.hire_date,contract_type=emp.contract_type,status=emp.status,emergency_contact=emp.emergency_contact,notes=emp.notes,updated_at=emp.updated_at
+    WHERE e.id=emp.id AND e.updated_at=expected AND e.created_at=emp.created_at AND emp.updated_at>expected;
+   IF NOT FOUND THEN RAISE EXCEPTION 'Employee revision conflict' USING ERRCODE='40001';END IF;
+  END IF;
+ ELSIF mode='attendance' THEN
+  keys:=array['id','employee_id','attendance_date','status','check_in','check_out','notes','created_at','updated_at'];
+  IF NOT(rowdata?&keys) OR (rowdata-keys)<>'{}' THEN RAISE EXCEPTION 'Invalid attendance record';END IF;
+  att:=jsonb_populate_record(NULL::public.hr_attendance,rowdata);
+  IF att.created_at IS NULL OR att.updated_at IS NULL OR att.updated_at<att.created_at OR (att.status IN ('Ausente','Permiso','Vacaciones') AND (att.check_in IS NOT NULL OR att.check_out IS NOT NULL)) THEN RAISE EXCEPTION 'Invalid attendance timestamp or status';END IF;
+  IF expected IS NULL THEN
+   IF EXISTS(SELECT 1 FROM public.hr_attendance a WHERE a.id=att.id OR (a.employee_id,a.attendance_date)=(att.employee_id,att.attendance_date)) THEN RAISE EXCEPTION 'Attendance revision conflict' USING ERRCODE='40001';END IF;
+   INSERT INTO public.hr_attendance SELECT (att).*;
+  ELSE
+   UPDATE public.hr_attendance a SET status=att.status,check_in=att.check_in,check_out=att.check_out,notes=att.notes,updated_at=att.updated_at
+   WHERE a.id=att.id AND a.employee_id=att.employee_id AND a.attendance_date=att.attendance_date AND a.updated_at=expected AND a.created_at=att.created_at AND att.updated_at>expected;
+   IF NOT FOUND THEN RAISE EXCEPTION 'Attendance revision conflict' USING ERRCODE='40001';END IF;
+  END IF;
+ ELSIF mode='leave.create' THEN
+  keys:=array['id','employee_id','request_type','start_date','end_date','days','reason','status','requested_at','reviewed_at'];
+  IF expected IS NOT NULL OR NOT(rowdata?&keys) OR (rowdata-keys)<>'{}' THEN RAISE EXCEPTION 'Invalid leave request';END IF;
+  lv:=jsonb_populate_record(NULL::public.hr_leave_requests,rowdata);
+  IF lv.status IS DISTINCT FROM 'Pendiente' OR lv.reviewed_at IS NOT NULL OR lv.requested_at IS NULL OR lv.days IS DISTINCT FROM lv.end_date-lv.start_date+1 THEN RAISE EXCEPTION 'Invalid leave dates or state';END IF;
+  IF EXISTS(SELECT 1 FROM public.hr_leave_requests l WHERE l.employee_id=lv.employee_id AND l.status<>'Rechazado' AND lv.start_date<=l.end_date AND lv.end_date>=l.start_date) THEN RAISE EXCEPTION 'Overlapping leave request';END IF;
+  INSERT INTO public.hr_leave_requests SELECT (lv).*;
+ ELSIF mode='leave.review' THEN
+  keys:=array['id','status','reviewed_at'];
+  IF expected IS NOT NULL OR NOT(rowdata?&keys) OR (rowdata-keys)<>'{}' OR rowdata->>'status' NOT IN ('Aprobado','Rechazado') OR NOT coalesce(pg_input_is_valid(rowdata->>'reviewed_at','timestamptz'),false) THEN RAISE EXCEPTION 'Invalid leave review';END IF;
+  SELECT * INTO previous_leave FROM public.hr_leave_requests l WHERE l.id=rowdata->>'id' FOR UPDATE;
+  IF NOT FOUND OR previous_leave.status<>'Pendiente' OR previous_leave.reviewed_at IS NOT NULL OR (rowdata->>'reviewed_at')::timestamptz<previous_leave.requested_at THEN RAISE EXCEPTION 'Leave no longer pending' USING ERRCODE='40001';END IF;
+  IF rowdata->>'status'='Aprobado' AND EXISTS(SELECT 1 FROM public.hr_leave_requests l WHERE l.id<>previous_leave.id AND l.employee_id=previous_leave.employee_id AND l.status='Aprobado' AND previous_leave.start_date<=l.end_date AND previous_leave.end_date>=l.start_date) THEN RAISE EXCEPTION 'Overlapping approved leave';END IF;
+  UPDATE public.hr_leave_requests l SET status=rowdata->>'status',reviewed_at=(rowdata->>'reviewed_at')::timestamptz WHERE l.id=previous_leave.id;
+ ELSE RAISE EXCEPTION 'Unsupported HR action';END IF;
+END $$;
+-- The existing directory RPC is reused, with deterministic ID/time only
+-- inside a transaction-bound signed branch command. Pending branches keep
+-- zero stock, and the current principal's inventory never moves.
+CREATE FUNCTION sync_transport_candidate.branch_clock() RETURNS timestamptz
+LANGUAGE sql VOLATILE SET search_path='' AS $$
+ SELECT coalesce((SELECT event_time FROM sync_gate_candidate.replay_context WHERE backend=pg_backend_pid() AND tx=txid_current() AND actor=auth.uid() AND command_kind='branch.save'),clock_timestamp())
+$$;
+CREATE FUNCTION sync_transport_candidate.branch_id() RETURNS uuid
+LANGUAGE sql VOLATILE SET search_path='' AS $$
+ SELECT coalesce((SELECT operation_id FROM sync_gate_candidate.replay_context WHERE backend=pg_backend_pid() AND tx=txid_current() AND actor=auth.uid() AND command_kind='branch.save'),gen_random_uuid())
+$$;
+DO $candidate$
+DECLARE original text:=pg_get_functiondef('public.farmi_branch_directory_save(uuid,text,text,text)'::regprocedure);
+BEGIN
+ IF position('insert into private.farmi_branch_directory(name,code,location,updated_by)' in original)=0 OR position('values(branch_name,branch_code,branch_location,auth.uid())' in original)=0 OR position('Cannot modify principal code' in original)=0 OR cardinality(string_to_array(original,'clock_timestamp()'))<>2 THEN RAISE EXCEPTION 'Branch directory validator changed';END IF;
+ EXECUTE replace(replace(replace(original,'insert into private.farmi_branch_directory(name,code,location,updated_by)','insert into private.farmi_branch_directory(id,name,code,location,created_at,updated_at,updated_by)'),'values(branch_name,branch_code,branch_location,auth.uid())','values(sync_transport_candidate.branch_id(),branch_name,branch_code,branch_location,clock_timestamp(),clock_timestamp(),auth.uid())'),'clock_timestamp()','sync_transport_candidate.branch_clock()');
+END $candidate$;
+CREATE FUNCTION sync_transport_candidate.branch_write(p_payload jsonb) RETURNS void
+LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE branch_id_value uuid;current_branch private.farmi_branch_directory%rowtype;input jsonb:=p_payload->'input';expected jsonb:=p_payload->'expected';stamp timestamptz;
+BEGIN
+ IF private.farmi_current_erp_access()->>'farmi_role' IS DISTINCT FROM 'Administrador' THEN RAISE EXCEPTION 'Branch administrator required' USING ERRCODE='42501';END IF;
+ IF jsonb_typeof(p_payload) IS DISTINCT FROM 'object' OR NOT(p_payload?&array['id','input','expected','occurredAt']) OR (p_payload-array['id','input','expected','occurredAt'])<>'{}' OR jsonb_typeof(input) IS DISTINCT FROM 'object' OR NOT(input?&array['name','code','location']) OR (input-array['name','code','location'])<>'{}' OR NOT coalesce(pg_input_is_valid(p_payload->>'occurredAt','timestamptz'),false) THEN RAISE EXCEPTION 'Invalid branch command';END IF;
+ branch_id_value:=(p_payload->>'id')::uuid;stamp:=(p_payload->>'occurredAt')::timestamptz;
+ IF stamp>clock_timestamp()+interval '5 minutes' THEN RAISE EXCEPTION 'Branch timestamp invalid';END IF;
+ IF branch_id_value IS NULL THEN
+  IF expected IS DISTINCT FROM 'null'::jsonb THEN RAISE EXCEPTION 'Branch revision required';END IF;
+ ELSE
+  SELECT * INTO current_branch FROM private.farmi_branch_directory b WHERE b.id=branch_id_value FOR UPDATE;
+  IF NOT FOUND OR expected IS DISTINCT FROM jsonb_build_object('name',current_branch.name,'code',current_branch.code,'location',current_branch.location) THEN RAISE EXCEPTION 'Branch revision conflict' USING ERRCODE='40001';END IF;
+ END IF;
+ UPDATE sync_gate_candidate.replay_context SET command_kind='branch.save',event_time=stamp WHERE backend=pg_backend_pid() AND tx=txid_current() AND actor=auth.uid();
+ IF NOT FOUND THEN RAISE EXCEPTION 'Trusted branch context required';END IF;
+ PERFORM public.farmi_branch_directory_save(branch_id_value,input->>'name',input->>'code',input->>'location');
+END $$;
 -- Only this candidate's private, transaction-bound loss replay can supply
 -- the original clock. Normal RPC calls still use the live server clock.
 CREATE FUNCTION sync_transport_candidate.loss_clock() RETURNS timestamptz
@@ -228,7 +315,9 @@ LANGUAGE plpgsql SET search_path='' AS $$
 DECLARE inv private.farmi_shared_inventory%rowtype; own public.erp_state%rowtype; customers jsonb; movs jsonb; item jsonb; debt_field text; party_field text; debts jsonb; debt jsonb; next_debts jsonb; payments jsonb; occurred timestamptz; target_shift_id uuid; shift_row private.farmi_cash_shifts%rowtype; adjustment jsonb; original_sale jsonb; returns_history jsonb; products jsonb; product jsonb; line jsonb; movement_id jsonb; movement_index int:=0; quantity numeric; cash_refund numeric; credit_reduction numeric; patch jsonb;
 BEGIN
  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Actor required' USING ERRCODE='42501';END IF;
- PERFORM private.farmi_current_erp_access();
+ PERFORM sync_candidate.require_actor(p_kind);
+ IF p_kind='hr.record' THEN PERFORM sync_transport_candidate.hr_write(p_payload);RETURN;END IF;
+ IF p_kind='branch.save' THEN PERFORM sync_transport_candidate.branch_write(p_payload);RETURN;END IF;
  SELECT * INTO STRICT inv FROM private.farmi_shared_inventory WHERE singleton FOR UPDATE;
  SELECT * INTO STRICT own FROM public.erp_state WHERE user_id=auth.uid() FOR UPDATE;
  IF jsonb_typeof(p_payload) IS DISTINCT FROM 'object' OR octet_length(p_payload::text)>1000000 THEN RAISE EXCEPTION 'Invalid command payload';END IF;
@@ -505,7 +594,7 @@ CREATE FUNCTION sync_transport_candidate.enqueue(p_device uuid,p_epoch bigint,p_
 LANGUAGE plpgsql SET search_path='' AS $$
 DECLARE a sync_candidate.authority%rowtype; existing sync_transport_candidate.outbox%rowtype; seq bigint; actor uuid:=auth.uid(); before_hash text; after_hash text; packet jsonb;
 BEGIN
- PERFORM private.farmi_current_erp_access();
+ PERFORM sync_candidate.require_actor(p_kind);
  SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR UPDATE;
  IF a.device IS DISTINCT FROM p_device OR a.device IS NULL OR a.epoch IS DISTINCT FROM p_epoch OR a.sealed IS NOT NULL OR p_operation IS NULL THEN RAISE EXCEPTION 'Local authority mismatch';END IF;
  SELECT * INTO existing FROM sync_transport_candidate.outbox WHERE operation_id=p_operation;
@@ -530,7 +619,7 @@ LANGUAGE plpgsql SET search_path='' AS $$
 DECLARE a sync_candidate.authority%rowtype; old sync_transport_candidate.inbox%rowtype; actor uuid:=auth.uid();
  operation uuid; device uuid; epoch bigint; seq bigint; receipt jsonb; required constant text[]:=array['operationId','device','epoch','sequence','actor','kind','payload','preDigest','postDigest'];
 BEGIN
- PERFORM private.farmi_current_erp_access();
+ PERFORM sync_candidate.require_actor(p_packet->>'kind');
  IF jsonb_typeof(p_packet) IS DISTINCT FROM 'object' OR NOT(p_packet ?& required) OR (p_packet-required)<>'{}' OR octet_length(p_packet::text)>1200000 THEN RAISE EXCEPTION 'Invalid packet';END IF;
  IF actor IS NULL OR actor IS DISTINCT FROM (p_packet->>'actor')::uuid THEN RAISE EXCEPTION 'Actor mismatch' USING ERRCODE='42501';END IF;
  operation:=(p_packet->>'operationId')::uuid;device:=(p_packet->>'device')::uuid;epoch:=(p_packet->>'epoch')::bigint;seq:=(p_packet->>'sequence')::bigint;
@@ -559,7 +648,7 @@ CREATE FUNCTION sync_transport_candidate.acknowledge(p_receipt jsonb) RETURNS vo
 LANGUAGE plpgsql SET search_path='' AS $$
 DECLARE o sync_transport_candidate.outbox%rowtype; expected jsonb;
 BEGIN
- PERFORM private.farmi_current_erp_access();
+ PERFORM sync_candidate.require_actor(NULL);
  SELECT * INTO STRICT o FROM sync_transport_candidate.outbox WHERE operation_id=(p_receipt->>'operationId')::uuid FOR UPDATE;
  IF o.actor IS DISTINCT FROM auth.uid() THEN RAISE EXCEPTION 'Actor mismatch';END IF;
  expected:=jsonb_build_object('operationId',o.operation_id,'device',o.device,'epoch',o.epoch,'sequence',o.sequence,'packetHash',sync_transport_candidate.hash_json(o.packet),'postDigest',o.packet->>'postDigest');

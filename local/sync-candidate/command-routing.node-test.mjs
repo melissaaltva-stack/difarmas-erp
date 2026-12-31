@@ -68,3 +68,15 @@ test('account workspace drafts synchronize only scoped payload and optimistic re
  assert.deepEqual(planRpcSyncCommand('farmi_sync_workspace_write_candidate',{p_scope:'order_drafts',p_payload:{drafts:[]},p_expected_revision:null}),{kind:'workspace.personal',payload:{scope:'order_drafts',payload:{drafts:[]},expectedRevision:null,newRevision:null}});
  assert.throws(()=>planRpcSyncCommand('farmi_sync_workspace_write_candidate',{p_scope:'arbitrary',p_payload:{},p_expected_revision:null}),UnsupportedSyncRoute);
 });
+test('HR mapper limits direct mutations to the four scoped record operations',()=>{
+ const row={id:'employee-1',full_name:'Synthetic'};
+ const args={p_mode:'employee',p_row:row,p_expected_updated_at:null};
+ assert.deepEqual(planRpcSyncCommand('farmi_sync_hr_write_candidate',args),{kind:'hr.record',payload:{mode:'employee',row,expectedUpdatedAt:null}});
+ assert.throws(()=>planRpcSyncCommand('farmi_sync_hr_write_candidate',{...args,p_mode:'delete'}));
+ assert.throws(()=>planRpcSyncCommand('farmi_sync_hr_write_candidate',{...args,p_actor:'spoof'}));
+});
+test('branch mapper uses expected directory data, stable operation timestamp and no inventory scope',()=>{
+ const input={name:'North',code:'N-01',location:''},time='2026-12-31T20:00:00.000Z';
+ assert.deepEqual(planRpcSyncCommand('farmi_sync_branch_write_candidate',{p_id:null,p_input:input,p_expected:null},time),{kind:'branch.save',payload:{id:null,input,expected:null,occurredAt:time}});
+ assert.throws(()=>planRpcSyncCommand('farmi_sync_branch_write_candidate',{p_id:'local-id',p_input:input,p_expected:null},time));
+});

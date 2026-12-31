@@ -12,6 +12,8 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Users, UserPlus, CalendarDays, Clock3, Pencil, Ban, Save, Check, X, Phone, Mail, FileText } from 'lucide-react';
 import type { HrEmployee, HrAttendanceRecord, HrLeaveRequest } from '../domain/types';
 import { supabase } from '../services/supabaseClient';
+import { syncCandidateRequested,syncCandidateRpc } from '../services/syncCandidateRpc';
+import { createHrSyncWriter } from '../services/hrSyncWriter';
 import { useCallback, useEffect, useRef } from 'react';
 
 type Setter<T> = (value:T|((current:T)=>T))=>void;
@@ -47,6 +49,7 @@ export function HrModule({canWrite:authorized,demoMode=false}:Pick<Props,'canWri
   const [saving,setSaving]=useState(false);
   const [syncError,setSyncError]=useState('');
   const writing=useRef(false);
+  const writeSynchronizedHr=useMemo(()=>createHrSyncWriter(syncCandidateRpc),[]);
   const loadVersion=useRef(0);
   const canWrite=authorized&&ready&&!saving;
   const loadSharedRecords=useCallback(async()=>{
@@ -89,32 +92,37 @@ export function HrModule({canWrite:authorized,demoMode=false}:Pick<Props,'canWri
         if(result.error)throw result.error;
       }
       ++loadVersion.current;
-      apply();
+      if(!demoMode&&syncCandidateRequested())await loadSharedRecords();else apply();
       publishFloatingFeedback(demoMode?'info':'success',demoMode?'Registro de prueba actualizado':'Registro de RRHH guardado',demoMode?'Cambios locales de demostración.':'El servidor confirmó el guardado.');
       return true;
-    }catch{
-      setSyncError('No se confirmó el guardado de RRHH. Los cambios no se muestran como guardados. Intenta nuevamente.');
+    }catch(error){
+      const detail=error&&typeof error==='object'&&'message' in error?String(error.message):'';
+      setSyncError(syncCandidateRequested()&&detail?detail:'No se confirmó el guardado de RRHH. Los cambios no se muestran como guardados. Intenta nuevamente.');
       return false;
     }finally{writing.current=false;setSaving(false);}
   };
-  const persistEmployee=(item:HrEmployee,editing=false)=>persist(
+  const persistEmployee=(item:HrEmployee,editing=false,expectedUpdatedAt:string|null=null)=>persist(
     async()=>{
       if(!supabase)throw new Error('Sin conexión');
       const row={id:item.id,employee_code:item.employeeCode,full_name:item.fullName,position:item.position,department:item.department,phone:item.phone,email:item.email,hire_date:item.hireDate,contract_type:item.contractType,status:item.status,emergency_contact:item.emergencyContact,notes:item.notes,created_at:item.createdAt,updated_at:item.updatedAt};
+      if(syncCandidateRequested())return writeSynchronizedHr('employee',row,expectedUpdatedAt);
       return editing?await supabase.from('hr_employees').update(row).eq('id',item.id).select('id').single():await supabase.from('hr_employees').insert(row).select('id').single();
     },
     ()=>setEmployees(current=>editing?current.map(old=>old.id===item.id?item:old):[item,...current])
   );
-  const persistAttendance=(item:HrAttendanceRecord)=>persist(
+  const persistAttendance=(item:HrAttendanceRecord,expectedUpdatedAt:string|null)=>persist(
     async()=>{
       if(!supabase)throw new Error('Sin conexión');
-      return await supabase.from('hr_attendance').upsert({id:item.id,employee_id:item.employeeId,attendance_date:item.date,status:item.status,check_in:item.checkIn||null,check_out:item.checkOut||null,notes:item.notes,created_at:item.createdAt,updated_at:item.updatedAt},{onConflict:'employee_id,attendance_date'}).select('id').single();
+      const row={id:item.id,employee_id:item.employeeId,attendance_date:item.date,status:item.status,check_in:item.checkIn||null,check_out:item.checkOut||null,notes:item.notes,created_at:item.createdAt,updated_at:item.updatedAt};
+      if(syncCandidateRequested())return writeSynchronizedHr('attendance',row,expectedUpdatedAt);
+      return await supabase.from('hr_attendance').upsert(row,{onConflict:'employee_id,attendance_date'}).select('id').single();
     },
     ()=>setAttendance(current=>[item,...current.filter(old=>old.employeeId!==item.employeeId||old.date!==item.date)])
   );
   const persistLeave=(item:HrLeaveRequest,review=false)=>persist(
     async()=>{
       if(!supabase)throw new Error('Sin conexión');
+      if(syncCandidateRequested())return review?writeSynchronizedHr('leave.review',{id:item.id,status:item.status,reviewed_at:item.reviewedAt},null):writeSynchronizedHr('leave.create',{id:item.id,employee_id:item.employeeId,request_type:item.type,start_date:item.startDate,end_date:item.endDate,days:item.days,reason:item.reason,status:item.status,requested_at:item.requestedAt,reviewed_at:item.reviewedAt??null},null);
       if(review)return await supabase.from('hr_leave_requests').update({status:item.status,reviewed_at:item.reviewedAt}).eq('id',item.id).eq('status','Pendiente').select('id').single();
       return await supabase.from('hr_leave_requests').insert({id:item.id,employee_id:item.employeeId,request_type:item.type,start_date:item.startDate,end_date:item.endDate,days:item.days,reason:item.reason,status:item.status,requested_at:item.requestedAt,reviewed_at:item.reviewedAt??null}).select('id').single();
     },
@@ -164,11 +172,11 @@ export function HrModule({canWrite:authorized,demoMode=false}:Pick<Props,'canWri
     if(employees.some(employee=>employee.id!==editingEmployee?.id&&employee.employeeCode.toLocaleLowerCase()===code.toLocaleLowerCase())){setEmployeeError('Ese código de colaborador ya está registrado.');return;}
     const now=new Date().toISOString();
     const item:HrEmployee={...employeeDraft,id:editingEmployee?.id??makeId('emp'),employeeCode:code,fullName,position:employeeDraft.position.trim(),department:employeeDraft.department.trim(),phone:employeeDraft.phone.trim(),email:employeeDraft.email.trim(),emergencyContact:employeeDraft.emergencyContact.trim(),notes:employeeDraft.notes.trim(),createdAt:editingEmployee?.createdAt??now,updatedAt:now};
-    if(await persistEmployee(item,!!editingEmployee))setEmployeeModalOpen(false);
+    if(await persistEmployee(item,!!editingEmployee,editingEmployee?.updatedAt??null))setEmployeeModalOpen(false);
   };
   const deleteEmployee=async(employee:HrEmployee)=>{
     if(!canWrite||!window.confirm('¿Desactivar el expediente de '+employee.fullName+'? Se conservará el historial de asistencia y permisos.'))return;
-    await persistEmployee({...employee,status:'Inactivo',updatedAt:new Date().toISOString()},true);
+    await persistEmployee({...employee,status:'Inactivo',updatedAt:new Date().toISOString()},true,employee.updatedAt);
   };
   const saveAttendance=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();
@@ -176,7 +184,7 @@ export function HrModule({canWrite:authorized,demoMode=false}:Pick<Props,'canWri
     const existing=attendance.find(item=>item.employeeId===attendanceEmployeeId&&item.date===attendanceDate);
     const now=new Date().toISOString();
     const record:HrAttendanceRecord={id:existing?.id??makeId('att'),employeeId:attendanceEmployeeId,date:attendanceDate,status:attendanceStatus,checkIn:attendanceStatus==='Ausente'||attendanceStatus==='Permiso'||attendanceStatus==='Vacaciones'?'':checkIn,checkOut:attendanceStatus==='Ausente'||attendanceStatus==='Permiso'||attendanceStatus==='Vacaciones'?'':checkOut,notes:attendanceNotes.trim(),createdAt:existing?.createdAt??now,updatedAt:now};
-    if(!await persistAttendance(record))return;
+    if(!await persistAttendance(record,existing?.updatedAt??null))return;
     setAttendanceNotice('');
     setAttendanceNotes('');
   };

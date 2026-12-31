@@ -96,7 +96,7 @@ export function createBrowserJournal({mode,storage,withLock,fetchImpl=fetch,cloc
      else{const packet=confirmed.operation?.body;ensure(packet?.operationId===pending.operationId&&packet.actor===userId&&packet.kind===command.kind&&packet.direction==='cloud-to-local'&&canonical(packet.payload)===canonical(command.payload),'Confirmación distinta.')}
      const rev=revisionOf(confirmed),receipt=settlementResultOf(body,userId,confirmed.result);
      storage.removeItem(key);
-     return {...rev,...(receipt??{}),...(command.kind==='workspace.personal'?{workspace_revision:pending.operationId}:{})};
+     return {...rev,...(receipt??{}),...(command.kind==='workspace.personal'?{workspace_revision:pending.operationId}:{}),...(command.kind==='branch.save'?{branch_id:command.payload.id??pending.operationId}:{})};
     }catch{throw uncertain()}
    });
   }

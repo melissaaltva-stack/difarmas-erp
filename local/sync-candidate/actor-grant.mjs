@@ -10,7 +10,7 @@ const fields=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x)
 const roleModules={
  Supervisor:['ventas','facturacion_estandar','clientes','cotizaciones','compras','finanzas','cuentas_cobrar','cuentas_pagar','inventario','proveedores','contabilidad','reportes','rrhh','redes_sociales'],
  Ventas:['ventas','facturacion_estandar','clientes','cotizaciones','redes_sociales'],
- Compras:['compras','proveedores','inventario'],Finanzas:['facturacion_estandar','compras','finanzas','cuentas_cobrar','cuentas_pagar','contabilidad','reportes'],'Solo lectura':[]
+ Compras:['compras','proveedores','inventario'],Finanzas:['facturacion_estandar','compras','finanzas','cuentas_cobrar','cuentas_pagar','contabilidad','reportes'],RRHH:['rrhh'],'Solo lectura':[]
 };
 
 const bodyKeys=['grantId','actor','device','epoch','allowedKinds','issuedAt','expiresAt'];

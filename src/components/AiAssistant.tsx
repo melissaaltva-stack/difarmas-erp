@@ -5,6 +5,7 @@ import { BrainCircuit, Sparkles, AlertTriangle, Package, TrendingUp, Wallet, Cal
 import type { Product, SaleRecord, PurchaseRecord, Expense, Receivable, Payable, InventoryMovement, SaleAdjustmentRecord, InventoryLot } from '../domain/types';
 import {businessDateKey,receivableBalance} from '../services/reportingService';
 import {adminTopic,adminSales,adminExpiry,daysFrom,shiftBusinessDay,observedSince} from '../services/adminAssistantService';
+import {syncCandidateRequested} from '../services/syncCandidateRpc';
 import { requireSupabase } from '../services/supabaseClient';
 
 type Props = { userId:string; products: Product[]; sales: SaleRecord[]; purchases: PurchaseRecord[]; expenses: Expense[]; receivables: Receivable[]; payables: Payable[]; movements: InventoryMovement[]; adjustments: SaleAdjustmentRecord[]; lots:InventoryLot[]; fefoIds:number[]; variant?:'page'|'floating' };
@@ -24,6 +25,9 @@ export function AiAssistant({userId,products,sales,purchases,expenses,receivable
   const [alertLoadError,setAlertLoadError]=useState('');
   const [historyOpen,setHistoryOpen]=useState(false);
   useEffect(()=>{
+    // The legacy persistent-alert table and scheduler are not deployed in
+    // Testing (verified schema); do not pretend those writes are synchronized.
+    if(syncCandidateRequested()){setStoredAlerts([]);setAlertLoadError('Las alertas automáticas persistentes no están habilitadas en este perfil. El análisis local sigue disponible.');return;}
     let alive=true;
     const load=async()=>{
       try{
@@ -97,10 +101,12 @@ export function AiAssistant({userId,products,sales,purchases,expenses,receivable
   const activeAlerts:AgentAlert[]=storedAlerts.filter(item=>item.status==='pending').map(item=>({id:item.id,title:item.title,detail:item.detail,category:item.category,severity:item.severity,createdAt:item.detected_at.slice(0,10)}));
   const handledAlerts:HandledAlert[]=storedAlerts.filter(item=>item.status==='attended'&&item.attended_at).map(item=>({id:item.id,title:item.title,detail:item.detail,category:item.category,severity:item.severity,createdAt:item.detected_at.slice(0,10),attendedAt:item.attended_at!}));
   const markHandled=async(alert:AgentAlert)=>{
+    if(syncCandidateRequested())return;
     try{const attendedAt=new Date().toISOString();const {error}=await requireSupabase().from('agent_alerts').update({status:'attended',attended_at:attendedAt}).eq('id',alert.id).eq('user_id',userId);if(error)throw error;setStoredAlerts(current=>current.map(item=>item.id===alert.id?{...item,status:'attended',attended_at:attendedAt}:item));}
     catch(error){setAlertLoadError(error instanceof Error?error.message:'No se pudo actualizar la alerta.');}
   };
   const restoreAlert=async(alert:HandledAlert)=>{
+    if(syncCandidateRequested())return;
     try{const {error}=await requireSupabase().from('agent_alerts').update({status:'pending',attended_at:null}).eq('id',alert.id).eq('user_id',userId);if(error)throw error;setStoredAlerts(current=>current.map(item=>item.id===alert.id?{...item,status:'pending',attended_at:null}:item));}
     catch(error){setAlertLoadError(error instanceof Error?error.message:'No se pudo reactivar la alerta.');}
   };

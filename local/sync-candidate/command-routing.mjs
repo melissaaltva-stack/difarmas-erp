@@ -69,6 +69,12 @@ export function planRpcSyncCommand(name,args,occurredAt,baseline){
   case 'farmi_candidate_purchase_incremental':return {kind:'purchase.receive',payload:{changedProducts:args.p_changed_products,patch:args.p_patch,additions:args.p_additions}};
   case 'farmi_save_pos_sale_delta':return {kind:'pos.sale',payload:{sale:args.p_sale,movements:args.p_movements}};
   case 'farmi_register_inventory_loss':return {kind:'inventory.loss',payload:{movement:args.p_movement,lotMovement:args.p_lot_movement??null}};
+  case 'farmi_sync_branch_write_candidate':
+   if(Object.keys(args).sort().join(',')!=='p_expected,p_id,p_input'||!plain(args.p_input)||!(args.p_id===null&&args.p_expected===null||typeof args.p_id==='string'&&plain(args.p_expected))||typeof occurredAt!=='string')return unsupported(name);
+   return {kind:'branch.save',payload:{id:args.p_id,input:args.p_input,expected:args.p_expected,occurredAt}};
+  case 'farmi_sync_hr_write_candidate':
+   if(Object.keys(args).sort().join(',')!=='p_expected_updated_at,p_mode,p_row'||!['employee','attendance','leave.create','leave.review'].includes(args.p_mode)||!plain(args.p_row)||!(args.p_expected_updated_at===null||typeof args.p_expected_updated_at==='string'))return unsupported(name);
+   return {kind:'hr.record',payload:{mode:args.p_mode,row:args.p_row,expectedUpdatedAt:args.p_expected_updated_at}};
   case 'farmi_sync_workspace_write_candidate':
    if(!['order_drafts','social_sales'].includes(args.p_scope)||!plain(args.p_payload)||!(args.p_expected_revision===null||typeof args.p_expected_revision==='string'))return unsupported(name);
    return {kind:'workspace.personal',payload:{scope:args.p_scope,payload:args.p_payload,expectedRevision:args.p_expected_revision,newRevision:null}};

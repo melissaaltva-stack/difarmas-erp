@@ -42,8 +42,8 @@ BEGIN
  IF NOT FOUND OR binding.device IS DISTINCT FROM cfg.mirror_device OR binding.cloud_fingerprint IS DISTINCT FROM p_cloud_fingerprint OR a.device IS NULL OR a.device IS DISTINCT FROM cfg.mirror_device OR a.device IS DISTINCT FROM (b->>'device')::uuid OR a.epoch IS DISTINCT FROM (b->>'epoch')::bigint THEN RAISE EXCEPTION 'Local grant authority or key mismatch';END IF;
  id:=(b->>'grantId')::uuid;actor:=(b->>'actor')::uuid;issued:=to_timestamp((b->>'issuedAt')::bigint/1000.0);expires:=to_timestamp((b->>'expiresAt')::bigint/1000.0);
  SELECT array_agg(k ORDER BY ord) INTO kinds FROM jsonb_array_elements_text(b->'allowedKinds') WITH ORDINALITY x(k,ord);
- IF id IS NULL OR actor IS NULL OR issued IS NULL OR expires IS NULL OR expires<=clock_timestamp() OR issued>clock_timestamp() OR expires>issued+interval '24 hours' OR expires<=issued OR cardinality(kinds) NOT BETWEEN 1 AND 21 OR (SELECT count(DISTINCT k) FROM unnest(kinds) k)<>cardinality(kinds) THEN RAISE EXCEPTION 'Invalid local grant time or scope';END IF;
- previous:=sync_identity_candidate.enter_service_actor(actor);meta:=private.farmi_current_erp_access();
+ IF id IS NULL OR actor IS NULL OR issued IS NULL OR expires IS NULL OR expires<=clock_timestamp() OR issued>clock_timestamp() OR expires>issued+interval '24 hours' OR expires<=issued OR cardinality(kinds) NOT BETWEEN 1 AND 64 OR (SELECT count(DISTINCT k) FROM unnest(kinds) k)<>cardinality(kinds) THEN RAISE EXCEPTION 'Invalid local grant time or scope';END IF;
+ previous:=sync_identity_candidate.enter_service_actor(actor);meta:=sync_candidate.require_actor(NULL);
  IF EXISTS(SELECT 1 FROM unnest(kinds) k WHERE NOT coalesce(sync_identity_candidate.permits(meta,k),false)) THEN RAISE EXCEPTION 'Local actor permission denied';END IF;
  SELECT * INTO existing FROM sync_worker_candidate.signed_actor_grants g WHERE g.id=(b->>'grantId')::uuid FOR UPDATE;
  IF FOUND THEN
