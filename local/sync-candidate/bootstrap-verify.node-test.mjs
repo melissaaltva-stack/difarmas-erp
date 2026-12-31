@@ -85,7 +85,7 @@ test('browser export transport checks session around each request, never sends p
 });
 
 test('import preflight requires independent receipt, valid identities, reconciled records and no CAI',async()=>{
- const {inspectRestoreReadiness}=await import('./bootstrap-verify.mjs');
+ const {inspectRestoreReadiness,withVerifiedRestore}=await import('./bootstrap-verify.mjs');
  const p=fixture();p.accounts=entry([{id:a,email:'admin@example.invalid',username:'synthetic',name:'Synthetic admin',role:'Administrador',active:true,permissions:[],posEditProduct:true,banned:false}]);
  const phrase='synthetic restore readiness phrase';
  async function transfer(p){
@@ -95,6 +95,8 @@ test('import preflight requires independent receipt, valid identities, reconcile
  const good=await transfer(p),r=await inspectRestoreReadiness(good,phrase,{...good.receipt});
  assert.equal(r.readyForIsolatedRestore,true);assert.equal(r.databaseRestored,false);assert.equal(r.activeErpAccounts,1);
  assert.ok(!JSON.stringify(r).includes('admin@example.invalid'));
+ let calls=0;await assert.rejects(withVerifiedRestore(good,'wrong phrase',{...good.receipt},()=>{calls++;}),/decrypt/i);assert.equal(calls,0);
+ const checked=await withVerifiedRestore(good,phrase,{...good.receipt},v=>{calls++;assert.equal(v.envelope.checksum,good.receipt.checksum);assert.equal(v.identities[0].id,a);return {ready:true};});assert.deepEqual(checked,{ready:true});assert.equal(calls,1);
  await assert.rejects(inspectRestoreReadiness(good,phrase,{...good.receipt,exportId:'22222222-2222-4222-8222-222222222222'}),/independent/i);
  let bad=structuredClone(p);const rows=JSON.parse(bad.tables['public.erp_state'].rowsText);rows[0].state.settings={billingInfo:{cai:'SYNTHETIC-FISCAL-AUTHORIZATION'}};bad.tables['public.erp_state']=entry(rows);
  let file=await transfer(bad);await assert.rejects(inspectRestoreReadiness(file,phrase,file.receipt),/fiscal/i);

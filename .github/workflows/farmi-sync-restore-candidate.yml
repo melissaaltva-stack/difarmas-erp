@@ -14,6 +14,9 @@ on:
       - 'local/sync-candidate/bootstrap-browser.d.mts'
       - 'src/components/BackupSettings.tsx'
       - 'src/components/SyncTransferExport*'
+      - 'local/sync-candidate/restore-input*.mjs'
+      - 'local/sync-candidate/inspect-transfer-cli*.mjs'
+      - 'package.json'
       - '.github/workflows/farmi-sync-restore-candidate.yml'
 permissions:
   contents: read
@@ -26,7 +29,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
-      - run: npm run local:test && node --test local/sync-candidate/identity-plan.node-test.mjs local/sync-candidate/restore-network.node-test.mjs local/sync-candidate/bootstrap-verify.node-test.mjs && npm run local:prepare-restore
+      - run: npm run local:test && node --test local/sync-candidate/identity-plan.node-test.mjs local/sync-candidate/restore-network.node-test.mjs local/sync-candidate/bootstrap-verify.node-test.mjs local/sync-candidate/restore-input.node-test.mjs local/sync-candidate/inspect-transfer-cli.node-test.mjs && npm run local:prepare-restore
       - name: Install pinned Supabase CLI
         id: cli
         run: |

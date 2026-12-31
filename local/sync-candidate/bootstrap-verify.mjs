@@ -104,3 +104,11 @@ export async function inspectRestoreReadiness(file,phrase,receipt){
  const {assessment,identities}=await prepareVerifiedRestore(file,phrase,receipt);
  return {...assessment,readyForIsolatedRestore:true,identityCount:identities.length,activeErpAccounts:identities.filter(a=>a.app_metadata.farmi_active).length};
 }
+
+// Trusted local importer callback. Does not print, save or send plaintext.
+// Validation and identity planning finish before invoking the consumer.
+export async function withVerifiedRestore(file,phrase,receipt,consume){
+ if(typeof consume!=='function')throw Error('Restore consumer required');
+ const checked=await prepareVerifiedRestore(file,phrase,receipt);
+ return await consume(checked);
+}
