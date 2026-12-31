@@ -35,3 +35,12 @@ test('valid signature never bypasses live permission changes, bans, missing acto
  assert.throws(()=>authorizeActorPacket(packet,g,trust,principal,null),/revocation/i);
  const narrow=issue(principal,{...request,allowedKinds:['customer.create']});assert.throws(()=>authorizeActorPacket(packet,narrow,trust,principal,()=>false),/not permitted/i);
 });
+
+test('the server signs the exact persisted actor grant, not a separately invented ID',async()=>{
+ const {signRegisteredActorGrant,verifyActorGrantSignature}=await import('./actor-grant.mjs');
+ const body={grantId:other,actor,device,epoch:3,allowedKinds:['pos.sale'],issuedAt:now,expiresAt:now+60000};
+ const grant=signRegisteredActorGrant(body,cloud.privateKey);
+ assert.deepEqual(verifyActorGrantSignature(packet,grant,trust),body);
+ assert.throws(()=>verifyActorGrantSignature({...packet,kind:'sale.return'},grant,trust),/not permitted/i);
+ assert.throws(()=>signRegisteredActorGrant({...body,expiresAt:now+90000000},cloud.privateKey),/invalid actor grant/i);
+});

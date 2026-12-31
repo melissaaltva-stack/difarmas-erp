@@ -25,10 +25,16 @@ export function issueActorGrant(verifiedPrincipal,request,privateKey,now){
  if(!Array.isArray(request.allowedKinds)||!request.allowedKinds.length||request.allowedKinds.some(k=>!permits(verifiedPrincipal,k)))throw Error('Command not permitted');
  if(!time(now)||!time(now+TTL)||privateKey?.type!=='private'||privateKey.asymmetricKeyType!=='ed25519')throw Error('Invalid grant issuer');
  const body={grantId:randomUUID(),actor:request.actor,device:request.device,epoch:request.epoch,allowedKinds:[...request.allowedKinds].sort(),issuedAt:now,expiresAt:now+TTL};
- validBody(body);
+ return signRegisteredActorGrant(body,privateKey);
+}
+// The trusted gateway signs exactly the body returned by the database.
+export function signRegisteredActorGrant(body,privateKey){
+ validBody(body);if(privateKey?.type!=='private'||privateKey.asymmetricKeyType!=='ed25519')throw Error('Invalid grant issuer');
  const message={format:FORMAT,body};return {...message,signature:sign(null,Buffer.from(canonical(message),'utf8'),privateKey).toString('base64url')};
 }
-export function authorizeActorPacket(packet,grant,trust,livePrincipal,isRevoked){
+// Cryptographic verification ONLY. The gateway must additionally make the
+// transaction-bound database check before accepting any operation.
+export function verifyActorGrantSignature(packet,grant,trust){
  if(!fields(grant,['format','body','signature'])||grant.format!==FORMAT||typeof grant.signature!=='string'||!/^[A-Za-z0-9_-]{86}$/.test(grant.signature))throw Error('Invalid actor grant signature');
  const pub=trust?.publicKey?.type==='public'?trust.publicKey:createPublicKey(trust?.publicKey);
  if(pub.asymmetricKeyType!=='ed25519'||publicFingerprint(pub)!==trust.fingerprint)throw Error('Pinned actor grant key mismatch');
@@ -39,6 +45,11 @@ export function authorizeActorPacket(packet,grant,trust,livePrincipal,isRevoked)
  if(packet.actor!==b.actor)throw Error('Actor mismatch');
  if(packet.device!==b.device||trust.expectedDevice!==b.device)throw Error('Device mismatch');
  if(packet.epoch!==b.epoch||trust.expectedEpoch!==b.epoch)throw Error('Epoch mismatch');
+ if(!b.allowedKinds.includes(packet.kind))throw Error('Command not permitted');
+ return b;
+}
+export function authorizeActorPacket(packet,grant,trust,livePrincipal,isRevoked){
+ const b=verifyActorGrantSignature(packet,grant,trust);
  if(typeof isRevoked!=='function')throw Error('Revocation check required');
  const revoked=isRevoked(b.grantId,b.actor,b.device);
  if(revoked!==false)throw Error('Actor grant revoked or status unavailable');

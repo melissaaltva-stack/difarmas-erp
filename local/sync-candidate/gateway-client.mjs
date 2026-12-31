@@ -1,0 +1,76 @@
+// Candidate machine client. The endpoint origin and cloud public-key
+// fingerprint must be provisioned by the verified pairing flow. HTTPS,
+// no redirects, and no business records/keys/tokens in logs.
+import {createPublicKey} from 'node:crypto';
+import {canonical,publicFingerprint,signFrame,verifyFrame} from './signed-frame.mjs';
+import {answerPairingChallenge} from './device-pairing.mjs';
+import {verifyActorGrantSignature} from './actor-grant.mjs';
+import {signMirrorPull} from './mirror-request.mjs';
+const max=2*1024*1024;
+const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
+const ensure=(ok,message)=>{if(!ok)throw Error(message)};
+export class SyncClientError extends Error{
+ constructor(status){super(status===409?'Sync reconciliation required':status===403?'Sync authorization required':'Sync service unavailable');this.status=status;}
+}
+async function boundedJson(res){
+ const length=Number(res.headers.get('content-length')??'0');
+ ensure(Number.isFinite(length)&&length>=0&&length<=max&&/^application\/json(?:\s*;|$)/i.test(res.headers.get('content-type')??''),'Invalid sync response');
+ ensure(res.body,'Empty sync response');const reader=res.body.getReader(),chunks=[];let n=0;
+ try{for(;;){const r=await reader.read();if(r.done)break;n+=r.value.length;if(n>max){await reader.cancel();throw Error('Sync response exceeds size limit');}chunks.push(Buffer.from(r.value));}}
+ finally{reader.releaseLock();}
+ return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks,n)));
+}
+export function createGatewayClient({origin,issuer,device,devicePrivateKey,cloudPublicKey,cloudFingerprint,clock=Date.now,fetchImpl=fetch,timeoutMs=15000}){
+ const url=new URL(origin);ensure(url.protocol==='https:'&&url.pathname==='/'&&!url.username&&!url.password&&!url.search&&!url.hash,'Expected pinned HTTPS origin');
+ ensure(uuid(device)&&devicePrivateKey?.type==='private'&&devicePrivateKey.asymmetricKeyType==='ed25519','Invalid device key');
+ const cloud=cloudPublicKey?.type==='public'?cloudPublicKey:createPublicKey(cloudPublicKey);
+ ensure(publicFingerprint(cloud)===cloudFingerprint,'Pinned cloud key mismatch');
+ ensure(Number.isSafeInteger(timeoutMs)&&timeoutMs>=1000&&timeoutMs<=60000,'Invalid request timeout');
+ const endpoint=url.origin+'/api/farmi-sync-candidate',devicePublicKey=createPublicKey(devicePrivateKey);
+ async function post(action,fields={},accessToken){
+  const headers={'Content-Type':'application/json','Accept':'application/json'};
+  if(accessToken!==undefined){
+   ensure(typeof accessToken==='string'&&/^[A-Za-z0-9._~-]{1,8192}$/.test(accessToken),'Invalid access token');headers.Authorization='Bearer '+accessToken;
+  }
+  const body=canonical({action,...fields});let res;
+  try{res=await fetchImpl(endpoint,{method:'POST',headers,body,redirect:'error',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(timeoutMs)});}
+  catch{throw new SyncClientError(503);}
+  if(!res.ok){await res.body?.cancel().catch(()=>{});throw new SyncClientError(res.status);}
+  return boundedJson(res);
+ }
+ const serverTrust=(kind,direction)=>({issuer,audience:device,kind,direction,publicKey:cloud,fingerprint:cloudFingerprint});
+ const grantTrust=epoch=>({publicKey:cloud,fingerprint:cloudFingerprint,now:clock(),expectedDevice:device,expectedEpoch:epoch});
+ async function pairDevice(admin,accessToken){
+  const publicSpkiHex=devicePublicKey.export({format:'der',type:'spki'}).toString('hex');
+  const started=await post('pair.start',{device,publicSpkiHex},accessToken);
+  const answer=answerPairingChallenge(started.challenge,{issuer,admin,device,cloudPublicKey:cloud,cloudFingerprint,now:clock()},devicePrivateKey);
+  const result=await post('pair.finish',{challenge:started.challenge,response:answer,publicSpkiHex},accessToken);
+  ensure(result.device===device&&result.fingerprint===publicFingerprint(devicePublicKey),'Pairing confirmation mismatch');return result;
+ }
+ async function createGrant(actor,epoch,allowedKinds,accessToken){
+  const {grant}=await post('grant.create',{device,epoch,allowedKinds},accessToken);
+  const body=verifyActorGrantSignature({actor,device,epoch,kind:allowedKinds[0]},grant,grantTrust(epoch));
+  ensure(canonical([...allowedKinds].sort())===canonical(body.allowedKinds),'Grant scope mismatch');return grant;
+ }
+ async function pull(epoch,after,limit){
+  const request=signMirrorPull({device,audience:issuer,epoch,after,limit},devicePrivateKey,clock());
+  const result=await post('mirror.pull',{request});ensure(Array.isArray(result.operations)&&result.operations.length<=limit,'Invalid mirror batch');
+  let sequence=after+1;
+  return result.operations.map(frame=>{
+   const packet=verifyFrame(frame,serverTrust('operation','cloud-to-local'));
+   ensure(packet.epoch===epoch&&packet.sequence===sequence++&&packet.device===device,'Mirror sequence mismatch');return packet;
+  });
+ }
+ async function ackMirror(receipt){
+  const frame=signFrame(receipt,{issuer:device,audience:issuer,kind:'receipt',direction:'cloud-to-local'},devicePrivateKey);
+  const result=await post('mirror.ack',{receipt:frame});
+  ensure(result.acknowledged===true&&result.operationId===receipt.operationId,'Mirror acknowledgment mismatch');return result;
+ }
+ async function receiveOffline(packet,grant){
+  ensure(packet.device===device,'Device mismatch');verifyActorGrantSignature(packet,grant,grantTrust(packet.epoch));
+  const frame=signFrame(packet,{issuer:device,audience:issuer,kind:'operation',direction:'local-to-cloud'},devicePrivateKey);
+  const result=await post('operation.receive',{frame,grant}),receipt=verifyFrame(result.receipt,serverTrust('receipt','local-to-cloud'));
+  ensure(receipt.operationId===packet.operationId&&receipt.device===device&&receipt.epoch===packet.epoch&&receipt.sequence===packet.sequence&&receipt.postDigest===packet.postDigest,'Cloud receipt mismatch');return receipt;
+ }
+ return {pairDevice,createGrant,pull,ackMirror,receiveOffline};
+}

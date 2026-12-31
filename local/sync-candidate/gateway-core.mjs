@@ -1,0 +1,111 @@
+// Candidate stateless HTTPS gateway core. Adapters must provide a real
+// authentication lookup and a server-only service-role RPC client.
+// Database transaction authorization is mandatory, even after signatures.
+import {createPublicKey,randomUUID} from 'node:crypto';
+import {canonical,publicFingerprint,signFrame,verifyFrame} from './signed-frame.mjs';
+import {issuePairingChallenge,verifyPairingResponse} from './device-pairing.mjs';
+import {signRegisteredActorGrant,verifyActorGrantSignature} from './actor-grant.mjs';
+import {verifyMirrorPull} from './mirror-request.mjs';
+const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
+const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+const fields=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join('\0')===keys.slice().sort().join('\0');
+const knownKinds=['pos.sale','customer.create','purchase.receive','cash.open','cash.close','cash.movement','inventory.loss','sale.return','settlement.record'];
+export class SyncGatewayError extends Error{
+ constructor(status){super('Sync gateway rejected request');this.status=status;}
+}
+const requireThat=(ok,status=400)=>{if(!ok)throw new SyncGatewayError(status);};
+function fromSpkiHex(value){
+ requireThat(typeof value==='string'&&/^302a300506032b6570032100[a-f0-9]{64}$/.test(value));
+ const key=createPublicKey({key:Buffer.from(value,'hex'),format:'der',type:'spki'});
+ requireThat(key.asymmetricKeyType==='ed25519');return key;
+}
+const response=(status,body)=>({status,body});
+const errorText={400:'Solicitud de sincronización inválida.',403:'Equipo, cuenta o autorización no válidos.',405:'Método no permitido.',409:'Operación no confirmada. Conserva la cola y reconcilia el estado.',503:'Servicio de sincronización temporalmente no disponible.'};
+export function createSyncGateway({issuer,cloudPrivateKey,verifyUser,rpc,clock=Date.now}){
+ requireThat(typeof issuer==='string'&&/^[a-zA-Z0-9._-]{3,100}$/.test(issuer)&&cloudPrivateKey?.type==='private'&&cloudPrivateKey.asymmetricKeyType==='ed25519'&&typeof verifyUser==='function'&&typeof rpc==='function');
+ const cloudPublicKey=createPublicKey(cloudPrivateKey),cloudFingerprint=publicFingerprint(cloudPublicKey);
+ async function user(authorization){
+  requireThat(typeof authorization==='string'&&/^Bearer [A-Za-z0-9._~-]{1,8192}$/.test(authorization),403);
+  let u;try{u=await verifyUser(authorization.slice(7));}catch{throw new SyncGatewayError(503);}
+  requireThat(uuid(u?.id),403);return u.id;
+ }
+ async function call(name,args){
+  try{return await rpc(name,args);}catch(e){if(e instanceof SyncGatewayError)throw e;throw new SyncGatewayError(503);}
+ }
+ async function paired(device){
+  const registered=await call('farmi_sync_service_device_candidate',{p_device:device});
+  requireThat(registered?.device===device&&registered.revoked===false&&hex(registered.fingerprint),403);
+  return {key:fromSpkiHex(registered.publicSpkiHex),fingerprint:registered.fingerprint};
+ }
+ function trust(admin,device){return {issuer,admin,device,cloudPublicKey,cloudFingerprint,now:clock()}}
+ async function handle({method,authorization,body}){
+  if(method!=='POST')return response(405,{error:errorText[405]});
+  try{
+   requireThat(body&&typeof body==='object'&&!Array.isArray(body));
+   try{canonical(body);}catch{throw new SyncGatewayError(400);}
+   if(body.action==='pair.start'){
+    requireThat(fields(body,['action','device','publicSpkiHex'])&&uuid(body.device));
+    const admin=await user(authorization);
+    const issued=issuePairingChallenge({issuer,admin,device:body.device,publicKey:fromSpkiHex(body.publicSpkiHex)},cloudPrivateKey,clock());
+    const id=await call('farmi_sync_service_begin_pairing_candidate',{p_admin:admin,p_challenge:issued.challenge.body.challengeId,p_device:body.device,p_spki_hex:issued.publicSpki.toString('hex'),p_nonce_hash_hex:issued.nonceHash.toString('hex')});
+    requireThat(id===issued.challenge.body.challengeId,503);
+    return response(200,{challenge:issued.challenge});
+   }
+   if(body.action==='pair.finish'){
+    requireThat(fields(body,['action','challenge','response','publicSpkiHex'])&&uuid(body.challenge?.body?.device));
+    const admin=await user(authorization),device=body.challenge.body.device;
+    const proof=verifyPairingResponse(body.challenge,body.response,trust(admin,device),fromSpkiHex(body.publicSpkiHex));
+    const fingerprint=await call('farmi_sync_service_finish_pairing_candidate',{p_admin:admin,p_challenge:proof.challengeId,p_device:device,p_nonce_hex:proof.nonce.toString('hex')});
+    requireThat(fingerprint===proof.fingerprint,503);return response(200,{device,fingerprint});
+   }
+   if(body.action==='grant.create'){
+    requireThat(fields(body,['action','device','epoch','allowedKinds'])&&uuid(body.device)&&Number.isSafeInteger(body.epoch)&&body.epoch>=1&&Array.isArray(body.allowedKinds)&&body.allowedKinds.length>=1&&body.allowedKinds.length<=9&&new Set(body.allowedKinds).size===body.allowedKinds.length&&body.allowedKinds.every(k=>knownKinds.includes(k)));
+    const actor=await user(authorization),grantId=randomUUID();
+    const registered=await call('farmi_sync_service_grant_candidate',{p_actor:actor,p_grant:grantId,p_device:body.device,p_epoch:body.epoch,p_kinds:body.allowedKinds});
+    requireThat(registered?.grantId===grantId&&registered.actor===actor&&registered.device===body.device&&registered.epoch===body.epoch&&Array.isArray(registered.allowedKinds)&&canonical([...body.allowedKinds].sort())===canonical(registered.allowedKinds),503);
+    return response(200,{grant:signRegisteredActorGrant(registered,cloudPrivateKey)});
+   }
+   if(body.action==='operation.receive'){
+    requireThat(fields(body,['action','frame','grant'])&&uuid(body.frame?.body?.device));
+    const device=body.frame.body.device,registered=await paired(device);
+    const packet=verifyFrame(body.frame,{issuer:device,audience:issuer,kind:'operation',direction:'local-to-cloud',publicKey:registered.key,fingerprint:registered.fingerprint});
+    const grant=verifyActorGrantSignature(packet,body.grant,{publicKey:cloudPublicKey,fingerprint:cloudFingerprint,now:clock(),expectedDevice:device,expectedEpoch:packet.epoch});
+    const receipt=await call('farmi_sync_service_receive_candidate',{p_packet:packet,p_grant:grant,p_fingerprint:registered.fingerprint});
+    requireThat(receipt?.operationId===packet.operationId&&receipt.device===device&&receipt.epoch===packet.epoch&&receipt.sequence===packet.sequence&&receipt.postDigest===packet.postDigest,503);
+    return response(200,{receipt:signFrame(receipt,{issuer,audience:device,kind:'receipt',direction:'local-to-cloud'},cloudPrivateKey)});
+   }
+   if(body.action==='mirror.enqueue'){
+    requireThat(fields(body,['action','operationId','kind','payload'])&&uuid(body.operationId)&&knownKinds.includes(body.kind)&&body.payload&&typeof body.payload==='object'&&!Array.isArray(body.payload));
+    const actor=await user(authorization);
+    const packet=await call('farmi_sync_service_enqueue_cloud_candidate',{p_actor:actor,p_operation:body.operationId,p_kind:body.kind,p_payload:body.payload});
+    requireThat(packet?.actor===actor&&packet.operationId===body.operationId&&packet.kind===body.kind&&canonical(packet.payload)===canonical(body.payload)&&uuid(packet.device)&&packet.direction==='cloud-to-local',503);
+    return response(200,{operation:signFrame(packet,{issuer,audience:packet.device,kind:'operation',direction:'cloud-to-local'},cloudPrivateKey)});
+   }
+   if(body.action==='mirror.pull'){
+    requireThat(fields(body,['action','request'])&&uuid(body.request?.body?.device));
+    const device=body.request.body.device,registered=await paired(device);
+    const request=verifyMirrorPull(body.request,{device,audience:issuer,publicKey:registered.key,fingerprint:registered.fingerprint,now:clock()});
+    const packets=await call('farmi_sync_service_mirror_pull_candidate',{p_device:device,p_epoch:request.epoch,p_after:request.after,p_limit:request.limit,p_fingerprint:registered.fingerprint});
+    requireThat(Array.isArray(packets)&&packets.length<=request.limit,503);
+    let next=request.after+1;
+    const frames=packets.map(packet=>{
+     requireThat(packet.device===device&&packet.epoch===request.epoch&&packet.sequence===next++&&packet.direction==='cloud-to-local',503);
+     return signFrame(packet,{issuer,audience:device,kind:'operation',direction:'cloud-to-local'},cloudPrivateKey);
+    });
+    return response(200,{operations:frames});
+   }
+   if(body.action==='mirror.ack'){
+    requireThat(fields(body,['action','receipt'])&&uuid(body.receipt?.body?.device));
+    const device=body.receipt.body.device,registered=await paired(device);
+    const receipt=verifyFrame(body.receipt,{issuer:device,audience:issuer,kind:'receipt',direction:'cloud-to-local',publicKey:registered.key,fingerprint:registered.fingerprint});
+    await call('farmi_sync_service_mirror_ack_candidate',{p_receipt:receipt,p_fingerprint:registered.fingerprint});
+    return response(200,{acknowledged:true,operationId:receipt.operationId});
+   }
+   throw new SyncGatewayError(400);
+  }catch(e){
+   const status=e instanceof SyncGatewayError&&Object.hasOwn(errorText,e.status)?e.status:403;
+   return response(status,{error:errorText[status]});
+  }
+ }
+ return handle;
+}

@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,randomUUID} from 'node:crypto';
+import {publicFingerprint,signFrame} from './signed-frame.mjs';
+import {signRegisteredActorGrant} from './actor-grant.mjs';
+import {createGatewayClient} from './gateway-client.mjs';
+const cloud=generateKeyPairSync('ed25519'),deviceKey=generateKeyPairSync('ed25519'),wrong=generateKeyPairSync('ed25519');
+const device='22222222-2222-4222-8222-222222222222',actor='11111111-1111-4111-8111-111111111111',issuer='farmi-testing-sync',now=Date.now(),origin='https://farmi-testing.example.invalid';
+const p={operationId:randomUUID(),device,actor,epoch:1,sequence:1,kind:'customer.create',payload:{customer:{id:1}},preDigest:'1'.repeat(64),postDigest:'2'.repeat(64)};
+const grant=signRegisteredActorGrant({grantId:randomUUID(),actor,device,epoch:1,allowedKinds:['customer.create'],issuedAt:now,expiresAt:now+30000},cloud.privateKey);
+const receipt={operationId:p.operationId,device,epoch:1,sequence:1,packetHash:'3'.repeat(64),postDigest:p.postDigest};
+const opts={origin,issuer,device,devicePrivateKey:deviceKey.privateKey,cloudPublicKey:cloud.publicKey,cloudFingerprint:publicFingerprint(cloud.publicKey),clock:()=>now+1};
+test('client pins the HTTPS origin, verifies signed receipts and rejects tampering',async()=>{
+ const calls=[];const good=createGatewayClient({...opts,fetchImpl:async(url,init)=>{calls.push({url,init});return Response.json({receipt:signFrame(receipt,{issuer,audience:device,kind:'receipt',direction:'local-to-cloud'},cloud.privateKey)})}});
+ assert.deepEqual(await good.receiveOffline(p,grant),receipt);
+ assert.equal(calls[0].url,origin+'/api/farmi-sync-candidate');assert.equal(calls[0].init.redirect,'error');
+ assert.ok(!calls[0].init.headers.Authorization);assert.ok(!calls[0].init.body.includes('PRIVATE KEY'));
+ const bad=createGatewayClient({...opts,fetchImpl:async()=>Response.json({receipt:signFrame(receipt,{issuer,audience:device,kind:'receipt',direction:'local-to-cloud'},wrong.privateKey)})});
+ await assert.rejects(bad.receiveOffline(p,grant),/signature|key/i);
+ assert.throws(()=>createGatewayClient({...opts,origin:'http://farmi-testing.example.invalid'}),/https/i);
+ const forbidden=createGatewayClient({...opts,fetchImpl:async()=>Response.json({error:'raw private error'},{status:409})});await assert.rejects(forbidden.receiveOffline(p,grant),e=>e.status===409&&!e.message.includes('raw private'));
+});
+test('mirror client rejects sequence gaps and verifies each cloud operation',async()=>{
+ const mirrored={...p,epoch:0,direction:'cloud-to-local'};
+ const ctx={issuer,audience:device,kind:'operation',direction:'cloud-to-local'};
+ const good=createGatewayClient({...opts,fetchImpl:async()=>Response.json({operations:[signFrame(mirrored,ctx,cloud.privateKey)]})});
+ assert.deepEqual(await good.pull(0,0,10),[mirrored]);
+ const bad=createGatewayClient({...opts,fetchImpl:async()=>Response.json({operations:[signFrame({...mirrored,sequence:2},ctx,cloud.privateKey)]})});
+ await assert.rejects(bad.pull(0,0,10),/sequence/i);
+});

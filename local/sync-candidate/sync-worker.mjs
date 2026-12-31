@@ -1,0 +1,61 @@
+// Candidate durable synchronization loop. Database inbox/outbox and receipt
+// confirmations persist across restarts; no business payload is logged.
+// Cloud/local adapters MUST authenticate frames and use the service RPCs.
+const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
+const int=(x,min=0)=>Number.isSafeInteger(x)&&x>=min;
+const ensure=(ok,message)=>{if(!ok)throw Error(message)};
+function checkReceipt(r,p){
+ ensure(r?.operationId===p.operationId&&r.device===p.device&&r.epoch===p.epoch&&r.sequence===p.sequence&&r.postDigest===p.postDigest,'Worker receipt mismatch');
+}
+export function createSyncWorker({local,cloud,device,getGrant,batchLimit=20}){
+ ensure(uuid(device)&&int(batchLimit,1)&&batchLimit<=50&&typeof getGrant==='function','Invalid worker configuration');
+ let running=false;
+ async function runOnce(){
+  if(running)return {busy:true};
+  running=true;
+  try{
+   const status=await local.status();
+   ensure(status?.device===device&&int(status.epoch)&&int(status.applied)&&(status.authorityHolder===null||status.authorityHolder===device),'Local authority invalid');
+   let confirmed=0,applied=0;
+   // CRITICAL: the local inbox may already contain an operation even if
+   // the cloud never got its ACK, or its confirmation reply was lost.
+   // Drain durable receipts BEFORE pulling from the applied cursor.
+   const pending=await local.pendingMirrorAcks(batchLimit);
+   ensure(Array.isArray(pending)&&pending.length<=batchLimit,'Invalid local mirror acknowledgements');
+   for(const receipt of pending){
+    ensure(receipt?.device===device&&int(receipt.epoch)&&receipt.epoch<=status.epoch&&int(receipt.sequence,1)&&uuid(receipt.operationId),'Unexpected pending mirror receipt');
+    const confirmation=await cloud.ackMirror(receipt);
+    ensure(confirmation?.acknowledged===true&&confirmation.operationId===receipt.operationId,'Cloud mirror confirmation mismatch');
+    await local.confirmMirrorAck(receipt);confirmed++;
+   }
+   if(pending.length===batchLimit)return {mode:'mirror-ack',confirmed,applied};
+   if(status.authorityHolder===null){
+    const packets=await cloud.pull(status.epoch,status.applied,batchLimit);
+    ensure(Array.isArray(packets)&&packets.length<=batchLimit,'Invalid mirror batch');
+    let next=status.applied+1;
+    for(const p of packets){
+     ensure(p?.device===device&&p.epoch===status.epoch&&p.sequence===next++&&p.direction==='cloud-to-local'&&uuid(p.operationId),'Unexpected cloud mirror sequence');
+     const receipt=await local.receiveCloud(p);checkReceipt(receipt,p);applied++;
+     const confirmation=await cloud.ackMirror(receipt);
+     ensure(confirmation?.acknowledged===true&&confirmation.operationId===p.operationId,'Cloud mirror confirmation mismatch');
+     await local.confirmMirrorAck(receipt);confirmed++;
+    }
+    return {mode:'mirror',confirmed,applied};
+   }
+   const packets=await local.pendingOffline(batchLimit);
+   ensure(Array.isArray(packets)&&packets.length<=batchLimit,'Invalid local outbox batch');
+   let previous=null;
+   for(const p of packets){
+    ensure(p?.device===device&&p.epoch===status.epoch&&int(p.sequence,1)&&(previous===null||p.sequence===previous+1)&&p.direction===undefined&&uuid(p.operationId),'Unexpected offline sequence');
+    previous=p.sequence;
+    const grant=await getGrant(p);
+    if(!grant)return {mode:'offline',blocked:'actor-grant',confirmed,applied};
+    const receipt=await cloud.receiveOffline(p,grant);
+    checkReceipt(receipt,p);
+    await local.confirmOffline(receipt);confirmed++;
+   }
+   return {mode:'offline',confirmed,applied};
+  }finally{running=false}
+ }
+ return {runOnce};
+}

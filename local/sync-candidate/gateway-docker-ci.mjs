@@ -1,0 +1,120 @@
+// Disposable hosted CI only: actual Supabase Auth + PostgREST + PostgreSQL
+// on the cloud-side fixture, a second isolated PGlite replica, and real HTTPS
+// requests from the machine client. No actual user records or keys.
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {createServer} from 'node:https';
+import {readFile} from 'node:fs/promises';
+import {setTimeout as delay} from 'node:timers/promises';
+import {generateKeyPairSync,randomUUID,randomBytes} from 'node:crypto';
+import {createClient} from '@supabase/supabase-js';
+import {prepareIsolatedRestoreTarget} from './restore-orchestrator.mjs';
+import {prepareRestoreProfile,localChildEnv,publicKey} from '../local-lib.mjs';
+import {replaySchema} from './replay-schema.mjs';
+import {seedIdentities,seedOperations,claims,ADMIN,SELLER,q} from './restore-fixture.mjs';
+import {planLocalIdentities} from './identity-plan.mjs';
+import {restoreSnapshotPsqlInput} from './restore-input.mjs';
+import {createSupabaseSyncGateway} from './gateway-supabase.mjs';
+import {createGatewayClient} from './gateway-client.mjs';
+import {createLocalWorkerAdapter} from './local-worker-adapter.mjs';
+import {createSyncWorker} from './sync-worker.mjs';
+import {publicFingerprint} from './signed-frame.mjs';
+assert.equal(process.env.GITHUB_ACTIONS,'true');assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');
+assert.equal(process.env.GITHUB_REF,'refs/heads/candidate/farmi-bidirectional-sync-20261231');
+const root=process.cwd(),device='00000000-0000-4000-8000-000000000001',issuer='farmi-testing-sync',api='http://127.0.0.1:15421',container='supabase_db_farmi-testing-restore-isolated-v1';
+const env=localChildEnv(),read=n=>readFile(new URL(n,import.meta.url),'utf8');
+const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
+function db(input){
+ const r=spawnSync('docker',['exec','-i',container,'psql','-X','-qAt','-v','ON_ERROR_STOP=1','-v','VERBOSITY=sqlstate','-U','postgres','-d','postgres','-f','-'],{input,env,encoding:'utf8',timeout:240000,maxBuffer:4*1024*1024});
+ assert.equal(r.status,0,'Synthetic PostgreSQL transaction failed: '+(r.stderr??'').split('\n').find(x=>x.includes('ERROR')));
+ return r.stdout.trim();
+}
+async function localService(replica,query,args){
+ await replica.exec("SET ROLE service_role; SELECT set_config('request.jwt.claims','{\"role\":\"service_role\"}',false); SELECT set_config('request.jwt.claim.sub','',false);");
+ try{return await q(replica,query,args)}finally{await replica.exec('RESET ROLE')}
+}
+function localAdapter(replica){
+ return createLocalWorkerAdapter((name,args)=>{
+  const map={
+   farmi_sync_local_status_candidate:['',[]],farmi_sync_local_pending_mirror_acks_candidate:['$1',[args.p_limit]],
+   farmi_sync_local_receive_cloud_candidate:['$1::jsonb',[JSON.stringify(args.p_packet)]],
+   farmi_sync_local_confirm_mirror_ack_candidate:['$1::jsonb',[JSON.stringify(args.p_receipt)]],
+   farmi_sync_local_pending_offline_candidate:['$1',[args.p_limit]],
+   farmi_sync_local_confirm_offline_receipt_candidate:['$1::jsonb',[JSON.stringify(args.p_receipt)]]
+  };assert.ok(map[name]);return localService(replica,'SELECT public.'+name+'('+map[name][0]+') result',map[name][1]);
+ });
+}
+const customer=i=>({customer:{id:990000+i,code:'TLS-CI-'+i,name:'Synthetic TLS customer '+i,active:true,phone:''}});
+const replica=await replaySchema();let httpsServer;
+try{
+ await seedIdentities(replica);await seedOperations(replica);await replica.exec(await read('./bootstrap-export.sql'));
+ const envelope=await q(replica,'SELECT sync_bootstrap_candidate.export_snapshot() result');
+ const source=JSON.parse(envelope.payloadText),identities=planLocalIdentities(JSON.parse(source.accounts.rowsText));
+ assert.equal((await prepareIsolatedRestoreTarget(root)).ready,true);
+ const cwd=prepareRestoreProfile(root),s=spawnSync('supabase',['status','-o','json'],{cwd,env,encoding:'utf8',timeout:60000});
+ assert.equal(s.status,0);const info=JSON.parse(s.stdout),key=publicKey(info.PUBLISHABLE_KEY??info.ANON_KEY??info.anon_key),secret=info.SECRET_KEY??info.SERVICE_ROLE_KEY??info.service_role_key;
+ assert.equal(new URL(info.API_URL).port,'15421');
+ const adminClient=createClient(api,secret,options),logins=new Map();
+ for(const a of identities){
+  const password='Fl!'+randomBytes(20).toString('base64url')+'9';
+  const result=await adminClient.auth.admin.createUser({...a,password});assert.equal(result.error,null,'Synthetic account provisioning failed');assert.equal(result.data.user.id,a.id);
+  const client=createClient(api,key,options);const auth=await client.auth.signInWithPassword({email:a.email,password});assert.equal(auth.error,null);logins.set(a.id,{client,token:auth.data.session.access_token});
+ }
+ db(['BEGIN;',await read('./bootstrap-restore-marker.sql'),await read('./bootstrap-export.sql'),await read('./bootstrap-restore.sql'),'COMMIT;'].join('\n'));
+ assert.equal(JSON.parse(db(restoreSnapshotPsqlInput(envelope.payloadText,envelope.checksum,ADMIN))).restored,true);
+ const common=['protocol.sql','write-gate.sql','transport.sql','mirror.sql','device-registry.sql','gateway-service.sql','gateway-mirror.sql'];
+ for(const file of common){const sql=await read('./'+file);db(sql);await replica.exec(sql);}
+ await replica.exec(await read('./worker-local.sql'));
+ db("NOTIFY pgrst, 'reload schema';");
+ let ready=false;
+ for(let i=0;i<30;i++){const r=await adminClient.rpc('farmi_sync_service_device_candidate',{p_device:device});if(!r.error){ready=true;break;}await delay(500);}
+ assert.equal(ready,true,'PostgREST did not reload candidate wrappers');
+ assert.ok((await logins.get(ADMIN).client.rpc('farmi_sync_service_device_candidate',{p_device:device})).error,'Authenticated browser invoked trusted server RPC');
+ const cloudKey=generateKeyPairSync('ed25519'),machine=generateKeyPairSync('ed25519');
+ const gateway=createSupabaseSyncGateway({apiUrl:api,serviceKey:secret,cloudPrivateKey:cloudKey.privateKey,issuer});
+ let failMirror=true,failOffline=true;
+ const cert=await readFile(process.env.FARMI_SYNC_CI_TLS_CERT),tlsKey=await readFile(process.env.FARMI_SYNC_CI_TLS_KEY);
+ httpsServer=createServer({cert,key:tlsKey},async(req,res)=>{
+  try{
+   const chunks=[];let size=0;
+   for await(const c of req){size+=c.length;if(size>2*1024*1024){res.writeHead(413);res.end();return;}chunks.push(c);}
+   const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+   const result=await gateway({method:req.method,authorization:req.headers.authorization,body});
+   if(body.action==='mirror.ack'&&result.status===200&&failMirror){failMirror=false;req.socket.destroy();return;}
+   if(body.action==='operation.receive'&&result.status===200&&failOffline){failOffline=false;req.socket.destroy();return;}
+   res.writeHead(result.status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(result.body));
+  }catch{res.writeHead(400,{'Content-Type':'application/json'});res.end(JSON.stringify({error:'Invalid request'}))}
+ });
+ await new Promise((resolve,reject)=>{httpsServer.once('error',reject);httpsServer.listen(0,'127.0.0.1',resolve)});
+ const origin='https://127.0.0.1:'+httpsServer.address().port;
+ const machineClient=createGatewayClient({origin,issuer,device,devicePrivateKey:machine.privateKey,cloudPublicKey:cloudKey.publicKey,cloudFingerprint:publicFingerprint(cloudKey.publicKey)});
+ // The valid seller has an actual JWT but no administrator pairing rights.
+ await assert.rejects(machineClient.pairDevice(SELLER,logins.get(SELLER).token));
+ await assert.rejects(machineClient.pairDevice(ADMIN,'invalid-token'));
+ assert.equal((await machineClient.pairDevice(ADMIN,logins.get(ADMIN).token)).device,device);
+ db("UPDATE sync_gate_candidate.control SET enabled=true,online_journal=true,mirror_device='"+device+"'::uuid WHERE singleton;");
+ await replica.query("UPDATE sync_gate_candidate.control SET enabled=true,node_kind='local',online_journal=true,mirror_device=$1 WHERE singleton",[device]);
+ const response=await fetch(origin+'/api/farmi-sync-candidate',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+logins.get(ADMIN).token},body:JSON.stringify({action:'mirror.enqueue',operationId:randomUUID(),kind:'customer.create',payload:customer(1)})});
+ assert.equal(response.status,200,'Actual authenticated cloud command failed');
+ const local=localAdapter(replica);let grant=null;
+ const worker=createSyncWorker({local,cloud:machineClient,device,getGrant:async()=>grant});
+ await assert.rejects(worker.runOnce(),/unavailable/i);assert.equal((await local.pendingMirrorAcks(10)).length,1);
+ assert.equal((await worker.runOnce()).confirmed,1);assert.equal((await local.pendingMirrorAcks(10)).length,0);
+ // Candidate handoff still internal; actual device grant endpoints are a
+ // separate gate. Both datasets have caught up before this synthetic change.
+ db("SELECT sync_candidate.grant_offline('"+device+"',0);");
+ await q(replica,'SELECT sync_candidate.grant_offline($1,0) result',[device]);
+ grant=await machineClient.createGrant(ADMIN,1,['customer.create'],logins.get(ADMIN).token);
+ await claims(replica,ADMIN);const offline=await q(replica,'SELECT sync_transport_candidate.enqueue($1,1,$2,$3,$4::jsonb) result',[device,randomUUID(),'customer.create',JSON.stringify(customer(2))]);
+ await assert.rejects(worker.runOnce(),/unavailable/i);assert.equal((await local.pendingOffline(10)).length,1);
+ assert.equal((await worker.runOnce()).confirmed,1);assert.equal((await local.pendingOffline(10)).length,0);
+ assert.equal(db("SELECT count(*) FROM sync_transport_candidate.inbox WHERE operation_id='"+offline.operationId+"';"),'1');
+ await claims(replica,ADMIN);const localState=await q(replica,'SELECT public.farmi_shared_inventory_read() result');
+ const remote=await logins.get(ADMIN).client.rpc('farmi_shared_inventory_read');assert.equal(remote.error,null);
+ assert.equal(remote.data.state.customers.length,2);assert.deepEqual(remote.data.state,localState.state);
+ console.log('Actual HTTPS, Supabase Auth and PostgREST: paired device, signed two-way operations, durable retry after lost acknowledgments, exact state; ordinary user denied server RPC. Synthetic fixture only.');
+ for(const a of logins.values())await a.client.auth.signOut();
+}finally{
+ if(httpsServer)await new Promise(r=>httpsServer.close(r));
+ await replica.close();
+}

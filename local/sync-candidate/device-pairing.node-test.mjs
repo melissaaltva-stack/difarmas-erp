@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPairSync} from 'node:crypto';
+import {issuePairingChallenge,answerPairingChallenge,verifyPairingResponse} from './device-pairing.mjs';
+import {publicFingerprint} from './signed-frame.mjs';
+const cloud=generateKeyPairSync('ed25519'),local=generateKeyPairSync('ed25519'),wrong=generateKeyPairSync('ed25519');
+const admin='11111111-1111-4111-8111-111111111111',device='22222222-2222-4222-8222-222222222222',now=Date.parse('2026-12-31T20:20:00Z');
+const request={issuer:'farmi-testing-sync',admin,device,publicKey:local.publicKey};
+const trust={issuer:request.issuer,admin,device,cloudPublicKey:cloud.publicKey,cloudFingerprint:publicFingerprint(cloud.publicKey),now:now+500};
+test('both keys prove possession of a single scoped challenge, with nonce hash for the DB',()=>{
+ const issued=issuePairingChallenge(request,cloud.privateKey,now);
+ assert.equal(issued.nonceHash.length,32);assert.equal(issued.publicSpki.length,44);
+ const answer=answerPairingChallenge(issued.challenge,trust,local.privateKey);
+ const verified=verifyPairingResponse(issued.challenge,answer,trust,local.publicKey);
+ assert.equal(verified.device,device);assert.equal(verified.admin,admin);
+ assert.equal(verified.nonce.length,32);
+ assert.equal(verified.fingerprint,publicFingerprint(local.publicKey));
+ assert.equal(verified.challengeId,issued.challenge.body.challengeId);
+});
+test('wrong server, actor, key, expired challenge or altered response is rejected',()=>{
+ const {challenge}=issuePairingChallenge(request,cloud.privateKey,now);
+ const answer=answerPairingChallenge(challenge,trust,local.privateKey);
+ assert.throws(()=>answerPairingChallenge(challenge,{...trust,cloudPublicKey:wrong.publicKey},local.privateKey),/pinned/i);
+ assert.throws(()=>answerPairingChallenge(challenge,{...trust,admin:device},local.privateKey),/context/i);
+ assert.throws(()=>answerPairingChallenge(challenge,trust,wrong.privateKey),/device key/i);
+ assert.throws(()=>answerPairingChallenge(challenge,{...trust,now:now+300001},local.privateKey),/expir/i);
+ assert.throws(()=>verifyPairingResponse(challenge,answer,trust,wrong.publicKey),/device key/i);
+ assert.throws(()=>verifyPairingResponse(challenge,{...answer,body:{...answer.body,admin:device}},trust,local.publicKey),/signature|context/i);
+ assert.throws(()=>verifyPairingResponse(challenge,{...answer,extra:'untrusted'},trust,local.publicKey),/shape/i);
+ const second=issuePairingChallenge(request,cloud.privateKey,now).challenge;
+ assert.throws(()=>verifyPairingResponse(second,answer,trust,local.publicKey),/challenge/i);
+});

@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,randomUUID} from 'node:crypto';
+import {createSyncGateway} from './gateway-core.mjs';
+import {answerPairingChallenge} from './device-pairing.mjs';
+import {publicFingerprint,signFrame,verifyFrame} from './signed-frame.mjs';
+const cloud=generateKeyPairSync('ed25519'),deviceKey=generateKeyPairSync('ed25519'),wrong=generateKeyPairSync('ed25519');
+const actor='11111111-1111-4111-8111-111111111111',device='22222222-2222-4222-8222-222222222222',issuer='farmi-testing-sync',now=Date.parse('2026-12-31T20:00:00Z');
+const spki=deviceKey.publicKey.export({format:'der',type:'spki'}).toString('hex'),fingerprint=publicFingerprint(deviceKey.publicKey);
+function fixture(){
+ const calls=[];
+ const gateway=createSyncGateway({issuer,cloudPrivateKey:cloud.privateKey,clock:()=>now,verifyUser:async token=>token==='valid-session'?{id:actor}:null,
+ rpc:async(name,args)=>{
+  calls.push({name,args});
+  if(name==='farmi_sync_service_begin_pairing_candidate')return args.p_challenge;
+  if(name==='farmi_sync_service_finish_pairing_candidate')return fingerprint;
+  if(name==='farmi_sync_service_device_candidate')return {device,publicSpkiHex:spki,fingerprint,revoked:false};
+  if(name==='farmi_sync_service_grant_candidate')return {grantId:args.p_grant,actor:args.p_actor,device:args.p_device,epoch:args.p_epoch,allowedKinds:args.p_kinds,issuedAt:now,expiresAt:now+60000};
+  if(name==='farmi_sync_service_receive_candidate')return {operationId:args.p_packet.operationId,device,epoch:1,sequence:1,packetHash:'1'.repeat(64),postDigest:args.p_packet.postDigest};
+  throw Error('private error should never leak');
+ }});
+ return {gateway,calls};
+}
+const req=(action,body={},token='valid-session')=>({method:'POST',authorization:token?'Bearer '+token:undefined,body:{action,...body}});
+test('gateway issues verified-admin pairing challenge, consumes signed response and signs persisted grant',async()=>{
+ const {gateway,calls}=fixture();
+ assert.equal((await gateway(req('pair.start',{device,publicSpkiHex:spki},null))).status,403);
+ assert.equal(calls.length,0);
+ const started=await gateway(req('pair.start',{device,publicSpkiHex:spki}));
+ assert.equal(started.status,200);
+ const challenge=started.body.challenge;
+ assert.equal(calls[0].args.p_admin,actor);
+ const answer=answerPairingChallenge(challenge,{issuer,admin:actor,device,cloudPublicKey:cloud.publicKey,cloudFingerprint:publicFingerprint(cloud.publicKey),now},deviceKey.privateKey);
+ assert.equal((await gateway(req('pair.finish',{challenge,response:{...answer,signature:'A'.repeat(86)},publicSpkiHex:spki}))).status,403);
+ assert.equal(calls.length,1);
+ assert.equal((await gateway(req('pair.finish',{challenge,response:answer,publicSpkiHex:spki}))).body.fingerprint,fingerprint);
+ const granted=await gateway(req('grant.create',{device,epoch:1,allowedKinds:['customer.create']}));
+ assert.equal(granted.status,200);assert.equal(granted.body.grant.body.actor,actor);
+});
+test('signed operation and exact actor grant are verified before DB replay; receipt is signed',async()=>{
+ const {gateway,calls}=fixture(),g=(await gateway(req('grant.create',{device,epoch:1,allowedKinds:['customer.create']}))).body.grant;
+ const packet={operationId:randomUUID(),device,epoch:1,sequence:1,actor,kind:'customer.create',payload:{customer:{id:1}},preDigest:'2'.repeat(64),postDigest:'3'.repeat(64)};
+ const ctx={issuer:device,audience:issuer,kind:'operation',direction:'local-to-cloud'};
+ const accepted=await gateway(req('operation.receive',{frame:signFrame(packet,ctx,deviceKey.privateKey),grant:g},null));
+ assert.equal(accepted.status,200);
+ assert.equal(verifyFrame(accepted.body.receipt,{issuer,audience:device,kind:'receipt',direction:'local-to-cloud',publicKey:cloud.publicKey,fingerprint:publicFingerprint(cloud.publicKey)}).operationId,packet.operationId);
+ const before=calls.filter(x=>x.name==='farmi_sync_service_receive_candidate').length;
+ assert.equal((await gateway(req('operation.receive',{frame:signFrame(packet,ctx,wrong.privateKey),grant:g},null))).status,403);
+ assert.equal((await gateway(req('operation.receive',{frame:signFrame({...packet,actor:device},ctx,deviceKey.privateKey),grant:g},null))).status,403);
+ assert.equal(calls.filter(x=>x.name==='farmi_sync_service_receive_candidate').length,before);
+ assert.equal((await gateway(req('operation.receive',{frame:signFrame(packet,ctx,deviceKey.privateKey),grant:g,extra:true},null))).status,400);
+ assert.equal((await gateway({method:'GET',body:{action:'pair.start'}})).status,405);
+});
