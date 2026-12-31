@@ -1,0 +1,59 @@
+-- TEST CANDIDATE ONLY. Does not expose a replay bypass or install automatically.
+-- In cloud mode, an exclusive local grant blocks every classified commercial
+-- table write, including direct owner DML and TRUNCATE. Authority transfer must
+-- not acquire business-row locks while holding the authority mutex.
+CREATE SCHEMA sync_gate_candidate;
+REVOKE ALL ON SCHEMA sync_gate_candidate FROM PUBLIC,anon,authenticated,service_role;
+CREATE TABLE sync_gate_candidate.control(singleton boolean PRIMARY KEY CHECK(singleton),enabled boolean NOT NULL DEFAULT false);
+INSERT INTO sync_gate_candidate.control(singleton,enabled) VALUES(true,false);
+CREATE FUNCTION sync_gate_candidate.require_cloud_authority() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE active boolean; holder uuid;
+BEGIN
+ SELECT enabled INTO STRICT active FROM sync_gate_candidate.control WHERE singleton FOR SHARE;
+ IF active THEN
+  -- SHARE conflicts with grant_offline's FOR UPDATE. A mutation that began
+  -- before the handoff commits completes first; later mutations fail closed.
+  SELECT device INTO STRICT holder FROM sync_candidate.authority WHERE singleton FOR SHARE;
+  IF holder IS NOT NULL THEN RAISE EXCEPTION 'Local authority holds commercial writes' USING ERRCODE='55000';END IF;
+ END IF;
+ RETURN NULL;
+END $$;
+REVOKE ALL ON ALL TABLES IN SCHEMA sync_gate_candidate FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA sync_gate_candidate FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_accounting_history_rows FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_branch_directory FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_cash_shift_control FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_cash_shift_entries FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_cash_shifts FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_catalog_image_assets FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_commercial_audit FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_company_collection_receipts FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_delivery_zones FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_financial_history_rows FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_historical_link_reviews FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_historical_product_links FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_historical_sale_lines FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_historical_sales FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_inventory_audit FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_inventory_movement_rows FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_invoice_registry FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_lot_kardex_rows FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_purchase_cost_rows FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_purchase_history_rows FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_sale_history_rows FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_shared_inventory FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_store_customers FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_store_publication FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_store_sanitary_history FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_store_sanitary_reviews FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_store_settings FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_web_payment_events FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_web_payment_methods FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_web_request_history FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_web_requests FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON public.erp_state FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON public.farmi_account_workspaces FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON public.hr_attendance FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON public.hr_employees FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON public.hr_leave_requests FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
