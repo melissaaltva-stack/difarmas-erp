@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {randomBytes,randomUUID} from 'node:crypto';
-import {spawnSync} from 'node:child_process';
+import {spawn,spawnSync} from 'node:child_process';
+import {setTimeout as delay} from 'node:timers/promises';
+import {chromium} from '@playwright/test';
 import {createClient} from '@supabase/supabase-js';
 import {prepareIsolatedRestoreTarget,importTransferIntoFreshProfile} from './restore-orchestrator.mjs';
 import {readAndEncryptBootstrap,encryptBrowserBootstrap} from './bootstrap-browser.mjs';
@@ -57,3 +59,29 @@ const newLogin=await client.auth.signInWithPassword({email:'admin@example.invali
 await assert.rejects(importTransferIntoFreshProfile({root,file,receipt,phrase,confirm:true}),/destino|perfil|registros/i);
 await client.auth.signOut();
 console.log('End-to-end separate profile: '+result.counts.products+' synthetic products, '+receipt.bytes+' payload bytes; encrypted file, receipt, identities, invoice, stock and cash restored; duplicate, new cash turn and role changes blocked; password change allowed. No real sync activated.');
+
+// End-to-end UI: same Farmi application, separate read-only banner, exact
+// inventory search against the restored profile, and no network to cloud.
+const built=spawnSync(process.execPath,['local/sync-candidate/snapshot-preview.mjs','build'],{cwd:root,env,encoding:'utf8',timeout:240000,maxBuffer:24*1024*1024});
+assert.equal(built.status,0,'Could not compile initial copy UI');
+const web='http://127.0.0.1:4181',app=spawn(process.execPath,['local/sync-candidate/snapshot-preview.mjs','serve'],{cwd:root,env,detached:true,stdio:['ignore','inherit','inherit']});
+let browser;
+try{
+ let ready=false;for(let i=0;i<90&&app.exitCode===null;i++){const r=await fetch(web,{signal:AbortSignal.timeout(1000)}).catch(()=>null);if(r?.ok){ready=true;break;}await delay(1000);}
+ assert.ok(ready,'Read-only copy UI unavailable');
+ browser=await chromium.launch({channel:'chrome',headless:true});
+ const page=await browser.newPage({serviceWorkers:'block',viewport:{width:1440,height:900}});
+ const external=[],fatal=[];
+ page.on('pageerror',e=>fatal.push(e.name));
+ await page.route('**/*',route=>{const u=new URL(route.request().url());if([web,'http://127.0.0.1:15421'].includes(u.origin))return route.continue();external.push(u.origin);return route.abort();});
+ await page.goto(web);
+ await page.locator('#erp-email').fill('admin@example.invalid');await page.locator('#erp-password').fill(nextPassword);await page.locator('.auth-login-card [type=submit]').click();
+ await page.getByText('Copia local · Solo lectura',{exact:true}).waitFor({timeout:60000});
+ await page.getByText('COPIA INICIAL · SOLO LECTURA',{exact:true}).waitFor();
+ const inventory=page.getByRole('button',{name:'Inventario',exact:true});if(await inventory.getAttribute('aria-expanded')!=='true')await inventory.click();
+ await page.locator('#inventory-subnav').getByRole('button',{name:'Productos',exact:true}).click();
+ await page.getByLabel('Buscar en inventario',{exact:true}).fill('Synthetic shift product');
+ await page.getByText('Synthetic shift product',{exact:true}).first().waitFor({timeout:40000});
+ assert.deepEqual(external,[]);assert.deepEqual(fatal,[]);
+ console.log('Browser read-only copy: Farmi UI, restored product search, isolated API and no external connections.');
+}finally{await browser?.close();if(app.pid&&app.exitCode===null)process.kill(-app.pid,'SIGTERM');}

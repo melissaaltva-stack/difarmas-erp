@@ -148,3 +148,12 @@ export async function importTransferIntoFreshProfile({root,file,receipt,phrase,c
   return {restored:true,snapshotReadOnly:true,syncActivated:false,checksum,counts:assessment.counts,credentials};
  });
 }
+
+// Metadata-only status for a read-only copy. No service key or business
+// content is returned to a frontend process.
+export async function verifyHeldRestoreProfile(root){
+ const cwd=prepareRestoreProfile(root);await auditRestoreNetwork();
+ const target=readTarget(),rows=target.marker?readMarker():[];
+ ensure(rows.length===1&&rows[0].profile===RESTORE_PROJECT&&typeof rows[0].restored_checksum==='string'&&/^[0-9a-f]{64}$/.test(rows[0].restored_checksum)&&rows[0].prepared_checksum===rows[0].restored_checksum&&target.businessHolds===tableClasses.authoritative.length+tableClasses.derived.length+tableClasses.localPolicy.length&&target.identityHolds===2&&target.storeOff&&target.localFiscalGuard,'No se confirmó una copia inicial de solo lectura.');
+ return {cwd,checksum:rows[0].restored_checksum};
+}

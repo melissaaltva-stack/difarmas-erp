@@ -18,10 +18,17 @@ on:
       - 'local/sync-candidate/inspect-transfer-cli*.mjs'
       - 'local/sync-candidate/restore-orchestrator*.mjs'
       - 'local/sync-candidate/restore-user-cli.mjs'
+      - 'local/sync-candidate/snapshot-preview.mjs'
+      - 'local/http-server*.mjs'
+      - 'src/App.tsx'
+      - 'src/services/localEnvironment*.ts'
       - 'package.json'
       - '.github/workflows/farmi-sync-restore-candidate.yml'
 permissions:
   contents: read
+concurrency:
+  group: farmi-sync-restore-candidate
+  cancel-in-progress: true
 jobs:
   isolated-restore-identity:
     runs-on: ubuntu-latest
@@ -38,7 +45,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/cli" --no-fund --no-audit supabase@2.122.1
           echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
       - run: npm run local:install
-      - run: npm run build && npx vitest run src/components/SyncTransferExport.test.ts
+      - run: npm run build && npx vitest run src/components/SyncTransferExport.test.ts src/services/localEnvironment.test.ts
       - name: Start isolated candidate Docker stack
         run: |
           docker network create --driver bridge --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 farmi-restore-loopback-v1

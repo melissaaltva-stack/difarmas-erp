@@ -3,7 +3,7 @@ import {createServer} from 'node:http';
 import {createReadStream,existsSync,lstatSync,realpathSync} from 'node:fs';
 import {join,resolve,relative,isAbsolute,extname,sep} from 'node:path';
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.jpeg':'image/jpeg','.ico':'image/x-icon','.woff':'font/woff','.woff2':'font/woff2','.map':'application/json'};
-const csp="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http://127.0.0.1:57421; font-src 'self' data:; connect-src 'self' http://127.0.0.1:57421 ws://127.0.0.1:57421 wss://localhost:8181 ws://localhost:8182 wss://127.0.0.1:8181 ws://127.0.0.1:8182; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src 'self' blob: data:; worker-src 'self' blob:; form-action 'self'";
+const originalCsp="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http://127.0.0.1:57421; font-src 'self' data:; connect-src 'self' http://127.0.0.1:57421 ws://127.0.0.1:57421 wss://localhost:8181 ws://localhost:8182 wss://127.0.0.1:8181 ws://127.0.0.1:8182; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src 'self' blob: data:; worker-src 'self' blob:; form-action 'self'";
 function send(res,status,body){if(res.headersSent)return;res.statusCode=status;res.setHeader('Content-Type','application/json; charset=utf-8');res.end(JSON.stringify(body));}
 async function parseBody(req){
  const parts=[];let size=0;
@@ -11,8 +11,10 @@ async function parseBody(req){
  if(!size)return undefined;
  try{return JSON.parse(Buffer.concat(parts).toString('utf8'));}catch{throw Object.assign(Error('JSON inválido.'),{status:400});}
 }
-export function createLocalServer({staticRoot,handlers={}}){
+export function createLocalServer({staticRoot,handlers={},snapshotPreview=false}){
  const root=realpathSync(staticRoot);
+ if(snapshotPreview&&Object.keys(handlers).length)throw Error('La vista de copia local no admite rutas administrativas.');
+ const csp=snapshotPreview?originalCsp.replaceAll('57421','15421').replace(' wss://localhost:8181 ws://localhost:8182 wss://127.0.0.1:8181 ws://127.0.0.1:8182',''):originalCsp;
  return createServer(async(req,res)=>{
   const port=req.socket.localPort,allowedHosts=['127.0.0.1:'+port,'localhost:'+port];
   res.setHeader('Content-Security-Policy',csp);res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cache-Control','no-store');

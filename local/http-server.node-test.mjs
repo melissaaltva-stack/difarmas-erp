@@ -20,3 +20,16 @@ test('serve the exact compiled app, local admin route and honest offline status'
   assert.equal((await fetch(base+'/api/unknown')).status,404);
  }finally{await new Promise(r=>server.close(r));rmSync(root,{recursive:true,force:true});}
 });
+
+test('snapshot preview permits only its exact isolated API and no admin route',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'farmi-preview-http-'));writeFileSync(join(root,'index.html'),'<h1>Copia inicial</h1>');
+ assert.throws(()=>createLocalServer({staticRoot:root,snapshotPreview:true,handlers:{'admin-users':()=>{}}}),/administrativas/i);
+ const server=createLocalServer({staticRoot:root,snapshotPreview:true});await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const base='http://127.0.0.1:'+server.address().port;
+ try{
+  const html=await fetch(base);const csp=html.headers.get('content-security-policy');
+  assert.match(csp,/127.0.0.1:15421/);assert.doesNotMatch(csp,/57421|8181|8182/);
+  assert.equal((await fetch(base+'/api/admin-users',{method:'POST',body:'{}'})).status,404);
+  assert.equal((await fetch(base,{method:'POST',body:'{}'})).status,405);
+ }finally{await new Promise(r=>server.close(r));rmSync(root,{recursive:true,force:true});}
+});

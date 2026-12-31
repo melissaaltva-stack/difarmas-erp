@@ -17,6 +17,8 @@
     "local:sync:inspect": "node local/sync-candidate/inspect-transfer-cli.mjs",
     "local:sync:prepare": "node local/sync-candidate/restore-user-cli.mjs prepare",
     "local:sync:import": "node local/sync-candidate/restore-user-cli.mjs import",
+    "local:sync:build": "node local/sync-candidate/snapshot-preview.mjs build",
+    "local:sync:serve": "node local/sync-candidate/snapshot-preview.mjs serve",
     "local:start": "node scripts/farmi-local.mjs start",
     "local:stop": "node scripts/farmi-local.mjs stop",
     "local:status": "node scripts/farmi-local.mjs status",
