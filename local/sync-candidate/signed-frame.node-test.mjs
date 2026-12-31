@@ -39,3 +39,12 @@ test('rejects extra fields, unsafe numbers, non-JSON inputs and malformed key da
  assert.throws(()=>signFrame({...packet,extra:'unexpected'},opts,local.privateKey),/frame body/i);
  assert.throws(()=>verifyFrame({...signFrame(packet,opts,local.privateKey),publicKey:'untrusted'},expected),/frame shape/i);
 });
+
+test('validated non-fiscal return is representable in both signed directions',()=>{
+ const returned={...packet,kind:'sale.return',payload:{adjustment:{id:42,saleId:9},movementIds:[12]}};
+ const frame=signFrame(returned,opts,local.privateKey);
+ assert.deepEqual(verifyFrame(frame,expected),returned);
+ const mirrored={...returned,direction:'cloud-to-local'};
+ const mirrorOpts={issuer:'farmi-testing-sync',audience:device,kind:'operation',direction:'cloud-to-local'};
+ assert.deepEqual(verifyFrame(signFrame(mirrored,mirrorOpts,cloud.privateKey),{...mirrorOpts,publicKey:cloud.publicKey,fingerprint:publicFingerprint(cloud.publicKey)}),mirrored);
+});
