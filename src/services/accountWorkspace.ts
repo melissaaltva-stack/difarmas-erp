@@ -1,4 +1,5 @@
 import {requireSupabase} from './supabaseClient';
+import {syncCandidateRequested,syncCandidateRpc} from './syncCandidateRpc';
 export type WorkspaceScope='order_drafts'|'social_sales';
 export type WorkspaceRow<T>={payload:T;revision:string};
 export async function readWorkspace<T>(userId:string,scope:WorkspaceScope):Promise<WorkspaceRow<T>|null>{
@@ -9,6 +10,12 @@ export async function readWorkspace<T>(userId:string,scope:WorkspaceScope):Promi
  return {payload:data.payload as T,revision:data.revision};
 }
 export async function writeWorkspace<T>(userId:string,scope:WorkspaceScope,payload:T,expectedRevision:string|null):Promise<string>{
+ if(syncCandidateRequested()){
+  const session=await requireSupabase().auth.getSession();if(session.error||session.data.session?.user.id!==userId)throw new Error('La cuenta no coincide con el espacio de trabajo.');
+  const result=await syncCandidateRpc('farmi_sync_workspace_write_candidate',{p_scope:scope,p_payload:payload,p_expected_revision:expectedRevision});
+  if(result.error||typeof result.data?.workspace_revision!=='string')throw new Error(result.error?.message??'No se confirmó el espacio de trabajo.');
+  return result.data.workspace_revision;
+ }
  const client=requireSupabase(),revision=crypto.randomUUID();
  const result=expectedRevision
   ? await client.from('farmi_account_workspaces').update({payload,revision}).eq('user_id',userId).eq('scope',scope).eq('revision',expectedRevision).select('revision').maybeSingle()

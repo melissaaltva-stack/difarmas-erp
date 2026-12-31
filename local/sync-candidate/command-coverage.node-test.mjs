@@ -15,8 +15,8 @@ test('actual ERP validates supplier, quotation, product maintenance and order re
   await seedIdentities(local);await local.exec(await read('./bootstrap-export.sql'));await restoreToSyntheticTarget(local,envelope,envelope.checksum);
   for(const db of [cloud,local]){for(const f of ['protocol.sql','write-gate.sql','transport.sql'])await db.exec(await read('./'+f));await q(db,'select sync_candidate.grant_offline($1,0) result',[device]);}
   await cloud.exec("update sync_gate_candidate.control set enabled=true where singleton");await local.exec("update sync_gate_candidate.control set enabled=true,node_kind='local' where singleton");
-  const journal=(kind,payload)=>q(local,'select sync_transport_candidate.enqueue($1,1,$2,$3,$4::jsonb) result',[device,randomUUID(),kind,JSON.stringify(payload)]);
-  const sync=async(kind,payload)=>{const packet=await journal(kind,payload);const receipt=await q(cloud,'select sync_transport_candidate.receive($1::jsonb) result',[JSON.stringify(packet)]);await q(local,'select sync_transport_candidate.acknowledge($1::jsonb) result',[JSON.stringify(receipt)]);return packet};
+  const journal=(kind,payload,id=randomUUID())=>q(local,'select sync_transport_candidate.enqueue($1,1,$2,$3,$4::jsonb) result',[device,id,kind,JSON.stringify(payload)]);
+  const sync=async(kind,payload,id)=>{const packet=await journal(kind,payload,id);const receipt=await q(cloud,'select sync_transport_candidate.receive($1::jsonb) result',[JSON.stringify(packet)]);await q(local,'select sync_transport_candidate.acknowledge($1::jsonb) result',[JSON.stringify(receipt)]);return packet};
   const p=(await state(local)).state.products[0],now=new Date().toISOString();
   const supplier={id:880012,name:'Synthetic supplier',contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true};
   const quote={id:880013,number:'COT-000001',client:'Consumidor final',date:now,valid:'7 días',discount:0,notes:'',lines:[{id:1,name:p.name,code:p.code,qty:1,price:20,discountPercent:0}]};
@@ -97,6 +97,12 @@ test('actual ERP validates supplier, quotation, product maintenance and order re
   const finalCatalog=(await state(cloud)).state;assert.equal(finalCatalog.products.find(x=>x.id===newProduct.id).stock,2);
   assert.equal(finalCatalog.inventoryLots.find(x=>x.id===newOpening.id).quantityRemaining,2);
   assert.deepEqual(finalCatalog,(await state(local)).state);
+  const draft1=randomUUID(),draft2=randomUUID();
+  await sync('workspace.personal',{scope:'order_drafts',payload:{drafts:[{id:1}]},expectedRevision:null,newRevision:draft1},draft1);
+  await assert.rejects(journal('workspace.personal',{scope:'order_drafts',payload:{drafts:[]},expectedRevision:null,newRevision:draft2},draft2),/revision/i);
+  await sync('workspace.personal',{scope:'order_drafts',payload:{drafts:[{id:1},{id:2}]},expectedRevision:draft1,newRevision:draft2},draft2);
+  const row=db=>q(db,"select jsonb_build_object('payload',payload,'revision',revision) result from public.farmi_account_workspaces where user_id=$1 and scope='order_drafts'",[ADMIN]);
+  assert.deepEqual(await row(cloud),await row(local));assert.equal((await row(cloud)).revision,draft2);
 
 
 

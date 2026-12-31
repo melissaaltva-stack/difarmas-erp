@@ -25,3 +25,9 @@ test('a verified committed receipt clears a lost browser response without sendin
  await assert.rejects(journal.submit({...input,revision:resultRev,args:{p_patch:{customers:[{id:2}]}}}),/confirmada/i);
  assert.equal(m.size,0);assert.deepEqual(attempted.map(x=>x.action),['operation.enqueue','operation.status']);
 });
+test('workspace revision is the durable operation ID, not a fresh value on retry',async()=>{
+ const attempts=[];const {journal}=fixture(async(_url,init)=>{const body=JSON.parse(init.body);attempts.push(body);assert.equal(body.payload.newRevision,body.operationId);if(attempts.length===1)throw Error('missing reply');return Response.json({operationId:body.operationId,epoch:1,sequence:1,...resultRev})});
+ const input={userId:user,token:'token',revision,name:'farmi_sync_workspace_write_candidate',args:{p_scope:'order_drafts',p_payload:{drafts:[{id:1}]},p_expected_revision:null}};
+ await assert.rejects(journal.submit(input),/no se confirmó/i);
+ const confirmed=await journal.submit(input);assert.equal(confirmed.workspace_revision,attempts[0].operationId);assert.deepEqual(attempts[0],attempts[1]);
+});

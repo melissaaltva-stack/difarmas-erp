@@ -64,3 +64,7 @@ test('own payments, cash edits and credit notes preserve the exact finance patch
  assert.equal(planSnapshotSyncCommand({receivables:[],paymentTransactions:[]}).kind,'finance.patch');
  assert.throws(()=>planSnapshotSyncCommand({cashMovements:[],products:[]}),UnsupportedSyncRoute);
 });
+test('account workspace drafts synchronize only scoped payload and optimistic revision',()=>{
+ assert.deepEqual(planRpcSyncCommand('farmi_sync_workspace_write_candidate',{p_scope:'order_drafts',p_payload:{drafts:[]},p_expected_revision:null}),{kind:'workspace.personal',payload:{scope:'order_drafts',payload:{drafts:[]},expectedRevision:null,newRevision:null}});
+ assert.throws(()=>planRpcSyncCommand('farmi_sync_workspace_write_candidate',{p_scope:'arbitrary',p_payload:{},p_expected_revision:null}),UnsupportedSyncRoute);
+});

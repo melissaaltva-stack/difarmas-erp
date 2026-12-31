@@ -8,8 +8,8 @@ const FORMAT='farmi-sync-actor-grant-v1',TTL=24*60*60*1000;
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 const fields=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join('\0')===keys.slice().sort().join('\0');
 const roleModules={
- Supervisor:['ventas','facturacion_estandar','clientes','cotizaciones','compras','finanzas','cuentas_cobrar','cuentas_pagar','inventario','proveedores','contabilidad','reportes','rrhh'],
- Ventas:['ventas','facturacion_estandar','clientes','cotizaciones'],
+ Supervisor:['ventas','facturacion_estandar','clientes','cotizaciones','compras','finanzas','cuentas_cobrar','cuentas_pagar','inventario','proveedores','contabilidad','reportes','rrhh','redes_sociales'],
+ Ventas:['ventas','facturacion_estandar','clientes','cotizaciones','redes_sociales'],
  Compras:['compras','proveedores','inventario'],Finanzas:['facturacion_estandar','compras','finanzas','cuentas_cobrar','cuentas_pagar','contabilidad','reportes'],'Solo lectura':[]
 };
 

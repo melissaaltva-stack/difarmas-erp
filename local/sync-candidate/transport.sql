@@ -14,7 +14,7 @@ CREATE TABLE sync_transport_candidate.inbox(
 CREATE FUNCTION sync_transport_candidate.hash_json(j jsonb) RETURNS text LANGUAGE sql IMMUTABLE SET search_path='' AS $$SELECT encode(sha256(convert_to(j::text,'UTF8')),'hex')$$;
 CREATE FUNCTION sync_transport_candidate.state_digest(p_actor uuid) RETURNS text
 LANGUAGE sql STABLE SET search_path='' AS $$
- SELECT sync_transport_candidate.hash_json(jsonb_build_object('owner',p_actor,'workspaces',(SELECT coalesce(jsonb_object_agg(user_id::text,state),'{}'::jsonb) FROM public.erp_state),'companyReceipts',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.request_id),'[]'::jsonb) FROM private.farmi_company_collection_receipts c),'shared',(SELECT state FROM private.farmi_shared_inventory WHERE singleton),
+ SELECT sync_transport_candidate.hash_json(jsonb_build_object('owner',p_actor,'workspaces',(SELECT coalesce(jsonb_object_agg(user_id::text,state),'{}'::jsonb) FROM public.erp_state),'accountWorkspaces',(SELECT coalesce(jsonb_agg(to_jsonb(w)-'updated_at' ORDER BY w.user_id,w.scope),'[]'::jsonb) FROM public.farmi_account_workspaces w),'companyReceipts',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.request_id),'[]'::jsonb) FROM private.farmi_company_collection_receipts c),'shared',(SELECT state FROM private.farmi_shared_inventory WHERE singleton),
  'invoiceRegistry',(SELECT coalesce(jsonb_agg(to_jsonb(r)-'registered_at' ORDER BY r.invoice_number),'[]'::jsonb) FROM private.farmi_invoice_registry r),
  'cashShifts',(SELECT coalesce(jsonb_agg(to_jsonb(s) ORDER BY s.id),'[]'::jsonb) FROM private.farmi_cash_shifts s),
  'cashEntries',(SELECT coalesce(jsonb_agg(to_jsonb(e)-array['id','posted_at'] ORDER BY e.shift_id,e.kind,e.source_id,e.reference,e.amount),'[]'::jsonb) FROM private.farmi_cash_shift_entries e)))
@@ -368,6 +368,16 @@ BEGIN
   UPDATE sync_gate_candidate.replay_context SET command_kind='inventory.loss',event_time=occurred WHERE backend=pg_backend_pid() AND tx=txid_current() AND actor=auth.uid();
   IF NOT FOUND THEN RAISE EXCEPTION 'Authenticated sync loss context required';END IF;
   PERFORM public.farmi_register_inventory_loss(inv.revision,own.updated_at,p_payload->'movement',nullif(p_payload->'lotMovement','null'::jsonb));
+ ELSIF p_kind='workspace.personal' THEN
+  IF NOT(p_payload?&array['scope','payload','expectedRevision','newRevision']) OR (p_payload-array['scope','payload','expectedRevision','newRevision'])<>'{}'::jsonb OR coalesce(p_payload->>'scope','') NOT IN ('order_drafts','social_sales') OR jsonb_typeof(p_payload->'payload') IS DISTINCT FROM 'object' OR NOT private.farmi_live_scoped_access(p_payload->>'scope') THEN RAISE EXCEPTION 'Workspace scope permission or payload invalid' USING ERRCODE='42501';END IF;
+  IF NOT EXISTS(SELECT 1 FROM sync_gate_candidate.replay_context c WHERE c.backend=pg_backend_pid() AND c.tx=txid_current() AND c.actor=auth.uid() AND c.operation_id=(p_payload->>'newRevision')::uuid) THEN RAISE EXCEPTION 'Workspace revision must match operation';END IF;
+  IF p_payload->'expectedRevision'='null'::jsonb THEN
+   IF EXISTS(SELECT 1 FROM public.farmi_account_workspaces w WHERE w.user_id=auth.uid() AND w.scope=p_payload->>'scope') THEN RAISE EXCEPTION 'Workspace revision conflict' USING ERRCODE='40001';END IF;
+   INSERT INTO public.farmi_account_workspaces(user_id,scope,payload,revision) VALUES(auth.uid(),p_payload->>'scope',p_payload->'payload',(p_payload->>'newRevision')::uuid);
+  ELSE
+   UPDATE public.farmi_account_workspaces w SET payload=p_payload->'payload',revision=(p_payload->>'newRevision')::uuid WHERE w.user_id=auth.uid() AND w.scope=p_payload->>'scope' AND w.revision=(p_payload->>'expectedRevision')::uuid;
+   IF NOT FOUND THEN RAISE EXCEPTION 'Workspace revision conflict' USING ERRCODE='40001';END IF;
+  END IF;
  ELSIF p_kind='workspace.records' THEN
   patch:=p_payload->'patch';
   IF (p_payload-'patch')<>'{}' OR jsonb_typeof(patch) IS DISTINCT FROM 'object' OR patch='{}'::jsonb OR (patch-array['customers','quotes','suppliers','monthlyGoal','fixedExpenses','accountingAccounts','accountingEntries','missingProductRequests','purchaseLogistics','settings'])<>'{}'::jsonb THEN RAISE EXCEPTION 'Unsupported workspace record patch';END IF;

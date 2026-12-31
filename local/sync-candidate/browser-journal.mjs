@@ -66,6 +66,7 @@ export function createBrowserJournal({mode,storage,withLock,fetchImpl=fetch,cloc
      try{storage.setItem(key,data);ensure(storage.getItem(key)===data,'No se pudo conservar registro pendiente.')}catch{throw new JournalError('FARMI_SYNC_STORAGE','No se pudo conservar el registro de sincronización; no se envió la operación.')}
     }
     command=json(planRpcSyncCommand(name,normalized,pending.occurredAt,baseline));
+    if(command.kind==='workspace.personal')command.payload.newRevision=pending.operationId;
     const body={action:mode==='cloud'?'mirror.enqueue':'operation.enqueue',operationId:pending.operationId,kind:command.kind,payload:command.payload,revision};
     let response;
     try{response=await fetchImpl(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body),redirect:'error',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(30000)});}catch{throw uncertain()}
@@ -87,7 +88,7 @@ export function createBrowserJournal({mode,storage,withLock,fetchImpl=fetch,cloc
      else{const packet=confirmed.operation?.body;ensure(packet?.operationId===pending.operationId&&packet.actor===userId&&packet.kind===command.kind&&packet.direction==='cloud-to-local'&&canonical(packet.payload)===canonical(command.payload),'Confirmación distinta.')}
      const rev=revisionOf(confirmed),receipt=settlementResultOf(body,userId,confirmed.result);
      storage.removeItem(key);
-     return {...rev,...(receipt??{})};
+     return {...rev,...(receipt??{}),...(command.kind==='workspace.personal'?{workspace_revision:pending.operationId}:{})};
     }catch{throw uncertain()}
    });
   }

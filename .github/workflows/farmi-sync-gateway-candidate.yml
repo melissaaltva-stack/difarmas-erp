@@ -17,6 +17,7 @@ on:
       - 'src/services/syncCandidateRpc*'
       - 'src/services/remoteErpState.ts'
       - 'src/services/cashShifts.ts'
+      - 'src/services/accountWorkspace.ts'
       - 'src/services/localEnvironment.ts'
       - 'src/services/supabaseClient.ts'
       - 'src/components/Company*.tsx'

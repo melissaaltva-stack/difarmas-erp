@@ -69,6 +69,9 @@ export function planRpcSyncCommand(name,args,occurredAt,baseline){
   case 'farmi_candidate_purchase_incremental':return {kind:'purchase.receive',payload:{changedProducts:args.p_changed_products,patch:args.p_patch,additions:args.p_additions}};
   case 'farmi_save_pos_sale_delta':return {kind:'pos.sale',payload:{sale:args.p_sale,movements:args.p_movements}};
   case 'farmi_register_inventory_loss':return {kind:'inventory.loss',payload:{movement:args.p_movement,lotMovement:args.p_lot_movement??null}};
+  case 'farmi_sync_workspace_write_candidate':
+   if(!['order_drafts','social_sales'].includes(args.p_scope)||!plain(args.p_payload)||!(args.p_expected_revision===null||typeof args.p_expected_revision==='string'))return unsupported(name);
+   return {kind:'workspace.personal',payload:{scope:args.p_scope,payload:args.p_payload,expectedRevision:args.p_expected_revision,newRevision:null}};
   case 'farmi_company_collect':
   case 'farmi_company_collect_cash':
   case 'farmi_company_pay_supplier':

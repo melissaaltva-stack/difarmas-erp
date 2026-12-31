@@ -14,7 +14,7 @@ CREATE TABLE sync_identity_candidate.pairing_challenges(
 );
 CREATE TABLE sync_identity_candidate.actor_grants(
  id uuid PRIMARY KEY,device uuid NOT NULL REFERENCES sync_identity_candidate.devices(id),actor uuid NOT NULL,epoch bigint NOT NULL CHECK(epoch>=0),
- allowed_kinds text[] NOT NULL CHECK(cardinality(allowed_kinds) BETWEEN 1 AND 20),issued_at timestamptz NOT NULL,expires_at timestamptz NOT NULL,revoked_at timestamptz,
+ allowed_kinds text[] NOT NULL CHECK(cardinality(allowed_kinds) BETWEEN 1 AND 21),issued_at timestamptz NOT NULL,expires_at timestamptz NOT NULL,revoked_at timestamptz,
  CHECK(expires_at>issued_at AND expires_at<=issued_at+interval '24 hours')
 );
 ALTER TABLE sync_identity_candidate.devices ENABLE ROW LEVEL SECURITY;
@@ -43,9 +43,10 @@ BEGIN
 END $$;
 CREATE FUNCTION sync_identity_candidate.permits(meta jsonb,kind text) RETURNS boolean
 LANGUAGE sql STABLE SET search_path='' AS $$
- SELECT CASE WHEN kind NOT IN ('pos.sale','customer.create','purchase.receive','cash.open','cash.close','cash.movement','inventory.loss','sale.return','settlement.record','workspace.records','catalog.save','pos.product.edit','document.commit','inventory.transfer','inventory.maintenance','supplier.return','company.settlement','inventory.lots','catalog.batch','finance.patch') THEN false
+ SELECT CASE WHEN kind NOT IN ('pos.sale','customer.create','purchase.receive','cash.open','cash.close','cash.movement','inventory.loss','sale.return','settlement.record','workspace.records','catalog.save','pos.product.edit','document.commit','inventory.transfer','inventory.maintenance','supplier.return','company.settlement','inventory.lots','catalog.batch','finance.patch','workspace.personal') THEN false
  WHEN meta->>'farmi_role'='Administrador' THEN true
  WHEN kind='inventory.loss' THEN false
+ WHEN kind='workspace.personal' THEN private.farmi_live_scoped_access('order_drafts') OR private.farmi_live_scoped_access('social_sales')
  ELSE private.farmi_has_module(meta,CASE kind
  WHEN 'pos.sale' THEN array['ventas'] WHEN 'cash.open' THEN array['ventas'] WHEN 'cash.close' THEN array['ventas']
  WHEN 'customer.create' THEN array['clientes','ventas','facturacion_estandar','cotizaciones']
@@ -65,7 +66,7 @@ BEGIN
  IF a.device IS DISTINCT FROM p_device OR a.device IS NULL OR a.epoch IS DISTINCT FROM p_epoch THEN RAISE EXCEPTION 'Offline authority unavailable';END IF;
  SELECT * INTO d FROM sync_identity_candidate.devices WHERE id=p_device FOR SHARE;
  IF NOT FOUND OR d.revoked_at IS NOT NULL THEN RAISE EXCEPTION 'Device revoked or unknown';END IF;
- IF p_grant IS NULL OR p_kinds IS NULL OR cardinality(p_kinds) NOT BETWEEN 1 AND 20 OR (SELECT count(DISTINCT k) FROM unnest(p_kinds) k)<>cardinality(p_kinds) OR EXISTS(SELECT 1 FROM unnest(p_kinds) k WHERE NOT coalesce(sync_identity_candidate.permits(meta,k),false)) THEN RAISE EXCEPTION 'Actor command permission denied';END IF;
+ IF p_grant IS NULL OR p_kinds IS NULL OR cardinality(p_kinds) NOT BETWEEN 1 AND 21 OR (SELECT count(DISTINCT k) FROM unnest(p_kinds) k)<>cardinality(p_kinds) OR EXISTS(SELECT 1 FROM unnest(p_kinds) k WHERE NOT coalesce(sync_identity_candidate.permits(meta,k),false)) THEN RAISE EXCEPTION 'Actor command permission denied';END IF;
  SELECT array_agg(k ORDER BY k) INTO kinds FROM unnest(p_kinds) k;
  INSERT INTO sync_identity_candidate.actor_grants VALUES(p_grant,p_device,auth.uid(),p_epoch,kinds,stamp,stamp+interval '24 hours',NULL);
  RETURN jsonb_build_object('grantId',p_grant,'actor',auth.uid(),'device',p_device,'epoch',p_epoch,'allowedKinds',kinds,'issuedAt',floor(extract(epoch from stamp)*1000)::bigint,'expiresAt',floor(extract(epoch from stamp+interval '24 hours')*1000)::bigint);
