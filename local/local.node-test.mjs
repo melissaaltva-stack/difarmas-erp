@@ -28,3 +28,22 @@ test('generate exact immutable plan and refuse altered files',()=>{
   assert.throws(()=>prepare(root),/alterad/i);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
+test('all seven standalone migration locks are enclosed in explicit transactions',()=>{
+ const source=new URL('../',import.meta.url);
+ const root=mkdtempSync(join(tmpdir(),'farmi-local-locks-'));
+ try{
+  const plan=JSON.parse(readFileSync(new URL('local/migration-plan.json',source),'utf8'));
+  const locks=plan.files.filter(p=>/global_invoice_registry|inventory_movement_row_projection|sales_history_row_projection|purchase_and_cost_history_row_projections|financial_history_row_projection|accounting_history_row_projection|testing_history_optimization/.test(p));
+  assert.equal(locks.length,7);
+  mkdirSync(join(root,'local'),{recursive:true});
+  writeFileSync(join(root,'local','migration-plan.json'),JSON.stringify({version:1,files:locks}));
+  writeFileSync(join(root,'local','config.toml'),readFileSync(new URL('local/config.toml',source)));
+  for(const p of locks){mkdirSync(join(root,p.split('/').slice(0,-1).join('/')),{recursive:true});writeFileSync(join(root,p),readFileSync(new URL(p,source)));}
+  const migrations=join(prepare(root),'supabase','migrations');
+  for(const filename of readdirSync(migrations)){
+   const generated=readFileSync(join(migrations,filename),'utf8');
+   assert.match(generated,/^BEGIN;\n/,filename);
+   assert.match(generated,/\nCOMMIT;\n$/,filename);
+  }
+ }finally{rmSync(root,{recursive:true,force:true});}
+});

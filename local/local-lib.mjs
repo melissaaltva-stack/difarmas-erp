@@ -35,7 +35,10 @@ export function prepare(root){
  if(!config.toString().includes('project_id = "farmi-testing-local-completo-v1"')||!config.toString().includes('port = 57421'))throw Error('Configuración no corresponde a este proyecto local.');
  const files=plan.files.map((p,i)=>{
   let data=safeSource(root,p);
-  if(p.endsWith('global_invoice_registry.sql'))data=Buffer.concat([Buffer.from('BEGIN;\n'),data,Buffer.from('\nCOMMIT;\n')]);
+  // Supabase CLI executes migration statements separately. These schema
+  // migrations take a top-level table lock covering backfill and trigger setup.
+  // Keep the original SQL exact and preserve that lock until the final statement.
+  if(/(?:global_invoice_registry|inventory_movement_row_projection|sales_history_row_projection|purchase_and_cost_history_row_projections|financial_history_row_projection|accounting_history_row_projection|testing_history_optimization)\.sql$/.test(p))data=Buffer.concat([Buffer.from('BEGIN;\n'),data,Buffer.from('\nCOMMIT;\n')]);
   const stamp=new Date(Date.UTC(2026,11,31,0,0,i+1)).toISOString().replace(/[^0-9]/g,'').slice(0,14);
   return {name:stamp+'_'+p.split('/').pop().replace(/^\d+_/,''),data};
  });
