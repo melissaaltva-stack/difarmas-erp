@@ -26,6 +26,7 @@ test('initial cutover is frozen, bound to exact export and paired local restore;
   await register(cloud);
   await claims(cloud,SELLER);await assert.rejects(freeze(cloud),/administrador|invalid/i);await claims(cloud,ADMIN);
   const f=await freeze(cloud);assert.equal(f.phase,'frozen');assert.deepEqual(await freeze(cloud),f);
+  assert.equal((await q(cloud,'select public.farmi_sync_browser_cutover_state_candidate() result')).authority,'frozen');
   await assert.rejects(oldWrite(cloud),/journal required/i);
   await assert.rejects(q(cloud,'select sync_candidate.grant_offline($1,0) result',[device]),/activation pending/i);
   const exportResult=await q(cloud,'select public.farmi_sync_bootstrap_export_candidate() result');
@@ -62,6 +63,7 @@ test('initial cutover is frozen, bound to exact export and paired local restore;
   assert.deepEqual(await complete(local,manifest),manifest);
   assert.deepEqual(await complete(local,manifest),manifest);
   assert.equal(await phase(local),'active');assert.equal(await held(local),false);
+  assert.equal((await q(local,'select public.farmi_sync_browser_cutover_state_candidate() result')).authority,'cloud');
   await assert.rejects(oldWrite(local),/confirmed authority/i);
   await assert.rejects(oldWrite(cloud),/journal required/i);
   // Same global digest and original passwords retained. Candidate journal only.

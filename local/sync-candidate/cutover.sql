@@ -293,3 +293,25 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.farmi_sync_cutover_pair_status_candidate(uuid,uuid,text),public.farmi_sync_cutover_local_state_candidate() FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.farmi_sync_cutover_pair_status_candidate(uuid,uuid,text),public.farmi_sync_cutover_local_state_candidate() TO service_role;
+
+-- A small read-only status query for active browsers. Detect changes received
+-- by the worker without transferring the whole catalog on every poll or
+-- giving browsers any ability to change authority. During source freeze the
+-- status is still visible, but writes remain fenced.
+CREATE FUNCTION public.farmi_sync_browser_cutover_state_candidate() RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE cfg sync_gate_candidate.control%rowtype; a sync_candidate.authority%rowtype; c sync_cutover_candidate.activation%rowtype; inv uuid; personal timestamptz;
+BEGIN
+ PERFORM sync_candidate.require_actor(NULL);
+ SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR SHARE;
+ SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR SHARE;
+ SELECT * INTO c FROM sync_cutover_candidate.activation WHERE singleton FOR SHARE;
+ IF NOT FOUND OR c.phase='cancelled' OR NOT cfg.enabled OR NOT cfg.online_journal OR cfg.node_kind IS DISTINCT FROM c.node_kind OR cfg.mirror_device IS DISTINCT FROM c.device
+ THEN RAISE EXCEPTION 'Candidate cutover status unavailable' USING ERRCODE='55000';END IF;
+ SELECT revision INTO STRICT inv FROM private.farmi_shared_inventory WHERE singleton FOR SHARE;
+ SELECT updated_at INTO personal FROM public.erp_state WHERE user_id=auth.uid() FOR SHARE;
+ RETURN jsonb_build_object('nodeKind',cfg.node_kind,'authority',CASE WHEN c.phase<>'active' THEN 'frozen' WHEN a.sealed IS NOT NULL THEN 'returning' WHEN a.device IS NULL THEN 'cloud' ELSE 'local' END,
+ 'inventory_revision',inv,'personal_revision',personal);
+END $$;
+REVOKE ALL ON FUNCTION public.farmi_sync_browser_cutover_state_candidate() FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.farmi_sync_browser_cutover_state_candidate() TO authenticated;

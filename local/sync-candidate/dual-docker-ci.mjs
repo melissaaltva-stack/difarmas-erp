@@ -65,7 +65,10 @@ async function provision(info,identities){
 async function rpc(info,name,args={}){
  const r=await info.admin.rpc(name,args);if(r.error)throw Object.assign(Error('Disposable RPC denied: '+name+' / '+r.error.code),{status:r.error.code==='42501'?403:['40001','55000','P0001','23505','22023'].includes(r.error.code)?409:503});return r.data;
 }
-async function waitApi(info){for(let i=0;i<40;i++){try{await rpc(info,'farmi_sync_service_device_candidate',{p_device:device});return;}catch{await delay(500)}}throw Error('Candidate RPC schema not available');}
+async function waitApi(info){let code='unknown';for(let i=0;i<60;i++){try{
+ const r=await info.admin.rpc('farmi_sync_cutover_pair_status_candidate',{p_admin:ADMIN,p_device:device,p_fingerprint:'0'.repeat(64)});
+ if(!r.error&&typeof r.data==='boolean')return;code=r.error?.code??'invalid-response';
+}catch{code='network';}await delay(500);}throw Error('Candidate cutover RPC schema not available: '+code);}
 const fixture=await replaySchema();let cloudCwd,localCwd,server;
 try{
  assertLocalDockerEngine();await seedIdentities(fixture);await seedOperations(fixture);
@@ -179,7 +182,11 @@ try{
  assert.notEqual(localPasswords.get(portalId),portalPassword);assertEqualDigest();
  const portalLocal=createClient(l.api,l.key,authOptions);assert.equal((await portalLocal.auth.signInWithPassword({email:portalEmail,password:localPasswords.get(portalId)})).error,null);
  assert.ok((await portalLocal.rpc('farmi_shared_inventory_read')).error);assert.equal((await portalLocal.rpc('farmi_portal_available')).data,false);
- if(browserMode){const {testActiveBrowser}=await import('./active-browser-ci.mjs');await testActiveBrowser({localInfo:l,localSession:localSessions.get(ADMIN),cloudSession:cloudSessions.get(ADMIN),localGateway,local,worker,device,assertEqualDigest,setLinkAvailable:v=>{linkAvailable=v}});}
+ if(browserMode){const {testActiveBrowser}=await import('./active-browser-ci.mjs');await testActiveBrowser({localInfo:l,localSession:localSessions.get(ADMIN),cloudSession:cloudSessions.get(ADMIN),localGateway,local,worker,device,assertEqualDigest,setLinkAvailable:v=>{linkAvailable=v},remoteAddCustomer:async()=>{
+  const before=await readState(cloudSessions.get(ADMIN));
+  const r=await gateway({method:'POST',authorization:'Bearer '+cloudToken,body:{action:'mirror.enqueue',operationId:randomUUID(),kind:'customer.create',payload:customer(89),revision:{inventory_revision:before.inventory_revision,personal_revision:before.personal_revision}}});
+  assert.equal(r.status,200);assert.equal((await worker.runOnce()).applied,1);return customer(89).customer.name;
+ }});}
  console.log('Two real Docker Auth/PostgREST/PostgreSQL instances: online Local, exclusive offline and return, same ERP UUID with independent credentials, signed portal placeholder without ERP rights, exact semantic digest.');
 }finally{
  if(server)await new Promise(r=>server.close(r));await fixture.close();

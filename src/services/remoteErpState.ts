@@ -565,3 +565,16 @@ export async function verifyRecoveryRevision(userId:string,expected:string):Prom
  if(error)throw error;
  return recoveryRevision(userId)===expected&&!saveQueues.has(userId)&&data?.user_id===userId&&typeof data.updated_at==='string'&&JSON.stringify(['personal',data.updated_at])===expected;
 }
+
+export type CandidateAuthorityState={nodeKind:'cloud'|'local';authority:'frozen'|'cloud'|'local'|'returning'};
+export async function checkCandidateRemoteRevision(userId:string,expected:string):Promise<{changed:boolean;authority:CandidateAuthorityState}|null>{
+ if(!syncCandidateRequested()||!sharedInventoryEnabled()||recoveryRevision(userId)!==expected||saveQueues.has(userId))return null;
+ const client=requireSupabase();
+ const request=client.rpc('farmi_sync_browser_cutover_state_candidate');
+ const {data,error}=await request.abortSignal(AbortSignal.timeout(7000));
+ if(error)throw new Error('No se pudo comprobar la revisión de sincronización.');
+ if(recoveryRevision(userId)!==expected||saveQueues.has(userId))return null;
+ if(!isRecord(data)||typeof data.inventory_revision!=='string'||(data.personal_revision!==null&&typeof data.personal_revision!=='string')
+ ||!['cloud','local'].includes(String(data.nodeKind))||!['frozen','cloud','local','returning'].includes(String(data.authority)))throw new Error('No se confirmó el estado del registro compartido.');
+ return {changed:JSON.stringify(['shared',data.inventory_revision,data.personal_revision])!==expected,authority:{nodeKind:data.nodeKind as CandidateAuthorityState['nodeKind'],authority:data.authority as CandidateAuthorityState['authority']}};
+}

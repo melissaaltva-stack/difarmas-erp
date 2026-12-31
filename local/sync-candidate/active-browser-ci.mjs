@@ -11,7 +11,7 @@ import {createLocalServer} from '../http-server.mjs';
 const testProduct='Synthetic shift product',purchaseProduct='Synthetic browser purchase product',purchaseInvoice='CI-BROWSER-PURCHASE';
 const ui='http://127.0.0.1:4181',api='http://127.0.0.1:15421';
 async function waitFor(fn,description){for(let i=0;i<160;i++){try{if(await fn())return;}catch{}await delay(250);}throw Error('Browser verification timed out: '+description);}
-export async function testActiveBrowser({localInfo,localSession,cloudSession,localGateway,local,worker,device,setLinkAvailable,assertEqualDigest}){
+export async function testActiveBrowser({localInfo,localSession,cloudSession,localGateway,local,worker,device,setLinkAvailable,assertEqualDigest,remoteAddCustomer}){
  assert.equal(process.env.GITHUB_ACTIONS,'true');assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');assert.equal(process.env.FARMI_SYNC_CI_ACTIVE_BROWSER,'true');
  assert.equal(process.env.GITHUB_REF,'refs/heads/candidate/farmi-bidirectional-sync-20261231');assert.equal(localInfo.api,api);
  const dir=await mkdtemp(join(process.env.RUNNER_TEMP,'farmi-active-ui-')),env={...localFrontendEnv('http://127.0.0.1:57421',localInfo.key,localChildEnv()),VITE_SUPABASE_URL:api,VITE_FARMI_SYNC_PREVIEW:'false',VITE_FARMI_SYNC_CANDIDATE:'true',VITE_FARMI_SYNC_CANDIDATE_MODE:'local',VITE_FARMI_VERIFIED_BACKUPS:'false',VITE_FARMI_CURRENT_BACKUP_EXPORT:'false',VITE_FARMI_SYNC_BOOTSTRAP_CANDIDATE:'false'};
@@ -33,9 +33,19 @@ export async function testActiveBrowser({localInfo,localSession,cloudSession,loc
   const productCountBefore=stock(await read(localSession),testProduct),salesBefore=(await read(localSession)).sales.length;
   await page.goto(ui);await page.locator('#erp-email').fill(localSession.email);await page.locator('#erp-password').fill(localSession.password);await page.locator('.auth-login-card [type=submit]').click();
   await page.getByText('Datos locales al día',{exact:true}).waitFor({timeout:60000});
+  // A cloud change received by the loopback worker must become visible on the
+  // already-open Local UI without manually reloading the browser.
+  const customerName=await remoteAddCustomer();
+  await page.getByRole('button',{name:'Clientes',exact:true}).click();
+  await page.getByLabel('Buscar clientes',{exact:true}).fill(customerName);
+  await page.getByText(customerName,{exact:true}).first().waitFor({timeout:40000});
+
   const pos=page.getByRole('button',{name:'POS Venta',exact:true});await pos.click();
   const cashDialog=page.getByRole('dialog',{name:'Turnos de caja',exact:true});
-  if(!await cashDialog.isVisible())await page.getByRole('button',{name:'Abrir caja',exact:true}).click();
+  try{await cashDialog.waitFor({state:'visible',timeout:3500});}catch{
+   try{await page.getByRole('button',{name:'Abrir caja',exact:true}).click({timeout:3500});}catch(e){if(!await cashDialog.isVisible())throw e;}
+  }
+  await cashDialog.waitFor({state:'visible',timeout:15000});
   await cashDialog.getByLabel('Fondo inicial de efectivo',{exact:true}).fill('100');
   await cashDialog.getByRole('button',{name:'Confirmar apertura de caja',exact:true}).click();
   await waitFor(async()=>(await cash(localSession)).current?.opening===100,'online opening');
@@ -51,7 +61,7 @@ export async function testActiveBrowser({localInfo,localSession,cloudSession,loc
    await waitFor(async()=>(await read(localSession)).sales.length===target,'local POS receipt');
    await page.getByRole('button',{name:'Quitar '+testProduct,exact:true}).waitFor({state:'detached',timeout:40000});
    if(await payment.isVisible())await payment.getByRole('button',{name:'Cerrar ventana de cobro'}).click();
-   await page.getByText('Datos locales al día',{exact:true}).waitFor({timeout:30000});
+   await page.getByText(/^(Datos locales al día|Local · control exclusivo)$/).waitFor({timeout:30000});
   };
   await sell(salesBefore+1);await waitFor(async()=>(await read(cloudSession)).sales.length===salesBefore+1,'online POS mirror');assertEqualDigest();
   const transfer=page.getByRole('button',{name:'Sincronización',exact:true});await transfer.click();let modal=page.getByRole('dialog',{name:'Sincronización',exact:true});
@@ -79,7 +89,7 @@ export async function testActiveBrowser({localInfo,localSession,cloudSession,loc
   await page.getByLabel('Costo unitario de '+purchaseProduct,{exact:true}).fill('10');
   await page.getByRole('button',{name:'Recibir compra',exact:true}).click();
   const review=page.getByRole('button',{name:'Confirmar recepción',exact:true});
-  if(await review.isVisible())await review.click();
+  await delay(300);if(await review.isVisible())await review.click();
   await waitFor(async()=>(await read(localSession)).purchases?.some(p=>p.invoiceNumber===purchaseInvoice),'offline purchase receipt');
   const next=await read(localSession);assert.equal(stock(next,purchaseProduct),1);
   assert.ok(next.inventoryLots.some(p=>p.lotCode==='BROWSER-LOT'&&p.quantityRemaining===1));

@@ -471,3 +471,20 @@ it('does not download or replace deferred purchase costs until a verified module
   console.log('FARMI_COST_HISTORY_DEFERRED '+JSON.stringify({rows:costs.length,bytes:new TextEncoder().encode(JSON.stringify(costs)).length}));
  }finally{vi.unstubAllEnvs();}
 });
+
+describe('candidate incremental revision check',()=>{
+ it('observes external revisions without moving the confirmed baseline or saving',async()=>{
+  vi.resetModules();vi.clearAllMocks();
+  vi.stubEnv('VITE_FARMI_SHARED_INVENTORY','true');vi.stubEnv('VITE_FARMI_SYNC_CANDIDATE','true');vi.stubEnv('VITE_FARMI_SELECTIVE_READ','false');
+  try{
+   const {loadErpSnapshot,recoveryRevision,checkCandidateRemoteRevision}=await import('./remoteErpState');
+   mocks.client.rpc.mockResolvedValueOnce({data:{state:emptySnapshot,inventory_revision:'inv1',personal_revision:'own1'},error:null});
+   await loadErpSnapshot('poll-test');const baseline=recoveryRevision('poll-test')!;
+   const result={data:{nodeKind:'local',authority:'local',inventory_revision:'inv2',personal_revision:'own1'},error:null};
+   const abortSignal=vi.fn().mockResolvedValue(result);mocks.client.rpc.mockReturnValueOnce({abortSignal});
+   expect(await checkCandidateRemoteRevision('poll-test',baseline)).toEqual({changed:true,authority:{nodeKind:'local',authority:'local'}});
+   expect(recoveryRevision('poll-test')).toBe(baseline);expect(mocks.client.rpc).toHaveBeenCalledTimes(2);
+   expect(await checkCandidateRemoteRevision('poll-test','stale')).toBeNull();expect(mocks.client.rpc).toHaveBeenCalledTimes(2);
+  }finally{vi.unstubAllEnvs()}
+ });
+});
