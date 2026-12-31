@@ -13,6 +13,7 @@
     "local:install": "npx --yes npm@11.21.3 ci --no-audit --no-fund",
     "local:test": "node --test local/local.node-test.mjs local/http-server.node-test.mjs",
     "local:prepare": "node scripts/farmi-local.mjs prepare",
+    "local:prepare-restore": "node scripts/farmi-local.mjs prepare-restore",
     "local:start": "node scripts/farmi-local.mjs start",
     "local:stop": "node scripts/farmi-local.mjs stop",
     "local:status": "node scripts/farmi-local.mjs status",

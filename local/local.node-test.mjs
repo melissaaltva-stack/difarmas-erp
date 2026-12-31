@@ -47,3 +47,35 @@ test('all seven standalone migration locks are enclosed in explicit transactions
   }
  }finally{rmSync(root,{recursive:true,force:true});}
 });
+test('restore profile uses a separate Docker project, ports and immutable files; existing installation is untouched',async()=>{
+ const {prepareRestoreProfile}=await import('./local-lib.mjs');
+ const source=new URL('../',import.meta.url);
+ const root=mkdtempSync(join(tmpdir(),'farmi-local-restore-'));
+ try{
+  const plan=JSON.parse(readFileSync(new URL('local/migration-plan.json',source),'utf8'));
+  mkdirSync(join(root,'local'),{recursive:true});
+  writeFileSync(join(root,'local','migration-plan.json'),JSON.stringify(plan));
+  writeFileSync(join(root,'local','config.toml'),readFileSync(new URL('local/config.toml',source)));
+  for(const p of plan.files){mkdirSync(join(root,p.split('/').slice(0,-1).join('/')),{recursive:true});writeFileSync(join(root,p),readFileSync(new URL(p,source)));}
+  const original=prepare(root);
+  // An already installed profile may contain data and files of its own.
+  const sentinel=join(original,'existing-installation.txt');
+  writeFileSync(sentinel,'DO NOT MODIFY');
+  const originalManifest=readFileSync(join(original,'manifest.json'),'utf8');
+  const restored=prepareRestoreProfile(root);
+  assert.notEqual(restored,original);
+  assert.match(restored,/\.farmi-local-restore-v1$/);
+  const config=readFileSync(join(restored,'supabase','config.toml'),'utf8');
+  assert.match(config,/project_id = "farmi-testing-restore-isolated-v1"/);
+  for(const port of [57520,57521,57522,57523,57524])assert.ok(config.includes('port = '+port));
+  assert.ok(!config.includes('5742'));
+  assert.match(config,/site_url = "http:\/\/127\.0\.0\.1:4181"/);
+  const om=JSON.parse(originalManifest),rm=JSON.parse(readFileSync(join(restored,'manifest.json'),'utf8'));
+  assert.equal(rm.files.length,116);assert.deepEqual(rm.files,om.files);
+  assert.equal(prepareRestoreProfile(root),restored);
+  assert.equal(readFileSync(sentinel,'utf8'),'DO NOT MODIFY');
+  assert.equal(readFileSync(join(original,'manifest.json'),'utf8'),originalManifest);
+  writeFileSync(join(restored,'supabase','config.toml'),config.replace('57521','57421'));
+  assert.throws(()=>prepareRestoreProfile(root),/alterad/i);
+ }finally{rmSync(root,{recursive:true,force:true});}
+});

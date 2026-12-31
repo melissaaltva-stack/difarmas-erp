@@ -5,7 +5,7 @@ import {randomBytes} from 'node:crypto';
 import {dirname,join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {existsSync,readFileSync,writeFileSync} from 'node:fs';
-import {prepare,assertLocalApi,publicKey,localChildEnv,checkDockerEndpoint,localFrontendEnv,LOCAL_WEB} from '../local/local-lib.mjs';
+import {prepare,prepareRestoreProfile,assertLocalApi,publicKey,localChildEnv,checkDockerEndpoint,localFrontendEnv,LOCAL_WEB} from '../local/local-lib.mjs';
 const root=dirname(dirname(fileURLToPath(import.meta.url))),env=localChildEnv(),command=process.argv[2]||'status';
 function docker(){
  if(env.DOCKER_HOST)checkDockerEndpoint(env.DOCKER_HOST);
@@ -32,7 +32,8 @@ function node(args,childEnv){
  if(r.error||r.status!==0)throw Error('No concluyó Farmi Local.');
 }
 async function main(){
- if(!['prepare','status','stop','start','admin','build','serve'].includes(command))throw Error('Comando no permitido.');
+ if(!['prepare','prepare-restore','status','stop','start','admin','build','serve'].includes(command))throw Error('Comando no permitido.');
+ if(command==='prepare-restore'){prepareRestoreProfile(root);console.log('Perfil de restauración separado preparado con 116 migraciones. No se inició Docker ni se importaron datos.');return;}
  if(command==='prepare'){prepare(root);console.log('Plan de 116 migraciones verificado. No se ha iniciado ninguna base.');return;}
  if(command==='stop'){cli(['stop'],false);console.log('Servicios locales detenidos; los datos permanecen.');return;}
  if(command==='status'){status();console.log('Farmi Testing Local: API Docker disponible, sin claves mostradas.');return;}

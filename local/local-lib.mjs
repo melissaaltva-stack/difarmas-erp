@@ -28,11 +28,28 @@ function safeSource(root,p){
  const abs=resolve(root,p);plain(abs);const rel=relative(realpathSync(root),realpathSync(abs));if(rel.startsWith('..'+sep)||isAbsolute(rel))throw Error('Migración fuera del proyecto.');
  return readFileSync(abs);
 }
-export function prepare(root){
+export function prepare(root){return prepareProfile(root,false)}
+// Candidate only: generate a second immutable Docker profile, never start or restore it.
+export function prepareRestoreProfile(root){return prepareProfile(root,true)}
+function prepareProfile(root,restore){
  const plan=JSON.parse(readFileSync(join(root,'local','migration-plan.json'),'utf8'));
  if(plan.version!==1||!Array.isArray(plan.files)||new Set(plan.files).size!==plan.files.length)throw Error('Plan local inválido.');
- const config=readFileSync(join(root,'local','config.toml'));
+ let config=readFileSync(join(root,'local','config.toml'));
  if(!config.toString().includes('project_id = "farmi-testing-local-completo-v1"')||!config.toString().includes('port = 57421'))throw Error('Configuración no corresponde a este proyecto local.');
+ if(restore){
+  // Do not accept caller-supplied project identifiers or ports. Only the exact
+  // existing local config can be transformed into this separate restore profile.
+  let cfg=config.toString('utf8');
+  const replacements=[
+   ['project_id = "farmi-testing-local-completo-v1"','project_id = "farmi-testing-restore-isolated-v1"'],
+   ...[57420,57421,57422,57423,57424].map(p=>['port = '+p,'port = '+(p+100)]),
+   ['site_url = "http://127.0.0.1:4180"','site_url = "http://127.0.0.1:4181"'],
+   ['additional_redirect_urls = ["http://127.0.0.1:4180"]','additional_redirect_urls = ["http://127.0.0.1:4181"]']
+  ];
+  for(const [old,next] of replacements){if(cfg.split(old).length!==2)throw Error('Configuración de restauración no reconocida.');cfg=cfg.replace(old,next);}
+  if(/5742[0-4]|farmi-testing-local-completo-v1|127\.0\.0\.1:4180/.test(cfg))throw Error('Configuración de restauración no aislada.');
+  config=Buffer.from(cfg,'utf8');
+ }
  const files=plan.files.map((p,i)=>{
   let data=safeSource(root,p);
   // Supabase CLI executes migration statements separately. These schema
@@ -42,7 +59,7 @@ export function prepare(root){
   const stamp=new Date(Date.UTC(2026,11,31,0,0,i+1)).toISOString().replace(/[^0-9]/g,'').slice(0,14);
   return {name:stamp+'_'+p.split('/').pop().replace(/^\d+_/,''),data};
  });
- const dir=join(root,'.farmi-local-completo'),sup=join(dir,'supabase'),migrations=join(sup,'migrations'),marker=join(dir,'manifest.json'),cfg=join(sup,'config.toml');
+ const dir=join(root,restore?'.farmi-local-restore-v1':'.farmi-local-completo'),sup=join(dir,'supabase'),migrations=join(sup,'migrations'),marker=join(dir,'manifest.json'),cfg=join(sup,'config.toml');
  const manifest=JSON.stringify({version:plan.version,testingCommit:plan.testingCommit??null,config:sha(config),files:files.map(x=>({name:x.name,sha256:sha(x.data)}))},null,2)+'\n';
  if(!existsSync(dir)){
   mkdirSync(migrations,{recursive:true});writeFileSync(cfg,config,{flag:'wx'});

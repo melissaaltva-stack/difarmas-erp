@@ -1,0 +1,38 @@
+name: Farmi sync isolated restore candidate
+on:
+  push:
+    branches: ['candidate/farmi-bidirectional-sync-20261231']
+    paths:
+      - 'local/local-lib.mjs'
+      - 'local/local.node-test.mjs'
+      - 'local/sync-candidate/identity-plan*.mjs'
+      - 'local/sync-candidate/restore-profile-ci.mjs'
+      - '.github/workflows/farmi-sync-restore-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  isolated-restore-identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm run local:test && node --test local/sync-candidate/identity-plan.node-test.mjs && npm run local:prepare-restore
+      - name: Install pinned Supabase CLI
+        id: cli
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cli" --no-fund --no-audit supabase@2.122.1
+          echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
+      - run: npm run local:install
+      - name: Start isolated candidate Docker stack
+        run: |
+          cd .farmi-local-restore-v1
+          if ! supabase start > "$RUNNER_TEMP/restore-start.log" 2>&1; then
+            grep -Ei '(^error|^failed|^invalid|^unexpected|^applying migration|^stopping|^.*unhealthy|SQLSTATE)' "$RUNNER_TEMP/restore-start.log" | tail -20
+            exit 1
+          fi
+      - run: node local/sync-candidate/restore-profile-ci.mjs
+      - if: always() && steps.cli.conclusion == 'success'
+        run: cd .farmi-local-restore-v1 && supabase stop

@@ -8,3 +8,4 @@ dist/
 
 # Generated standalone Docker local profile
 .farmi-local-completo/
+.farmi-local-restore-v1/
