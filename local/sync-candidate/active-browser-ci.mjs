@@ -54,7 +54,11 @@ export async function testActiveBrowser({localInfo,localSession,cloudSession,loc
   await waitFor(async()=>(await cash(localSession)).current?.opening===100,'online opening');
   await waitFor(async()=>(await cash(cloudSession)).current?.opening===100,'cloud opening mirror');
   console.log('Active browser: online cash open mirrored.');
-  await cashDialog.getByRole('button',{name:'Cerrar ventana de turnos'}).click();
+  // Opening from the automatic POS reminder closes the dialog itself.
+  // A manually opened dialog remains until the cashier dismisses it.
+  if(await cashDialog.isVisible())try{await cashDialog.getByRole('button',{name:'Cerrar ventana de turnos'}).click({timeout:3500});}catch(e){if(await cashDialog.isVisible())throw e;}
+  await cashDialog.waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'Ver turno de caja',exact:true}).waitFor({state:'visible'});
   const sell=async target=>{
    const search=page.getByLabel('Buscar o escanear código de producto',{exact:true});await search.fill('AUDIT-SHIFT');await search.press('Enter');
    await page.getByRole('button',{name:'Quitar '+testProduct,exact:true}).waitFor({timeout:30000});
@@ -64,7 +68,7 @@ export async function testActiveBrowser({localInfo,localSession,cloudSession,loc
    await payment.getByRole('button',{name:'Confirmar cobro',exact:true}).click();
    await waitFor(async()=>(await read(localSession)).sales.length===target,'local POS receipt');
    await page.getByRole('button',{name:'Quitar '+testProduct,exact:true}).waitFor({state:'detached',timeout:40000});
-   if(await payment.isVisible())await payment.getByRole('button',{name:'Cerrar ventana de cobro'}).click();
+   if(await payment.isVisible())try{await payment.getByRole('button',{name:'Cerrar ventana de cobro'}).click({timeout:3500});}catch(e){if(await payment.isVisible())throw e;}
    await page.getByText(/^(Datos locales al día|Local · control exclusivo)$/).waitFor({timeout:30000});
   };
   await sell(salesBefore+1);await waitFor(async()=>(await read(cloudSession)).sales.length===salesBefore+1,'online POS mirror');assertEqualDigest();console.log('Active browser: connected POS mirrored.');
@@ -76,7 +80,7 @@ export async function testActiveBrowser({localInfo,localSession,cloudSession,loc
   setLinkAvailable(false);
   // Real browser sale while the machine's cloud HTTPS transport is unreachable.
   // The actual local API remains accessible (this is internet loss, not LAN loss).
-  await sell(salesBefore+2);
+  await sell(salesBefore+2);console.log('Active browser: offline POS committed.');
   assert.equal((await read(cloudSession)).sales.length,salesBefore+1);assert.equal(stock(await read(localSession),testProduct),productCountBefore-2);
   assert.equal(stock(await read(cloudSession),testProduct),productCountBefore-1);
   // Receive a second SKU on credit with its own lot while offline.
@@ -95,16 +99,16 @@ export async function testActiveBrowser({localInfo,localSession,cloudSession,loc
   const review=page.getByRole('button',{name:'Confirmar recepción',exact:true});
   await delay(300);if(await review.isVisible())await review.click();
   await waitFor(async()=>(await read(localSession)).purchases?.some(p=>p.invoiceNumber===purchaseInvoice),'offline purchase receipt');
-  const next=await read(localSession);assert.equal(stock(next,purchaseProduct),1);
+  const next=await read(localSession);assert.equal(stock(next,purchaseProduct),2);
   assert.ok(next.inventoryLots.some(p=>p.lotCode==='BROWSER-LOT'&&p.quantityRemaining===1));
   assert.ok(next.payables.some(p=>p.invoiceNumber===purchaseInvoice));
-  assert.ok(!(await read(cloudSession)).purchases?.some(p=>p.invoiceNumber===purchaseInvoice));
+  assert.ok(!(await read(cloudSession)).purchases?.some(p=>p.invoiceNumber===purchaseInvoice));console.log('Active browser: offline FEFO credit purchase committed.');
   await pos.click();await page.getByRole('button',{name:'Ver turno de caja',exact:true}).click();
   const expected=(await cash(localSession)).current.expected;
   await cashDialog.getByLabel('Efectivo contado',{exact:true}).fill(String(expected));
   await cashDialog.getByRole('button',{name:'Confirmar cierre de turno',exact:true}).click();
   await waitFor(async()=>(await cash(localSession)).current===null,'offline shift closure');
-  assert.ok((await cash(cloudSession)).current);
+  assert.ok((await cash(cloudSession)).current);console.log('Active browser: offline cash closure committed.');
   await cashDialog.getByRole('button',{name:'Cerrar ventana de turnos'}).click();
   assert.ok((await local.pendingOffline(30)).length>=3);
   setLinkAvailable(true);

@@ -1,0 +1,4 @@
+# SQL migration bodies are hash- and text-matched by the hosted validators.
+# Keep their exact committed bytes across Windows and Linux checkout.
+*.sql -text
+*.cmd text eol=crlf

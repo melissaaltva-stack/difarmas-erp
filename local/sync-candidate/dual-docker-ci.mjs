@@ -74,8 +74,14 @@ try{
  assertLocalDockerEngine();await seedIdentities(fixture);await seedOperations(fixture);
  if(browserMode){
   const b=await q(fixture,'SELECT public.farmi_shared_inventory_read() result');
-  const p={id:98701001,code:'CI-PURCHASE-SKU',name:'Synthetic browser purchase product',stock:0,cost:10,retail:20,wholesale:15,taxEnabled:false,taxRate:0,priceIncludesTax:false};
+  const p={id:98701001,code:'CI-PURCHASE-SKU',name:'Synthetic browser purchase product',stock:1,cost:10,retail:20,wholesale:15,taxEnabled:false,taxRate:0,priceIncludesTax:false};
   await q(fixture,'SELECT public.farmi_shared_inventory_commit($1,$2,$3::jsonb) result',[b.inventory_revision,b.personal_revision,JSON.stringify({products:[...b.state.products,p]})]);
+  // Activate FEFO through the existing source validator. A one-lot purchase
+  // otherwise only records traceability in cost history for an untracked SKU.
+  const after=await q(fixture,'SELECT public.farmi_shared_inventory_read() result'),stamp=new Date().toISOString();
+  const opening={id:randomUUID(),productId:p.id,lotCode:'CI-OPENING',expiry:'2099-12-31',receivedAt:stamp,supplier:'Synthetic opening',unitCost:10,quantityReceived:1,quantityRemaining:1,sourceReference:'APERTURA',opening:true};
+  const ledger={id:randomUUID(),lotId:opening.id,productId:p.id,productName:p.name,lotCode:opening.lotCode,expiry:opening.expiry,type:'Apertura',quantity:1,stockBefore:0,stockAfter:1,unitCost:10,reference:'APERTURA',date:stamp};
+  await q(fixture,'SELECT public.farmi_shared_inventory_commit($1,$2,$3::jsonb) result',[after.inventory_revision,after.personal_revision,JSON.stringify({inventoryLots:[...(after.state.inventoryLots??[]),opening],lotKardex:[...(after.state.lotKardex??[]),ledger],fefoProductIds:[...(after.state.fefoProductIds??[]),p.id]})]);
  }
  await fixture.exec(await read('./bootstrap-export.sql'));
  const envelope=await q(fixture,'SELECT sync_bootstrap_candidate.export_snapshot() result'),snapshot=JSON.parse(envelope.payloadText),identities=planLocalIdentities(JSON.parse(snapshot.accounts.rowsText));
