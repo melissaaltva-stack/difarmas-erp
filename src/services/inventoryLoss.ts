@@ -1,9 +1,10 @@
+import {localTestingEnvironment} from './localEnvironment';
 import type {InventoryLot,InventoryMovement,InventoryLossReason,LotKardexMovement,Product} from '../domain/types';
 import {isValidDateOnly} from '../utils/dates';
 import {businessDateKey} from './reportingService';
 import {inventorySearchText,rankInventorySearch} from './inventorySearchText';
 // Real writes are enabled only for the identified Testing project; production stays disabled.
-export const inventoryLossSimulationOnly=()=>!['https://farmi-e2e.invalid','https://euqvcpoicbyzdhemzlwu.supabase.co'].includes((import.meta.env.VITE_SUPABASE_URL??'').replace(/\/$/,''))||import.meta.env.VITE_FARMI_LOSSES_SIMULATION==='true';
+export const inventoryLossSimulationOnly=()=>!(localTestingEnvironment()||['https://farmi-e2e.invalid','https://euqvcpoicbyzdhemzlwu.supabase.co'].includes((import.meta.env.VITE_SUPABASE_URL??'').replace(/\/$/,'')))||import.meta.env.VITE_FARMI_LOSSES_SIMULATION==='true';
 export const inventoryLossReasons:readonly InventoryLossReason[]=['Vencimiento','Próximo a vencer','Deterioro','Rotura','Robo','Faltante','Contaminación','Otros'];
 // Same 120-day window as Inventario → Próximos a vencer. Calendar days
 // in Honduras, not elapsed hours or the device's local timezone.

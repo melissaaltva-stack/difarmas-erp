@@ -1,0 +1,36 @@
+name: Farmi Testing completo Docker local
+on:
+  push:
+    branches: ['local/farmi-testing-completo-20261231']
+permissions:
+  contents: read
+jobs:
+  local-full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm run local:test && npm run local:prepare
+      - run: npm run local:install
+      - name: Install pinned local Supabase CLI
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cli" --no-fund --no-audit supabase@2.122.1
+          echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Start real isolated Docker stack and apply exact schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd .farmi-local-completo
+          if ! supabase start > "$RUNNER_TEMP/local-start.log" 2>&1; then
+            grep -Ei '(^error|^failed|^invalid|^unexpected|^applying migration|^stopping|^.*unhealthy|SQLSTATE)' "$RUNNER_TEMP/local-start.log" | tail -20
+            exit 1
+          fi
+      - run: npm run local:status
+      - name: Auth, local storage, cash, branch directory, restart, exact browser UI
+        run: node local/ci-session.mjs
+      - if: always()
+        run: npm run local:stop

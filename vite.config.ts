@@ -5,5 +5,8 @@ export default defineConfig({
   plugins: [react()],
   // GitHub Pages publishes this repository under /difarmas-erp/.
   // Vercel serves the app from the domain root, so its assets must use /.
-  base: process.env.VERCEL ? '/' : '/difarmas-erp/',
+  base: '/',
+  envDir: false,
+  server:{host:'127.0.0.1',port:4180,strictPort:true},
+  preview:{host:'127.0.0.1',port:4180,strictPort:true},
 });

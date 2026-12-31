@@ -1,3 +1,4 @@
+import {localTestingEnvironment} from './localEnvironment';
 import {requireSupabase} from './supabaseClient';
 export type BranchInput={name:string;code:string;location:string};
 export type DirectoryBranch=BranchInput&{id:string;status:'operational'|'pending';units?:number};
@@ -27,7 +28,7 @@ export function parseBranchDirectory(value:unknown):BranchDirectory{
  if(branches.filter(b=>b.status==='operational').length!==1||new Set(branches.map(b=>b.id)).size!==branches.length||new Set(branches.map(b=>b.code)).size!==branches.length||new Set(branches.map(b=>b.name.toLowerCase())).size!==branches.length)throw new Error('Directorio de sucursales inconsistente.');
  return {canManage,branches};
 }
-export const branchDirectoryEnabled=()=>['https://euqvcpoicbyzdhemzlwu.supabase.co','https://farmi-e2e.invalid'].includes(import.meta.env.VITE_SUPABASE_URL?.trim());
+export const branchDirectoryEnabled=()=>localTestingEnvironment()||['https://euqvcpoicbyzdhemzlwu.supabase.co','https://farmi-e2e.invalid'].includes(import.meta.env.VITE_SUPABASE_URL?.trim());
 export async function readBranchDirectory():Promise<BranchDirectory>{
  const {data,error}=await requireSupabase().rpc('farmi_branch_directory_read');
  if(error)throw new Error('No se pudo consultar el directorio de sucursales. Revisa tu conexión o permisos.');
