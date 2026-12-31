@@ -82,6 +82,7 @@ BEGIN
  IF NOT cfg.enabled THEN IF TG_OP='DELETE' THEN RETURN OLD;ELSIF TG_OP='TRUNCATE' THEN RETURN NULL;ELSE RETURN NEW;END IF;END IF;
  IF TG_OP='TRUNCATE' THEN RAISE EXCEPTION 'Identity truncate forbidden' USING ERRCODE='55000';END IF;
  IF TG_OP='INSERT' THEN
+  IF NEW.id='00000000-0000-4000-8000-000000000000'::uuid THEN RAISE EXCEPTION 'Reserved identity forbidden';END IF;
   changed:=NEW.raw_app_meta_data->>'farmi_role' IS NOT NULL;
   IF NEW.raw_app_meta_data->>'farmi_sync_provision_id' IS NOT NULL THEN
    IF NEW.raw_app_meta_data->>'farmi_sync_provision_id'<>NEW.id::text THEN RAISE EXCEPTION 'Invalid provider identity stage';END IF;

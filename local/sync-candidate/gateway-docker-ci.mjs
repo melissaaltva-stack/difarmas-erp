@@ -70,7 +70,7 @@ try{
  }
  db(['BEGIN;',await read('./bootstrap-restore-marker.sql'),await read('./bootstrap-export.sql'),await read('./bootstrap-restore.sql'),'COMMIT;'].join('\n'));
  assert.equal(JSON.parse(db(restoreSnapshotPsqlInput(envelope.payloadText,envelope.checksum,ADMIN))).restored,true);
- const common=['protocol.sql','write-gate.sql','transport.sql','mirror.sql','device-registry.sql','gateway-service.sql','gateway-mirror.sql','worker-local.sql','gateway-handoff.sql','worker-grants.sql','gateway-revisions.sql'];
+ const common=['protocol.sql','write-gate.sql','transport.sql','mirror.sql','device-registry.sql','gateway-service.sql','gateway-mirror.sql','worker-local.sql','gateway-handoff.sql','worker-grants.sql','gateway-revisions.sql','external-intake.sql'];
  for(const file of common){const sql=await read('./'+file);db(sql);await replica.exec(sql);}
  db("NOTIFY pgrst, 'reload schema';");
  let ready=false;
@@ -170,12 +170,20 @@ try{
  await assert.rejects(machineClient.createIdentity(SELLER,identityId,identityPlan,identityPassword,logins.get(SELLER).token));
  try{
   await assert.rejects(machineClient.createIdentity(ADMIN,identityId,identityPlan,identityPassword,logins.get(ADMIN).token),/unavailable/i);
+  assert.equal(db("SELECT count(*) FROM sync_transport_candidate.outbox WHERE operation_id='"+identityId+"';"),'1','Cloud registration did not commit before the simulated lost reply');
  }catch(e){
   // Failure diagnostics ONLY in disposable hosted CI. No real users,
   // credentials or business data appear here. Report exact DB denial.
   const stage=(await adminClient.auth.admin.getUserById(identityId)).data?.user;
   const reserve=await adminClient.rpc('farmi_sync_service_begin_identity_candidate',{p_actor:ADMIN,p_request:identityId,p_input:identityPlan});
   console.log('Synthetic identity diagnostics',JSON.stringify({stageExists:!!stage,reservation:reserve.data?.status??null,reserveError:reserve.error?{code:reserve.error.code,message:reserve.error.message}:null,authUpdatePrivilege:db("SELECT has_table_privilege(current_user,'auth.users','UPDATE');")}));
+  if(!stage&&reserve.data?.status==='pending'){
+   const attempt=await adminClient.auth.admin.createUser({id:identityId,email:identityPlan.email,password:identityPassword,email_confirm:true,user_metadata:{full_name:identityPlan.name,username:identityPlan.username},app_metadata:{farmi_sync_provision_id:identityId}});
+   console.log('Synthetic GoTrue stage error',JSON.stringify({status:attempt.error?.status,code:attempt.error?.code,message:attempt.error?.message,created:!!attempt.data?.user}));
+   const authLogs=spawnSync('docker',['logs','--tail','40','supabase_auth_farmi-testing-restore-isolated-v1'],{env,encoding:'utf8',timeout:10000,maxBuffer:1024*1024});
+   const logs=(authLogs.stdout+'\n'+authLogs.stderr).split('\n').flatMap(line=>{try{const item=JSON.parse(line);return item.level==='error'?[{message:String(item.msg??'').replaceAll(identityPassword,'[redacted]'),error:String(item.error??'').replaceAll(identityPassword,'[redacted]')}]:[]}catch{return []}});
+   console.log('Synthetic GoTrue error messages',JSON.stringify(logs));
+  }
   if(stage&&reserve.data?.status==='pending'){
    const finish=await adminClient.rpc('farmi_sync_service_finish_identity_candidate',{p_actor:ADMIN,p_request:identityId});
    console.log('Synthetic identity finish diagnostics',JSON.stringify({code:finish.error?.code,message:finish.error?.message,committed:!!finish.data?.operation}));

@@ -363,7 +363,7 @@ CREATE FUNCTION public.farmi_sync_service_begin_identity_candidate(p_actor uuid,
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE previous text[];cfg sync_gate_candidate.control%rowtype;a sync_candidate.authority%rowtype;intent sync_transport_candidate.identity_provision_intents%rowtype;plan jsonb;packet jsonb;
 BEGIN
- IF p_request IS NULL THEN RAISE EXCEPTION 'Identity provision request required';END IF;
+ IF p_request IS NULL OR p_request='00000000-0000-4000-8000-000000000000'::uuid THEN RAISE EXCEPTION 'Identity provision request required';END IF;
  previous:=sync_identity_candidate.enter_service_actor(p_actor);PERFORM private.farmi_require_backup_admin();PERFORM sync_identity_candidate.leave_service_actor(previous);
  plan:=sync_transport_candidate.identity_provision_plan(p_input);
  SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR SHARE;

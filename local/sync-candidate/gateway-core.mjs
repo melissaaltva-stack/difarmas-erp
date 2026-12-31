@@ -70,7 +70,7 @@ export function createSyncGateway({issuer,cloudPrivateKey,verifyUser,rpc,createI
     if(started?.status==='committed')packet=started.operation;
     else{
      requireThat(started?.status==='pending'&&fields(started.plan,['email','username','name','role','permissions']),503);
-     requireThat(await createIdentityStage(operationId,started.plan,body.password)===true,503);
+     let staged=false;try{staged=await createIdentityStage(operationId,started.plan,body.password)===true;}catch{}requireThat(staged,503);
      packet=(await call('farmi_sync_service_finish_identity_candidate',{p_actor:actor,p_request:operationId}))?.operation;
     }
     requireThat(packet?.actor===actor&&packet.operationId===operationId&&packet.payload?.targetId===operationId&&packet.kind==='identity.provision'&&packet.direction==='cloud-to-local'&&uuid(packet.device),503);
