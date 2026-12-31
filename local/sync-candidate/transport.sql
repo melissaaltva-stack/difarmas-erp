@@ -19,9 +19,26 @@ LANGUAGE sql STABLE SET search_path='' AS $$
  'cashShifts',(SELECT coalesce(jsonb_agg(to_jsonb(s) ORDER BY s.id),'[]'::jsonb) FROM private.farmi_cash_shifts s),
  'cashEntries',(SELECT coalesce(jsonb_agg(to_jsonb(e)-array['id','posted_at'] ORDER BY e.shift_id,e.kind,e.source_id,e.reference,e.amount),'[]'::jsonb) FROM private.farmi_cash_shift_entries e)))
 $$;
+-- Only this candidate's private, transaction-bound loss replay can supply
+-- the original clock. Normal RPC calls still use the live server clock.
+CREATE FUNCTION sync_transport_candidate.loss_clock() RETURNS timestamptz
+LANGUAGE sql VOLATILE SET search_path='' AS $$
+ SELECT coalesce((SELECT event_time FROM sync_gate_candidate.replay_context x
+ WHERE x.backend=pg_backend_pid() AND x.tx=txid_current() AND x.actor=auth.uid()
+ AND x.command_kind='inventory.loss' AND x.event_time IS NOT NULL),clock_timestamp())
+$$;
+DO $candidate$
+DECLARE original text:=pg_get_functiondef('private.farmi_inventory_loss_patch(jsonb,jsonb,jsonb)'::regprocedure);
+BEGIN
+ IF cardinality(string_to_array(original,'clock_timestamp()'))<>4
+ OR position('Administrator required for inventory loss' in original)=0
+ OR position('Invalid loss date; refresh' in original)=0
+ OR position('Product is not within upcoming expiry window' in original)=0 THEN RAISE EXCEPTION 'Loss validation baseline changed';END IF;
+ EXECUTE replace(original,'clock_timestamp()','sync_transport_candidate.loss_clock()');
+END $candidate$;
 CREATE FUNCTION sync_transport_candidate.dispatch(p_kind text,p_payload jsonb) RETURNS void
 LANGUAGE plpgsql SET search_path='' AS $$
-DECLARE inv private.farmi_shared_inventory%rowtype; own public.erp_state%rowtype; customers jsonb; item jsonb;
+DECLARE inv private.farmi_shared_inventory%rowtype; own public.erp_state%rowtype; customers jsonb; movs jsonb; item jsonb; occurred timestamptz; target_shift_id uuid; shift_row private.farmi_cash_shifts%rowtype;
 BEGIN
  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Actor required' USING ERRCODE='42501';END IF;
  PERFORM private.farmi_current_erp_access();
@@ -30,6 +47,8 @@ BEGIN
  IF jsonb_typeof(p_payload) IS DISTINCT FROM 'object' OR octet_length(p_payload::text)>1000000 THEN RAISE EXCEPTION 'Invalid command payload';END IF;
  IF p_kind='pos.sale' THEN
   IF NOT(p_payload ?& array['sale','movements']) OR (p_payload-array['sale','movements'])<>'{}' OR p_payload->'sale' ? 'fiscalAuthorization' OR nullif(btrim(own.state #>> '{settings,billingInfo,cai}'),'') IS NOT NULL THEN RAISE EXCEPTION 'Unsupported fiscal or POS command';END IF;
+  SELECT * INTO shift_row FROM private.farmi_cash_shifts WHERE id=(p_payload#>>'{sale,cashShiftId}')::uuid AND owner_id=auth.uid();
+  IF NOT FOUND OR (p_payload#>>'{sale,date}')::timestamptz<shift_row.opened_at OR (p_payload#>>'{sale,date}')::timestamptz>clock_timestamp()+interval '5 seconds' THEN RAISE EXCEPTION 'Invalid shift time for sale';END IF;
   PERFORM public.farmi_save_pos_sale_delta(inv.revision,own.updated_at,p_payload->'sale',p_payload->'movements');
  ELSIF p_kind='customer.create' THEN
   item:=p_payload->'customer';
@@ -37,6 +56,47 @@ BEGIN
   customers:=coalesce(own.state->'customers','[]'::jsonb);
   IF EXISTS(SELECT 1 FROM jsonb_array_elements(customers) x WHERE x->'id'=item->'id' OR x->>'code'=item->>'code') THEN RAISE EXCEPTION 'Duplicate customer';END IF;
   PERFORM public.farmi_shared_inventory_commit(inv.revision,own.updated_at,jsonb_build_object('customers',customers||jsonb_build_array(item)));
+ ELSIF p_kind IN ('cash.open','cash.close') THEN
+  IF jsonb_typeof(p_payload->'occurredAt') IS DISTINCT FROM 'string' OR (p_payload->>'occurredAt') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?Z$' OR NOT pg_input_is_valid(p_payload->>'occurredAt','timestamptz') THEN RAISE EXCEPTION 'Invalid shift time';END IF;
+  occurred:=(p_payload->>'occurredAt')::timestamptz;
+  IF occurred>clock_timestamp()+interval '5 seconds' THEN RAISE EXCEPTION 'Invalid shift time';END IF;
+  target_shift_id:=(p_payload->>'id')::uuid;
+  PERFORM private.farmi_cash_shift_lock(auth.uid());
+  IF p_kind='cash.open' THEN
+   IF NOT(p_payload ?& array['id','opening','occurredAt']) OR (p_payload-array['id','opening','occurredAt'])<>'{}' OR jsonb_typeof(p_payload->'opening') IS DISTINCT FROM 'number' THEN RAISE EXCEPTION 'Invalid cash open command';END IF;
+   IF EXISTS(SELECT 1 FROM private.farmi_cash_shifts s WHERE id=target_shift_id) THEN RAISE EXCEPTION 'Duplicate shift command';END IF;
+   IF EXISTS(SELECT 1 FROM private.farmi_cash_shifts s WHERE owner_id=auth.uid() AND (closed_at IS NULL OR closed_at>occurred)) THEN RAISE EXCEPTION 'Invalid shift time or already open';END IF;
+   PERFORM public.farmi_open_cash_shift(target_shift_id,(p_payload->>'opening')::numeric);
+   -- Existing RPC performs the authorization, money and one-open-shift checks.
+   -- Override only the newly created row's business timestamp in this same
+   -- internal command transaction; never modify an existing closed shift.
+   UPDATE private.farmi_cash_shifts SET opened_at=occurred WHERE id=target_shift_id AND owner_id=auth.uid() AND closed_at IS NULL;
+   IF NOT FOUND THEN RAISE EXCEPTION 'Shift opening not recorded';END IF;
+  ELSE
+   IF NOT(p_payload ?& array['id','counted','note','denominations','occurredAt']) OR (p_payload-array['id','counted','note','denominations','occurredAt'])<>'{}' OR jsonb_typeof(p_payload->'counted') IS DISTINCT FROM 'number' OR jsonb_typeof(p_payload->'note') IS DISTINCT FROM 'string' THEN RAISE EXCEPTION 'Invalid cash close command';END IF;
+   SELECT * INTO shift_row FROM private.farmi_cash_shifts WHERE id=target_shift_id AND owner_id=auth.uid() FOR UPDATE;
+   IF NOT FOUND OR shift_row.closed_at IS NOT NULL OR occurred<shift_row.opened_at OR EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(own.state->'sales','[]'::jsonb)) s WHERE s->>'cashShiftId'=target_shift_id::text AND (s->>'date')::timestamptz>occurred) OR EXISTS(SELECT 1 FROM private.farmi_cash_shift_entries e CROSS JOIN LATERAL jsonb_array_elements(coalesce(own.state->'cashMovements','[]'::jsonb)) m WHERE e.shift_id=target_shift_id AND e.kind='cash_movement' AND m->>'id'=e.source_id AND (m->>'date')::timestamptz>occurred) THEN RAISE EXCEPTION 'Invalid shift time or already closed';END IF;
+   PERFORM public.farmi_close_cash_shift(target_shift_id,(p_payload->>'counted')::numeric,p_payload->>'note',nullif(p_payload->'denominations','null'::jsonb));
+   UPDATE private.farmi_cash_shifts SET closed_at=occurred WHERE id=target_shift_id AND owner_id=auth.uid() AND closed_at IS NOT NULL;
+   IF NOT FOUND THEN RAISE EXCEPTION 'Shift closure not recorded';END IF;
+  END IF;
+ ELSIF p_kind='cash.movement' THEN
+  item:=p_payload->'movement';
+  IF (p_payload-'movement')<>'{}' OR jsonb_typeof(item) IS DISTINCT FROM 'object' OR NOT(item ?& array['id','date','description','category','amount','type']) OR (item-array['id','date','description','category','amount','type'])<>'{}' OR item->>'category'='Banco' THEN RAISE EXCEPTION 'Invalid cash movement command';END IF;
+  IF NOT pg_input_is_valid(item->>'date','timestamptz') OR (item->>'date')::timestamptz>clock_timestamp()+interval '5 seconds' THEN RAISE EXCEPTION 'Invalid cash movement time';END IF;
+  SELECT * INTO shift_row FROM private.farmi_cash_shifts WHERE owner_id=auth.uid() AND closed_at IS NULL;
+  IF NOT FOUND OR (item->>'date')::timestamptz<shift_row.opened_at THEN RAISE EXCEPTION 'Cash movement requires current shift';END IF;
+  movs:=coalesce(own.state->'cashMovements','[]'::jsonb);
+  IF EXISTS(SELECT 1 FROM jsonb_array_elements(movs) x WHERE x->'id'=item->'id') THEN RAISE EXCEPTION 'Duplicate cash movement';END IF;
+  PERFORM public.farmi_shared_inventory_commit(inv.revision,own.updated_at,jsonb_build_object('cashMovements',movs||jsonb_build_array(item)));
+ ELSIF p_kind='inventory.loss' THEN
+  IF NOT(p_payload ?& array['movement','lotMovement']) OR (p_payload-array['movement','lotMovement'])<>'{}' OR jsonb_typeof(p_payload->'movement') IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Invalid loss command';END IF;
+  IF jsonb_typeof(p_payload#>'{movement,date}') IS DISTINCT FROM 'string' OR NOT pg_input_is_valid(p_payload#>>'{movement,date}','timestamptz') THEN RAISE EXCEPTION 'Invalid loss time';END IF;
+  occurred:=(p_payload#>>'{movement,date}')::timestamptz;
+  IF occurred>clock_timestamp()+interval '5 seconds' OR EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(inv.state->'inventoryLots','[]')) x WHERE x->>'id'=p_payload#>>'{movement,loss,lotId}' AND (x->>'receivedAt')::timestamptz>occurred) THEN RAISE EXCEPTION 'Invalid loss time';END IF;
+  UPDATE sync_gate_candidate.replay_context SET command_kind='inventory.loss',event_time=occurred WHERE backend=pg_backend_pid() AND tx=txid_current() AND actor=auth.uid();
+  IF NOT FOUND THEN RAISE EXCEPTION 'Authenticated sync loss context required';END IF;
+  PERFORM public.farmi_register_inventory_loss(inv.revision,own.updated_at,p_payload->'movement',nullif(p_payload->'lotMovement','null'::jsonb));
  ELSIF p_kind='purchase.receive' THEN
   IF NOT(p_payload ?& array['changedProducts','patch','additions']) OR (p_payload-array['changedProducts','patch','additions'])<>'{}' THEN RAISE EXCEPTION 'Invalid purchase command';END IF;
   PERFORM public.farmi_candidate_purchase_incremental(inv.revision,own.updated_at,p_payload->'changedProducts',p_payload->'patch',p_payload->'additions');
@@ -59,7 +119,7 @@ BEGIN
  SELECT coalesce(max(o.sequence),0)+1 INTO seq FROM sync_transport_candidate.outbox o WHERE o.device=p_device AND o.epoch=p_epoch;
  IF NOT (SELECT enabled AND node_kind='local' FROM sync_gate_candidate.control WHERE singleton) THEN RAISE EXCEPTION 'Local write fence required';END IF;
  before_hash:=sync_transport_candidate.state_digest(actor);
- INSERT INTO sync_gate_candidate.replay_context VALUES(pg_backend_pid(),txid_current(),p_device,p_epoch,actor);
+ INSERT INTO sync_gate_candidate.replay_context(backend,tx,device,epoch,actor) VALUES(pg_backend_pid(),txid_current(),p_device,p_epoch,actor);
  PERFORM sync_transport_candidate.dispatch(p_kind,p_payload);
  DELETE FROM sync_gate_candidate.replay_context WHERE backend=pg_backend_pid() AND tx=txid_current();
  after_hash:=sync_transport_candidate.state_digest(actor);
@@ -88,7 +148,7 @@ BEGIN
  IF NOT (SELECT enabled AND node_kind='cloud' FROM sync_gate_candidate.control WHERE singleton) THEN RAISE EXCEPTION 'Cloud write fence required';END IF;
  IF p_packet->>'preDigest' IS DISTINCT FROM sync_transport_candidate.state_digest(actor) THEN RAISE EXCEPTION 'State conflict before replay' USING ERRCODE='40001';END IF;
  -- This private context is bound to transaction and actor; no GUC bypass.
- INSERT INTO sync_gate_candidate.replay_context VALUES(pg_backend_pid(),txid_current(),device,epoch,actor);
+ INSERT INTO sync_gate_candidate.replay_context(backend,tx,device,epoch,actor) VALUES(pg_backend_pid(),txid_current(),device,epoch,actor);
  PERFORM sync_transport_candidate.dispatch(p_packet->>'kind',p_packet->'payload');
  IF p_packet->>'postDigest' IS DISTINCT FROM sync_transport_candidate.state_digest(actor) THEN RAISE EXCEPTION 'State conflict after replay' USING ERRCODE='40001';END IF;
  DELETE FROM sync_gate_candidate.replay_context WHERE backend=pg_backend_pid() AND tx=txid_current();

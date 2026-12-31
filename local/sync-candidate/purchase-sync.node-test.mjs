@@ -16,7 +16,7 @@ test('FEFO purchase, separate lot and credit payable replay once through real in
   await seedIdentities(cloud);await seedOperations(cloud);
   const product={id:pid,code:'SYNC-FEFO',name:'Synthetic FEFO purchase product',stock:1,cost:10,retail:20,wholesale:15};
   let r=await read(cloud);await commit(cloud,r,{products:[...r.state.products,product]});
-  const stamp=new Date().toISOString(),expiry='2099-12-31',supplier='Synthetic supplier',invoice='SYNC-PURCHASE-1';
+  const stamp=new Date(Date.now()-3*3600000).toISOString(),expiry='2099-12-31',supplier='Synthetic supplier',invoice='SYNC-PURCHASE-1';
   const opening={id:'sync-opening',productId:pid,lotCode:'OPEN',expiry,receivedAt:stamp,supplier,unitCost:10,quantityReceived:1,quantityRemaining:1,sourceReference:'APERTURA',opening:true};
   const openingLedger={id:'sync-opening-ledger',lotId:opening.id,productId:pid,lotCode:opening.lotCode,expiry,type:'Apertura',quantity:1,stockBefore:0,stockAfter:1,unitCost:10,reference:'APERTURA',date:stamp};
   r=await read(cloud);await commit(cloud,r,{inventoryLots:[...(r.state.inventoryLots??[]),opening],lotKardex:[...(r.state.lotKardex??[]),openingLedger],fefoProductIds:[...(r.state.fefoProductIds??[]),pid]});
@@ -42,5 +42,22 @@ test('FEFO purchase, separate lot and credit payable replay once through real in
   assert.equal(b.state.inventoryLots.find(x=>x.id===lot.id).quantityRemaining,2);
   assert.equal(b.state.payables.find(x=>x.id===purchaseId).total,20);
   assert.equal(b.state.purchases.filter(x=>x.id===purchaseId).length,1);
+  const lossId='99999999-9999-4999-8999-999999999991',lossTime=new Date(Date.now()-2*3600000).toISOString();
+  const movement={id:99501302,productId:pid,productName:product.name,type:'Ajuste',quantity:1,stockBefore:3,stockAfter:2,unitCost:10,date:lossTime,note:'Baja de inventario · Deterioro · BAJA-'+lossId+' · Fixture',loss:{id:lossId,reason:'Deterioro',lotId:lot.id,lotCode:lot.lotCode,expiry:lot.expiry,totalCost:10,actorId:'11111111-1111-4111-8111-111111111111',note:'Fixture',potentialSalesValue:20}};
+  const lotMovement={id:lossId,lotId:lot.id,productId:pid,productName:product.name,lotCode:lot.lotCode,expiry:lot.expiry,type:'Ajuste',quantity:1,stockBefore:2,stockAfter:1,unitCost:10,reference:'BAJA-'+lossId,date:lossTime,note:'Baja · Deterioro · Fixture'};
+  await assert.rejects(q(local,"select private.farmi_inventory_loss_patch((select state from private.farmi_shared_inventory where singleton),$1::jsonb,$2::jsonb) result",[JSON.stringify(movement),JSON.stringify(lotMovement)]),/invalid loss date/i);
+  const invalidLoss={movement:{...movement,loss:{...movement.loss,totalCost:0}},lotMovement};
+  await assert.rejects(q(local,'select sync_transport_candidate.enqueue($1,1,$2,$3,$4::jsonb) result',[device,op(3),'inventory.loss',JSON.stringify(invalidLoss)]),/metadata, cost or stock/i);
+  const lossPacket=await q(local,'select sync_transport_candidate.enqueue($1,1,$2,$3,$4::jsonb) result',[device,op(4),'inventory.loss',JSON.stringify({movement,lotMovement})]);
+  assert.equal(lossPacket.sequence,2);
+  const lr=await q(cloud,'select sync_transport_candidate.receive($1::jsonb) result',[JSON.stringify(lossPacket)]);
+  assert.deepEqual(await q(cloud,'select sync_transport_candidate.receive($1::jsonb) result',[JSON.stringify(lossPacket)]),lr);
+  await q(local,'select sync_transport_candidate.acknowledge($1::jsonb) result',[JSON.stringify(lr)]);
+  const c=await read(cloud);assert.deepEqual(c.state,(await read(local)).state);
+  assert.equal(c.state.products.find(x=>x.id===pid).stock,2);
+  assert.equal(c.state.inventoryLots.find(x=>x.id===lot.id).quantityRemaining,1);
+  assert.equal(c.state.inventoryMovements.filter(x=>x.loss?.id===lossId).length,1);
+  assert.equal(c.state.inventoryMovements.find(x=>x.loss?.id===lossId).date,lossTime);
+  assert.equal(c.state.payables.find(x=>x.id===purchaseId).total,20);
  }finally{await cloud.close();await local.close()}
 });

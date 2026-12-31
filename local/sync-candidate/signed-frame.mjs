@@ -35,7 +35,7 @@ function bodyCheck(b,o){
  if(!int(b.epoch))throw Error('Invalid frame body epoch');
  if(o.kind==='operation'){
   const expected=['operationId','device','epoch','sequence','actor','kind','payload','preDigest','postDigest',...(!forward?['direction']:[])];
-  if(!fields(b,expected)||(!forward&&b.direction!=='cloud-to-local')||!uuid(b.operationId)||!uuid(b.actor)||!int(b.sequence,1)||!['pos.sale','customer.create','purchase.receive'].includes(b.kind)||!b.payload||typeof b.payload!=='object'||Array.isArray(b.payload)||!hex(b.preDigest)||!hex(b.postDigest))throw Error('Invalid frame body operation');
+  if(!fields(b,expected)||(!forward&&b.direction!=='cloud-to-local')||!uuid(b.operationId)||!uuid(b.actor)||!int(b.sequence,1)||!['pos.sale','customer.create','purchase.receive','cash.open','cash.close','cash.movement','inventory.loss'].includes(b.kind)||!b.payload||typeof b.payload!=='object'||Array.isArray(b.payload)||!hex(b.preDigest)||!hex(b.postDigest))throw Error('Invalid frame body operation');
  }else if(o.kind==='receipt'){
   if(!fields(b,['operationId','device','epoch','sequence','packetHash','postDigest'])||!uuid(b.operationId)||!int(b.sequence,1)||!hex(b.packetHash)||!hex(b.postDigest))throw Error('Invalid frame body receipt');
  }else if(o.kind==='grant'){
