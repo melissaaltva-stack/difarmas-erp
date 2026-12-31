@@ -1668,6 +1668,16 @@
  #root .app.app .farmi-notification-center .notification-center-filters{gap:8px!important}
  #root .app.app .notification-center-filters .notification-filter-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:0 0 auto;min-width:0;max-width:100%;margin-inline-start:auto}
  #root .app.app .notification-center-filters .notification-mark-all{font-size:12px!important;padding-inline:8px!important;white-space:nowrap!important}
+ /* Keep the two actions beside the third filter on desktop even when a
+    wider type/priority option would otherwise push them onto another row. */
+ @media(min-width:1200px){
+  #root .app.app .farmi-notification-center .notification-center-filters{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:center!important}
+  #root .app.app .notification-center-filters .farmi-default-filter-field{min-width:0;max-width:100%}
+  #root .app.app .notification-center-filters .farmi-default-filter-field>select{flex:1 1 90px;min-width:0!important;max-width:100%!important}
+  #root .app.app .notification-center-filters .farmi-default-filter-label{min-width:0;flex:0 1 auto}
+  #root .app.app .notification-center-filters .farmi-default-filter-label>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+ }
+
  @media(max-width:600px){#root .app.app .notification-center-filters .notification-filter-actions{flex:1 1 100%;justify-content:flex-end}#root .app.app .notification-center-filters .notification-filter-actions>button{min-height:44px!important}}
  #root .app .farmi-notification-center table {min-width:720px}
  #root .app .farmi-notification-center td small {display:block;margin-top:3px}
