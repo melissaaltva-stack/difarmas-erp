@@ -3,7 +3,7 @@
 export const tableClasses=Object.freeze({
  authoritative:Object.freeze([
  'public.erp_state','public.farmi_account_workspaces','public.hr_employees','public.hr_attendance','public.hr_leave_requests',
- 'private.farmi_shared_inventory','private.farmi_invoice_registry','private.farmi_cash_shifts','private.farmi_cash_shift_entries','private.farmi_branch_directory',
+ 'private.farmi_shared_inventory','private.farmi_catalog_image_assets','private.farmi_invoice_registry','private.farmi_cash_shifts','private.farmi_cash_shift_entries','private.farmi_branch_directory',
  'private.farmi_inventory_audit','private.farmi_commercial_audit','private.farmi_company_collection_receipts',
  'private.farmi_historical_sales','private.farmi_historical_sale_lines','private.farmi_historical_product_links','private.farmi_historical_link_reviews',
  'private.farmi_store_publication','private.farmi_store_sanitary_history','private.farmi_store_sanitary_reviews','private.farmi_store_customers',
@@ -11,7 +11,7 @@ export const tableClasses=Object.freeze({
  ]),
  derived:Object.freeze([
  'private.farmi_inventory_movement_rows','private.farmi_sale_history_rows','private.farmi_purchase_history_rows','private.farmi_purchase_cost_rows',
- 'private.farmi_financial_history_rows','private.farmi_accounting_history_rows','private.farmi_lot_kardex_rows','private.farmi_catalog_image_assets'
+ 'private.farmi_financial_history_rows','private.farmi_accounting_history_rows','private.farmi_lot_kardex_rows'
  ]),
  localPolicy:Object.freeze([
  'private.farmi_cash_shift_control','private.farmi_store_settings','private.farmi_web_payment_methods'

@@ -3,6 +3,8 @@ import {readFile} from 'node:fs/promises';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root=dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+const syntheticDatabases=new WeakSet();
+export function isSyntheticDb(db){return syntheticDatabases.has(db)}
 export async function replaySchema(){
  const mod=process.env.FARMI_PGLITE_MODULE||'@electric-sql/pglite';
  const {PGlite}=await import(mod);
@@ -23,6 +25,6 @@ export async function replaySchema(){
    if(path.endsWith('farmi_private_logical_backups.sql'))sql=sql.replace(/create extension if not exists pg_cron;/i,'');
    try{await db.exec(sql)}catch(e){throw Error('Synthetic migration failed: '+path+' · '+e.message,{cause:e})}
   }
-  return db;
+  syntheticDatabases.add(db);return db;
  }catch(e){await db.close();throw e}
 }
