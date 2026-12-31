@@ -32,3 +32,9 @@ El modelo SQL del candidato prueba control de autoridad, generación monotónica
 ## Evidencia inicial
 - 4 pruebas de PostgreSQL WASM (PGlite 0.4.1): concesión exclusiva, reintento idempotente con efecto de inventario atómico sintético, cierre y reconciliación, roles API denegados.
 - 2 pruebas Node de clasificación de las 41 tablas públicas/privadas observadas en Testing: tablas nuevas o faltantes bloquean el proceso. No se leyó ni copió contenido comercial. El control no está conectado a los RPC ERP.
+
+## Avance etapa 2 — 12:19 HN
+- Se reprodujeron las 116 migraciones exactas en PostgreSQL WASM aislado (pgcrypto real, cron simulado).
+- Exportador candidato con una vista consistente, 41 tablas clasificadas, datos de negocio y manifiesto de proyecciones, identidades explícitamente saneadas, sin sesión/contraseña/token. Una tabla no clasificada bloquea toda exportación. Solo ejecutable por dueño SQL en esta etapa; no hay ruta pública ni se aplicó a Testing.
+- Verificador comprueba SHA-256 esperado independiente, SHA por sección, conteos, identidades de cuentas, correlativos, turnos y sumas; correlativo histórico sin venta visible se conserva y exige revisión. Cifrado AES-256-GCM + PBKDF2-SHA256 600,000 iteraciones, frase no registrada. Cinco pruebas adicionales aprobadas (11 acumuladas). Ningún dato real fue leído/exportado/copiado.
+- Pendiente: restauración de las secciones en tablas reales de una segunda instancia descartable con relaciones, auditoría, proyecciones, caja y permisos preservados. La prueba de descifrado no demuestra recuperación de base de datos. No activar exportador ni importador real aún.
