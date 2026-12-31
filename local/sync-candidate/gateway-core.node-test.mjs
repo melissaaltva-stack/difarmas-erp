@@ -63,3 +63,13 @@ test('cloud browser mutations require the snapshot revision and return atomic co
  assert.equal(result.body.inventory_revision,next.inventory_revision);assert.equal(result.body.personal_revision,next.personal_revision);
  assert.equal(calls,1);
 });
+test('cross-account command returns only the confirmed receipt belonging to the operation',async()=>{
+ const operationId=randomUUID(),owner='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',revision={inventory_revision:randomUUID(),personal_revision:'2026-12-31T20:00:00+00:00'};
+ const payload={mode:'collection',requestId:operationId,ownerId:owner,accountId:81,invoice:'FAC-SYN',amount:20,reference:'SYN-REF',occurredAt:'2026-12-31T20:00:00Z',ownerRevision:revision.personal_revision,cashRevision:null,supplier:null};
+ let confirmation={requestId:operationId,ownerId:owner,accountId:81,invoice:'FAC-SYN',amount:20,reference:'SYN-REF',transactionId:123,paid:20,balance:80,recordedAt:'2026-12-31T20:00:00+00:00'};
+ const gateway=createSyncGateway({issuer,cloudPrivateKey:cloud.privateKey,verifyUser:async()=>({id:actor}),rpc:async()=>({...revision,result:confirmation,operation:{actor,device,operationId,epoch:0,sequence:1,kind:'company.settlement',payload,preDigest:'1'.repeat(64),postDigest:'2'.repeat(64),direction:'cloud-to-local'}})});
+ const input=req('mirror.enqueue',{operationId,kind:'company.settlement',payload,revision});
+ const result=await gateway(input);assert.equal(result.status,200);assert.deepEqual(result.body.result,confirmation);
+ confirmation={...confirmation,ownerId:actor};
+ assert.notEqual((await gateway(input)).status,200);
+});

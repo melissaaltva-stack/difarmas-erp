@@ -33,7 +33,7 @@ export function openLocalWorkerAdapter(apiUrl,serviceKey){
 import {createPublicKey} from 'node:crypto';
 import {canonical,publicFingerprint} from './signed-frame.mjs';
 import {verifyActorGrantSignature} from './actor-grant.mjs';
-import {validRevision,revisionOf} from './revision-contract.mjs';
+import {validRevision,revisionOf,settlementResultOf} from './revision-contract.mjs';
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const fields=(x,ks)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join('\0')===ks.slice().sort().join('\0');
 const localError={400:'Solicitud inválida.',403:'Cuenta o permiso de sincronización no válido.',405:'Método no permitido.',409:'Operación no disponible. Conserva el borrador y revisa la autoridad de conexión.',503:'No se confirmó la operación local.'};
@@ -58,7 +58,8 @@ export function createLocalMutationGateway({device,cloudPublicKey,cloudFingerpri
    const result=await rpc('farmi_sync_local_enqueue_revision_candidate',{p_actor:actor,p_operation:body.operationId,p_kind:kind,p_payload:body.payload,p_inventory:body.revision.inventory_revision,p_personal:body.revision.personal_revision,p_grant:grant});
    const packet=result?.operation,revision=revisionOf(result);
    if(packet?.device!==device||packet.epoch!==epoch||packet.operationId!==body.operationId||packet.actor!==actor||packet.kind!==kind||canonical(packet.payload)!==canonical(body.payload)||!Number.isSafeInteger(packet.sequence)||packet.sequence<1)return reject(503);
-   return {status:200,body:{operationId:packet.operationId,epoch,sequence:packet.sequence,...revision}};
+   const detail=settlementResultOf(body,actor,result?.result);
+   return {status:200,body:{operationId:packet.operationId,epoch,sequence:packet.sequence,...revision,...(detail?{result:detail}:{})}};
   }catch(e){return reject([403,409].includes(e?.status)?e.status:503)}
  };
 }

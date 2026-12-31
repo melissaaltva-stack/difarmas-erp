@@ -37,3 +37,15 @@ test('supplier return transitions preserve one bounded journalled purchase patch
  assert.deepEqual(planSnapshotSyncCommand({products:changes,...patch},changes),{kind:'supplier.return',payload:{patch,changedProducts:changes}});
  assert.throws(()=>planSnapshotSyncCommand({...patch,cashMovements:[]},changes),UnsupportedSyncRoute);
 });
+test('company settlement maps explicit request, target revision and authoritative event time',()=>{
+ const request='00000000-0000-4000-8000-000000000071',owner='22222222-2222-4222-8222-222222222222',stamp='2026-12-31T20:00:00.000Z';
+ const args={p_request:request,p_owner:owner,p_account:71,p_invoice:'FAC-X',p_revision:stamp,p_amount:12,p_reference:'REF-1'};
+ assert.deepEqual(planRpcSyncCommand('farmi_company_collect',args,stamp),{kind:'company.settlement',payload:{mode:'collection',requestId:request,ownerId:owner,accountId:71,invoice:'FAC-X',ownerRevision:stamp,cashRevision:null,supplier:null,amount:12,reference:'REF-1',occurredAt:stamp}});
+ assert.throws(()=>planRpcSyncCommand('farmi_company_collect',args),UnsupportedSyncRoute);
+ assert.equal(planRpcSyncCommand('farmi_company_collect_cash',{...args,p_cash_revision:stamp},stamp).payload.mode,'cash_collection');
+});
+
+test('opening lots and FEFO activation use scoped inventory commands',()=>{
+ assert.deepEqual(planSnapshotSyncCommand({inventoryLots:[],lotKardex:[]}),{kind:'inventory.lots',payload:{patch:{inventoryLots:[],lotKardex:[]},changedProducts:[]}});
+ assert.equal(planSnapshotSyncCommand({fefoProductIds:[1]}).kind,'inventory.lots');
+});

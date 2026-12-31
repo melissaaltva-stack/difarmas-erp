@@ -7,11 +7,12 @@ import {issuePairingChallenge,verifyPairingResponse} from './device-pairing.mjs'
 import {signRegisteredActorGrant,verifyActorGrantSignature} from './actor-grant.mjs';
 import {verifyMirrorPull} from './mirror-request.mjs';
 import {verifyHandoffRequest} from './handoff-request.mjs';
-import {validRevision,revisionOf} from './revision-contract.mjs';
+import {validRevision,revisionOf,settlementResultOf} from './revision-contract.mjs';
+import {commandKinds as knownKinds} from './command-kinds.mjs';
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const fields=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join('\0')===keys.slice().sort().join('\0');
-const knownKinds=['pos.sale','customer.create','purchase.receive','cash.open','cash.close','cash.movement','inventory.loss','sale.return','settlement.record','workspace.records','catalog.save','pos.product.edit','document.commit','inventory.transfer','inventory.maintenance','supplier.return'];
+
 export class SyncGatewayError extends Error{
  constructor(status){super('Sync gateway rejected request');this.status=status;}
 }
@@ -82,7 +83,8 @@ export function createSyncGateway({issuer,cloudPrivateKey,verifyUser,rpc,clock=D
     const result=await call('farmi_sync_service_enqueue_cloud_revision_candidate',{p_actor:actor,p_operation:body.operationId,p_kind:body.kind,p_payload:body.payload,p_inventory:body.revision.inventory_revision,p_personal:body.revision.personal_revision});
     const packet=result?.operation,revision=revisionOf(result);
     requireThat(packet?.actor===actor&&packet.operationId===body.operationId&&packet.kind===body.kind&&canonical(packet.payload)===canonical(body.payload)&&uuid(packet.device)&&packet.direction==='cloud-to-local',503);
-    return response(200,{operation:signFrame(packet,{issuer,audience:packet.device,kind:'operation',direction:'cloud-to-local'},cloudPrivateKey),...revision});
+    const detail=settlementResultOf(body,actor,result?.result);
+    return response(200,{operation:signFrame(packet,{issuer,audience:packet.device,kind:'operation',direction:'cloud-to-local'},cloudPrivateKey),...revision,...(detail?{result:detail}:{})});
    }
    if(body.action==='mirror.pull'){
     requireThat(fields(body,['action','request'])&&uuid(body.request?.body?.device));

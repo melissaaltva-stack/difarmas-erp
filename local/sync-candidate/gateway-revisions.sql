@@ -10,7 +10,7 @@ ALTER TABLE sync_transport_candidate.command_revision_receipts ENABLE ROW LEVEL 
 REVOKE ALL ON sync_transport_candidate.command_revision_receipts FROM PUBLIC,anon,authenticated,service_role;
 CREATE FUNCTION sync_transport_candidate.enqueue_revision(p_mode text,p_actor uuid,p_operation uuid,p_kind text,p_payload jsonb,p_inventory uuid,p_personal timestamptz,p_grant jsonb) RETURNS jsonb
 LANGUAGE plpgsql SET search_path='' AS $$
-DECLARE previous text[];cfg sync_gate_candidate.control%rowtype;authz sync_candidate.authority%rowtype; prior sync_transport_candidate.command_revision_receipts%rowtype; retry boolean; inv uuid; personal timestamptz; packet jsonb;
+DECLARE previous text[];cfg sync_gate_candidate.control%rowtype;authz sync_candidate.authority%rowtype; prior sync_transport_candidate.command_revision_receipts%rowtype; retry boolean; inv uuid; personal timestamptz; packet jsonb; detail jsonb;
 BEGIN
  IF p_actor IS NULL OR p_operation IS NULL OR p_inventory IS NULL OR p_mode NOT IN ('cloud','local') THEN RAISE EXCEPTION 'Invalid revision command';END IF;
  previous:=sync_identity_candidate.enter_service_actor(p_actor);
@@ -40,6 +40,10 @@ BEGIN
   SELECT revision INTO STRICT inv FROM private.farmi_shared_inventory WHERE singleton;
   SELECT updated_at INTO STRICT personal FROM public.erp_state WHERE user_id=p_actor;
   INSERT INTO sync_transport_candidate.command_revision_receipts VALUES(p_operation,p_actor,p_inventory,p_personal,inv,personal);
+ END IF;
+ IF p_kind='company.settlement' THEN
+  SELECT c.result INTO STRICT detail FROM private.farmi_company_collection_receipts c WHERE c.request_id=p_operation AND c.actor_id=p_actor;
+  RETURN jsonb_build_object('operation',packet,'inventory_revision',inv,'personal_revision',personal,'result',detail);
  END IF;
  RETURN jsonb_build_object('operation',packet,'inventory_revision',inv,'personal_revision',personal);
 END $$;

@@ -114,6 +114,60 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION sync_transport_candidate.validate_return_patch(jsonb,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 
+-- Deterministic business clock for the existing cross-workspace RPCs. The
+-- source revision is checked under the original shared inventory mutex at
+-- admission; on replay the signed global pre-digest binds both workspaces,
+-- whose database-generated revision timestamps may legitimately differ.
+CREATE FUNCTION sync_transport_candidate.company_clock() RETURNS timestamptz
+LANGUAGE sql VOLATILE SET search_path='' AS $$
+ SELECT coalesce((SELECT event_time FROM sync_gate_candidate.replay_context x WHERE x.backend=pg_backend_pid() AND x.tx=txid_current() AND x.actor=auth.uid() AND x.command_kind='company.settlement' AND x.event_time IS NOT NULL),clock_timestamp())
+$$;
+DO $candidate$
+DECLARE sig text;original text;fn text;
+BEGIN
+ FOREACH sig IN ARRAY ARRAY[
+  'public.farmi_company_collect(uuid,uuid,bigint,text,timestamptz,numeric,text)',
+  'public.farmi_company_pay_supplier(uuid,uuid,bigint,text,text,timestamptz,numeric,text)',
+  'public.farmi_company_refund(uuid,uuid,bigint,text,timestamptz,numeric,text)',
+  'public.farmi_company_collect_cash(uuid,uuid,bigint,text,timestamptz,timestamptz,numeric,text)'
+ ] LOOP
+  original:=pg_get_functiondef(sig::regprocedure);
+  IF cardinality(string_to_array(original,'clock_timestamp()'))<>2 OR position('farmi_company_collection_receipts' in original)=0 OR position('stamp:=clock_timestamp()' in original)=0 THEN RAISE EXCEPTION 'Company settlement validation baseline changed';END IF;
+  EXECUTE replace(original,'clock_timestamp()','sync_transport_candidate.company_clock()');
+ END LOOP;
+ -- Keep the legacy daily-opening behavior outside a configured synchronized
+ -- profile. In an active profile, the new user-specific cash shift controls
+ -- a cash collection, including a second shift on the same day.
+ original:=pg_get_functiondef('private.farmi_require_open_collection_cash(jsonb,date)'::regprocedure);
+ IF position('Confirmed receiving cash opening required' in original)=0 OR cardinality(string_to_array(original,E'\nbegin\n'))<>2 THEN RAISE EXCEPTION 'Company cash opening validation baseline changed';END IF;
+ fn:=replace(original,E'\nbegin\n',E'\nbegin\n if exists(select 1 from sync_gate_candidate.control where singleton and enabled) and exists(select 1 from private.farmi_cash_shift_control where singleton and enabled) then\n  if not exists(select 1 from private.farmi_cash_shifts s where s.owner_id=auth.uid() and s.closed_at is null and s.opened_at<=sync_transport_candidate.company_clock()) or p_day is distinct from (sync_transport_candidate.company_clock() at time zone ''America/Tegucigalpa'')::date then raise exception ''Receiving cash shift required'' using errcode=''55000'';end if;\n  return;\n end if;\n');
+ EXECUTE fn;
+END $candidate$;
+CREATE FUNCTION sync_transport_candidate.company_settlement(p_payload jsonb) RETURNS void
+LANGUAGE plpgsql SET search_path='' SET timezone='UTC' AS $$
+DECLARE ctx sync_gate_candidate.replay_context%rowtype; owner uuid; owner_rev timestamptz; collector_rev timestamptz; happened timestamptz; mode text; req uuid; account bigint; amount numeric; result jsonb;
+BEGIN
+ IF NOT(p_payload?&array['mode','requestId','ownerId','accountId','invoice','ownerRevision','cashRevision','supplier','amount','reference','occurredAt']) OR (p_payload-array['mode','requestId','ownerId','accountId','invoice','ownerRevision','cashRevision','supplier','amount','reference','occurredAt'])<>'{}'::jsonb OR jsonb_typeof(p_payload->'accountId') IS DISTINCT FROM 'number' OR jsonb_typeof(p_payload->'amount') IS DISTINCT FROM 'number' OR jsonb_typeof(p_payload->'invoice') IS DISTINCT FROM 'string' OR jsonb_typeof(p_payload->'reference') IS DISTINCT FROM 'string' OR jsonb_typeof(p_payload->'ownerRevision') IS DISTINCT FROM 'string' OR NOT pg_input_is_valid(p_payload->>'ownerRevision','timestamptz') OR jsonb_typeof(p_payload->'occurredAt') IS DISTINCT FROM 'string' OR NOT pg_input_is_valid(p_payload->>'occurredAt','timestamptz') THEN RAISE EXCEPTION 'Invalid company settlement command';END IF;
+ mode:=p_payload->>'mode';owner:=(p_payload->>'ownerId')::uuid;req:=(p_payload->>'requestId')::uuid;account:=(p_payload->>'accountId')::bigint;amount:=(p_payload->>'amount')::numeric;happened:=(p_payload->>'occurredAt')::timestamptz;
+ SELECT * INTO STRICT ctx FROM sync_gate_candidate.replay_context x WHERE x.backend=pg_backend_pid() AND x.tx=txid_current() AND x.actor=auth.uid();
+ IF req IS NULL OR req IS DISTINCT FROM ctx.operation_id OR owner IS NULL OR owner=auth.uid() OR coalesce(mode,'') NOT IN ('collection','supplier_payment','refund','cash_collection') OR happened>clock_timestamp()+interval '5 seconds' OR (NOT ctx.is_replay AND happened<clock_timestamp()-interval '5 minutes') THEN RAISE EXCEPTION 'Company settlement request, authority or event time mismatch';END IF;
+ IF (mode='supplier_payment' AND jsonb_typeof(p_payload->'supplier') IS DISTINCT FROM 'string') OR (mode<>'supplier_payment' AND p_payload->'supplier'<>'null') OR (mode='cash_collection' AND (jsonb_typeof(p_payload->'cashRevision') IS DISTINCT FROM 'string' OR NOT pg_input_is_valid(p_payload->>'cashRevision','timestamptz'))) OR (mode<>'cash_collection' AND p_payload->'cashRevision'<>'null') THEN RAISE EXCEPTION 'Unexpected settlement scope';END IF;
+ SELECT updated_at INTO STRICT owner_rev FROM public.erp_state WHERE user_id=owner FOR UPDATE;
+ IF NOT ctx.is_replay AND owner_rev IS DISTINCT FROM (p_payload->>'ownerRevision')::timestamptz THEN RAISE EXCEPTION 'Owner revision conflict' USING ERRCODE='40001';END IF;
+ IF mode='cash_collection' THEN
+  SELECT updated_at INTO STRICT collector_rev FROM public.erp_state WHERE user_id=auth.uid() FOR UPDATE;
+  IF NOT ctx.is_replay AND collector_rev IS DISTINCT FROM (p_payload->>'cashRevision')::timestamptz THEN RAISE EXCEPTION 'Receiving cash revision conflict' USING ERRCODE='40001';END IF;
+  IF NOT EXISTS(SELECT 1 FROM private.farmi_cash_shifts s WHERE s.owner_id=auth.uid() AND s.closed_at IS NULL AND s.opened_at<=happened) THEN RAISE EXCEPTION 'Receiving cash shift required';END IF;
+ END IF;
+ UPDATE sync_gate_candidate.replay_context SET command_kind='company.settlement',event_time=happened WHERE backend=ctx.backend AND tx=ctx.tx;
+ IF mode='collection' THEN result:=public.farmi_company_collect(req,owner,account,p_payload->>'invoice',owner_rev,amount,p_payload->>'reference');
+ ELSIF mode='supplier_payment' THEN result:=public.farmi_company_pay_supplier(req,owner,account,p_payload->>'invoice',p_payload->>'supplier',owner_rev,amount,p_payload->>'reference');
+ ELSIF mode='refund' THEN result:=public.farmi_company_refund(req,owner,account,p_payload->>'invoice',owner_rev,amount,p_payload->>'reference');
+ ELSE result:=public.farmi_company_collect_cash(req,owner,account,p_payload->>'invoice',owner_rev,collector_rev,amount,p_payload->>'reference');END IF;
+ IF result->>'requestId' IS DISTINCT FROM req::text OR result->>'ownerId' IS DISTINCT FROM owner::text OR result->'accountId' IS DISTINCT FROM to_jsonb(account) OR result->'amount' IS DISTINCT FROM to_jsonb(amount) THEN RAISE EXCEPTION 'Company settlement receipt mismatch';END IF;
+END $$;
+REVOKE ALL ON FUNCTION sync_transport_candidate.company_clock(),sync_transport_candidate.company_settlement(jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE FUNCTION sync_transport_candidate.dispatch(p_kind text,p_payload jsonb) RETURNS void
 LANGUAGE plpgsql SET search_path='' AS $$
 DECLARE inv private.farmi_shared_inventory%rowtype; own public.erp_state%rowtype; customers jsonb; movs jsonb; item jsonb; debt_field text; party_field text; debts jsonb; debt jsonb; next_debts jsonb; payments jsonb; occurred timestamptz; target_shift_id uuid; shift_row private.farmi_cash_shifts%rowtype; adjustment jsonb; original_sale jsonb; returns_history jsonb; products jsonb; product jsonb; line jsonb; movement_id jsonb; movement_index int:=0; quantity numeric; cash_refund numeric; credit_reduction numeric; patch jsonb;
@@ -167,6 +221,8 @@ BEGIN
   movs:=coalesce(own.state->'cashMovements','[]'::jsonb);
   IF EXISTS(SELECT 1 FROM jsonb_array_elements(movs) x WHERE x->'id'=item->'id') THEN RAISE EXCEPTION 'Duplicate cash movement';END IF;
   PERFORM public.farmi_shared_inventory_commit(inv.revision,own.updated_at,jsonb_build_object('cashMovements',movs||jsonb_build_array(item)));
+ ELSIF p_kind='company.settlement' THEN
+  PERFORM sync_transport_candidate.company_settlement(p_payload);
  ELSIF p_kind='settlement.record' THEN
   item:=p_payload->'transaction';
   IF (p_payload-'transaction')<>'{}' OR jsonb_typeof(item) IS DISTINCT FROM 'object' OR NOT(item ?& array['id','type','accountId','party','amount','paymentMethod','date']) OR (item-array['id','type','accountId','party','amount','paymentMethod','date','reference'])<>'{}' OR item->>'type' NOT IN ('Cobro','Pago proveedor') OR item->>'paymentMethod' NOT IN ('Efectivo','Transferencia') OR (item->>'paymentMethod'='Transferencia' AND nullif(btrim(item->>'reference'),'') IS NULL) OR jsonb_typeof(item->'amount') IS DISTINCT FROM 'number' OR (item->>'amount')::numeric<=0 THEN RAISE EXCEPTION 'Invalid settlement command';END IF;
@@ -292,6 +348,35 @@ BEGIN
   ELSE
    PERFORM public.farmi_shared_inventory_commit(inv.revision,own.updated_at,patch);
   END IF;
+ ELSIF p_kind='inventory.lots' THEN
+  patch:=p_payload->'patch';
+  IF NOT(p_payload?&array['patch','changedProducts']) OR (p_payload-array['patch','changedProducts'])<>'{}'::jsonb OR jsonb_typeof(patch) IS DISTINCT FROM 'object' OR jsonb_typeof(p_payload->'changedProducts') IS DISTINCT FROM 'array' OR NOT(patch?|array['inventoryLots','lotKardex','fefoProductIds']) OR (patch-array['inventoryLots','lotKardex','fefoProductIds','inventoryMovements'])<>'{}'::jsonb THEN RAISE EXCEPTION 'Invalid inventory lot command';END IF;
+  IF NOT private.farmi_has_module(private.farmi_current_erp_access(),array['inventario']) AND private.farmi_current_erp_access()->>'farmi_role'<>'Administrador' THEN RAISE EXCEPTION 'Inventory lot permission required' USING ERRCODE='42501';END IF;
+  products:=private.farmi_expand_inventory_images(inv.state)->'products';
+  IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_payload->'changedProducts') n WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(products) o WHERE o->'id'=n->'id' AND o-'stock'=n-'stock')) OR (SELECT count(DISTINCT n->>'id') FROM jsonb_array_elements(p_payload->'changedProducts') n)<>jsonb_array_length(p_payload->'changedProducts') THEN RAISE EXCEPTION 'Lot command cannot modify catalog metadata';END IF;
+  movs:=coalesce(inv.state->'lotKardex','[]');item:=coalesce(patch->'lotKardex',movs);
+  IF jsonb_typeof(item) IS DISTINCT FROM 'array' OR jsonb_array_length(item)<jsonb_array_length(movs) OR EXISTS(SELECT 1 FROM generate_series(0,jsonb_array_length(movs)-1)i WHERE movs->i IS DISTINCT FROM item->i) THEN RAISE EXCEPTION 'Lot ledger cannot edit history';END IF;
+  SELECT coalesce(jsonb_agg(x ORDER BY i),'[]') INTO adjustment FROM jsonb_array_elements(item) WITH ORDINALITY m(x,i) WHERE i>jsonb_array_length(movs);
+  IF EXISTS(SELECT 1 FROM jsonb_array_elements(adjustment)m WHERE coalesce(m->>'type','') NOT IN ('Apertura','Ajuste') OR (m->>'type'='Apertura' AND m->>'reference' IS DISTINCT FROM 'APERTURA') OR (m->>'type'='Ajuste' AND (m->>'reference' IS DISTINCT FROM 'AJUSTE MANUAL' OR nullif(btrim(m->>'note'),'') IS NULL))) THEN RAISE EXCEPTION 'Unexpected lot movement type';END IF;
+  IF jsonb_array_length(adjustment)=0 AND NOT(patch?'fefoProductIds') THEN RAISE EXCEPTION 'Lot command requires an opening, adjustment or activation';END IF;
+  IF EXISTS(
+   WITH expected AS (SELECT m->>'productId' id,sum((m->>'stockAfter')::numeric-(m->>'stockBefore')::numeric) q FROM jsonb_array_elements(adjustment)m WHERE m->>'type'='Ajuste' GROUP BY 1 HAVING sum((m->>'stockAfter')::numeric-(m->>'stockBefore')::numeric)<>0),
+   actual AS (SELECT n->>'id' id,(n->>'stock')::numeric-(o->>'stock')::numeric q FROM jsonb_array_elements(p_payload->'changedProducts') n JOIN jsonb_array_elements(products)o ON o->'id'=n->'id')
+   SELECT 1 FROM expected e FULL JOIN actual a USING(id) WHERE e.q IS DISTINCT FROM a.q
+  ) THEN RAISE EXCEPTION 'Lot stock adjustment mismatch';END IF;
+  movs:=coalesce(inv.state->'inventoryMovements','[]');item:=coalesce(patch->'inventoryMovements',movs);
+  IF jsonb_typeof(item) IS DISTINCT FROM 'array' OR jsonb_array_length(item)<jsonb_array_length(movs) OR EXISTS(SELECT 1 FROM generate_series(0,jsonb_array_length(movs)-1)i WHERE movs->i IS DISTINCT FROM item->i) THEN RAISE EXCEPTION 'Lot inventory history cannot be edited';END IF;
+  SELECT coalesce(jsonb_agg(x ORDER BY i),'[]') INTO line FROM jsonb_array_elements(item) WITH ORDINALITY m(x,i) WHERE i>jsonb_array_length(movs);
+  IF EXISTS(SELECT 1 FROM jsonb_array_elements(line)m WHERE m->>'type' IS DISTINCT FROM 'Ajuste' OR m?'loss' OR nullif(btrim(m->>'note'),'') IS NULL OR (m->>'quantity')::numeric IS DISTINCT FROM abs((m->>'stockAfter')::numeric-(m->>'stockBefore')::numeric) OR EXISTS(SELECT 1 FROM jsonb_array_elements(movs)o WHERE o->'id'=m->'id')) OR (SELECT count(DISTINCT m->>'id') FROM jsonb_array_elements(line)m)<>jsonb_array_length(line) THEN RAISE EXCEPTION 'Invalid lot inventory adjustment';END IF;
+  IF EXISTS(
+   WITH expected AS (SELECT m->>'productId' id,sum((m->>'stockAfter')::numeric-(m->>'stockBefore')::numeric) q FROM jsonb_array_elements(adjustment)m WHERE m->>'type'='Ajuste' GROUP BY 1),
+   actual AS (SELECT m->>'productId' id,sum((m->>'stockAfter')::numeric-(m->>'stockBefore')::numeric) q FROM jsonb_array_elements(line)m GROUP BY 1)
+   SELECT 1 FROM expected e FULL JOIN actual a USING(id) WHERE e.q IS DISTINCT FROM a.q
+  ) THEN RAISE EXCEPTION 'Lot adjustment inventory movements do not reconcile';END IF;
+  IF EXISTS(WITH opening_totals AS (SELECT l->'productId' pid,sum((l->>'quantityReceived')::numeric) qty FROM jsonb_array_elements(coalesce(patch->'inventoryLots',inv.state->'inventoryLots','[]'::jsonb)) l WHERE l->'opening'='true'::jsonb AND NOT coalesce(inv.state->'fefoProductIds','[]'::jsonb)@>jsonb_build_array(l->'productId') GROUP BY 1) SELECT 1 FROM opening_totals t WHERE t.qty>coalesce((SELECT (n->>'stock')::numeric FROM jsonb_array_elements(p_payload->'changedProducts') n WHERE n->'id'=t.pid),(SELECT (o->>'stock')::numeric FROM jsonb_array_elements(products)o WHERE o->'id'=t.pid))) THEN RAISE EXCEPTION 'Opening lots exceed catalog stock';END IF;
+  IF patch?'fefoProductIds' AND (jsonb_typeof(patch->'fefoProductIds') IS DISTINCT FROM 'array' OR NOT patch->'fefoProductIds'@>coalesce(inv.state->'fefoProductIds','[]'::jsonb) OR EXISTS(SELECT 1 FROM jsonb_array_elements(patch->'fefoProductIds')f WHERE NOT coalesce(inv.state->'fefoProductIds','[]'::jsonb)@>jsonb_build_array(f) AND (EXISTS(SELECT 1 FROM public.erp_state w CROSS JOIN LATERAL jsonb_array_elements(coalesce(w.state->'orders','[]'))o CROSS JOIN LATERAL jsonb_array_elements(coalesce(o->'items','[]'))i WHERE o->>'status'='Pendiente' AND i->'id'=f) OR EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(inv.state->'inventoryTransfers','[]'))t WHERE t->>'status'='En tránsito' AND t->'productId'=f)))) THEN RAISE EXCEPTION 'Lot activation requires reconciled stock and no pending reservations';END IF;
+  IF jsonb_array_length(p_payload->'changedProducts')>0 THEN PERFORM public.farmi_save_catalog_delta(inv.revision,own.updated_at,p_payload->'changedProducts',patch);
+  ELSE PERFORM public.farmi_shared_inventory_commit(inv.revision,own.updated_at,patch);END IF;
  ELSIF p_kind='inventory.maintenance' THEN
   patch:=p_payload->'patch';
   IF NOT(p_payload?&array['mode','patch','changedProducts']) OR (p_payload-array['mode','patch','changedProducts'])<>'{}'::jsonb OR jsonb_typeof(patch) IS DISTINCT FROM 'object' OR jsonb_typeof(p_payload->'changedProducts') IS DISTINCT FROM 'array' OR jsonb_array_length(p_payload->'changedProducts') NOT BETWEEN 1 AND 250 OR (SELECT count(DISTINCT n->>'id') FROM jsonb_array_elements(p_payload->'changedProducts') n)<>jsonb_array_length(p_payload->'changedProducts') THEN RAISE EXCEPTION 'Invalid inventory maintenance command';END IF;
@@ -337,7 +422,7 @@ BEGIN
  SELECT coalesce(max(o.sequence),0)+1 INTO seq FROM sync_transport_candidate.outbox o WHERE o.device=p_device AND o.epoch=p_epoch;
  IF NOT (SELECT enabled AND node_kind='local' FROM sync_gate_candidate.control WHERE singleton) THEN RAISE EXCEPTION 'Local write fence required';END IF;
  before_hash:=sync_transport_candidate.state_digest(actor);
- INSERT INTO sync_gate_candidate.replay_context(backend,tx,device,epoch,actor) VALUES(pg_backend_pid(),txid_current(),p_device,p_epoch,actor);
+ INSERT INTO sync_gate_candidate.replay_context(backend,tx,device,epoch,actor,operation_id) VALUES(pg_backend_pid(),txid_current(),p_device,p_epoch,actor,p_operation);
  PERFORM sync_transport_candidate.dispatch(p_kind,p_payload);
  DELETE FROM sync_gate_candidate.replay_context WHERE backend=pg_backend_pid() AND tx=txid_current();
  after_hash:=sync_transport_candidate.state_digest(actor);
@@ -366,7 +451,7 @@ BEGIN
  IF NOT (SELECT enabled AND node_kind='cloud' FROM sync_gate_candidate.control WHERE singleton) THEN RAISE EXCEPTION 'Cloud write fence required';END IF;
  IF p_packet->>'preDigest' IS DISTINCT FROM sync_transport_candidate.state_digest(actor) THEN RAISE EXCEPTION 'State conflict before replay' USING ERRCODE='40001';END IF;
  -- This private context is bound to transaction and actor; no GUC bypass.
- INSERT INTO sync_gate_candidate.replay_context(backend,tx,device,epoch,actor,is_replay) VALUES(pg_backend_pid(),txid_current(),device,epoch,actor,true);
+ INSERT INTO sync_gate_candidate.replay_context(backend,tx,device,epoch,actor,is_replay,operation_id) VALUES(pg_backend_pid(),txid_current(),device,epoch,actor,true,operation);
  PERFORM sync_transport_candidate.dispatch(p_packet->>'kind',p_packet->'payload');
  IF p_packet->>'postDigest' IS DISTINCT FROM sync_transport_candidate.state_digest(actor) THEN RAISE EXCEPTION 'State conflict after replay' USING ERRCODE='40001';END IF;
  DELETE FROM sync_gate_candidate.replay_context WHERE backend=pg_backend_pid() AND tx=txid_current();

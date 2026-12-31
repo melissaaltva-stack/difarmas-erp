@@ -19,7 +19,7 @@ BEGIN
  IF EXISTS(SELECT 1 FROM sync_transport_candidate.inbox WHERE operation_id=p_operation) THEN RAISE EXCEPTION 'Operation already exists in other direction';END IF;
  SELECT coalesce(max(o.sequence),0)+1 INTO seq FROM sync_transport_candidate.outbox o WHERE o.device=p_device AND o.epoch=p_epoch;
  before_hash:=sync_transport_candidate.state_digest(actor);
- INSERT INTO sync_gate_candidate.replay_context(backend,tx,device,epoch,actor) VALUES(pg_backend_pid(),txid_current(),p_device,p_epoch,actor);
+ INSERT INTO sync_gate_candidate.replay_context(backend,tx,device,epoch,actor,operation_id) VALUES(pg_backend_pid(),txid_current(),p_device,p_epoch,actor,p_operation);
  PERFORM sync_transport_candidate.dispatch(p_kind,p_payload);
  DELETE FROM sync_gate_candidate.replay_context WHERE backend=pg_backend_pid() AND tx=txid_current();
  after_hash:=sync_transport_candidate.state_digest(actor);
@@ -48,7 +48,7 @@ BEGIN
  IF a.device IS NOT NULL OR a.epoch IS DISTINCT FROM generation OR operation IS NULL THEN RAISE EXCEPTION 'Local mirror authority mismatch';END IF;
  IF seq IS DISTINCT FROM a.applied+1 THEN RAISE EXCEPTION 'Sequence gap';END IF;
  IF p_packet->>'preDigest' IS DISTINCT FROM sync_transport_candidate.state_digest(actor) THEN RAISE EXCEPTION 'State conflict before mirror' USING ERRCODE='40001';END IF;
- INSERT INTO sync_gate_candidate.replay_context(backend,tx,device,epoch,actor,is_replay) VALUES(pg_backend_pid(),txid_current(),holder,generation,actor,true);
+ INSERT INTO sync_gate_candidate.replay_context(backend,tx,device,epoch,actor,is_replay,operation_id) VALUES(pg_backend_pid(),txid_current(),holder,generation,actor,true,operation);
  PERFORM sync_transport_candidate.dispatch(p_packet->>'kind',p_packet->'payload');
  IF p_packet->>'postDigest' IS DISTINCT FROM sync_transport_candidate.state_digest(actor) THEN RAISE EXCEPTION 'State conflict after mirror' USING ERRCODE='40001';END IF;
  DELETE FROM sync_gate_candidate.replay_context WHERE backend=pg_backend_pid() AND tx=txid_current();

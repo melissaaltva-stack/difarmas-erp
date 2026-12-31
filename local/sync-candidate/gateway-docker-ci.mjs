@@ -107,6 +107,13 @@ try{
  const worker=createSyncWorker({local,cloud:machineClient,device,getGrant:p=>local.getGrant(p)});
  await assert.rejects(worker.runOnce(),/unavailable/i);assert.equal((await local.pendingMirrorAcks(10)).length,1);
  assert.equal((await worker.runOnce()).confirmed,1);assert.equal((await local.pendingMirrorAcks(10)).length,0);
+ // Exercise a later-added command through the actual signed HTTPS path,
+ // not just the SQL dispatcher: catches vocabulary drift before an install.
+ const locationRead=(await logins.get(ADMIN).client.rpc('farmi_shared_inventory_read')).data;
+ const oldProduct=locationRead.state.products[0],location={container:'Synthetic shelf',level:'1',compartment:''};
+ const locationResponse=await fetch(origin+'/api/farmi-sync-candidate',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+logins.get(ADMIN).token},body:JSON.stringify({action:'mirror.enqueue',operationId:randomUUID(),kind:'inventory.maintenance',payload:{mode:'location',patch:{},changedProducts:[{...oldProduct,physicalLocations:[location]}]},revision:{inventory_revision:locationRead.inventory_revision,personal_revision:locationRead.personal_revision}})});
+ assert.equal(locationResponse.status,200,'Actual new command transport failed');
+ assert.equal((await worker.runOnce()).applied,1);
  // Real signed handoff over HTTPS. Request persisted before cloud acquisition.
  const baseline=await localService(replica,'SELECT public.farmi_sync_local_baseline_candidate() result');
  const pending=machineClient.prepareHandoff(ADMIN,baseline);

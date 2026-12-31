@@ -10,3 +10,11 @@ export function revisionOf(result){
  if(!validRevision(revision))throw Error('Snapshot revision not confirmed');
  return revision;
 }
+
+// Confirm only the exact ERP receipt for the submitted commercial command.
+export function settlementResultOf(command,actor,result){
+ if(command.kind!=='company.settlement')return null;
+ const p=command.payload;
+ if(!result||result.requestId!==command.operationId||p?.requestId!==command.operationId||result.ownerId!==p.ownerId||result.accountId!==p.accountId||result.amount!==p.amount||typeof result.invoice!=='string'||result.invoice.trim().toLowerCase()!==p.invoice.trim().toLowerCase()||result.reference!==p.reference.trim()||!Number.isSafeInteger(result.transactionId)||result.transactionId<1||typeof result.balance!=='number'||!Number.isFinite(result.balance)||result.balance<0||!timestamp(result.recordedAt)||p.mode==='cash_collection'&&(!Number.isSafeInteger(result.cashMovementId)||result.cashMovementId<1||result.cashCollectorId!==actor))throw Error('Company settlement receipt not confirmed');
+ return result;
+}

@@ -3,6 +3,7 @@
 // A device signature alone never authorizes a commercial action.
 import {createPublicKey,randomUUID,sign,verify} from 'node:crypto';
 import {canonical,publicFingerprint} from './signed-frame.mjs';
+import {commandModules} from './command-kinds.mjs';
 const FORMAT='farmi-sync-actor-grant-v1',TTL=24*60*60*1000;
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 const fields=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join('\0')===keys.slice().sort().join('\0');
@@ -11,7 +12,7 @@ const roleModules={
  Ventas:['ventas','facturacion_estandar','clientes','cotizaciones'],
  Compras:['compras','proveedores','inventario'],Finanzas:['facturacion_estandar','compras','finanzas','cuentas_cobrar','cuentas_pagar','contabilidad','reportes'],'Solo lectura':[]
 };
-const commandModules={'pos.sale':['ventas'],'customer.create':['clientes','ventas','facturacion_estandar','cotizaciones'],'purchase.receive':['compras'],'cash.open':['ventas'],'cash.close':['ventas'],'cash.movement':['ventas','finanzas'],'inventory.loss':[],'sale.return':['ventas','facturacion_estandar'],'settlement.record':['finanzas','cuentas_cobrar','cuentas_pagar','clientes','ventas'],'workspace.records':['clientes','cotizaciones','proveedores','compras','finanzas','contabilidad','ventas','inventario','configuracion','dashboard'],'catalog.save':['inventario'],'pos.product.edit':['ventas'],'document.commit':['ventas','facturacion_estandar'],'inventory.transfer':['inventario'],'inventory.maintenance':['inventario'],'supplier.return':['compras','proveedores']};
+
 const bodyKeys=['grantId','actor','device','epoch','allowedKinds','issuedAt','expiresAt'];
 function active(p){if(!p||!uuid(p.id)||p.active!==true||p.banned===true||!['Administrador',...Object.keys(roleModules)].includes(p.role))throw Error('Actor inactive or unavailable')}
 function permits(p,kind){const needs=commandModules[kind];return !!needs&&(p.role==='Administrador'||needs.some(k=>roleModules[p.role]?.includes(k)&&Array.isArray(p.permissions)&&p.permissions.includes(k)))}

@@ -58,6 +58,26 @@ test('actual ERP validates supplier, quotation, product maintenance and order re
   await assert.rejects(journal('inventory.maintenance',{mode:'count',patch:{inventoryMovements:located.inventoryMovements},changedProducts:[{...located.products[0],stock:3}]}),/count/i);
   await sync('inventory.maintenance',{mode:'count',patch:{inventoryMovements:[...located.inventoryMovements,countMovement]},changedProducts:[{...located.products[0],stock:3}]});
   assert.equal((await state(cloud)).state.products[0].stock,3);assert.deepEqual((await state(cloud)).state,(await state(local)).state);
+  // Initial lot entry, FEFO activation and manual lot reconciliation use
+  // separate bounded journal entries, not an arbitrary catalog overwrite.
+  const afterCount=(await state(local)).state,lotProduct=afterCount.products[0],lotId='fixture-inventory-opening',expiry='2099-12-31';
+  const openingLot={id:lotId,productId:lotProduct.id,lotCode:'SYN-OPEN',expiry,receivedAt:now,supplier:'Synthetic',unitCost:lotProduct.cost,quantityReceived:3,quantityRemaining:3,sourceReference:'APERTURA',opening:true};
+  const openLedger={id:'fixture-inventory-open-ledger',lotId,productId:lotProduct.id,productName:lotProduct.name,lotCode:openingLot.lotCode,expiry,type:'Apertura',quantity:3,stockBefore:0,stockAfter:3,unitCost:lotProduct.cost,reference:'APERTURA',date:now,note:'Carga inicial conciliada manualmente'};
+  const openingPatch={patch:{inventoryLots:[...(afterCount.inventoryLots??[]),openingLot],lotKardex:[...(afterCount.lotKardex??[]),openLedger]},changedProducts:[]};
+  const invalidOpening=structuredClone(openingPatch);invalidOpening.patch.inventoryLots.at(-1).quantityReceived=4;invalidOpening.patch.inventoryLots.at(-1).quantityRemaining=4;invalidOpening.patch.lotKardex.at(-1).quantity=4;invalidOpening.patch.lotKardex.at(-1).stockAfter=4;
+  await assert.rejects(journal('inventory.lots',invalidOpening),/lot|stock|opening/i);
+  await sync('inventory.lots',openingPatch);
+  const afterOpening=(await state(local)).state;
+  await sync('inventory.lots',{patch:{fefoProductIds:[...(afterOpening.fefoProductIds??[]),lotProduct.id]},changedProducts:[]});
+  const active=(await state(local)).state;
+  const lotMovement={...openLedger,id:'fixture-inventory-adjust-ledger',type:'Ajuste',quantity:1,stockBefore:3,stockAfter:4,reference:'AJUSTE MANUAL',note:'Conciliación física'};
+  const general={id:880021,productId:lotProduct.id,productName:lotProduct.name,type:'Ajuste',quantity:1,stockBefore:3,stockAfter:4,unitCost:lotProduct.cost,date:now,note:'Conciliación física · Lote SYN-OPEN'};
+  const reconcile={patch:{inventoryLots:active.inventoryLots.map(x=>x.id===lotId?{...x,quantityReceived:4,quantityRemaining:4}:x),lotKardex:[...active.lotKardex,lotMovement],inventoryMovements:[...active.inventoryMovements,general]},changedProducts:[{...active.products[0],stock:4}]};
+  await assert.rejects(journal('inventory.lots',{...reconcile,changedProducts:[]}),/lot|stock/i);
+  await sync('inventory.lots',reconcile);
+  const reconciled=(await state(cloud)).state;
+  assert.equal(reconciled.products[0].stock,4);assert.equal(reconciled.inventoryLots.find(x=>x.id===lotId).quantityRemaining,4);
+  assert.deepEqual(reconciled,(await state(local)).state);
 
 
 
