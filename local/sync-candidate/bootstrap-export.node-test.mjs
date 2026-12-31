@@ -22,7 +22,7 @@ test('actual 116-step synthetic schema exports complete classified data with int
   assert.equal(hash(row.payloadText),row.checksum);
   assert.equal(row.format,'farmi-sync-bootstrap-envelope-v1');
   const payload=JSON.parse(row.payloadText);
-  assert.equal(payload.format,'farmi-sync-bootstrap-v1');
+  assert.equal(payload.format,'farmi-sync-bootstrap-v1');assert.equal(payload.createdBy,admin);
   assert.deepEqual(Object.keys(payload.tables).sort(),tableClasses.authoritative.slice().sort());
   assert.deepEqual(Object.keys(payload.derived).sort(),tableClasses.derived.slice().sort());
   assert.deepEqual(Object.keys(payload.policy).sort(),tableClasses.localPolicy.slice().sort());

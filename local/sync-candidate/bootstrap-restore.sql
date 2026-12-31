@@ -24,6 +24,7 @@ BEGIN
  IF p_body IS NULL OR p_checksum IS NULL OR octet_length(convert_to(p_body,'UTF8')) NOT BETWEEN 1 AND 67108864 OR p_checksum!~'^[0-9a-f]{64}$' OR encode(sha256(convert_to(p_body,'UTF8')),'hex')<>p_checksum THEN RAISE EXCEPTION 'Bootstrap checksum mismatch';END IF;
  p:=p_body::jsonb;
  IF p->>'format' IS DISTINCT FROM 'farmi-sync-bootstrap-v1' THEN RAISE EXCEPTION 'Invalid bootstrap format';END IF;
+ IF p->>'createdBy' IS DISTINCT FROM actor::text THEN RAISE EXCEPTION 'Restore actor differs from source export administrator';END IF;
  -- Serialize with the marker and refuse a repeat even if rows were later lost.
  PERFORM 1 FROM farmi_restore_target_v1.marker WHERE singleton AND profile='farmi-testing-restore-isolated-v1' AND restored_checksum IS NULL AND (prepared_checksum IS NULL OR prepared_checksum=p_checksum) FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'Profile already restored or not pristine';END IF;

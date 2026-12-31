@@ -15,11 +15,11 @@ async function checkSection(s,included){
  if(included){const rows=JSON.parse(s.rowsText);if(!Array.isArray(rows)||rows.length!==s.count||rows.some(r=>!r||typeof r!=='object'||Array.isArray(r)))throw Error('Section integrity mismatch');}
 }
 export async function encryptBrowserBootstrap(response,receipt,phrase){
- if(!exact(response,['exportId','envelope'])||!uuid(response.exportId)||!exact(receipt,['exportId','checksum','bytes','createdAt'])||receipt.exportId!==response.exportId||!hex(receipt.checksum)||!Number.isSafeInteger(receipt.bytes)||receipt.bytes<1||receipt.bytes>max||!Number.isFinite(Date.parse(receipt.createdAt)))throw Error('Export receipt mismatch');
+ if(!exact(response,['exportId','envelope'])||!uuid(response.exportId)||!exact(receipt,['exportId','actorId','checksum','bytes','createdAt'])||receipt.exportId!==response.exportId||!uuid(receipt.actorId)||!hex(receipt.checksum)||!Number.isSafeInteger(receipt.bytes)||receipt.bytes<1||receipt.bytes>max||!Number.isFinite(Date.parse(receipt.createdAt)))throw Error('Export receipt mismatch');
  const e=response.envelope;
  if(!exact(e,['format','payloadText','checksum'])||e.format!=='farmi-sync-bootstrap-envelope-v1'||e.checksum!==receipt.checksum||typeof e.payloadText!=='string'||encoder.encode(e.payloadText).length!==receipt.bytes||await sha(e.payloadText)!==receipt.checksum)throw Error('Bootstrap integrity mismatch');
  const p=JSON.parse(e.payloadText);
- if(!exact(p,['format','createdAt','tables','derived','policy','excluded','accounts'])||p.format!=='farmi-sync-bootstrap-v1'||!Number.isFinite(Date.parse(p.createdAt))||!exact(p.tables,tableClasses.authoritative)||!exact(p.derived,tableClasses.derived)||!exact(p.policy,tableClasses.localPolicy)||!Array.isArray(p.excluded)||p.excluded.slice().sort().join('\0')!==tableClasses.excluded.slice().sort().join('\0'))throw Error('Schema coverage mismatch');
+ if(!exact(p,['format','createdAt','createdBy','tables','derived','policy','excluded','accounts'])||p.format!=='farmi-sync-bootstrap-v1'||p.createdBy!==receipt.actorId||!Number.isFinite(Date.parse(p.createdAt))||!exact(p.tables,tableClasses.authoritative)||!exact(p.derived,tableClasses.derived)||!exact(p.policy,tableClasses.localPolicy)||!Array.isArray(p.excluded)||p.excluded.slice().sort().join('\0')!==tableClasses.excluded.slice().sort().join('\0'))throw Error('Schema coverage mismatch');
  for(const s of Object.values(p.tables))await checkSection(s,true);
  for(const s of Object.values(p.policy))await checkSection(s,true);
  for(const s of Object.values(p.derived))await checkSection(s,false);
@@ -55,7 +55,7 @@ export async function readAndEncryptBootstrap(client,userId,phrase){
  if(r.error||!uuid(r.data?.exportId))throw Error('Unable to prepare authorized source export');
  const m=await client.rpc('farmi_sync_bootstrap_receipt_candidate',{p_export_id:r.data.exportId});
  await checkSession();
- if(m.error)throw Error('Unable to confirm source receipt');
+ if(m.error||m.data?.actorId!==userId)throw Error('Unable to confirm source receipt');
  const encrypted=await encryptBrowserBootstrap(r.data,m.data,phrase);
  await checkSession();
  return {format:'farmi-sync-transfer-file-v1',receipt:m.data,encrypted};

@@ -46,7 +46,7 @@ BEGIN
   'banned',u.banned_until IS NOT NULL AND u.banned_until>now())
   ORDER BY u.id),'[]'::jsonb) INTO accounts
  FROM auth.users u WHERE u.raw_app_meta_data?'farmi_role' OR EXISTS(SELECT 1 FROM private.farmi_store_customers c WHERE c.user_id=u.id);
- payload:=jsonb_build_object('format','farmi-sync-bootstrap-v1','createdAt',now(),'tables',tables,
+ payload:=jsonb_build_object('format','farmi-sync-bootstrap-v1','createdAt',now(),'createdBy',auth.uid(),'tables',tables,
  'derived',projections,'policy',config,'excluded',to_jsonb(excluded),'accounts',sync_bootstrap_candidate.describe(accounts,true));
  body:=payload::text;
  IF octet_length(convert_to(body,'UTF8'))>67108864 THEN RAISE EXCEPTION 'Bootstrap export exceeds maximum; use a reviewed streaming path' USING ERRCODE='54000';END IF;

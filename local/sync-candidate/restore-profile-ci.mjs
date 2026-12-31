@@ -85,7 +85,7 @@ const restore=(body,digest,expectedError)=>db(restoreSnapshotPsqlInput(body,dige
 const invalid=JSON.parse(envelope.payloadText);invalid.derived['private.farmi_sale_history_rows'].sha256='0'.repeat(64);
 const wrong=JSON.stringify(invalid);restore(wrong,createHash('sha256').update(wrong).digest('hex'),/restore refused/i);
 assert.equal(db('SELECT count(*) FROM public.erp_state;'),'0');
-const receipt={exportId:'b1111111-1111-4111-8111-111111111111',checksum:envelope.checksum,bytes:Buffer.byteLength(envelope.payloadText),createdAt:new Date().toISOString()};
+const receipt={exportId:'b1111111-1111-4111-8111-111111111111',actorId:ADMIN,checksum:envelope.checksum,bytes:Buffer.byteLength(envelope.payloadText),createdAt:new Date().toISOString()};
 const sourcePhrase='synthetic-import-'+randomBytes(18).toString('base64url');
 const encrypted=await encryptBrowserBootstrap({exportId:receipt.exportId,envelope},receipt,sourcePhrase);
 const file={format:'farmi-sync-transfer-file-v1',receipt,encrypted};

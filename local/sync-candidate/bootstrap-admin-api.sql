@@ -31,7 +31,7 @@ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
 DECLARE v_result jsonb;
 BEGIN
  PERFORM private.farmi_require_backup_admin();
- SELECT jsonb_build_object('exportId',id,'checksum',checksum,'bytes',bytes,'createdAt',created_at)
+ SELECT jsonb_build_object('exportId',id,'actorId',actor_id,'checksum',checksum,'bytes',bytes,'createdAt',created_at)
  INTO v_result FROM sync_bootstrap_candidate.export_audit WHERE id=p_export_id AND actor_id=auth.uid();
  IF v_result IS NULL THEN RAISE EXCEPTION 'Export receipt not found' USING ERRCODE='22023';END IF;
  RETURN v_result;

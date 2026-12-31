@@ -106,9 +106,7 @@ export async function importTransferIntoFreshProfile({root,file,receipt,phrase,c
  const cwd=prepareRestoreProfile(root);
  await auditRestoreNetwork();
  return withVerifiedRestore(file,phrase,receipt,async checked=>{
-  const {envelope,identities,assessment}=checked,checksum=envelope.checksum;
-  const administrators=identities.filter(a=>a.app_metadata.farmi_role==='Administrador'&&a.app_metadata.farmi_active);
-  ensure(administrators.length===1,'Selecciona un administrador responsable antes de restaurar.');
+  const {envelope,identities,assessment,actorId}=checked,checksum=envelope.checksum;
   const target=readTarget(),marker=target.marker?readMarker():null;
   const {resume}=verifyBlankRestoreTarget(target,checksum,marker);
   const {admin}=readClient(cwd);
@@ -129,7 +127,7 @@ export async function importTransferIntoFreshProfile({root,file,receipt,phrase,c
   }
   ensure((await listUsers(admin,identities.length)).every(u=>expected.has(u.id)&&sameIdentity(u,expected.get(u.id))),'No se verificaron todas las cuentas locales.');
   await auditRestoreNetwork();
-  const actor=administrators[0].id;
+  const actor=actorId;
   try{
    const result=JSON.parse(sql(restoreSnapshotPsqlInput(envelope.payloadText,checksum,actor)));
    ensure(result.restored&&result.checksum===checksum,'No se confirmó la restauración.');

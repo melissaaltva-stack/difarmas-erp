@@ -4,6 +4,7 @@ import {createHash,randomBytes,webcrypto} from 'node:crypto';
 import {tableClasses} from './bootstrap-coverage.mjs';
 import {planLocalIdentities} from './identity-plan.mjs';
 const hash=s=>createHash('sha256').update(s,'utf8').digest('hex');
+const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const hex=x=>typeof x==='string'&&/^[0-9a-f]{64}$/.test(x);
 const max=64*1024*1024;
 const format='farmi-sync-bootstrap-encrypted-v1',iterations=600000;
@@ -26,7 +27,7 @@ function readSection(s,include=true){
 export function verifyBootstrapEnvelope(envelope,expectedChecksum){
  if(!fields(envelope,['format','payloadText','checksum'])||envelope.format!=='farmi-sync-bootstrap-envelope-v1'||!hex(expectedChecksum)||expectedChecksum!==envelope.checksum||typeof envelope.payloadText!=='string'||Buffer.byteLength(envelope.payloadText)>max||hash(envelope.payloadText)!==expectedChecksum)throw Error('Bootstrap checksum mismatch');
  const p=JSON.parse(envelope.payloadText);
- if(!fields(p,['format','createdAt','tables','derived','policy','excluded','accounts'])||p.format!=='farmi-sync-bootstrap-v1'||!Number.isFinite(Date.parse(p.createdAt)))throw Error('Invalid bootstrap payload');
+ if(!fields(p,['format','createdAt','createdBy','tables','derived','policy','excluded','accounts'])||p.format!=='farmi-sync-bootstrap-v1'||!uuid(p.createdBy)||!Number.isFinite(Date.parse(p.createdAt)))throw Error('Invalid bootstrap payload');
  if(!fields(p.tables,tableClasses.authoritative)||!fields(p.derived,tableClasses.derived)||!fields(p.policy,tableClasses.localPolicy)||!Array.isArray(p.excluded)||!distinct(p.excluded)||p.excluded.slice().sort().join()!==tableClasses.excluded.slice().sort().join())throw Error('Schema coverage mismatch');
  const rows=Object.fromEntries(Object.entries(p.tables).map(([k,s])=>[k,readSection(s)]));
  for(const s of Object.values(p.derived))readSection(s,false);
@@ -34,6 +35,7 @@ export function verifyBootstrapEnvelope(envelope,expectedChecksum){
  const accounts=readSection(p.accounts);
  if(accounts.some(a=>!a.id||Object.keys(a).some(k=>!['id','email','username','name','role','active','permissions','posEditProduct','banned'].includes(k)))||!distinct(accounts.map(a=>a.id)))throw Error('Invalid account identity mapping');
  const accountIds=new Set(accounts.map(a=>a.id)),erp=rows['public.erp_state'];
+ if(!accountIds.has(p.createdBy))throw Error('Unmapped source export actor');
  if(!distinct(erp.map(x=>x.user_id))||erp.some(x=>!accountIds.has(x.user_id)||!x.state||typeof x.state!=='object'||Array.isArray(x.state)))throw Error('Unmapped account workspace');
  const shared=rows['private.farmi_shared_inventory'];
  if(shared.length!==1||shared[0].singleton!==true||!Array.isArray(shared[0].state?.products)||!Array.isArray(shared[0].state?.inventoryMovements)||shared[0].state.products.some(x=>x?.id===undefined)||!distinct(shared[0].state.products.map(x=>name(x.id))))throw Error('Invalid shared inventory');
@@ -78,8 +80,9 @@ export async function decryptBootstrap(e,checksum,phrase){return (await decryptE
 // Local transfer preflight; no database write. Consumer is intentionally
 // explicit (future restore transaction) and never receives an unverified file.
 async function openTransferFile(file,phrase,expectedChecksum){
- if(!fields(file,['format','receipt','encrypted'])||file.format!=='farmi-sync-transfer-file-v1'||!fields(file.receipt,['exportId','checksum','bytes','createdAt'])||typeof file.receipt.exportId!=='string'||!/^[a-f0-9-]{36}$/.test(file.receipt.exportId)||!Number.isSafeInteger(file.receipt.bytes)||file.receipt.bytes<1||file.receipt.bytes>max||!Number.isFinite(Date.parse(file.receipt.createdAt))||file.receipt.checksum!==expectedChecksum)throw Error('Transfer receipt mismatch');
+ if(!fields(file,['format','receipt','encrypted'])||file.format!=='farmi-sync-transfer-file-v1'||!fields(file.receipt,['exportId','actorId','checksum','bytes','createdAt'])||!uuid(file.receipt.exportId)||!uuid(file.receipt.actorId)||!Number.isSafeInteger(file.receipt.bytes)||file.receipt.bytes<1||file.receipt.bytes>max||!Number.isFinite(Date.parse(file.receipt.createdAt))||file.receipt.checksum!==expectedChecksum)throw Error('Transfer receipt mismatch');
  const result=await decryptEnvelope(file.encrypted,expectedChecksum,phrase);
+ if(JSON.parse(result.envelope.payloadText).createdBy!==file.receipt.actorId)throw Error('Source actor receipt mismatch');
  if(Buffer.byteLength(result.envelope.payloadText)!==file.receipt.bytes)throw Error('Transfer byte count mismatch');
  return result;
 }
@@ -90,14 +93,16 @@ export async function inspectTransferFile(file,phrase,expectedChecksum){
 // The independently obtained receipt identifies the exact export. A verified
 // envelope alone does not authorize a restore or fiscal issuance.
 async function prepareVerifiedRestore(file,phrase,receipt){
- if(!fields(receipt,['exportId','checksum','bytes','createdAt'])||!fields(file?.receipt,['exportId','checksum','bytes','createdAt'])||Object.keys(receipt).some(k=>receipt[k]!==file.receipt[k]))throw Error('Independent restore receipt mismatch');
+ if(!fields(receipt,['exportId','actorId','checksum','bytes','createdAt'])||!fields(file?.receipt,['exportId','actorId','checksum','bytes','createdAt'])||Object.keys(receipt).some(k=>receipt[k]!==file.receipt[k]))throw Error('Independent restore receipt mismatch');
  const {envelope,assessment}=await openTransferFile(file,phrase,receipt.checksum);
  if(assessment.reviewRequired)throw Error('Source records require reconciliation before restore');
  const p=JSON.parse(envelope.payloadText);
  const states=JSON.parse(p.tables['public.erp_state'].rowsText);
  if(states.some(w=>String(w.state?.settings?.billingInfo?.cai??'').trim()!==''))throw Error('Fiscal authorization requires review; local restore blocked');
  const identities=planLocalIdentities(JSON.parse(p.accounts.rowsText));
- return {envelope,assessment,identities};
+ const actorId=receipt.actorId;
+ if(!identities.some(a=>a.id===actorId&&a.app_metadata.farmi_role==='Administrador'&&a.app_metadata.farmi_active))throw Error('Source export actor must be an active administrator');
+ return {envelope,assessment,identities,actorId};
 }
 // Exposes no identities, record contents or passwords in the public preview.
 export async function inspectRestoreReadiness(file,phrase,receipt){

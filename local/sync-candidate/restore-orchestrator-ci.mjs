@@ -18,7 +18,9 @@ assert.equal(process.env.GITHUB_REF,'refs/heads/candidate/farmi-bidirectional-sy
 const root=process.cwd(),source=await replaySchema();
 let envelope;
 try{
- await seedIdentities(source);await seedOperations(source);
+ await seedIdentities(source);
+ await source.query("insert into auth.users(id,email,raw_app_meta_data,raw_user_meta_data) values($1,$2,$3,$4)",['33333333-3333-4333-8333-333333333333','second-admin@example.invalid',{farmi_role:'Administrador',farmi_active:true,farmi_permissions:[],farmi_pos_edit_product:true},{username:'second-admin',full_name:'Second synthetic administrator'}]);
+ await seedOperations(source);
  // Realistic complete source volume, distinct synthetic product identities
  // and incompressible images. Existing invoice and cash history remain.
  await source.exec(`WITH random_images AS (
@@ -31,7 +33,7 @@ try{
  await source.exec(await readFile(new URL('./bootstrap-export.sql',import.meta.url),'utf8'));
  envelope=await q(source,'select sync_bootstrap_candidate.export_snapshot() result');
 }finally{await source.close()}
-const receipt={exportId:randomUUID(),checksum:envelope.checksum,bytes:Buffer.byteLength(envelope.payloadText),createdAt:new Date().toISOString()};
+const receipt={exportId:randomUUID(),actorId:ADMIN,checksum:envelope.checksum,bytes:Buffer.byteLength(envelope.payloadText),createdAt:new Date().toISOString()};
 assert.ok(receipt.bytes>=35000000&&receipt.bytes<67108864,'Synthetic input is smaller than representative source');
 const phrase='ci-only-'+randomBytes(20).toString('base64url');
 const encrypted=await encryptBrowserBootstrap({exportId:receipt.exportId,envelope},receipt,phrase);
@@ -39,7 +41,7 @@ const file={format:'farmi-sync-transfer-file-v1',receipt,encrypted};
 assert.equal((await prepareIsolatedRestoreTarget(root)).ready,true);
 await assert.rejects(importTransferIntoFreshProfile({root,file,receipt,phrase,confirm:false}),/confirma/i);
 const result=await importTransferIntoFreshProfile({root,file,receipt:{...receipt},phrase,confirm:true});
-assert.equal(result.restored,true);assert.equal(result.snapshotReadOnly,true);assert.equal(result.syncActivated,false);assert.equal(result.counts.products,1769);assert.equal(result.credentials.length,2);
+assert.equal(result.restored,true);assert.equal(result.snapshotReadOnly,true);assert.equal(result.syncActivated,false);assert.equal(result.counts.products,1769);assert.equal(result.credentials.length,3);
 const cwd=prepareRestoreProfile(root),env=localChildEnv();
 const status=spawnSync('supabase',['status','-o','json'],{cwd,env,encoding:'utf8',timeout:60000});
 assert.equal(status.status,0);

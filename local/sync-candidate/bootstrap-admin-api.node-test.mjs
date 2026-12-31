@@ -14,6 +14,7 @@ test('admin export route issues separate receipt, persists metadata only, enforc
   await db.exec('reset role');await claims(db,ADMIN);await db.exec('set role authenticated');
   const exported=await q(db,'select public.farmi_sync_bootstrap_export_candidate() result');
   const receipt=await q(db,'select public.farmi_sync_bootstrap_receipt_candidate($1) result',[exported.exportId]);
+  assert.equal(receipt.actorId,ADMIN);assert.equal(JSON.parse(exported.envelope.payloadText).createdBy,ADMIN);
   assert.equal(receipt.checksum,exported.envelope.checksum);assert.equal(receipt.exportId,exported.exportId);
   assert.equal(verifyBootstrapEnvelope(exported.envelope,receipt.checksum).verified,true);
   await assert.rejects(q(db,'select public.farmi_sync_bootstrap_export_candidate() result'),/five minutes/i);

@@ -14,7 +14,7 @@ function fixture(){
  tables['private.farmi_invoice_registry']=entry([{owner_id:a,sale_id:'99',invoice_number:'FAC-1'}]);
  tables['private.farmi_cash_shifts']=entry([{id:shift,owner_id:a,opening:10,closed_at:'2026-12-31T10:00Z',counted:25,expected:25,difference:0}]);
  tables['private.farmi_cash_shift_entries']=entry([{id:1,shift_id:shift,kind:'pos_sale',amount:15,source_id:'99'}]);
- return {format:'farmi-sync-bootstrap-v1',createdAt:'2026-12-31T00:00:00Z',tables,
+ return {format:'farmi-sync-bootstrap-v1',createdAt:'2026-12-31T00:00:00Z',createdBy:a,tables,
  derived:Object.fromEntries(tableClasses.derived.map(t=>[t,manifest([])])),
  policy:Object.fromEntries(tableClasses.localPolicy.map(t=>[t,entry([])])),excluded:[...tableClasses.excluded],
  accounts:entry([{id:a,email:'admin@example.invalid',username:'synthetic',role:'Administrador',active:true,permissions:[]}])};
@@ -51,7 +51,7 @@ test('encrypted custody roundtrips without plaintext in ciphertext and rejects w
 test('browser custody verifies separate receipt and encrypts compatible with offline verifier',async()=>{
  const {encryptBrowserBootstrap}=await import('./bootstrap-browser.mjs');
  const e=envelope(fixture()),exportId='11111111-1111-4111-8111-111111111111';
- const response={exportId,envelope:e},receipt={exportId,checksum:e.checksum,bytes:Buffer.byteLength(e.payloadText),createdAt:'2026-12-31T00:00:00Z'};
+ const response={exportId,envelope:e},receipt={exportId,actorId:a,checksum:e.checksum,bytes:Buffer.byteLength(e.payloadText),createdAt:'2026-12-31T00:00:00Z'};
  const phrase='synthetic browser passphrase only';
  const cipher=await encryptBrowserBootstrap(response,receipt,phrase);
  assert.equal((await decryptBootstrap(cipher,e.checksum,phrase)).counts.products,1);
@@ -64,8 +64,8 @@ test('browser custody verifies separate receipt and encrypts compatible with off
 });
 test('browser export transport checks session around each request, never sends passphrase',async()=>{
  const {readAndEncryptBootstrap}=await import('./bootstrap-browser.mjs');
- const e=envelope(fixture()),exportId='11111111-1111-4111-8111-111111111111',uid='22222222-2222-4222-8222-222222222222';
- const response={exportId,envelope:e},receipt={exportId,checksum:e.checksum,bytes:Buffer.byteLength(e.payloadText),createdAt:'2026-12-31T00:00:00Z'};
+ const e=envelope(fixture()),exportId='11111111-1111-4111-8111-111111111111',uid=a;
+ const response={exportId,envelope:e},receipt={exportId,actorId:a,checksum:e.checksum,bytes:Buffer.byteLength(e.payloadText),createdAt:'2026-12-31T00:00:00Z'};
  const calls=[];let session=uid;
  const client={auth:{getUser:async()=>({data:{user:{id:session}},error:null})},rpc:async(name,args)=>{calls.push([name,args]);return {data:name.endsWith('export_candidate')?response:receipt,error:null}}};
  const phrase='unique browser secret fixture';
@@ -86,17 +86,18 @@ test('browser export transport checks session around each request, never sends p
 
 test('import preflight requires independent receipt, valid identities, reconciled records and no CAI',async()=>{
  const {inspectRestoreReadiness,withVerifiedRestore}=await import('./bootstrap-verify.mjs');
- const p=fixture();p.accounts=entry([{id:a,email:'admin@example.invalid',username:'synthetic',name:'Synthetic admin',role:'Administrador',active:true,permissions:[],posEditProduct:true,banned:false}]);
+ const p=fixture();p.accounts=entry([{id:a,email:'admin@example.invalid',username:'synthetic',name:'Synthetic admin',role:'Administrador',active:true,permissions:[],posEditProduct:true,banned:false},{id:'22222222-2222-4222-8222-222222222222',email:'second@example.invalid',username:'second-admin',name:'Second synthetic admin',role:'Administrador',active:true,permissions:[],posEditProduct:true,banned:false}]);
  const phrase='synthetic restore readiness phrase';
  async function transfer(p){
-  const e=envelope(p),receipt={exportId:'11111111-1111-4111-8111-111111111111',checksum:e.checksum,bytes:Buffer.byteLength(e.payloadText),createdAt:'2026-12-31T00:00:00Z'};
+  const e=envelope(p),receipt={exportId:'11111111-1111-4111-8111-111111111111',actorId:a,checksum:e.checksum,bytes:Buffer.byteLength(e.payloadText),createdAt:'2026-12-31T00:00:00Z'};
   return {format:'farmi-sync-transfer-file-v1',receipt,encrypted:await encryptBootstrap(e,e.checksum,phrase)};
  }
  const good=await transfer(p),r=await inspectRestoreReadiness(good,phrase,{...good.receipt});
- assert.equal(r.readyForIsolatedRestore,true);assert.equal(r.databaseRestored,false);assert.equal(r.activeErpAccounts,1);
+ assert.equal(r.readyForIsolatedRestore,true);assert.equal(r.databaseRestored,false);assert.equal(r.activeErpAccounts,2);
  assert.ok(!JSON.stringify(r).includes('admin@example.invalid'));
  let calls=0;await assert.rejects(withVerifiedRestore(good,'wrong phrase',{...good.receipt},()=>{calls++;}),/decrypt/i);assert.equal(calls,0);
- const checked=await withVerifiedRestore(good,phrase,{...good.receipt},v=>{calls++;assert.equal(v.envelope.checksum,good.receipt.checksum);assert.equal(v.identities[0].id,a);return {ready:true};});assert.deepEqual(checked,{ready:true});assert.equal(calls,1);
+ const checked=await withVerifiedRestore(good,phrase,{...good.receipt},v=>{calls++;assert.equal(v.envelope.checksum,good.receipt.checksum);assert.equal(v.identities[0].id,a);assert.equal(v.actorId,a);return {ready:true};});assert.deepEqual(checked,{ready:true});assert.equal(calls,1);
+ await assert.rejects(inspectRestoreReadiness({...good,receipt:{...good.receipt,actorId:'22222222-2222-4222-8222-222222222222'}},phrase,{...good.receipt,actorId:'22222222-2222-4222-8222-222222222222'}),/actor receipt/i);
  await assert.rejects(inspectRestoreReadiness(good,phrase,{...good.receipt,exportId:'22222222-2222-4222-8222-222222222222'}),/independent/i);
  let bad=structuredClone(p);const rows=JSON.parse(bad.tables['public.erp_state'].rowsText);rows[0].state.settings={billingInfo:{cai:'SYNTHETIC-FISCAL-AUTHORIZATION'}};bad.tables['public.erp_state']=entry(rows);
  let file=await transfer(bad);await assert.rejects(inspectRestoreReadiness(file,phrase,file.receipt),/fiscal/i);
