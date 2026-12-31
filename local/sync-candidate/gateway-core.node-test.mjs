@@ -51,3 +51,15 @@ test('signed operation and exact actor grant are verified before DB replay; rece
  assert.equal((await gateway(req('operation.receive',{frame:signFrame(packet,ctx,deviceKey.privateKey),grant:g,extra:true},null))).status,400);
  assert.equal((await gateway({method:'GET',body:{action:'pair.start'}})).status,405);
 });
+test('cloud browser mutations require the snapshot revision and return atomic confirmed revisions',async()=>{
+ const operationId=randomUUID(),revision={inventory_revision:randomUUID(),personal_revision:'2026-12-31T20:00:00.123456+00:00'},next={inventory_revision:randomUUID(),personal_revision:'2026-12-31T20:01:00+00:00'};let calls=0;
+ const gateway=createSyncGateway({issuer,cloudPrivateKey:cloud.privateKey,verifyUser:async()=>({id:actor}),rpc:async(name,args)=>{
+  assert.equal(name,'farmi_sync_service_enqueue_cloud_revision_candidate');assert.equal(args.p_inventory,revision.inventory_revision);assert.equal(args.p_personal,revision.personal_revision);calls++;
+  return {...next,operation:{actor,device,operationId,epoch:0,sequence:1,kind:'customer.create',payload:args.p_payload,preDigest:'1'.repeat(64),postDigest:'2'.repeat(64),direction:'cloud-to-local'}};
+ }});
+ const command={operationId,kind:'customer.create',payload:{customer:{id:1}}};
+ assert.equal((await gateway(req('mirror.enqueue',command))).status,400);assert.equal(calls,0);
+ const result=await gateway(req('mirror.enqueue',{...command,revision}));assert.equal(result.status,200);
+ assert.equal(result.body.inventory_revision,next.inventory_revision);assert.equal(result.body.personal_revision,next.personal_revision);
+ assert.equal(calls,1);
+});

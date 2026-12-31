@@ -36,7 +36,11 @@ async function localService(replica,query,args){
 function localAdapter(replica){
  return createLocalWorkerAdapter((name,args)=>{
   const map={
-   farmi_sync_local_status_candidate:['',[]],farmi_sync_local_pending_mirror_acks_candidate:['$1',[args.p_limit]],
+   farmi_sync_local_status_candidate:['',[]],
+    farmi_sync_local_pending_handoff_candidate:['',[]],
+    farmi_sync_local_accept_grant_candidate:['$1::jsonb',[JSON.stringify(args.p_grant)]],
+    farmi_sync_local_read_seal_candidate:['$1',[args.p_epoch]],
+    farmi_sync_local_complete_return_candidate:['$1::jsonb',[JSON.stringify(args.p_receipt)]],farmi_sync_local_pending_mirror_acks_candidate:['$1',[args.p_limit]],
    farmi_sync_local_receive_cloud_candidate:['$1::jsonb',[JSON.stringify(args.p_packet)]],
    farmi_sync_local_confirm_mirror_ack_candidate:['$1::jsonb',[JSON.stringify(args.p_receipt)]],
    farmi_sync_local_pending_offline_candidate:['$1',[args.p_limit]],
@@ -64,7 +68,7 @@ try{
  }
  db(['BEGIN;',await read('./bootstrap-restore-marker.sql'),await read('./bootstrap-export.sql'),await read('./bootstrap-restore.sql'),'COMMIT;'].join('\n'));
  assert.equal(JSON.parse(db(restoreSnapshotPsqlInput(envelope.payloadText,envelope.checksum,ADMIN))).restored,true);
- const common=['protocol.sql','write-gate.sql','transport.sql','mirror.sql','device-registry.sql','gateway-service.sql','gateway-mirror.sql','worker-local.sql','gateway-handoff.sql','worker-grants.sql'];
+ const common=['protocol.sql','write-gate.sql','transport.sql','mirror.sql','device-registry.sql','gateway-service.sql','gateway-mirror.sql','worker-local.sql','gateway-handoff.sql','worker-grants.sql','gateway-revisions.sql'];
  for(const file of common){const sql=await read('./'+file);db(sql);await replica.exec(sql);}
  db("NOTIFY pgrst, 'reload schema';");
  let ready=false;
@@ -96,7 +100,8 @@ try{
  db("UPDATE sync_gate_candidate.control SET enabled=true,online_journal=true,mirror_device='"+device+"'::uuid WHERE singleton;");
  await replica.query("UPDATE sync_gate_candidate.control SET enabled=true,node_kind='local',online_journal=true,mirror_device=$1 WHERE singleton",[device]);
  assert.equal(await localService(replica,'SELECT public.farmi_sync_local_bind_device_candidate($1,$2,$3,$4) result',[ADMIN,device,machine.publicKey.export({format:'der',type:'spki'}).toString('hex'),publicFingerprint(cloudKey.publicKey)]),publicFingerprint(machine.publicKey));
- const response=await fetch(origin+'/api/farmi-sync-candidate',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+logins.get(ADMIN).token},body:JSON.stringify({action:'mirror.enqueue',operationId:randomUUID(),kind:'customer.create',payload:customer(1)})});
+ const initial=(await logins.get(ADMIN).client.rpc('farmi_shared_inventory_read')).data;assert.ok(initial?.inventory_revision);
+ const response=await fetch(origin+'/api/farmi-sync-candidate',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+logins.get(ADMIN).token},body:JSON.stringify({action:'mirror.enqueue',operationId:randomUUID(),kind:'customer.create',payload:customer(1),revision:{inventory_revision:initial.inventory_revision,personal_revision:initial.personal_revision}})});
  assert.equal(response.status,200,'Actual authenticated cloud command failed');
  const local=localAdapter(replica);
  const worker=createSyncWorker({local,cloud:machineClient,device,getGrant:p=>local.getGrant(p)});

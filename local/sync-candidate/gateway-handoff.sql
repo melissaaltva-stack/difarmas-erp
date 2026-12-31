@@ -166,3 +166,16 @@ END $$;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA sync_handoff_candidate FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.farmi_sync_service_acquire_offline_candidate(uuid,jsonb,text),public.farmi_sync_service_recover_grant_candidate(uuid,uuid,text),public.farmi_sync_local_baseline_candidate(),public.farmi_sync_local_store_handoff_request_candidate(jsonb),public.farmi_sync_local_pending_handoff_candidate(),public.farmi_sync_local_accept_grant_candidate(jsonb),public.farmi_sync_local_seal_candidate(),public.farmi_sync_service_release_candidate(jsonb,text),public.farmi_sync_local_complete_return_candidate(jsonb) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.farmi_sync_service_acquire_offline_candidate(uuid,jsonb,text),public.farmi_sync_service_recover_grant_candidate(uuid,uuid,text),public.farmi_sync_local_baseline_candidate(),public.farmi_sync_local_store_handoff_request_candidate(jsonb),public.farmi_sync_local_pending_handoff_candidate(),public.farmi_sync_local_accept_grant_candidate(jsonb),public.farmi_sync_local_seal_candidate(),public.farmi_sync_service_release_candidate(jsonb,text),public.farmi_sync_local_complete_return_candidate(jsonb) TO service_role;
+
+-- A restart may retry an already authorized seal, never initiate a new seal.
+CREATE FUNCTION public.farmi_sync_local_read_seal_candidate(p_epoch bigint) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE cfg sync_gate_candidate.control%rowtype; a sync_candidate.authority%rowtype;
+BEGIN
+ cfg:=sync_worker_candidate.require_local_config();
+ SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR UPDATE;
+ IF a.device IS DISTINCT FROM cfg.mirror_device OR a.epoch IS DISTINCT FROM p_epoch OR a.sealed IS NULL THEN RAISE EXCEPTION 'No previously sealed authority';END IF;
+ RETURN public.farmi_sync_local_seal_candidate();
+END $$;
+REVOKE ALL ON FUNCTION public.farmi_sync_local_read_seal_candidate(bigint) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.farmi_sync_local_read_seal_candidate(bigint) TO service_role;

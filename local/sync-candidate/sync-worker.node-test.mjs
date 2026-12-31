@@ -30,3 +30,17 @@ test('worker rejects a concurrent run and unexpected authority identity',async()
  const w=createSyncWorker({device,local:{status:async()=>{await hold;return {device,epoch:0,applied:0,authorityHolder:'unknown'}}},cloud:{},getGrant:async()=>null});
  const one=w.runOnce();const second=await w.runOnce();assert.equal(second.busy,true);unblock();await assert.rejects(one,/authority/i);
 });
+test('restart recovers already granted authority before attempting any cloud pull',async()=>{
+ const requestId='44444444-4444-4444-8444-444444444444';let accepted=false,pulls=0;
+ const local={status:async()=>({device,epoch:accepted?1:0,applied:0,authorityHolder:accepted?device:null,sealed:null}),pendingMirrorAcks:async()=>[],pendingHandoff:async()=>({body:{device,epoch:0,requestId}}),acceptHandoff:async b=>{assert.equal(b.requestId,requestId);accepted=true;return 1},pendingOffline:async()=>[]};
+ const cloud={recoverHandoff:async id=>{assert.equal(id,requestId);return {device,requestId,epoch:1}},pull:async()=>{pulls++;return []}};
+ const w=createSyncWorker({device,local,cloud,getGrant:async()=>null});
+ const r=await w.runOnce();assert.ok(accepted);assert.equal(pulls,0);assert.equal(r.mode,'offline');
+});
+test('restart retries explicitly sealed return before next cloud epoch and never seals on its own',async()=>{
+ let released=false,calls=0;const seal={device,epoch:1,lastSequence:0};
+ const local={status:async()=>({device,epoch:released?2:1,applied:0,authorityHolder:released?null:device,sealed:released?null:0}),pendingMirrorAcks:async()=>[],pendingOffline:async()=>[],readSeal:async()=>seal,completeReturn:async r=>{assert.equal(r.releasedEpoch,2);released=true}};
+ const cloud={releaseHandoff:async s=>{assert.deepEqual(s,seal);if(++calls===1)throw Error('lost release response');return {device,epoch:1,releasedEpoch:2}},pull:async()=>[]};
+ const w=createSyncWorker({device,local,cloud,getGrant:async()=>null});await assert.rejects(w.runOnce(),/lost release/);assert.equal(released,false);
+ assert.equal((await w.runOnce()).mode,'mirror');assert.equal(calls,2);assert.ok(released);
+});

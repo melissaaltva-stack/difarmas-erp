@@ -7,6 +7,7 @@ import {issuePairingChallenge,verifyPairingResponse} from './device-pairing.mjs'
 import {signRegisteredActorGrant,verifyActorGrantSignature} from './actor-grant.mjs';
 import {verifyMirrorPull} from './mirror-request.mjs';
 import {verifyHandoffRequest} from './handoff-request.mjs';
+import {validRevision,revisionOf} from './revision-contract.mjs';
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const fields=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join('\0')===keys.slice().sort().join('\0');
@@ -76,11 +77,12 @@ export function createSyncGateway({issuer,cloudPrivateKey,verifyUser,rpc,clock=D
     return response(200,{receipt:signFrame(receipt,{issuer,audience:device,kind:'receipt',direction:'local-to-cloud'},cloudPrivateKey)});
    }
    if(body.action==='mirror.enqueue'){
-    requireThat(fields(body,['action','operationId','kind','payload'])&&uuid(body.operationId)&&knownKinds.includes(body.kind)&&body.payload&&typeof body.payload==='object'&&!Array.isArray(body.payload));
+    requireThat(fields(body,['action','operationId','kind','payload','revision'])&&validRevision(body.revision)&&uuid(body.operationId)&&knownKinds.includes(body.kind)&&body.payload&&typeof body.payload==='object'&&!Array.isArray(body.payload));
     const actor=await user(authorization);
-    const packet=await call('farmi_sync_service_enqueue_cloud_candidate',{p_actor:actor,p_operation:body.operationId,p_kind:body.kind,p_payload:body.payload});
+    const result=await call('farmi_sync_service_enqueue_cloud_revision_candidate',{p_actor:actor,p_operation:body.operationId,p_kind:body.kind,p_payload:body.payload,p_inventory:body.revision.inventory_revision,p_personal:body.revision.personal_revision});
+    const packet=result?.operation,revision=revisionOf(result);
     requireThat(packet?.actor===actor&&packet.operationId===body.operationId&&packet.kind===body.kind&&canonical(packet.payload)===canonical(body.payload)&&uuid(packet.device)&&packet.direction==='cloud-to-local',503);
-    return response(200,{operation:signFrame(packet,{issuer,audience:packet.device,kind:'operation',direction:'cloud-to-local'},cloudPrivateKey)});
+    return response(200,{operation:signFrame(packet,{issuer,audience:packet.device,kind:'operation',direction:'cloud-to-local'},cloudPrivateKey),...revision});
    }
    if(body.action==='mirror.pull'){
     requireThat(fields(body,['action','request'])&&uuid(body.request?.body?.device));

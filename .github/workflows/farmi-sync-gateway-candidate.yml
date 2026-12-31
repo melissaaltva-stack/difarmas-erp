@@ -8,6 +8,7 @@ on:
       - 'local/sync-candidate/actor-grant*.mjs'
       - 'local/sync-candidate/signed-frame*.mjs'
       - 'local/sync-candidate/gateway-*'
+      - 'local/sync-candidate/revision-contract.mjs'
       - 'local/sync-candidate/mirror-request*.mjs'
       - 'local/sync-candidate/handoff-request.mjs'
       - 'local/sync-candidate/worker-grants.sql'
@@ -46,7 +47,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/pglite" --no-fund --no-audit @electric-sql/pglite@0.4.1
           echo "FARMI_PGLITE_MODULE=file://$RUNNER_TEMP/pglite/node_modules/@electric-sql/pglite/dist/index.js" >> "$GITHUB_ENV"
           echo "FARMI_PGLITE_CRYPTO_MODULE=file://$RUNNER_TEMP/pglite/node_modules/@electric-sql/pglite/dist/contrib/pgcrypto.js" >> "$GITHUB_ENV"
-      - run: node --test --test-concurrency=2 local/sync-candidate/device-pairing.node-test.mjs local/sync-candidate/device-registry.node-test.mjs local/sync-candidate/actor-grant.node-test.mjs local/sync-candidate/signed-frame.node-test.mjs local/sync-candidate/gateway-core.node-test.mjs local/sync-candidate/gateway-client.node-test.mjs local/sync-candidate/gateway-transaction.node-test.mjs local/sync-candidate/gateway-mirror.node-test.mjs local/sync-candidate/mirror-request.node-test.mjs local/sync-candidate/sync-worker.node-test.mjs local/sync-candidate/command-coverage.node-test.mjs local/sync-candidate/command-routing.node-test.mjs
+      - run: node --test --test-concurrency=2 local/sync-candidate/device-pairing.node-test.mjs local/sync-candidate/device-registry.node-test.mjs local/sync-candidate/actor-grant.node-test.mjs local/sync-candidate/signed-frame.node-test.mjs local/sync-candidate/gateway-core.node-test.mjs local/sync-candidate/gateway-client.node-test.mjs local/sync-candidate/gateway-local.node-test.mjs local/sync-candidate/gateway-transaction.node-test.mjs local/sync-candidate/gateway-mirror.node-test.mjs local/sync-candidate/mirror-request.node-test.mjs local/sync-candidate/sync-worker.node-test.mjs local/sync-candidate/command-coverage.node-test.mjs local/sync-candidate/command-routing.node-test.mjs
       - name: Create disposable TLS trust root for loopback CI only
         run: |
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=127.0.0.1" -addext "subjectAltName=IP:127.0.0.1" -keyout "$RUNNER_TEMP/gateway-ci-key.pem" -out "$RUNNER_TEMP/gateway-ci-cert.pem" 2>/dev/null

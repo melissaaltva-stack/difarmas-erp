@@ -14,7 +14,7 @@ export function createSyncWorker({local,cloud,device,getGrant,batchLimit=20}){
   if(running)return {busy:true};
   running=true;
   try{
-   const status=await local.status();
+   let status=await local.status();
    ensure(status?.device===device&&int(status.epoch)&&int(status.applied)&&(status.authorityHolder===null||status.authorityHolder===device),'Local authority invalid');
    let confirmed=0,applied=0;
    // CRITICAL: the local inbox may already contain an operation even if
@@ -29,6 +29,30 @@ export function createSyncWorker({local,cloud,device,getGrant,batchLimit=20}){
     await local.confirmMirrorAck(receipt);confirmed++;
    }
    if(pending.length===batchLimit)return {mode:'mirror-ack',confirmed,applied};
+   if(status.authorityHolder===null&&typeof local.pendingHandoff==='function'){
+    const request=await local.pendingHandoff();
+    if(request!==null){
+     ensure(request?.body?.device===device&&request.body.epoch===status.epoch&&uuid(request.body.requestId),'Unexpected pending handoff');
+     const grant=await cloud.recoverHandoff(request.body.requestId);
+     ensure(grant?.device===device&&grant.epoch===status.epoch+1&&grant.requestId===request.body.requestId,'Recovered authority mismatch');
+     const epoch=await local.acceptHandoff(grant);
+     ensure(epoch===grant.epoch,'Local grant confirmation mismatch');
+     status=await local.status();
+     ensure(status?.device===device&&status.epoch===epoch&&status.authorityHolder===device,'Recovered local authority mismatch');
+    }
+   }
+   if(status.authorityHolder===device&&status.sealed!==null&&status.sealed!==undefined){
+    ensure(int(status.sealed),'Invalid sealed sequence');
+    // Only retry a return already sealed by an authorized explicit action.
+    // The database read checks the same epoch and refuses to create a seal.
+    const seal=await local.readSeal(status.epoch);
+    ensure(seal?.device===device&&seal.epoch===status.epoch,'Unexpected sealed authority');
+    const release=await cloud.releaseHandoff(seal);
+    ensure(release?.device===device&&release.epoch===status.epoch&&release.releasedEpoch===status.epoch+1,'Return receipt mismatch');
+    await local.completeReturn(release);
+    status=await local.status();
+    ensure(status?.device===device&&status.epoch===release.releasedEpoch&&status.authorityHolder===null&&int(status.applied),'Returned local authority mismatch');
+   }
    if(status.authorityHolder===null){
     const packets=await cloud.pull(status.epoch,status.applied,batchLimit);
     ensure(Array.isArray(packets)&&packets.length<=batchLimit,'Invalid mirror batch');
