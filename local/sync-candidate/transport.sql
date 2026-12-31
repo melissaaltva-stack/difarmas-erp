@@ -14,7 +14,7 @@ CREATE TABLE sync_transport_candidate.inbox(
 CREATE FUNCTION sync_transport_candidate.hash_json(j jsonb) RETURNS text LANGUAGE sql IMMUTABLE SET search_path='' AS $$SELECT encode(sha256(convert_to(j::text,'UTF8')),'hex')$$;
 CREATE FUNCTION sync_transport_candidate.state_digest(p_actor uuid) RETURNS text
 LANGUAGE sql STABLE SET search_path='' AS $$
- SELECT sync_transport_candidate.hash_json(jsonb_build_object('owner',p_actor,'personal',(SELECT state FROM public.erp_state WHERE user_id=p_actor),'shared',(SELECT state FROM private.farmi_shared_inventory WHERE singleton),
+ SELECT sync_transport_candidate.hash_json(jsonb_build_object('owner',p_actor,'workspaces',(SELECT coalesce(jsonb_object_agg(user_id::text,state),'{}'::jsonb) FROM public.erp_state),'companyReceipts',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.request_id),'[]'::jsonb) FROM private.farmi_company_collection_receipts c),'shared',(SELECT state FROM private.farmi_shared_inventory WHERE singleton),
  'invoiceRegistry',(SELECT coalesce(jsonb_agg(to_jsonb(r)-'registered_at' ORDER BY r.invoice_number),'[]'::jsonb) FROM private.farmi_invoice_registry r),
  'cashShifts',(SELECT coalesce(jsonb_agg(to_jsonb(s) ORDER BY s.id),'[]'::jsonb) FROM private.farmi_cash_shifts s),
  'cashEntries',(SELECT coalesce(jsonb_agg(to_jsonb(e)-array['id','posted_at'] ORDER BY e.shift_id,e.kind,e.source_id,e.reference,e.amount),'[]'::jsonb) FROM private.farmi_cash_shift_entries e)))
@@ -38,7 +38,7 @@ BEGIN
 END $candidate$;
 CREATE FUNCTION sync_transport_candidate.dispatch(p_kind text,p_payload jsonb) RETURNS void
 LANGUAGE plpgsql SET search_path='' AS $$
-DECLARE inv private.farmi_shared_inventory%rowtype; own public.erp_state%rowtype; customers jsonb; movs jsonb; item jsonb; debt_field text; party_field text; debts jsonb; debt jsonb; next_debts jsonb; payments jsonb; occurred timestamptz; target_shift_id uuid; shift_row private.farmi_cash_shifts%rowtype;
+DECLARE inv private.farmi_shared_inventory%rowtype; own public.erp_state%rowtype; customers jsonb; movs jsonb; item jsonb; debt_field text; party_field text; debts jsonb; debt jsonb; next_debts jsonb; payments jsonb; occurred timestamptz; target_shift_id uuid; shift_row private.farmi_cash_shifts%rowtype; adjustment jsonb; original_sale jsonb; returns_history jsonb; products jsonb; product jsonb; line jsonb; movement_id jsonb; movement_index int:=0; quantity numeric; cash_refund numeric; credit_reduction numeric; patch jsonb;
 BEGIN
  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Actor required' USING ERRCODE='42501';END IF;
  PERFORM private.farmi_current_erp_access();
@@ -106,6 +106,49 @@ BEGIN
   IF EXISTS(SELECT 1 FROM jsonb_array_elements(payments) x WHERE x->'id'=item->'id' OR (nullif(btrim(item->>'reference'),'') IS NOT NULL AND lower(btrim(x->>'reference'))=lower(btrim(item->>'reference')))) THEN RAISE EXCEPTION 'Duplicate settlement';END IF;
   SELECT jsonb_agg(CASE WHEN d->'id'=item->'accountId' THEN d||jsonb_build_object('paid',(d->>'paid')::numeric+(item->>'amount')::numeric,'lastPaymentDate',item->>'date') ELSE d END ORDER BY ord) INTO next_debts FROM jsonb_array_elements(debts) WITH ORDINALITY a(d,ord);
   PERFORM public.farmi_shared_inventory_commit(inv.revision,own.updated_at,jsonb_build_object(debt_field,next_debts,'paymentTransactions',payments||jsonb_build_array(item)));
+ ELSIF p_kind='sale.return' THEN
+  adjustment:=p_payload->'adjustment';
+  IF NOT(p_payload ?& array['adjustment','movementIds']) OR (p_payload-array['adjustment','movementIds'])<>'{}' OR jsonb_typeof(adjustment) IS DISTINCT FROM 'object' OR NOT(adjustment ?& array['id','saleId','invoiceNumber','date','type','reason','amount','netAmount','taxAmount','debtReduction','cashRefund','refundPending','paymentMethod','items']) OR (adjustment-array['id','saleId','invoiceNumber','date','type','reason','amount','netAmount','taxAmount','debtReduction','cashRefund','refundPending','paymentMethod','items','notes'])<>'{}' OR jsonb_typeof(p_payload->'movementIds') IS DISTINCT FROM 'array' OR jsonb_typeof(adjustment->'items') IS DISTINCT FROM 'array' OR jsonb_array_length(adjustment->'items')=0 OR nullif(btrim(adjustment->>'reason'),'') IS NULL OR adjustment->>'type' NOT IN ('Devolución total','Devolución parcial','Anulación') THEN RAISE EXCEPTION 'Invalid return command';END IF;
+  IF jsonb_typeof(adjustment->'date') IS DISTINCT FROM 'string' OR NOT pg_input_is_valid(adjustment->>'date','timestamptz') OR (adjustment->>'date')::timestamptz>clock_timestamp()+interval '5 seconds' THEN RAISE EXCEPTION 'Invalid return time';END IF;
+  occurred:=(adjustment->>'date')::timestamptz;
+  SELECT v INTO original_sale FROM jsonb_array_elements(coalesce(own.state->'sales','[]')) v WHERE v->'id'=adjustment->'saleId';
+  IF original_sale IS NULL OR original_sale?'fiscalAuthorization' OR nullif(btrim(own.state #>>'{settings,billingInfo,cai}'),'') IS NOT NULL OR original_sale->>'invoiceNumber' IS DISTINCT FROM adjustment->>'invoiceNumber' OR original_sale->>'payment' IS DISTINCT FROM adjustment->>'paymentMethod' OR occurred<(original_sale->>'date')::timestamptz THEN RAISE EXCEPTION 'Invalid original return invoice or date';END IF;
+  returns_history:=coalesce(own.state->'saleAdjustments','[]');
+  IF EXISTS(SELECT 1 FROM jsonb_array_elements(returns_history) a WHERE a->'id'=adjustment->'id' OR (a->'saleId'=adjustment->'saleId' AND a->>'type'='Anulación')) THEN RAISE EXCEPTION 'Duplicate return or voided invoice';END IF;
+  IF jsonb_typeof(adjustment->'cashRefund') IS DISTINCT FROM 'number' OR jsonb_typeof(adjustment->'debtReduction') IS DISTINCT FROM 'number' OR jsonb_typeof(adjustment->'refundPending') IS DISTINCT FROM 'number' THEN RAISE EXCEPTION 'Return settlement breakdown required';END IF;
+  cash_refund:=(adjustment->>'cashRefund')::numeric;credit_reduction:=(adjustment->>'debtReduction')::numeric;
+  IF cash_refund<0 OR credit_reduction<0 OR (adjustment->>'refundPending')::numeric<0 THEN RAISE EXCEPTION 'Invalid return settlement';END IF;
+  products:=coalesce(inv.state->'products','[]');movs:=coalesce(inv.state->'inventoryMovements','[]');
+  FOR line IN SELECT value FROM jsonb_array_elements(adjustment->'items') LOOP
+   IF jsonb_typeof(line->'returnToStock') IS DISTINCT FROM 'boolean' OR line?'lotAllocations' OR jsonb_typeof(line->'quantity') IS DISTINCT FROM 'number' OR (line->>'quantity')::numeric<=0 OR (line->>'quantity')::numeric<>trunc((line->>'quantity')::numeric) THEN RAISE EXCEPTION 'Invalid return line';END IF;
+   IF line->'returnToStock'='true'::jsonb THEN
+    SELECT v INTO product FROM jsonb_array_elements(products) v WHERE v->'id'=line->'productId';
+    IF product IS NULL OR nullif(product->>'archivedAt','') IS NOT NULL OR EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(inv.state->'fefoProductIds','[]')) v WHERE v=line->'productId') OR EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(inv.state->'inventoryLots','[]')) v WHERE v->'productId'=line->'productId') THEN RAISE EXCEPTION 'Return requires supported non-lot inventory';END IF;
+    quantity:=(line->>'quantity')::numeric*coalesce((line->>'baseUnitsPerSale')::numeric,1);
+    IF quantity<=0 OR quantity<>trunc(quantity) THEN RAISE EXCEPTION 'Invalid return stock quantity';END IF;
+    movement_id:=p_payload->'movementIds'->movement_index;movement_index:=movement_index+1;
+    IF jsonb_typeof(movement_id) IS DISTINCT FROM 'number' OR EXISTS(SELECT 1 FROM jsonb_array_elements(movs) v WHERE v->'id'=movement_id) THEN RAISE EXCEPTION 'Invalid return movement ID';END IF;
+    movs:=movs||jsonb_build_array(jsonb_build_object('id',movement_id,'productId',product->'id','productName',product->>'name','type','Ajuste','quantity',quantity,'stockBefore',product->'stock','stockAfter',(product->>'stock')::numeric+quantity,'unitCost',round((line->>'quantity')::numeric*(line->>'unitCost')::numeric/quantity,6),'referenceId',adjustment->'id','date',adjustment->>'date','note','Devolución de venta '|| (adjustment->>'invoiceNumber')));
+    SELECT jsonb_agg(CASE WHEN v->'id'=product->'id' THEN jsonb_set(v,'{stock}',to_jsonb((product->>'stock')::numeric+quantity)) ELSE v END ORDER BY ord) INTO products FROM jsonb_array_elements(products) WITH ORDINALITY a(v,ord);
+   END IF;
+  END LOOP;
+  IF movement_index<>jsonb_array_length(p_payload->'movementIds') THEN RAISE EXCEPTION 'Unexpected return movement IDs';END IF;
+  patch:=jsonb_build_object('saleAdjustments',returns_history||jsonb_build_array(adjustment));
+  IF movement_index>0 THEN patch:=patch||jsonb_build_object('products',products,'inventoryMovements',movs);END IF;
+  IF credit_reduction>0 THEN
+   debts:=coalesce(own.state->'receivables','[]');
+   IF (SELECT count(*) FROM jsonb_array_elements(debts) d WHERE d->'saleId'=adjustment->'saleId')<>1 THEN RAISE EXCEPTION 'Return credit account mismatch';END IF;
+   SELECT jsonb_agg(CASE WHEN d->'saleId'=adjustment->'saleId' THEN jsonb_set(d,'{total}',to_jsonb(round((d->>'total')::numeric-credit_reduction,2))) ELSE d END ORDER BY ord) INTO next_debts FROM jsonb_array_elements(debts) WITH ORDINALITY a(d,ord);
+   patch:=patch||jsonb_build_object('receivables',next_debts);
+  END IF;
+  IF cash_refund>0 THEN
+   SELECT * INTO shift_row FROM private.farmi_cash_shifts WHERE owner_id=auth.uid() AND closed_at IS NULL;
+   IF NOT FOUND OR occurred<shift_row.opened_at THEN RAISE EXCEPTION 'Cash refund requires current shift';END IF;
+   movs:=coalesce(own.state->'cashMovements','[]');
+   IF EXISTS(SELECT 1 FROM jsonb_array_elements(movs) v WHERE v->'id'=adjustment->'id') THEN RAISE EXCEPTION 'Duplicate refund movement';END IF;
+   patch:=patch||jsonb_build_object('cashMovements',movs||jsonb_build_array(jsonb_build_object('id',adjustment->'id','type','Salida','description','Reembolso por '||(adjustment->>'type')||' '||(adjustment->>'invoiceNumber'),'amount',cash_refund,'category','Devoluciones de ventas','date',adjustment->>'date')));
+  END IF;
+  PERFORM public.farmi_shared_inventory_commit(inv.revision,own.updated_at,patch);
  ELSIF p_kind='inventory.loss' THEN
   IF NOT(p_payload ?& array['movement','lotMovement']) OR (p_payload-array['movement','lotMovement'])<>'{}' OR jsonb_typeof(p_payload->'movement') IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Invalid loss command';END IF;
   IF jsonb_typeof(p_payload#>'{movement,date}') IS DISTINCT FROM 'string' OR NOT pg_input_is_valid(p_payload#>>'{movement,date}','timestamptz') THEN RAISE EXCEPTION 'Invalid loss time';END IF;

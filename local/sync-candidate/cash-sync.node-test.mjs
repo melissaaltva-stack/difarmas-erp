@@ -31,19 +31,27 @@ test('offline opening, sale and counted closure retain source times when replaye
   const cashMovement={id:997302553,date:new Date(Date.parse(sold)+1000).toISOString(),description:'Synthetic cash deposit',category:'Aporte',amount:5,type:'Entrada'};
   await assert.rejects(queue(local,7,'cash.movement',{movement:{...cashMovement,amount:-5}}),/invalid cash amount/i);
   const m=await queue(local,8,'cash.movement',{movement:cashMovement});assert.equal(m.sequence,3);
-  const closure={id:shift,counted:125.7,note:'Synthetic',denominations:{bills:{100:1,20:1,5:1},coins:0.7},occurredAt:closed};
+  const adjustment={id:997302554,saleId:sale.id,invoiceNumber:sale.invoiceNumber,type:'Devolución total',reason:'Synthetic return',date:new Date(Date.parse(sold)+2000).toISOString(),amount:20.7,netAmount:18,taxAmount:2.7,debtReduction:0,cashRefund:20.7,refundPending:0,paymentMethod:'Efectivo',notes:'',items:[{productId:product.id,productName:product.name,quantity:1,unitPrice:18,unitCost:10,baseUnitsPerSale:1,returnToStock:true,netAmount:18,taxAmount:2.7}]};
+  const refund={adjustment,movementIds:[997302555]};
+  await assert.rejects(queue(local,9,'sale.return',{...refund,adjustment:{...adjustment,amount:21}}),/return|refund/i);
+  const ret=await queue(local,10,'sale.return',refund);assert.equal(ret.sequence,4);
+  assert.equal((await read(local)).state.products[0].stock,4);
+  await assert.rejects(queue(local,11,'sale.return',{...refund,adjustment:{...adjustment,id:997302556},movementIds:[997302557]}),/return|refund/i);
+  const closure={id:shift,counted:105,note:'Synthetic',denominations:{bills:{100:1,5:1},coins:0},occurredAt:closed};
   await assert.rejects(queue(local,4,'cash.close',{...closure,occurredAt:opened}),/invalid shift time/i);
   await assert.rejects(queue(local,5,'cash.close',{...closure,counted:121}),/denomination count mismatch/i);
-  const c=await queue(local,6,'cash.close',closure);assert.equal(c.sequence,4);
-  for(const packet of [a,b,m,c]){
+  const c=await queue(local,6,'cash.close',closure);assert.equal(c.sequence,5);
+  for(const packet of [a,b,m,ret,c]){
    const receipt=await receive(cloud,packet);assert.deepEqual(await receive(cloud,packet),receipt);
    await q(local,'select sync_transport_candidate.acknowledge($1::jsonb) result',[JSON.stringify(receipt)]);
   }
   const cs=await q(cloud,'select public.farmi_cash_shift_status(false) result'),ls=await q(local,'select public.farmi_cash_shift_status(false) result');
   assert.deepEqual(cs,ls);assert.equal(cs.current,null);assert.equal(cs.history.length,1);
   assert.equal(new Date(cs.history[0].openedAt).toISOString(),opened);assert.equal(new Date(cs.history[0].closedAt).toISOString(),closed);
-  assert.equal(cs.history[0].expected,125.7);assert.equal(cs.history[0].difference,0);assert.equal(cs.history[0].entries,2);assert.equal(cs.history[0].countDetails.bills['100'],1);
-  assert.equal((await read(cloud)).state.products[0].stock,3);
+  assert.equal(cs.history[0].expected,105);assert.equal(cs.history[0].difference,0);assert.equal(cs.history[0].entries,3);assert.equal(cs.history[0].countDetails.bills['100'],1);
+  assert.equal((await read(cloud)).state.products[0].stock,4);
   assert.equal(await q(cloud,'select count(*)::int result from private.farmi_invoice_registry'),1);
+  assert.equal((await read(cloud)).state.saleAdjustments.length,1);
+  assert.equal((await read(cloud)).state.cashMovements.filter(x=>x.category==='Devoluciones de ventas').length,1);
  }finally{await cloud.close();await local.close()}
 });

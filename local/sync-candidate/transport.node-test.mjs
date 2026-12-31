@@ -16,9 +16,15 @@ const ack=(db,r)=>q(db,'select sync_transport_candidate.acknowledge($1::jsonb) r
 test('two actual ERP schemas: offline sale and customer, atomic journal, ordered cloud replay, lost ACK and actor denial',async()=>{
  const cloud=await replaySchema(),local=await replaySchema();
  try{
-  await seedIdentities(cloud);await seedOperations(cloud);await q(cloud,'select public.farmi_open_cash_shift($1,50) result',[shift]);await cloud.exec(bootstrap);
+  await seedIdentities(cloud);await seedOperations(cloud);await cloud.query("insert into public.erp_state(user_id,state) values($1,'{}'::jsonb)",[SELLER]);await q(cloud,'select public.farmi_open_cash_shift($1,50) result',[shift]);await cloud.exec(bootstrap);
   const exported=await snapshot(cloud);await seedIdentities(local);await local.exec(bootstrap);await restoreToSyntheticTarget(local,exported,exported.checksum);
   for(const db of [cloud,local]){await db.exec(protocol);await db.exec(gate);await db.exec(transport);await q(db,'select sync_candidate.grant_offline($1,0) result',[device]);}
+  // The digest must detect an unrelated workspace change, not just the actor.
+  const allBefore=await q(cloud,'select sync_transport_candidate.state_digest($1) result',[ADMIN]);
+  await cloud.query("update public.erp_state set state=state||jsonb_build_object('syntheticConflict',true) where user_id=$1",[SELLER]);
+  assert.notEqual(await q(cloud,'select sync_transport_candidate.state_digest($1) result',[ADMIN]),allBefore);
+  await cloud.query("update public.erp_state set state=state-'syntheticConflict' where user_id=$1",[SELLER]);
+  assert.equal(await q(cloud,'select sync_transport_candidate.state_digest($1) result',[ADMIN]),allBefore);
   await cloud.exec('update sync_gate_candidate.control set enabled=true where singleton');
   await local.exec("update sync_gate_candidate.control set enabled=true,node_kind='local' where singleton");
   await assert.rejects(local.exec('update private.farmi_shared_inventory set state=state where singleton'),/local authority holds commercial writes/i);

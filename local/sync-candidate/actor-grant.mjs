@@ -11,7 +11,7 @@ const roleModules={
  Ventas:['ventas','facturacion_estandar','clientes','cotizaciones'],
  Compras:['compras'],Finanzas:['facturacion_estandar','compras','finanzas','cuentas_cobrar','cuentas_pagar'],'Solo lectura':[]
 };
-const commandModules={'pos.sale':['ventas'],'customer.create':['clientes','ventas','facturacion_estandar','cotizaciones'],'purchase.receive':['compras'],'cash.open':['ventas'],'cash.close':['ventas'],'cash.movement':['ventas','finanzas'],'inventory.loss':[],'settlement.record':['finanzas','cuentas_cobrar','cuentas_pagar','clientes','ventas']};
+const commandModules={'pos.sale':['ventas'],'customer.create':['clientes','ventas','facturacion_estandar','cotizaciones'],'purchase.receive':['compras'],'cash.open':['ventas'],'cash.close':['ventas'],'cash.movement':['ventas','finanzas'],'inventory.loss':[],'sale.return':['ventas','facturacion_estandar'],'settlement.record':['finanzas','cuentas_cobrar','cuentas_pagar','clientes','ventas']};
 const bodyKeys=['grantId','actor','device','epoch','allowedKinds','issuedAt','expiresAt'];
 function active(p){if(!p||!uuid(p.id)||p.active!==true||p.banned===true||!['Administrador',...Object.keys(roleModules)].includes(p.role))throw Error('Actor inactive or unavailable')}
 function permits(p,kind){const needs=commandModules[kind];return !!needs&&(p.role==='Administrador'||needs.some(k=>roleModules[p.role]?.includes(k)&&Array.isArray(p.permissions)&&p.permissions.includes(k)))}
