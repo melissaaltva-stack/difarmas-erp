@@ -58,8 +58,8 @@ export function CashShiftPanel({cash,locked=false}:{cash:CashShiftController;loc
 
 export function CashShiftDialog({cash,locked,onClose}:{cash:CashShiftController;locked:boolean;onClose:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null);
- useEffect(()=>{const d=dialog.current;if(d&&!d.open)d.showModal();return()=>{if(d?.open)d.close();};},[]);
- return <dialog ref={dialog} className="modal cash-shift-dialog" aria-label="Turnos de caja" onCancel={e=>{e.preventDefault();if(!cash.busy)onClose();}}><div className="modal-head"><h2><LockKeyhole size={18}/> Turnos de caja</h2><FarmiButton variant="secondary" size="icon" aria-label="Cerrar ventana de turnos" type="button" disabled={cash.busy} onClick={onClose}><X size={20}/></FarmiButton></div><CashShiftPanel cash={cash} locked={locked}/></dialog>;
+ useEffect(()=>{const d=dialog.current;if(d&&!d.open){d.showModal();const opening=d.querySelector<HTMLInputElement>('input[aria-label="Fondo inicial de efectivo"]');if(opening&&!opening.disabled)opening.focus({preventScroll:true});}return()=>{if(d?.open)d.close();};},[]);
+ return <dialog ref={dialog} className="modal cash-shift-dialog" aria-label="Turnos de caja" onCancel={e=>{e.preventDefault();if(!cash.busy)onClose();}}><div className="modal-head"><h2><LockKeyhole size={18}/> {cash.status?.enabled&&cash.status.canOpen&&!cash.status.current?"Apertura de caja":"Turnos de caja"}</h2><FarmiButton variant="secondary" size="icon" aria-label="Cerrar ventana de turnos" type="button" disabled={cash.busy} onClick={onClose}><X size={20}/></FarmiButton></div><CashShiftPanel cash={cash} locked={locked}/></dialog>;
 }
 
 export function CashShiftFinanceView({userId,demoMode,remoteReady,synced}:{userId:string;demoMode:boolean;remoteReady:boolean;synced:boolean}){
