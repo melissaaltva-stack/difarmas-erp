@@ -25,7 +25,7 @@ BEGIN
  p:=p_body::jsonb;
  IF p->>'format' IS DISTINCT FROM 'farmi-sync-bootstrap-v1' THEN RAISE EXCEPTION 'Invalid bootstrap format';END IF;
  -- Serialize with the marker and refuse a repeat even if rows were later lost.
- PERFORM 1 FROM farmi_restore_target_v1.marker WHERE singleton AND profile='farmi-testing-restore-isolated-v1' AND restored_checksum IS NULL FOR UPDATE;
+ PERFORM 1 FROM farmi_restore_target_v1.marker WHERE singleton AND profile='farmi-testing-restore-isolated-v1' AND restored_checksum IS NULL AND (prepared_checksum IS NULL OR prepared_checksum=p_checksum) FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'Profile already restored or not pristine';END IF;
  LOCK TABLE auth.users IN SHARE ROW EXCLUSIVE MODE;
  -- Prevent any concurrent use during import; no live UI should be running.

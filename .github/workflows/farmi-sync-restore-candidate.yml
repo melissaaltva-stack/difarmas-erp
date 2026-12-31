@@ -16,6 +16,8 @@ on:
       - 'src/components/SyncTransferExport*'
       - 'local/sync-candidate/restore-input*.mjs'
       - 'local/sync-candidate/inspect-transfer-cli*.mjs'
+      - 'local/sync-candidate/restore-orchestrator*.mjs'
+      - 'local/sync-candidate/restore-user-cli.mjs'
       - 'package.json'
       - '.github/workflows/farmi-sync-restore-candidate.yml'
 permissions:
@@ -55,3 +57,26 @@ jobs:
       - run: node local/sync-candidate/restore-profile-ci.mjs
       - if: always() && steps.cli.conclusion == 'success'
         run: cd .farmi-local-restore-v1 && supabase stop
+
+  isolated-encrypted-full-volume-restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm run local:install
+      - run: node --test local/sync-candidate/restore-orchestrator.node-test.mjs
+      - name: Install isolated CLI and synthetic source engine
+        id: cli
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cli" --no-fund --no-audit supabase@2.122.1
+          echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
+          npm install --prefix "$RUNNER_TEMP/pglite" --no-fund --no-audit @electric-sql/pglite@0.4.1
+          echo "FARMI_PGLITE_MODULE=file://$RUNNER_TEMP/pglite/node_modules/@electric-sql/pglite/dist/index.js" >> "$GITHUB_ENV"
+          echo "FARMI_PGLITE_CRYPTO_MODULE=file://$RUNNER_TEMP/pglite/node_modules/@electric-sql/pglite/dist/contrib/pgcrypto.js" >> "$GITHUB_ENV"
+      - run: node local/sync-candidate/restore-orchestrator-ci.mjs
+      - if: always() && steps.cli.conclusion == 'success'
+        run: |
+          if [ -d .farmi-local-restore-v1 ]; then cd .farmi-local-restore-v1 && supabase stop; fi

@@ -48,13 +48,17 @@ function probe(host,port){
   c.once('connect',()=>finish('reachable'));c.once('timeout',()=>finish('unknown'));c.once('error',e=>finish(e.code==='ECONNREFUSED'?'refused':'unknown'));
  });
 }
-export async function auditRestoreNetwork(){
+export function assertLocalDockerEngine(){
  // DOCKER_HOST may override the context. Reject an explicitly remote engine
  // even if the effective context is a different one.
  if(process.env.DOCKER_HOST)checkDockerEndpoint(process.env.DOCKER_HOST);
  const ctx=docker(['context','show']),context=JSON.parse(docker(['context','inspect',ctx]));
  requireCondition(context.length===1,'Docker context ambiguous');
  checkDockerEndpoint(context[0]?.Endpoints?.docker?.Host);
+ return true;
+}
+export async function auditRestoreNetwork(){
+ assertLocalDockerEngine();
  const network=JSON.parse(docker(['network','inspect',RESTORE_NETWORK]));
  requireCondition(network.length===1,'Docker network ambiguous');
  const names=Object.values(network[0].Containers??{}).map(c=>c.Name);
