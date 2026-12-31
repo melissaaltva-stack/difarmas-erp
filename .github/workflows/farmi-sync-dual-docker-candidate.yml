@@ -1,0 +1,41 @@
+name: Farmi sync dual real Docker candidate
+on:
+  push:
+    branches: ['candidate/farmi-bidirectional-sync-20261231']
+    paths:
+      - 'local/sync-candidate/dual-docker-ci.mjs'
+      - 'local/sync-candidate/*.sql'
+      - 'local/sync-candidate/gateway-*.mjs'
+      - 'local/sync-candidate/identity-provider.mjs'
+      - 'local/sync-candidate/sync-worker.mjs'
+      - 'local/sync-candidate/local-worker-adapter.mjs'
+      - '.github/workflows/farmi-sync-dual-docker-candidate.yml'
+permissions:
+  contents: read
+concurrency:
+  group: farmi-sync-dual-docker-candidate
+  cancel-in-progress: true
+jobs:
+  two-real-local-profiles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm run local:install
+      - name: Install isolated CLI and synthetic fixtures
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cli" --no-fund --no-audit supabase@2.122.1
+          echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
+          npm install --prefix "$RUNNER_TEMP/pglite" --no-fund --no-audit @electric-sql/pglite@0.4.1
+          echo "FARMI_PGLITE_MODULE=file://$RUNNER_TEMP/pglite/node_modules/@electric-sql/pglite/dist/index.js" >> "$GITHUB_ENV"
+          echo "FARMI_PGLITE_CRYPTO_MODULE=file://$RUNNER_TEMP/pglite/node_modules/@electric-sql/pglite/dist/contrib/pgcrypto.js" >> "$GITHUB_ENV"
+      - name: Disposable loopback TLS root
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=127.0.0.1" -addext "subjectAltName=IP:127.0.0.1" -keyout "$RUNNER_TEMP/dual-key.pem" -out "$RUNNER_TEMP/dual-cert.pem" 2>/dev/null
+          echo "FARMI_SYNC_CI_TLS_KEY=$RUNNER_TEMP/dual-key.pem" >> "$GITHUB_ENV"
+          echo "FARMI_SYNC_CI_TLS_CERT=$RUNNER_TEMP/dual-cert.pem" >> "$GITHUB_ENV"
+          echo "NODE_EXTRA_CA_CERTS=$RUNNER_TEMP/dual-cert.pem" >> "$GITHUB_ENV"
+      - run: node local/sync-candidate/dual-docker-ci.mjs
