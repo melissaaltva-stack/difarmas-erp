@@ -2,6 +2,8 @@
 // confirmations persist across restarts; no business payload is logged.
 // Cloud/local adapters MUST authenticate frames and use the service RPCs.
 import {createPublicKey} from 'node:crypto';
+import {canonical} from './signed-frame.mjs';
+import {manifestOf,validChunk} from './staged-payload.mjs';
 import {publicFingerprint} from './signed-frame.mjs';
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const int=(x,min=0)=>Number.isSafeInteger(x)&&x>=min;
@@ -61,6 +63,12 @@ export function createSyncWorker({local,cloud,device,getGrant,batchLimit=20}){
     let next=status.applied+1;
     for(const p of packets){
      ensure(p?.device===device&&p.epoch===status.epoch&&p.sequence===next++&&p.direction==='cloud-to-local'&&uuid(p.operationId),'Unexpected cloud mirror sequence');
+     const manifest=manifestOf(p);
+     if(manifest){
+      const missing=await local.mirrorMissing(p);
+      ensure(Array.isArray(missing)&&missing.length<=manifest.chunks&&missing.every((i,j)=>Number.isSafeInteger(i)&&i>=0&&i<manifest.chunks&&(j===0||i>missing[j-1])),'Invalid missing staged chunks');
+      for(const i of missing){const chunk=await cloud.mirrorChunk(p,i);ensure(validChunk(manifest,i,chunk)&&await local.mirrorStage(p,i,chunk)===true,'Local staged mirror not confirmed');}
+     }
      const receipt=await local.receiveCloud(p);checkReceipt(receipt,p);applied++;
      const confirmation=await cloud.ackMirror(receipt);
      ensure(confirmation?.acknowledged===true&&confirmation.operationId===p.operationId,'Cloud mirror confirmation mismatch');
@@ -76,6 +84,12 @@ export function createSyncWorker({local,cloud,device,getGrant,batchLimit=20}){
     previous=p.sequence;
     const grant=await getGrant(p);
     if(!grant)return {mode:'offline',blocked:'actor-grant',confirmed,applied};
+    const manifest=manifestOf(p);
+    if(manifest)for(let i=0;i<manifest.chunks;i++){
+     const r=await local.outboxChunk(p,i);
+     ensure(r?.operationId===p.operationId&&r.index===i&&canonical(r.manifest)===canonical(manifest)&&validChunk(manifest,i,r.chunk),'Invalid local staged chunk');
+     ensure(await cloud.stageOffline(p,grant,i,r.chunk)===true,'Cloud staged replay not confirmed');
+    }
     const receipt=await cloud.receiveOffline(p,grant);
     checkReceipt(receipt,p);
     await local.confirmOffline(receipt);confirmed++;
@@ -173,7 +187,7 @@ export async function createBoundLocalRuntime({identity,cloudOrigin,cloudFingerp
     // transaction is the mutex. Do not make a checkout wait behind an
     // Internet pull/retry. Pass null to prevent a race from falling through
     // to a cloud-authoritative write outside the process queue.
-    if(request?.body?.action==='operation.enqueue'){
+    if(['operation.enqueue','operation.stage'].includes(request?.body?.action)){
      await checkBinding();const status=await local.status();
      if(status?.device===identity.device&&status.authorityHolder===identity.device&&status.sealed===null)return await mutation(request,null);
     }

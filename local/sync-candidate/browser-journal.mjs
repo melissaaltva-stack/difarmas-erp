@@ -1,11 +1,18 @@
 // Browser-only candidate writer. Never imports service keys or signs device
 // frames. Only the same-origin authenticated journal route can mutate data.
+import {chunkBytes,maxStagedBytes,stagedKind} from './staged-payload.mjs';
 import {planRpcSyncCommand} from './command-routing.mjs';
 import {validRevision,revisionOf,settlementResultOf} from './revision-contract.mjs';
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const ensure=(ok,msg)=>{if(!ok)throw Error(msg)};
 const json=x=>JSON.parse(JSON.stringify(x));
+function requiresStage(command,bytes){
+ return bytes.length>750000||command.kind==='catalog.batch'&&['import','archive'].includes(command.payload.mode)&&command.payload.addedProducts.length+command.payload.changedProducts.length>250;
+}
+function encodeBytes(bytes){
+ let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s);
+}
 function canonical(value){
  function walk(v,depth){
   if(depth>40)throw Error('Operación demasiado compleja.');
@@ -20,7 +27,7 @@ function canonical(value){
 }
 async function fingerprint(value){
  const bytes=new TextEncoder().encode(canonical(value));
- ensure(bytes.length<=1100000,'Operación demasiado grande; no se guardó ninguna parte.');
+ ensure(bytes.length<=maxStagedBytes,'Operación demasiado grande; no se guardó ninguna parte.');
  return Array.from(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
 }
 export class JournalError extends Error{
@@ -52,6 +59,8 @@ export function createBrowserJournal({mode,storage,withLock,fetchImpl=fetch,cloc
     const now=new Date(clock()).toISOString();
     try{normalized=json(args);command=json(planRpcSyncCommand(name,normalized,now,baseline));}
     catch{throw new JournalError('FARMI_SYNC_UNSUPPORTED','Esta operación todavía no es compatible con la sincronización. No se modificaron datos.')}
+    const initialBytes=new TextEncoder().encode(canonical(command.payload));
+    if(initialBytes.length>maxStagedBytes||requiresStage(command,initialBytes)&&!stagedKind(command.kind))throw new JournalError('FARMI_SYNC_INVALID','Operación demasiado grande; no se guardó ninguna parte.');
     const intentPayload={...command.payload};delete intentPayload.occurredAt;
     const digest=await fingerprint({kind:command.kind,payload:intentPayload,revision});
     let pending;
@@ -81,6 +90,20 @@ export function createBrowserJournal({mode,storage,withLock,fetchImpl=fetch,cloc
     }
     command=json(planRpcSyncCommand(name,normalized,pending.occurredAt,baseline));
     if(command.kind==='workspace.personal')command.payload.newRevision=pending.operationId;
+    const bytes=new TextEncoder().encode(canonical(command.payload));
+    if(requiresStage(command,bytes)){
+     ensure(stagedKind(command.kind)&&bytes.length<=maxStagedBytes,'Operación demasiado grande.');
+     const manifest={sha256:Array.from(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join(''),bytes:bytes.length,chunks:Math.ceil(bytes.length/chunkBytes)};
+     for(let i=0;i<manifest.chunks;i++){
+      const chunk=encodeBytes(bytes.subarray(i*chunkBytes,(i+1)*chunkBytes));
+      try{
+       const res=await fetchImpl(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'operation.stage',operationId:pending.operationId,kind:command.kind,manifest,index:i,chunk}),redirect:'error',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(30000)});
+       if(!res.ok)throw Error('Staging rejected');
+       const ack=await res.json();ensure(ack?.operationId===pending.operationId&&ack.index===i&&ack.stored===true,'Staging not confirmed');
+      }catch{throw uncertain()}
+     }
+     command={...command,payload:{staged:manifest}};
+    }
     const body={action:mode==='cloud'?'mirror.enqueue':'operation.enqueue',operationId:pending.operationId,kind:command.kind,payload:command.payload,revision};
     let response;
     try{response=await fetchImpl(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body),redirect:'error',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(30000)});}catch{throw uncertain()}

@@ -38,6 +38,16 @@ CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE 
 CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_cash_shift_control FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
 CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_cash_shift_entries FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
 CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_cash_shifts FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
+-- Hash the bytes once at insertion/installation, not at every sale.
+-- Existing wrong content fails installation before authority activation.
+ALTER TABLE private.farmi_catalog_image_assets ADD CONSTRAINT farmi_candidate_asset_content_hash CHECK(content_hash=encode(sha256(convert_to(image_source,'UTF8')),'hex'));
+CREATE FUNCTION sync_gate_candidate.require_immutable_asset() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ IF EXISTS(SELECT 1 FROM sync_gate_candidate.control WHERE singleton AND enabled) THEN RAISE EXCEPTION 'Active catalog assets are immutable';END IF;RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION sync_gate_candidate.require_immutable_asset() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER farmi_candidate_asset_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON private.farmi_catalog_image_assets FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_immutable_asset();
 CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_catalog_image_assets FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
 CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_commercial_audit FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();
 CREATE TRIGGER farmi_candidate_authority_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON private.farmi_company_collection_receipts FOR EACH STATEMENT EXECUTE FUNCTION sync_gate_candidate.require_cloud_authority();

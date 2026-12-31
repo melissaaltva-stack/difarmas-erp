@@ -19,6 +19,14 @@ test('two actual ERP schemas: offline sale and customer, atomic journal, ordered
   await seedIdentities(cloud);await seedOperations(cloud);await cloud.query("insert into public.erp_state(user_id,state) values($1,'{}'::jsonb)",[SELLER]);await q(cloud,'select public.farmi_open_cash_shift($1,50) result',[shift]);await cloud.exec(bootstrap);
   const exported=await snapshot(cloud);await seedIdentities(local);await local.exec(bootstrap);await restoreToSyntheticTarget(local,exported,exported.checksum);
   for(const db of [cloud,local]){await db.exec(protocol);await db.exec(gate);await db.exec(transport);await q(db,'select sync_candidate.grant_offline($1,0) result',[device]);}
+  // Content addressed asset keys are global state. Bytes are checked at
+  // insertion, not re-hashed with every POS sale.
+  const assetBefore=await q(cloud,'select sync_transport_candidate.state_digest($1) result',[ADMIN]);
+  await assert.rejects(cloud.exec("insert into private.farmi_catalog_image_assets values('99730239',repeat('0',64),'data:image/png;base64,YYYY')"),/hash|check|constraint/i);
+  await cloud.exec("insert into private.farmi_catalog_image_assets values('99730239',encode(sha256(convert_to('data:image/png;base64,YYYY','UTF8')),'hex'),'data:image/png;base64,YYYY')");
+  assert.notEqual(await q(cloud,'select sync_transport_candidate.state_digest($1) result',[ADMIN]),assetBefore);
+  await cloud.exec("delete from private.farmi_catalog_image_assets where image_source='data:image/png;base64,YYYY'");
+  assert.equal(await q(cloud,'select sync_transport_candidate.state_digest($1) result',[ADMIN]),assetBefore);
   // The digest must detect an unrelated workspace change, not just the actor.
   const allBefore=await q(cloud,'select sync_transport_candidate.state_digest($1) result',[ADMIN]);
   await cloud.query("update public.erp_state set state=state||jsonb_build_object('syntheticConflict',true) where user_id=$1",[SELLER]);

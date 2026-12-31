@@ -59,3 +59,27 @@ test('receipt-only reconciliation never submits business work and leaves unknown
  known=true;assert.equal(await journal.reconcile(input),'committed');assert.equal(m.size,0);
  assert.deepEqual(attempted.map(x=>x.action),['operation.enqueue','operation.status','operation.status']);
 });
+
+test('large browser operation persists only its identity, retries exact chunks, and submits one whole manifest',async()=>{
+ const attempts=[];let interrupted=true;
+ const {m,journal}=fixture(async(_url,init)=>{
+  const b=JSON.parse(init.body);attempts.push(b);
+  if(b.action==='operation.stage'){
+   if(b.index===1&&interrupted){interrupted=false;throw Error('lost stage ACK');}
+   return Response.json({operationId:b.operationId,index:b.index,stored:true});
+  }
+  return Response.json({operationId:b.operationId,epoch:1,sequence:1,...resultRev});
+ });
+ const customer={id:123,name:'Synthetic big '+('á'.repeat(400000))};
+ const input={userId:user,token:'token',revision,name:'farmi_shared_inventory_commit',args:{p_patch:{customers:[customer]}}};
+ await assert.rejects(journal.submit(input),/no se confirmó/i);assert.equal(m.size,1);assert.equal(attempts.length,2);
+ assert(!JSON.stringify([...m]).includes('Synthetic big'));
+ const first=attempts[0];assert.equal(first.action,'operation.stage');
+ assert.deepEqual(await journal.submit(input),resultRev);
+ assert.deepEqual(attempts[2],first);assert.deepEqual(attempts[3],attempts[1]);
+ const final=attempts.at(-1);assert.deepEqual(final.payload,{staged:first.manifest});assert.equal(final.operationId,first.operationId);
+ const chunks=attempts.slice(2,-1);assert.equal(chunks.length,first.manifest.chunks);
+ const bytes=Buffer.concat(chunks.map(x=>Buffer.from(x.chunk,'base64')));
+ assert.equal(bytes.length,first.manifest.bytes);assert.equal((await import('node:crypto')).createHash('sha256').update(bytes).digest('hex'),first.manifest.sha256);
+ assert.equal(JSON.parse(bytes).patch.customers[0].name,customer.name);assert.equal(m.size,0);
+});

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {generateKeyPairSync,randomUUID} from 'node:crypto';
+import {generateKeyPairSync,randomUUID,createHash} from 'node:crypto';
 import {replaySchema} from './replay-schema.mjs';
 import {seedIdentities,seedOperations,claims,ADMIN,q} from './restore-fixture.mjs';
 import {restoreToSyntheticTarget} from './bootstrap-restore-fixture.mjs';
@@ -30,6 +30,9 @@ function adapter(db){
   farmi_sync_service_enqueue_cloud_revision_candidate:['$1,$2,$3,$4::jsonb,$5,$6',a=>[a.p_actor,a.p_operation,a.p_kind,JSON.stringify(a.p_payload),a.p_inventory,a.p_personal]],
   farmi_sync_service_mirror_pull_candidate:['$1,$2,$3,$4,$5',a=>[a.p_device,a.p_epoch,a.p_after,a.p_limit,a.p_fingerprint]],
   farmi_sync_service_mirror_ack_candidate:['$1::jsonb,$2',a=>[JSON.stringify(a.p_receipt),a.p_fingerprint]],
+  farmi_sync_stage_browser_candidate:['$1,$2,$3,$4::jsonb,$5,$6,$7::jsonb',a=>[a.p_actor,a.p_operation,a.p_kind,JSON.stringify(a.p_manifest),a.p_index,a.p_chunk,a.p_grant===null?null:JSON.stringify(a.p_grant)]],
+  farmi_sync_service_stage_device_candidate:['$1::jsonb,$2::jsonb,$3,$4,$5',a=>[JSON.stringify(a.p_packet),JSON.stringify(a.p_grant),a.p_fingerprint,a.p_index,a.p_chunk]],
+  farmi_sync_service_mirror_chunk_candidate:['$1,$2,$3,$4,$5',a=>[a.p_device,a.p_epoch,a.p_operation,a.p_index,a.p_fingerprint]],
   farmi_sync_service_receive_candidate:['$1::jsonb,$2::jsonb,$3',a=>[JSON.stringify(a.p_packet),JSON.stringify(a.p_grant),a.p_fingerprint]],
   farmi_sync_service_cancel_handoff_candidate:['$1,$2::jsonb,$3',a=>[a.p_admin,JSON.stringify(a.p_request),a.p_fingerprint]],
   farmi_sync_service_acquire_offline_candidate:['$1,$2::jsonb,$3',a=>[a.p_admin,JSON.stringify(a.p_request),a.p_fingerprint]],
@@ -39,6 +42,7 @@ function adapter(db){
  return (name,args)=>{const spec=map[name];assert.ok(spec,'Unknown candidate RPC');return service(db,'SELECT public.'+name+'('+spec[0]+') result',spec[1](args))};
 }
 const customer=i=>({customer:{id:7788000+i,code:'NETWORK-'+i,name:'Synthetic network customer '+i,active:true,phone:''}});
+const stagePayload=p=>{const bytes=Buffer.from(JSON.stringify(p));return {manifest:{sha256:createHash('sha256').update(bytes).digest('hex'),bytes:bytes.length,chunks:1},chunk:bytes.toString('base64')};};
 test('one gateway mirrors cloud sales-side commands, catches up, then receives offline commands with durable acknowledgements',async()=>{
  const cloud=await replaySchema(),local=await replaySchema();
  try{
@@ -59,7 +63,11 @@ test('one gateway mirrors cloud sales-side commands, catches up, then receives o
   assert.deepEqual(await service(local,'SELECT public.farmi_sync_local_binding_candidate() result'),{device,deviceFingerprint:publicFingerprint(client.publicKey),cloudFingerprint:publicFingerprint(server.publicKey),cloudOrigin:'https://farmi-testing.example.invalid'});
   await claims(cloud,ADMIN);
   const initial=await q(cloud,'SELECT public.farmi_shared_inventory_read() result');
-  const writeId=randomUUID(),writeArgs=[ADMIN,writeId,'customer.create',JSON.stringify(customer(1)),initial.inventory_revision,initial.personal_revision];
+  const writeId=randomUUID(),cloudStage=stagePayload(customer(1));
+  const stageBody={operationId:writeId,kind:'customer.create',manifest:cloudStage.manifest,index:0,chunk:cloudStage.chunk};
+  assert.equal((await request('operation.stage',stageBody,false)).status,403);
+  assert.equal((await request('operation.stage',stageBody,true)).status,200);
+  const writeArgs=[ADMIN,writeId,'customer.create',JSON.stringify({staged:cloudStage.manifest}),initial.inventory_revision,initial.personal_revision];
   const revisionCall='SELECT public.farmi_sync_service_enqueue_cloud_revision_candidate($1,$2,$3,$4::jsonb,$5,$6) result';
   const firstWrite=await service(cloud,revisionCall,writeArgs);
   assert.equal(firstWrite.operation.operationId,writeId);
@@ -90,6 +98,10 @@ test('one gateway mirrors cloud sales-side commands, catches up, then receives o
     farmi_sync_local_pending_mirror_acks_candidate:['$1',[args.p_limit]],
     farmi_sync_local_receive_cloud_candidate:['$1::jsonb',[JSON.stringify(args.p_packet)]],
     farmi_sync_local_confirm_mirror_ack_candidate:['$1::jsonb',[JSON.stringify(args.p_receipt)]],
+    farmi_sync_stage_browser_candidate:['$1,$2,$3,$4::jsonb,$5,$6,$7::jsonb',[args.p_actor,args.p_operation,args.p_kind,JSON.stringify(args.p_manifest),args.p_index,args.p_chunk,args.p_grant===null?null:JSON.stringify(args.p_grant)]],
+    farmi_sync_local_outbox_chunk_candidate:['$1,$2',[args.p_operation,args.p_index]],
+    farmi_sync_local_mirror_missing_candidate:['$1::jsonb',[JSON.stringify(args.p_packet)]],
+    farmi_sync_local_mirror_stage_candidate:['$1::jsonb,$2,$3',[JSON.stringify(args.p_packet),args.p_index,args.p_chunk]],
     farmi_sync_local_pending_offline_candidate:['$1',[args.p_limit]],
     farmi_sync_local_confirm_offline_receipt_candidate:['$1::jsonb',[JSON.stringify(args.p_receipt)]],
     farmi_sync_local_grant_candidate:['$1,$2,$3',[args.p_actor,args.p_epoch,args.p_kind]],
@@ -140,7 +152,10 @@ test('one gateway mirrors cloud sales-side commands, catches up, then receives o
   await claims(local,ADMIN);
   await assert.rejects(service(local,'SELECT public.farmi_sync_local_enqueue_candidate($1,$2,$3,$4::jsonb,$5::jsonb) result',[ADMIN,randomUUID(),'customer.create',JSON.stringify(customer(2)),JSON.stringify({...granted.body,expiresAt:granted.body.expiresAt+1})]),/grant body/i);
   await claims(local,ADMIN);const snap=await q(local,'SELECT public.farmi_shared_inventory_read() result');
-  const operationId=randomUUID(),mutationBody={action:'operation.enqueue',operationId,kind:'customer.create',payload:customer(2),revision:{inventory_revision:snap.inventory_revision,personal_revision:snap.personal_revision}};
+  const operationId=randomUUID(),offlineStage=stagePayload(customer(2));
+  const stageRequest={action:'operation.stage',operationId,kind:'customer.create',manifest:offlineStage.manifest,index:0,chunk:offlineStage.chunk};
+  assert.equal((await localMutation({method:'POST',authorization:'Bearer synthetic-local-session',body:stageRequest})).status,200);
+  const mutationBody={action:'operation.enqueue',operationId,kind:'customer.create',payload:{staged:offlineStage.manifest},revision:{inventory_revision:snap.inventory_revision,personal_revision:snap.personal_revision}};
   assert.equal((await localMutation({method:'POST',authorization:'Bearer forged',body:mutationBody})).status,403);
   const appliedByLocalGateway=await localMutation({method:'POST',authorization:'Bearer synthetic-local-session',body:mutationBody});
   assert.equal(appliedByLocalGateway.status,200);
@@ -214,9 +229,10 @@ test('one gateway mirrors cloud sales-side commands, catches up, then receives o
   assert.equal(finalized.inventory_revision,afterOnline.inventory_revision);
   await claims(cloud,ADMIN);assert.deepEqual(afterOnline.state,(await q(cloud,'SELECT public.farmi_shared_inventory_read() result')).state);
   const checkedLocal=await service(local,'SELECT public.farmi_sync_local_operation_status_candidate($1,$2) result',[ADMIN,onlineId]);assert.equal(checkedLocal.status,'committed');
-  const onlineBody={action:'operation.enqueue',operationId:randomUUID(),kind:'customer.create',payload:customer(7),revision:{inventory_revision:afterOnline.inventory_revision,personal_revision:afterOnline.personal_revision}};
+  const stageOnline=stagePayload(customer(7)),onlineBody={action:'operation.enqueue',operationId:randomUUID(),kind:'customer.create',payload:{staged:stageOnline.manifest},revision:{inventory_revision:afterOnline.inventory_revision,personal_revision:afterOnline.personal_revision}};
   const getCloudAccessToken=async actor=>actor===ADMIN?'synthetic-session':null;
   const onlineGateway=createLocalMutationGateway({device,cloudPublicKey:server.publicKey,cloudFingerprint:publicFingerprint(server.publicKey),verifyUser:async token=>token==='synthetic-local-session'?{id:ADMIN}:null,rpc:localRpc,online:{local:localAdapter,cloud:gatewayClient,worker,getCloudAccessToken}});
+  assert.equal((await onlineGateway({method:'POST',authorization:'Bearer synthetic-local-session',body:{action:'operation.stage',operationId:onlineBody.operationId,kind:onlineBody.kind,manifest:stageOnline.manifest,index:0,chunk:stageOnline.chunk}})).status,200);
   failOnline=true;
   const firstAttempt=await onlineGateway({method:'POST',authorization:'Bearer synthetic-local-session',body:onlineBody});
   assert.notEqual(firstAttempt.status,200);

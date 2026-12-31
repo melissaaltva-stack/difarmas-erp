@@ -7,6 +7,8 @@ import {issuePairingChallenge,verifyPairingResponse} from './device-pairing.mjs'
 import {signRegisteredActorGrant,verifyActorGrantSignature} from './actor-grant.mjs';
 import {verifyOnlineIntent,signOnlineCancellation} from './online-request.mjs';
 import {verifyMirrorPull} from './mirror-request.mjs';
+import {verifyMirrorChunk} from './mirror-chunk-request.mjs';
+import {stagedKind,validChunk,manifestOf} from './staged-payload.mjs';
 import {verifyHandoffRequest} from './handoff-request.mjs';
 import {validRevision,revisionOf,settlementResultOf} from './revision-contract.mjs';
 import {commandKinds as knownKinds} from './command-kinds.mjs';
@@ -105,6 +107,28 @@ export function createSyncGateway({issuer,cloudPrivateKey,verifyUser,rpc,createI
     const registered=await call('farmi_sync_service_grant_candidate',{p_actor:actor,p_grant:grantId,p_device:body.device,p_epoch:body.epoch,p_kinds:body.allowedKinds});
     requireThat(registered?.grantId===grantId&&registered.actor===actor&&registered.device===body.device&&registered.epoch===body.epoch&&Array.isArray(registered.allowedKinds)&&canonical([...body.allowedKinds].sort())===canonical(registered.allowedKinds),503);
     return response(200,{grant:signRegisteredActorGrant(registered,cloudPrivateKey)});
+   }
+   if(body.action==='operation.stage'){
+    requireThat(fields(body,['action','operationId','kind','manifest','index','chunk'])&&uuid(body.operationId)&&stagedKind(body.kind)&&validChunk(body.manifest,body.index,body.chunk));
+    const actor=await user(authorization);
+    requireThat(await call('farmi_sync_stage_browser_candidate',{p_actor:actor,p_operation:body.operationId,p_kind:body.kind,p_manifest:body.manifest,p_index:body.index,p_chunk:body.chunk,p_grant:null})===true,503);
+    return response(200,{operationId:body.operationId,index:body.index,stored:true});
+   }
+   if(body.action==='operation.stage-device'){
+    requireThat(fields(body,['action','frame','grant','index','chunk'])&&uuid(body.frame?.body?.device));
+    const device=body.frame.body.device,registered=await paired(device);
+    const packet=verifyFrame(body.frame,{issuer:device,audience:issuer,kind:'operation',direction:'local-to-cloud',publicKey:registered.key,fingerprint:registered.fingerprint});
+    const manifest=manifestOf(packet);requireThat(manifest&&validChunk(manifest,body.index,body.chunk));
+    const grant=verifyActorGrantSignature(packet,body.grant,{publicKey:cloudPublicKey,fingerprint:cloudFingerprint,now:clock(),expectedDevice:device,expectedEpoch:packet.epoch});
+    requireThat(await call('farmi_sync_service_stage_device_candidate',{p_packet:packet,p_grant:grant,p_fingerprint:registered.fingerprint,p_index:body.index,p_chunk:body.chunk})===true,503);
+    return response(200,{operationId:packet.operationId,index:body.index,stored:true});
+   }
+   if(body.action==='mirror.chunk'){
+    requireThat(fields(body,['action','request'])&&uuid(body.request?.body?.device));
+    const device=body.request.body.device,registered=await paired(device),request=verifyMirrorChunk(body.request,{device,audience:issuer,publicKey:registered.key,fingerprint:registered.fingerprint,now:clock()});
+    const result=await call('farmi_sync_service_mirror_chunk_candidate',{p_device:device,p_epoch:request.epoch,p_operation:request.operationId,p_index:request.index,p_fingerprint:registered.fingerprint});
+    requireThat(result?.operationId===request.operationId&&result.index===request.index&&validChunk(result.manifest,result.index,result.chunk),503);
+    return response(200,result);
    }
    if(body.action==='operation.receive'){
     requireThat(fields(body,['action','frame','grant'])&&uuid(body.frame?.body?.device));

@@ -1,6 +1,7 @@
 // Candidate local-only adapter. Never put the local service role in browser
 // code. The worker is a trusted OS process; the public UI uses user auth.
 import {randomBytes} from 'node:crypto';
+import {stagedKind,validChunk} from './staged-payload.mjs';
 import {ensureProviderStage,ensurePortalShadow} from './identity-provider.mjs';
 import {createClient} from '@supabase/supabase-js';
 export function createLocalWorkerAdapter(rpc,prepareProviderIdentity,preparePortalIdentity){
@@ -23,6 +24,9 @@ export function createLocalWorkerAdapter(rpc,prepareProviderIdentity,preparePort
   },
   identityProvisionStatus:(actor,id)=>rpc('farmi_sync_local_identity_provision_status_candidate',{p_actor:actor,p_request:id}),
   confirmMirrorAck:receipt=>rpc('farmi_sync_local_confirm_mirror_ack_candidate',{p_receipt:receipt}),
+  outboxChunk:(packet,index)=>rpc('farmi_sync_local_outbox_chunk_candidate',{p_operation:packet.operationId,p_index:index}),
+  mirrorMissing:packet=>rpc('farmi_sync_local_mirror_missing_candidate',{p_packet:packet}),
+  mirrorStage:(packet,index,chunk)=>rpc('farmi_sync_local_mirror_stage_candidate',{p_packet:packet,p_index:index,p_chunk:chunk}),
   pendingOffline:limit=>rpc('farmi_sync_local_pending_offline_candidate',{p_limit:limit}),
   confirmOffline:receipt=>rpc('farmi_sync_local_confirm_offline_receipt_candidate',{p_receipt:receipt}),
   pendingHandoff:()=>rpc('farmi_sync_local_pending_handoff_candidate',{}),
@@ -241,6 +245,26 @@ export function createLocalMutationGateway({device,cloudPublicKey,cloudFingerpri
     if(login){await runtimeOnline.vault.authenticate(principal.id,body.email,body.password);return {status:200,body:{connected:true}}}
     await runtimeOnline.vault.disconnect(principal.id);return {status:200,body:{connected:false}};
    }catch{return reject(login?403:503)}
+  }
+  if(body?.action==='operation.stage'){
+   if(!fields(body,['action','operationId','kind','manifest','index','chunk'])||!uuid(body.operationId)||!stagedKind(body.kind)||!validChunk(body.manifest,body.index,body.chunk))return reject(400);
+   if(typeof authorization!=='string'||!/^Bearer [A-Za-z0-9._~-]{1,8192}$/.test(authorization))return reject(403);
+   try{
+    const principal=await verifyUser(authorization.slice(7));if(!uuid(principal?.id))return reject(403);
+    const status=await rpc('farmi_sync_local_status_candidate',{});
+    if(status?.device!==device||!Number.isSafeInteger(status.epoch)||status.sealed!==null)return reject(409);
+    let grant=null,token=null;
+    if(status.authorityHolder===device){
+     const envelope=await rpc('farmi_sync_local_grant_candidate',{p_actor:principal.id,p_epoch:status.epoch,p_kind:body.kind});
+     try{grant=verifyActorGrantSignature({actor:principal.id,device,epoch:status.epoch,kind:body.kind},envelope,{publicKey:pinned,fingerprint:cloudFingerprint,now:clock(),expectedDevice:device,expectedEpoch:status.epoch});}catch{return reject(403)}
+    }else if(status.authorityHolder===null){
+     if(!runtimeOnline)return reject(409);
+     token=await runtimeOnline.getCloudAccessToken(principal.id);if(!token)return reject(403);
+    }else return reject(409);
+    if(await rpc('farmi_sync_stage_browser_candidate',{p_actor:principal.id,p_operation:body.operationId,p_kind:body.kind,p_manifest:body.manifest,p_index:body.index,p_chunk:body.chunk,p_grant:grant})!==true)return reject(503);
+    if(token&&await runtimeOnline.cloud.stageBrowser(body.operationId,body.kind,body.manifest,body.index,body.chunk,token)!==true)return reject(503);
+    return {status:200,body:{operationId:body.operationId,index:body.index,stored:true}};
+   }catch(e){return reject([403,409].includes(e?.status)?e.status:503)}
   }
   if(body?.action==='operation.status'){
    if(!fields(body,['action','operationId'])||!uuid(body.operationId))return reject(400);

@@ -6,7 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {createServer} from 'node:https';
 import {readFile} from 'node:fs/promises';
 import {setTimeout as delay} from 'node:timers/promises';
-import {generateKeyPairSync,randomUUID,randomBytes} from 'node:crypto';
+import {generateKeyPairSync,randomUUID,randomBytes,createHash} from 'node:crypto';
 import {createClient} from '@supabase/supabase-js';
 import {prepareIsolatedRestoreTarget} from './restore-orchestrator.mjs';
 import {prepareRestoreProfile,localChildEnv,publicKey} from '../local-lib.mjs';
@@ -43,6 +43,9 @@ function localAdapter(replica){
     farmi_sync_local_complete_return_candidate:['$1::jsonb',[JSON.stringify(args.p_receipt)]],farmi_sync_local_pending_mirror_acks_candidate:['$1',[args.p_limit]],
    farmi_sync_local_receive_cloud_candidate:['$1::jsonb',[JSON.stringify(args.p_packet)]],
    farmi_sync_local_confirm_mirror_ack_candidate:['$1::jsonb',[JSON.stringify(args.p_receipt)]],
+   farmi_sync_local_outbox_chunk_candidate:['$1,$2',[args.p_operation,args.p_index]],
+   farmi_sync_local_mirror_missing_candidate:['$1::jsonb',[JSON.stringify(args.p_packet)]],
+   farmi_sync_local_mirror_stage_candidate:['$1::jsonb,$2,$3',[JSON.stringify(args.p_packet),args.p_index,args.p_chunk]],
    farmi_sync_local_pending_offline_candidate:['$1',[args.p_limit]],
    farmi_sync_local_confirm_offline_receipt_candidate:['$1::jsonb',[JSON.stringify(args.p_receipt)]],
    farmi_sync_local_grant_candidate:['$1,$2,$3',[args.p_actor,args.p_epoch,args.p_kind]],
@@ -53,6 +56,7 @@ function localAdapter(replica){
  },async(id,email)=>{await replica.query("INSERT INTO auth.users(id,email,raw_user_meta_data,raw_app_meta_data,encrypted_password) VALUES($1,$2,'{}',$3::jsonb,'independent-local-portal-ci-credential') ON CONFLICT(id) DO NOTHING",[id,email,JSON.stringify({farmi_sync_portal_shadow:id})]);return true;});
 }
 const customer=i=>({customer:{id:990000+i,code:'TLS-CI-'+i,name:'Synthetic TLS customer '+i,active:true,phone:''}});
+const stagePayload=payload=>{const bytes=Buffer.from(JSON.stringify(payload));return {manifest:{sha256:createHash('sha256').update(bytes).digest('hex'),bytes:bytes.length,chunks:1},chunk:bytes.toString('base64')};};
 const replica=await replaySchema();let httpsServer;
 try{
  await seedIdentities(replica);await seedOperations(replica);await replica.exec(await read('./bootstrap-export.sql'));
@@ -111,7 +115,9 @@ try{
  await replica.query("UPDATE sync_gate_candidate.control SET enabled=true,node_kind='local',online_journal=true,mirror_device=$1 WHERE singleton",[device]);
  assert.equal(await localService(replica,'SELECT public.farmi_sync_local_bind_device_candidate($1,$2,$3,$4,$5) result',[ADMIN,device,machine.publicKey.export({format:'der',type:'spki'}).toString('hex'),publicFingerprint(cloudKey.publicKey),origin]),publicFingerprint(machine.publicKey));
  const initial=(await logins.get(ADMIN).client.rpc('farmi_shared_inventory_read')).data;assert.ok(initial?.inventory_revision);
- const response=await fetch(origin+'/api/farmi-sync-candidate',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+logins.get(ADMIN).token},body:JSON.stringify({action:'mirror.enqueue',operationId:randomUUID(),kind:'customer.create',payload:customer(1),revision:{inventory_revision:initial.inventory_revision,personal_revision:initial.personal_revision}})});
+ const cloudStagedId=randomUUID(),cloudStage=stagePayload(customer(1));
+ assert.equal(await machineClient.stageBrowser(cloudStagedId,'customer.create',cloudStage.manifest,0,cloudStage.chunk,logins.get(ADMIN).token),true);
+ const response=await fetch(origin+'/api/farmi-sync-candidate',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+logins.get(ADMIN).token},body:JSON.stringify({action:'mirror.enqueue',operationId:cloudStagedId,kind:'customer.create',payload:{staged:cloudStage.manifest},revision:{inventory_revision:initial.inventory_revision,personal_revision:initial.personal_revision}})});
  assert.equal(response.status,200,'Actual authenticated cloud command failed');
  const local=localAdapter(replica);
  const worker=createSyncWorker({local,cloud:machineClient,device,getGrant:p=>local.getGrant(p)});
@@ -133,7 +139,9 @@ try{
  assert.equal(await localService(replica,'SELECT public.farmi_sync_local_accept_grant_candidate($1::jsonb) result',[JSON.stringify(authority)]),1);
  const grant=await machineClient.createGrant(ADMIN,1,['customer.create'],logins.get(ADMIN).token);
  assert.equal(await local.saveGrant(grant,publicFingerprint(cloudKey.publicKey)),grant.body.grantId);
- const offline=await localService(replica,'SELECT public.farmi_sync_local_enqueue_candidate($1,$2,$3,$4::jsonb,$5::jsonb) result',[ADMIN,randomUUID(),'customer.create',JSON.stringify(customer(2)),JSON.stringify(grant.body)]);
+ const offlineId=randomUUID(),offlineStage=stagePayload(customer(2));
+ assert.equal(await localService(replica,'SELECT public.farmi_sync_stage_browser_candidate($1,$2,$3,$4::jsonb,$5,$6,$7::jsonb) result',[ADMIN,offlineId,'customer.create',JSON.stringify(offlineStage.manifest),0,offlineStage.chunk,JSON.stringify(grant.body)]),true);
+ const offline=await localService(replica,'SELECT public.farmi_sync_local_enqueue_candidate($1,$2,$3,$4::jsonb,$5::jsonb) result',[ADMIN,offlineId,'customer.create',JSON.stringify({staged:offlineStage.manifest}),JSON.stringify(grant.body)]);
  await assert.rejects(worker.runOnce(),/unavailable/i);assert.equal((await local.pendingOffline(10)).length,1);
  assert.equal((await worker.runOnce()).confirmed,1);assert.equal((await local.pendingOffline(10)).length,0);
  assert.equal(db("SELECT count(*) FROM sync_transport_candidate.inbox WHERE operation_id='"+offline.operationId+"';"),'1');
@@ -145,7 +153,10 @@ try{
  await localService(replica,'SELECT public.farmi_sync_local_complete_return_candidate($1::jsonb) result',[JSON.stringify(release)]);
  assert.equal((await local.status()).epoch,2);assert.equal((await local.status()).authorityHolder,null);
  await claims(replica,ADMIN);const localOnlineSnap=await q(replica,'SELECT public.farmi_shared_inventory_read() result');
- const onlineId=randomUUID(),onlineIntent=await localService(replica,'SELECT public.farmi_sync_local_prepare_online_candidate($1,$2,$3,$4::jsonb,$5,$6) result',[ADMIN,onlineId,'customer.create',JSON.stringify(customer(3)),localOnlineSnap.inventory_revision,localOnlineSnap.personal_revision]);
+ const onlineId=randomUUID(),onlineStage=stagePayload(customer(3));
+ assert.equal(await localService(replica,'SELECT public.farmi_sync_stage_browser_candidate($1,$2,$3,$4::jsonb,$5,$6,NULL) result',[ADMIN,onlineId,'customer.create',JSON.stringify(onlineStage.manifest),0,onlineStage.chunk]),true);
+ assert.equal(await machineClient.stageBrowser(onlineId,'customer.create',onlineStage.manifest,0,onlineStage.chunk,logins.get(ADMIN).token),true);
+ const onlineIntent=await localService(replica,'SELECT public.farmi_sync_local_prepare_online_candidate($1,$2,$3,$4::jsonb,$5,$6) result',[ADMIN,onlineId,'customer.create',JSON.stringify({staged:onlineStage.manifest}),localOnlineSnap.inventory_revision,localOnlineSnap.personal_revision]);
  // A real JWT for another actor cannot authorize the signed local account.
  await assert.rejects(machineClient.enqueueOnline(onlineIntent,logins.get(SELLER).token));
  await assert.rejects(machineClient.enqueueOnline(onlineIntent,logins.get(ADMIN).token),/unavailable/i);

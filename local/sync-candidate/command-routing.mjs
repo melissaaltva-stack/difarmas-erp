@@ -33,7 +33,7 @@ function catalogPlan(patch,changedProducts,baseline){
  if(!mode&&keys.some(k=>['inventoryLots','lotKardex','fefoProductIds'].includes(k))&&keys.every(k=>lotKeys.has(k))&&added.length+changed.length===1)mode='product-lots';
  if(!mode&&!keys.length&&!added.length&&changed.length&&changed.every(p=>{const before=old.find(o=>o.id===p.id),strip=x=>Object.fromEntries(Object.entries(x).filter(([k])=>!['archivedAt','archiveReason'].includes(k)));return JSON.stringify(strip(p))===JSON.stringify(strip(before));}))mode='archive';
  if(!mode)return added.length?unsupported('catalog-addition-combined'):null;
- if(added.length+changed.length>250)return unsupported('catalog-batch-limit');
+ if(added.length+changed.length>(['import','archive'].includes(mode)?10000:250))return unsupported('catalog-batch-limit');
  return {kind:'catalog.batch',payload:{mode,patch:rest,changedProducts:changed,addedProducts:added}};
 }
 export function planSnapshotSyncCommand(patch,changedProducts=[],baseline){

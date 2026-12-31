@@ -109,6 +109,7 @@ BEGIN
  -- deactivation is a live ERP fence and GoTrue ban; do not journal passwords.
  IF changes?'role' THEN
   UPDATE auth.users SET raw_app_meta_data=metadata,banned_until=CASE WHEN active OR preserve_pending THEN NULL ELSE '9999-12-30T00:00:00Z'::timestamptz END WHERE id=uid;
+  IF active AND role NOT IN ('RRHH','Solo lectura') THEN INSERT INTO public.erp_state(user_id,state) VALUES(uid,'{}') ON CONFLICT(user_id) DO NOTHING;END IF;
  ELSE UPDATE auth.users SET raw_app_meta_data=metadata WHERE id=uid;END IF;
 END $$;
 -- A durable cloud reservation precedes the external GoTrue create call.
@@ -154,7 +155,7 @@ BEGIN
 END $$;
 CREATE FUNCTION sync_transport_candidate.state_digest(p_actor uuid) RETURNS text
 LANGUAGE sql STABLE SET search_path='' SET timezone='UTC' AS $$
- SELECT sync_transport_candidate.hash_json(jsonb_build_object('owner',p_actor,'identities',(SELECT coalesce(jsonb_agg(sync_transport_candidate.identity_projection(u) ORDER BY u.id),'[]'::jsonb) FROM auth.users u WHERE u.raw_app_meta_data->>'farmi_role' IS NOT NULL),'workspaces',(SELECT coalesce(jsonb_object_agg(user_id::text,state),'{}'::jsonb) FROM public.erp_state),'accountWorkspaces',(SELECT coalesce(jsonb_agg(to_jsonb(w)-'updated_at' ORDER BY w.user_id,w.scope),'[]'::jsonb) FROM public.farmi_account_workspaces w),'hrEmployees',(SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY e.id),'[]'::jsonb) FROM public.hr_employees e),'hrAttendance',(SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY a.id),'[]'::jsonb) FROM public.hr_attendance a),'hrLeave',(SELECT coalesce(jsonb_agg(to_jsonb(l) ORDER BY l.id),'[]'::jsonb) FROM public.hr_leave_requests l),'portalProfiles',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.user_id),'[]'::jsonb) FROM private.farmi_store_customers c),'portalIdentities',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.user_id),'[]'::jsonb) FROM sync_transport_candidate.portal_identity_projection c),'storePolicy',(SELECT to_jsonb(s) FROM sync_transport_candidate.store_policy_shadow s WHERE singleton),'publication',(SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.product_id),'[]'::jsonb) FROM private.farmi_store_publication p),'sanitaryReviews',(SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.product_id),'[]'::jsonb) FROM private.farmi_store_sanitary_reviews r),'sanitaryHistory',(SELECT coalesce(jsonb_agg(to_jsonb(h) ORDER BY h.id),'[]'::jsonb) FROM private.farmi_store_sanitary_history h),'webPayments',(SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY e.id),'[]'::jsonb) FROM private.farmi_web_payment_events e),'deliveryZones',(SELECT coalesce(jsonb_agg(to_jsonb(z) ORDER BY z.id),'[]'::jsonb) FROM private.farmi_delivery_zones z),'webRequests',(SELECT coalesce(jsonb_agg(to_jsonb(w) ORDER BY w.id),'[]'::jsonb) FROM private.farmi_web_requests w),'webRequestHistory',(SELECT coalesce(jsonb_agg(to_jsonb(h)-'id' ORDER BY h.request_id,h.recorded_at,h.kind,h.next_status,h.previous_status),'[]'::jsonb) FROM private.farmi_web_request_history h),'branchDirectory',(SELECT coalesce(jsonb_agg(to_jsonb(b) ORDER BY b.id),'[]'::jsonb) FROM private.farmi_branch_directory b),'companyReceipts',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.request_id),'[]'::jsonb) FROM private.farmi_company_collection_receipts c),'shared',(SELECT state FROM private.farmi_shared_inventory WHERE singleton),
+ SELECT sync_transport_candidate.hash_json(jsonb_build_object('owner',p_actor,'identities',(SELECT coalesce(jsonb_agg(sync_transport_candidate.identity_projection(u) ORDER BY u.id),'[]'::jsonb) FROM auth.users u WHERE u.raw_app_meta_data->>'farmi_role' IS NOT NULL),'workspaces',(SELECT coalesce(jsonb_object_agg(user_id::text,state),'{}'::jsonb) FROM public.erp_state),'accountWorkspaces',(SELECT coalesce(jsonb_agg(to_jsonb(w)-'updated_at' ORDER BY w.user_id,w.scope),'[]'::jsonb) FROM public.farmi_account_workspaces w),'hrEmployees',(SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY e.id),'[]'::jsonb) FROM public.hr_employees e),'hrAttendance',(SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY a.id),'[]'::jsonb) FROM public.hr_attendance a),'hrLeave',(SELECT coalesce(jsonb_agg(to_jsonb(l) ORDER BY l.id),'[]'::jsonb) FROM public.hr_leave_requests l),'portalProfiles',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.user_id),'[]'::jsonb) FROM private.farmi_store_customers c),'portalIdentities',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.user_id),'[]'::jsonb) FROM sync_transport_candidate.portal_identity_projection c),'storePolicy',(SELECT to_jsonb(s) FROM sync_transport_candidate.store_policy_shadow s WHERE singleton),'publication',(SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.product_id),'[]'::jsonb) FROM private.farmi_store_publication p),'sanitaryReviews',(SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.product_id),'[]'::jsonb) FROM private.farmi_store_sanitary_reviews r),'sanitaryHistory',(SELECT coalesce(jsonb_agg(to_jsonb(h) ORDER BY h.id),'[]'::jsonb) FROM private.farmi_store_sanitary_history h),'webPayments',(SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY e.id),'[]'::jsonb) FROM private.farmi_web_payment_events e),'deliveryZones',(SELECT coalesce(jsonb_agg(to_jsonb(z) ORDER BY z.id),'[]'::jsonb) FROM private.farmi_delivery_zones z),'webRequests',(SELECT coalesce(jsonb_agg(to_jsonb(w) ORDER BY w.id),'[]'::jsonb) FROM private.farmi_web_requests w),'webRequestHistory',(SELECT coalesce(jsonb_agg(to_jsonb(h)-'id' ORDER BY h.request_id,h.recorded_at,h.kind,h.next_status,h.previous_status),'[]'::jsonb) FROM private.farmi_web_request_history h),'branchDirectory',(SELECT coalesce(jsonb_agg(to_jsonb(b) ORDER BY b.id),'[]'::jsonb) FROM private.farmi_branch_directory b),'companyReceipts',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.request_id),'[]'::jsonb) FROM private.farmi_company_collection_receipts c),'assetKeys',(SELECT coalesce(jsonb_agg(jsonb_build_array(product_id,content_hash) ORDER BY product_id,content_hash),'[]'::jsonb) FROM private.farmi_catalog_image_assets),'shared',(SELECT state FROM private.farmi_shared_inventory WHERE singleton),
  'invoiceRegistry',(SELECT coalesce(jsonb_agg(to_jsonb(r)-'registered_at' ORDER BY r.invoice_number),'[]'::jsonb) FROM private.farmi_invoice_registry r),
  'cashShifts',(SELECT coalesce(jsonb_agg(to_jsonb(s) ORDER BY s.id),'[]'::jsonb) FROM private.farmi_cash_shifts s),
  'cashEntries',(SELECT coalesce(jsonb_agg(to_jsonb(e)-array['id','posted_at'] ORDER BY e.shift_id,e.kind,e.source_id,e.reference,e.amount),'[]'::jsonb) FROM private.farmi_cash_shift_entries e)))
@@ -450,12 +451,78 @@ BEGIN
  PERFORM public.farmi_shared_inventory_commit(p_inventory,p_revision,patch);
 END $$;
 REVOKE ALL ON FUNCTION sync_transport_candidate.finance_patch(jsonb,uuid,timestamptz,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+-- Bounded immutable transport staging. The signed journal carries the
+-- exact manifest, not a partial commercial command. Only a closed set of
+-- existing validators may consume complete staged bytes. Staging never
+-- changes inventory, accounts, permissions, or commercial history.
+CREATE TABLE sync_transport_candidate.payload_manifests(
+ operation_id uuid PRIMARY KEY,actor uuid NOT NULL,kind text NOT NULL,manifest jsonb NOT NULL,created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE TABLE sync_transport_candidate.payload_chunks(
+ operation_id uuid NOT NULL REFERENCES sync_transport_candidate.payload_manifests(operation_id) ON DELETE RESTRICT,chunk_index integer NOT NULL,content bytea NOT NULL,PRIMARY KEY(operation_id,chunk_index),CHECK(chunk_index>=0),CHECK(octet_length(content) BETWEEN 1 AND 196608)
+);
+ALTER TABLE sync_transport_candidate.payload_manifests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sync_transport_candidate.payload_chunks ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON sync_transport_candidate.payload_manifests,sync_transport_candidate.payload_chunks FROM PUBLIC,anon,authenticated,service_role;
+CREATE FUNCTION sync_transport_candidate.staged_kind(p_kind text) RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path='' AS $$
+ SELECT coalesce(p_kind IN ('catalog.batch','catalog.save','pos.product.edit','pos.sale','purchase.receive','workspace.records','workspace.personal','document.commit','inventory.maintenance','inventory.transfer','inventory.lots','inventory.loss','finance.patch','settlement.record','supplier.return','sale.return','customer.create'),false)
+$$;
+CREATE FUNCTION sync_transport_candidate.valid_manifest(m jsonb) RETURNS boolean LANGUAGE plpgsql IMMUTABLE SET search_path='' AS $$
+DECLARE n bigint;c integer;
+BEGIN
+ IF jsonb_typeof(m) IS DISTINCT FROM 'object' OR NOT(m?&array['sha256','bytes','chunks']) OR (m-array['sha256','bytes','chunks'])<>'{}' OR coalesce(m->>'sha256','')!~'^[0-9a-f]{64}$' OR jsonb_typeof(m->'bytes') IS DISTINCT FROM 'number' OR jsonb_typeof(m->'chunks') IS DISTINCT FROM 'number' OR NOT pg_input_is_valid(m->>'bytes','bigint') OR NOT pg_input_is_valid(m->>'chunks','integer') THEN RETURN false;END IF;
+ n:=(m->>'bytes')::bigint;c:=(m->>'chunks')::integer;RETURN n BETWEEN 1 AND 67108864 AND c=(n+196607)/196608;
+END $$;
+CREATE FUNCTION sync_transport_candidate.store_payload_chunk(p_actor uuid,p_operation uuid,p_kind text,p_manifest jsonb,p_index integer,p_chunk text,p_replay boolean DEFAULT false) RETURNS boolean
+LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE m sync_transport_candidate.payload_manifests%rowtype;c bytea;prior bytea;expected integer;
+BEGIN
+ IF p_actor IS NULL OR p_operation IS NULL OR NOT sync_transport_candidate.staged_kind(p_kind) OR NOT sync_transport_candidate.valid_manifest(p_manifest) OR p_index IS NULL OR p_index<0 OR p_index>=(p_manifest->>'chunks')::int OR p_chunk IS NULL OR length(p_chunk)>262144 OR p_chunk!~'^[A-Za-z0-9+/]+={0,2}$' THEN RAISE EXCEPTION 'Invalid staged payload chunk';END IF;
+ c:=decode(p_chunk,'base64');expected:=least(196608,(p_manifest->>'bytes')::integer-p_index*196608);
+ IF octet_length(c)<>expected OR replace(encode(c,'base64'),chr(10),'')<>p_chunk THEN RAISE EXCEPTION 'Invalid staged chunk encoding or length';END IF;
+ -- Serialize manifest creation per operation; same actor/kind and exact
+ -- content can retry but an operation id can never be reassigned.
+ PERFORM pg_advisory_xact_lock(hashtextextended('farmi-stage:'||p_operation::text,0));
+ SELECT * INTO m FROM sync_transport_candidate.payload_manifests WHERE operation_id=p_operation FOR UPDATE;
+ IF NOT FOUND THEN
+  IF EXISTS(SELECT 1 FROM sync_transport_candidate.outbox WHERE operation_id=p_operation) OR EXISTS(SELECT 1 FROM sync_transport_candidate.inbox WHERE operation_id=p_operation) THEN RAISE EXCEPTION 'Staged operation already exists';END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('farmi-stage-actor:'||p_actor::text,0));
+  IF NOT p_replay AND (SELECT count(*) FROM sync_transport_candidate.payload_manifests x WHERE x.actor=p_actor AND NOT EXISTS(SELECT 1 FROM sync_transport_candidate.outbox o WHERE o.operation_id=x.operation_id) AND NOT EXISTS(SELECT 1 FROM sync_transport_candidate.inbox i WHERE i.operation_id=x.operation_id))>=4 THEN RAISE EXCEPTION 'Too many pending large operations';END IF;
+  INSERT INTO sync_transport_candidate.payload_manifests(operation_id,actor,kind,manifest) VALUES(p_operation,p_actor,p_kind,p_manifest);
+ ELSIF (m.actor,m.kind,m.manifest) IS DISTINCT FROM (p_actor,p_kind,p_manifest) THEN RAISE EXCEPTION 'Staged manifest conflict' USING ERRCODE='40001';END IF;
+ SELECT content INTO prior FROM sync_transport_candidate.payload_chunks WHERE operation_id=p_operation AND chunk_index=p_index;
+ IF FOUND THEN IF prior IS DISTINCT FROM c THEN RAISE EXCEPTION 'Staged chunk conflict' USING ERRCODE='40001';END IF;RETURN true;END IF;
+ INSERT INTO sync_transport_candidate.payload_chunks VALUES(p_operation,p_index,c);RETURN true;
+END $$;
+CREATE FUNCTION sync_transport_candidate.read_payload_chunk(p_operation uuid,p_index integer) RETURNS jsonb
+LANGUAGE sql STABLE SET search_path='' AS $$
+ SELECT jsonb_build_object('operationId',m.operation_id,'manifest',m.manifest,'index',c.chunk_index,'chunk',replace(encode(c.content,'base64'),chr(10),'')) FROM sync_transport_candidate.payload_manifests m JOIN sync_transport_candidate.payload_chunks c USING(operation_id) WHERE m.operation_id=p_operation AND c.chunk_index=p_index
+$$;
+CREATE FUNCTION sync_transport_candidate.resolve_payload(p_kind text,p_manifest jsonb) RETURNS jsonb
+LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE ctx sync_gate_candidate.replay_context%rowtype;m sync_transport_candidate.payload_manifests%rowtype;content bytea;pieces bigint;result jsonb;
+BEGIN
+ IF NOT sync_transport_candidate.staged_kind(p_kind) OR NOT sync_transport_candidate.valid_manifest(p_manifest) THEN RAISE EXCEPTION 'Invalid staged command';END IF;
+ SELECT * INTO ctx FROM sync_gate_candidate.replay_context WHERE backend=pg_backend_pid() AND tx=txid_current() AND actor=auth.uid();
+ IF NOT FOUND OR ctx.operation_id IS NULL THEN RAISE EXCEPTION 'Staged command requires journal context';END IF;
+ SELECT * INTO m FROM sync_transport_candidate.payload_manifests WHERE operation_id=ctx.operation_id FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Staged payload incomplete';END IF;
+ IF (m.actor,m.kind,m.manifest) IS DISTINCT FROM (auth.uid(),p_kind,p_manifest) THEN RAISE EXCEPTION 'Staged operation conflict';END IF;
+ SELECT count(*),string_agg(c.content,''::bytea ORDER BY c.chunk_index) INTO pieces,content FROM sync_transport_candidate.payload_chunks c WHERE c.operation_id=ctx.operation_id;
+ IF pieces<>(p_manifest->>'chunks')::int OR octet_length(content) IS DISTINCT FROM (p_manifest->>'bytes')::int THEN RAISE EXCEPTION 'Staged payload incomplete';END IF;
+ IF encode(sha256(content),'hex') IS DISTINCT FROM p_manifest->>'sha256' THEN RAISE EXCEPTION 'Staged payload hash mismatch';END IF;
+ result:=convert_from(content,'UTF8')::jsonb;
+ IF jsonb_typeof(result) IS DISTINCT FROM 'object' OR result?'staged' THEN RAISE EXCEPTION 'Invalid staged payload';END IF;
+ RETURN result;
+END $$;
+REVOKE ALL ON FUNCTION sync_transport_candidate.staged_kind(text),sync_transport_candidate.valid_manifest(jsonb),sync_transport_candidate.store_payload_chunk(uuid,uuid,text,jsonb,integer,text,boolean),sync_transport_candidate.read_payload_chunk(uuid,integer),sync_transport_candidate.resolve_payload(text,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 CREATE FUNCTION sync_transport_candidate.dispatch(p_kind text,p_payload jsonb) RETURNS void
 LANGUAGE plpgsql SET search_path='' AS $$
-DECLARE inv private.farmi_shared_inventory%rowtype; own public.erp_state%rowtype; customers jsonb; movs jsonb; item jsonb; debt_field text; party_field text; debts jsonb; debt jsonb; next_debts jsonb; payments jsonb; occurred timestamptz; target_shift_id uuid; shift_row private.farmi_cash_shifts%rowtype; adjustment jsonb; original_sale jsonb; returns_history jsonb; products jsonb; product jsonb; line jsonb; movement_id jsonb; movement_index int:=0; quantity numeric; cash_refund numeric; credit_reduction numeric; patch jsonb;
+DECLARE inv private.farmi_shared_inventory%rowtype; own public.erp_state%rowtype; customers jsonb; movs jsonb; item jsonb; debt_field text; party_field text; debts jsonb; debt jsonb; next_debts jsonb; payments jsonb; occurred timestamptz; target_shift_id uuid; shift_row private.farmi_cash_shifts%rowtype; adjustment jsonb; original_sale jsonb; returns_history jsonb; products jsonb; product jsonb; line jsonb; movement_id jsonb; movement_index int:=0; quantity numeric; cash_refund numeric; credit_reduction numeric; patch jsonb; was_staged boolean:=false;
 BEGIN
  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Actor required' USING ERRCODE='42501';END IF;
  PERFORM sync_candidate.require_actor(p_kind);
+ IF p_payload?'staged' THEN IF (p_payload-'staged')<>'{}' THEN RAISE EXCEPTION 'Invalid staged wrapper';END IF;p_payload:=sync_transport_candidate.resolve_payload(p_kind,p_payload->'staged');was_staged:=true;END IF;
  IF p_kind='hr.record' THEN PERFORM sync_transport_candidate.hr_write(p_payload);RETURN;END IF;
  IF p_kind='portal.register' THEN PERFORM sync_external_candidate.apply_portal_register(p_payload);RETURN;END IF;
  IF p_kind='portal.claim' THEN PERFORM sync_external_candidate.apply_portal_claim(p_payload);RETURN;END IF;
@@ -471,7 +538,7 @@ BEGIN
  IF p_kind='branch.save' THEN PERFORM sync_transport_candidate.branch_write(p_payload);RETURN;END IF;
  SELECT * INTO STRICT inv FROM private.farmi_shared_inventory WHERE singleton FOR UPDATE;
  SELECT * INTO STRICT own FROM public.erp_state WHERE user_id=auth.uid() FOR UPDATE;
- IF jsonb_typeof(p_payload) IS DISTINCT FROM 'object' OR octet_length(p_payload::text)>1000000 THEN RAISE EXCEPTION 'Invalid command payload';END IF;
+ IF jsonb_typeof(p_payload) IS DISTINCT FROM 'object' OR octet_length(p_payload::text)>(CASE WHEN was_staged THEN 67108864 ELSE 1000000 END) THEN RAISE EXCEPTION 'Invalid command payload';END IF;
  IF p_kind='pos.sale' THEN
   IF NOT(p_payload ?& array['sale','movements']) OR (p_payload-array['sale','movements'])<>'{}' OR p_payload->'sale' ? 'fiscalAuthorization' OR nullif(btrim(own.state #>> '{settings,billingInfo,cai}'),'') IS NOT NULL THEN RAISE EXCEPTION 'Unsupported fiscal or POS command';END IF;
   SELECT * INTO shift_row FROM private.farmi_cash_shifts WHERE id=(p_payload#>>'{sale,cashShiftId}')::uuid AND owner_id=auth.uid();
@@ -625,7 +692,7 @@ BEGIN
   PERFORM public.farmi_shared_inventory_commit(inv.revision,own.updated_at,patch);
  ELSIF p_kind='catalog.batch' THEN
   patch:=p_payload->'patch';
-  IF NOT(p_payload?&array['mode','patch','changedProducts','addedProducts']) OR (p_payload-array['mode','patch','changedProducts','addedProducts'])<>'{}'::jsonb OR jsonb_typeof(patch) IS DISTINCT FROM 'object' OR jsonb_typeof(p_payload->'changedProducts') IS DISTINCT FROM 'array' OR jsonb_typeof(p_payload->'addedProducts') IS DISTINCT FROM 'array' OR jsonb_array_length(p_payload->'changedProducts')+jsonb_array_length(p_payload->'addedProducts') NOT BETWEEN 1 AND 250 THEN RAISE EXCEPTION 'Invalid catalog batch';END IF;
+  IF NOT(p_payload?&array['mode','patch','changedProducts','addedProducts']) OR (p_payload-array['mode','patch','changedProducts','addedProducts'])<>'{}'::jsonb OR jsonb_typeof(patch) IS DISTINCT FROM 'object' OR jsonb_typeof(p_payload->'changedProducts') IS DISTINCT FROM 'array' OR jsonb_typeof(p_payload->'addedProducts') IS DISTINCT FROM 'array' OR jsonb_array_length(p_payload->'changedProducts')+jsonb_array_length(p_payload->'addedProducts') NOT BETWEEN 1 AND (CASE WHEN was_staged AND p_payload->>'mode' IN ('import','archive') THEN 10000 ELSE 250 END) THEN RAISE EXCEPTION 'Invalid catalog batch';END IF;
   IF NOT private.farmi_has_module(private.farmi_current_erp_access(),array['inventario']) AND private.farmi_current_erp_access()->>'farmi_role'<>'Administrador' THEN RAISE EXCEPTION 'Catalog batch permission required' USING ERRCODE='42501';END IF;
   products:=private.farmi_expand_inventory_images(inv.state)->'products';item:=(p_payload->'changedProducts')||(p_payload->'addedProducts');
   IF (SELECT count(DISTINCT n->>'id') FROM jsonb_array_elements(item)n)<>jsonb_array_length(item) OR EXISTS(SELECT 1 FROM jsonb_array_elements(item)n WHERE jsonb_typeof(n->'id') IS DISTINCT FROM 'number' OR (n->>'id')::numeric<=0 OR (n->>'id')::numeric>9007199254740991 OR (n->>'id')::numeric<>trunc((n->>'id')::numeric) OR nullif(btrim(n->>'name'),'') IS NULL) OR EXISTS(SELECT 1 FROM jsonb_array_elements(p_payload->'changedProducts')n WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(products)o WHERE o->'id'=n->'id')) OR EXISTS(SELECT 1 FROM jsonb_array_elements(p_payload->'addedProducts')n WHERE EXISTS(SELECT 1 FROM jsonb_array_elements(products)o WHERE o->'id'=n->'id')) THEN RAISE EXCEPTION 'Catalog product identity mismatch';END IF;
@@ -872,3 +939,22 @@ BEGIN
 END $$;
 REVOKE ALL ON ALL TABLES IN SCHEMA sync_transport_candidate FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA sync_transport_candidate FROM PUBLIC,anon,authenticated,service_role;
+
+-- Owner-only activation preflight. It does not switch authority, change an
+-- account's permissions, import credentials, or replace any existing state.
+-- Both replicas must run this while frozen, and the digest must then agree.
+CREATE FUNCTION sync_transport_candidate.prepare_existing_workspaces() RETURNS integer
+LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE cfg sync_gate_candidate.control%rowtype; n integer;
+BEGIN
+ PERFORM private.farmi_require_backup_admin();
+ SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR UPDATE;
+ IF cfg.enabled OR EXISTS(SELECT 1 FROM sync_transport_candidate.outbox) OR EXISTS(SELECT 1 FROM sync_transport_candidate.inbox) THEN RAISE EXCEPTION 'Workspace initialization requires disabled pristine journal';END IF;
+ IF EXISTS(SELECT 1 FROM auth.users u WHERE u.raw_app_meta_data->>'farmi_role' IS NOT NULL AND u.banned_until>clock_timestamp() AND u.banned_until<'9999-01-01'::timestamptz) THEN RAISE EXCEPTION 'Finite ERP ban requires review before activation';END IF;
+ IF EXISTS(SELECT 1 FROM auth.users u WHERE u.raw_app_meta_data->>'farmi_role' IS NOT NULL AND sync_transport_candidate.identity_role_modules(u.raw_app_meta_data->>'farmi_role') IS NULL) THEN RAISE EXCEPTION 'Unknown ERP role requires review';END IF;
+ INSERT INTO public.erp_state(user_id,state)
+ SELECT u.id,'{}'::jsonb FROM auth.users u WHERE u.raw_app_meta_data->>'farmi_role' NOT IN ('RRHH','Solo lectura') AND u.raw_app_meta_data->'farmi_active'='true'::jsonb AND u.deleted_at IS NULL AND (u.banned_until IS NULL OR u.banned_until<=clock_timestamp())
+ ON CONFLICT(user_id) DO NOTHING;
+ GET DIAGNOSTICS n=ROW_COUNT;RETURN n;
+END $$;
+REVOKE ALL ON FUNCTION sync_transport_candidate.prepare_existing_workspaces() FROM PUBLIC,anon,authenticated,service_role;

@@ -7,6 +7,8 @@ import {answerPairingChallenge} from './device-pairing.mjs';
 import {verifyActorGrantSignature} from './actor-grant.mjs';
 import {signOnlineIntent,verifyOnlineCancellation} from './online-request.mjs';
 import {signMirrorPull} from './mirror-request.mjs';
+import {signMirrorChunk} from './mirror-chunk-request.mjs';
+import {validChunk,manifestOf,stagedKind} from './staged-payload.mjs';
 import {signHandoffAcquire,signHandoffRecovery,refreshHandoffAcquire,signHandoffCancel} from './handoff-request.mjs';
 const max=2*1024*1024;
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
@@ -101,6 +103,20 @@ export function createGatewayClient({origin,issuer,device,devicePrivateKey,cloud
   const result=await post('mirror.ack',{receipt:frame});
   ensure(result.acknowledged===true&&result.operationId===receipt.operationId,'Mirror acknowledgment mismatch');return result;
  }
+ async function stageBrowser(operationId,kind,manifest,index,chunk,token){
+  ensure(uuid(operationId)&&stagedKind(kind)&&validChunk(manifest,index,chunk),'Invalid browser stage');
+  const r=await post('operation.stage',{operationId,kind,manifest,index,chunk},token);ensure(r?.operationId===operationId&&r.index===index&&r.stored===true,'Browser stage not confirmed');return true;
+ }
+ async function stageOffline(packet,grant,index,chunk){
+  const manifest=manifestOf(packet);ensure(packet.device===device&&manifest&&validChunk(manifest,index,chunk),'Invalid offline stage');
+  verifyActorGrantSignature(packet,grant,grantTrust(packet.epoch));const frame=signFrame(packet,{issuer:device,audience:issuer,kind:'operation',direction:'local-to-cloud'},devicePrivateKey);
+  const r=await post('operation.stage-device',{frame,grant,index,chunk});ensure(r?.operationId===packet.operationId&&r.index===index&&r.stored===true,'Offline stage not confirmed');return true;
+ }
+ async function mirrorChunk(packet,index){
+  const manifest=manifestOf(packet);ensure(packet.device===device&&manifest&&Number.isSafeInteger(index)&&index>=0&&index<manifest.chunks,'Invalid mirror chunk');
+  const request=signMirrorChunk({device,audience:issuer,epoch:packet.epoch,operationId:packet.operationId,index},devicePrivateKey,clock());
+  const r=await post('mirror.chunk',{request});ensure(r?.operationId===packet.operationId&&r.index===index&&canonical(r.manifest)===canonical(manifest)&&validChunk(manifest,index,r.chunk),'Mirror chunk mismatch');return r.chunk;
+ }
  async function receiveOffline(packet,grant){
   ensure(packet.device===device,'Device mismatch');verifyActorGrantSignature(packet,grant,grantTrust(packet.epoch));
   const frame=signFrame(packet,{issuer:device,audience:issuer,kind:'operation',direction:'local-to-cloud'},devicePrivateKey);
@@ -136,5 +152,5 @@ export function createGatewayClient({origin,issuer,device,devicePrivateKey,cloud
   const result=await post('handoff.release',{seal:signed}),receipt=verifyFrame(result.release,serverTrust('release','local-to-cloud'));
   ensure(receipt.device===device&&receipt.epoch===seal.epoch&&receipt.releasedEpoch===seal.epoch+1,'Release receipt mismatch');return receipt;
  }
- return {pairDevice,createIdentity,sendIdentityInvitation,pendingIdentities,cancelIdentity,authorizePassword,createGrant,enqueueOnline,cancelOnline,pull,ackMirror,receiveOffline,prepareHandoff,refreshHandoff,acquireHandoff,cancelHandoff,recoverHandoff,releaseHandoff};
+ return {pairDevice,createIdentity,sendIdentityInvitation,pendingIdentities,cancelIdentity,authorizePassword,createGrant,enqueueOnline,cancelOnline,pull,ackMirror,receiveOffline,stageBrowser,stageOffline,mirrorChunk,prepareHandoff,refreshHandoff,acquireHandoff,cancelHandoff,recoverHandoff,releaseHandoff};
 }

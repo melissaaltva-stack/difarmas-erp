@@ -13,6 +13,14 @@ test('identity access is a cloud-only, optimistic, atomic command; passwords nev
   await seedIdentities(cloud,'CLOUD-SECRET-SYNTHETIC');await seedOperations(cloud);await cloud.exec(await read('./bootstrap-export.sql'));
   const envelope=await q(cloud,'SELECT sync_bootstrap_candidate.export_snapshot() result');await seedIdentities(local,'LOCAL-SECRET-SYNTHETIC');await local.exec(await read('./bootstrap-export.sql'));await restoreToSyntheticTarget(local,envelope,envelope.checksum);
   for(const db of [cloud,local])for(const f of ['protocol.sql','write-gate.sql','transport.sql','mirror.sql','device-registry.sql'])await db.exec(await read('./'+f));
+  for(const db of [cloud,local]){
+   await claims(db,ADMIN);const prior=await q(db,'SELECT state result FROM public.erp_state WHERE user_id=$1',[ADMIN]);
+   await db.query('DELETE FROM public.erp_state WHERE user_id=$1',[SELLER]);
+   assert.equal(await q(db,'SELECT sync_transport_candidate.prepare_existing_workspaces() result'),1);
+   assert.deepEqual(await q(db,'SELECT state result FROM public.erp_state WHERE user_id=$1',[SELLER]),{});
+   assert.deepEqual(await q(db,'SELECT state result FROM public.erp_state WHERE user_id=$1',[ADMIN]),prior);
+   assert.equal(await q(db,'SELECT sync_transport_candidate.prepare_existing_workspaces() result'),0);
+  }
   await cloud.query("UPDATE sync_gate_candidate.control SET enabled=true,online_journal=true,mirror_device=$1 WHERE singleton",[device]);await local.query("UPDATE sync_gate_candidate.control SET enabled=true,node_kind='local',online_journal=true,mirror_device=$1 WHERE singleton",[device]);
   const rev=db=>q(db,'SELECT sync_transport_candidate.identity_revision($1) result',[SELLER]);
   const listed=await q(cloud,"SELECT public.farmi_sync_identity_read_candidate('list') result");

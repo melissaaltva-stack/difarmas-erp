@@ -479,3 +479,88 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.farmi_sync_service_begin_invitation_candidate(uuid,uuid),public.farmi_sync_service_finish_invitation_candidate(uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.farmi_sync_service_begin_invitation_candidate(uuid,uuid),public.farmi_sync_service_finish_invitation_candidate(uuid,uuid,text) TO service_role;
+
+-- Staging is private, actor-bound and has no business side effects. Cloud
+-- commands stage only with cloud authority; offline browser staging needs
+-- the same live local actor grant as the eventual commercial command.
+CREATE FUNCTION public.farmi_sync_stage_browser_candidate(p_actor uuid,p_operation uuid,p_kind text,p_manifest jsonb,p_index integer,p_chunk text,p_grant jsonb DEFAULT NULL) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE cfg sync_gate_candidate.control%rowtype;a sync_candidate.authority%rowtype;previous text[];meta jsonb;result boolean;
+BEGIN
+ SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR SHARE;
+ SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR SHARE;
+ IF NOT cfg.enabled OR NOT cfg.online_journal OR cfg.mirror_device IS NULL OR a.sealed IS NOT NULL OR cfg.node_kind='cloud' AND a.device IS NOT NULL OR cfg.node_kind='local' AND a.device IS NOT NULL AND a.device<>cfg.mirror_device THEN RAISE EXCEPTION 'Stage authority unavailable';END IF;
+ previous:=sync_identity_candidate.enter_service_actor(p_actor);meta:=sync_candidate.require_actor(p_kind);
+ IF NOT coalesce(sync_identity_candidate.permits(meta,p_kind),false) THEN RAISE EXCEPTION 'Stage permission denied' USING ERRCODE='42501';END IF;
+ IF a.device IS NOT NULL THEN
+  PERFORM sync_identity_candidate.require_registered_grant(p_grant,a.device,a.epoch,p_actor,p_kind);
+  IF NOT EXISTS(SELECT 1 FROM sync_worker_candidate.signed_actor_grants g WHERE g.id=(p_grant->>'grantId')::uuid AND g.envelope->'body'=p_grant) THEN RAISE EXCEPTION 'Local signed grant required';END IF;
+ ELSIF p_grant IS NOT NULL THEN RAISE EXCEPTION 'Unexpected offline stage grant';END IF;
+ result:=sync_transport_candidate.store_payload_chunk(p_actor,p_operation,p_kind,p_manifest,p_index,p_chunk);
+ PERFORM sync_identity_candidate.leave_service_actor(previous);RETURN result;
+END $$;
+-- A signed offline packet and verified registered grant permit uploading
+-- exactly its immutable staged manifest, never a generic actor or path.
+CREATE FUNCTION public.farmi_sync_service_stage_device_candidate(p_packet jsonb,p_grant jsonb,p_fingerprint text,p_index integer,p_chunk text) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE cfg sync_gate_candidate.control%rowtype;a sync_candidate.authority%rowtype;d sync_identity_candidate.devices%rowtype;previous text[];actor uuid;op uuid;result boolean;
+BEGIN
+ IF jsonb_typeof(p_packet->'payload') IS DISTINCT FROM 'object' OR ((p_packet->'payload')-'staged')<>'{}' OR NOT sync_transport_candidate.valid_manifest(p_packet#>'{payload,staged}') THEN RAISE EXCEPTION 'Invalid stage packet';END IF;
+ SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton FOR SHARE;SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR SHARE;
+ IF NOT cfg.enabled OR NOT cfg.online_journal OR cfg.node_kind<>'cloud' OR a.device IS NULL OR a.device IS DISTINCT FROM (p_packet->>'device')::uuid OR a.epoch IS DISTINCT FROM (p_packet->>'epoch')::bigint OR a.sealed IS NOT NULL AND (p_packet->>'sequence')::bigint>a.sealed THEN RAISE EXCEPTION 'Offline stage authority mismatch';END IF;
+ SELECT * INTO d FROM sync_identity_candidate.devices WHERE id=a.device FOR SHARE;IF NOT FOUND OR d.revoked_at IS NOT NULL OR d.fingerprint IS DISTINCT FROM p_fingerprint THEN RAISE EXCEPTION 'Device proof rejected';END IF;
+ actor:=(p_packet->>'actor')::uuid;op:=(p_packet->>'operationId')::uuid;previous:=sync_identity_candidate.enter_service_actor(actor);
+ PERFORM sync_identity_candidate.require_registered_grant(p_grant,a.device,a.epoch,actor,p_packet->>'kind');
+ result:=sync_transport_candidate.store_payload_chunk(actor,op,p_packet->>'kind',p_packet#>'{payload,staged}',p_index,p_chunk,true);
+ PERFORM sync_identity_candidate.leave_service_actor(previous);RETURN result;
+END $$;
+-- Device-signed read of a committed cloud outbox packet's exact manifest.
+CREATE FUNCTION public.farmi_sync_service_mirror_chunk_candidate(p_device uuid,p_epoch bigint,p_operation uuid,p_index integer,p_fingerprint text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE result jsonb;packet jsonb;
+BEGIN
+ PERFORM sync_identity_candidate.require_mirror_device(p_device,p_epoch,p_fingerprint);
+ SELECT o.packet INTO packet FROM sync_transport_candidate.outbox o WHERE o.operation_id=p_operation AND o.device=p_device AND o.epoch=p_epoch AND o.packet->>'direction'='cloud-to-local';
+ IF NOT FOUND OR NOT sync_transport_candidate.valid_manifest(packet#>'{payload,staged}') THEN RAISE EXCEPTION 'Unknown staged mirror operation';END IF;
+ result:=sync_transport_candidate.read_payload_chunk(p_operation,p_index);
+ IF result IS NULL OR result->'manifest' IS DISTINCT FROM packet#>'{payload,staged}' THEN RAISE EXCEPTION 'Staged mirror chunk unavailable';END IF;
+ RETURN result;
+END $$;
+-- Local service-only staged chunk retrieval for its own committed offline
+-- outbox. Never allow a browser to read arbitrary staged payload rows.
+CREATE FUNCTION public.farmi_sync_local_outbox_chunk_candidate(p_operation uuid,p_index integer) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE cfg sync_gate_candidate.control%rowtype;a sync_candidate.authority%rowtype;packet jsonb;result jsonb;
+BEGIN
+ cfg:=sync_worker_candidate.require_local_config();SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR SHARE;
+ IF a.device IS DISTINCT FROM cfg.mirror_device THEN RAISE EXCEPTION 'Local stage authority mismatch';END IF;
+ SELECT o.packet INTO packet FROM sync_transport_candidate.outbox o WHERE o.operation_id=p_operation AND o.device=a.device AND o.epoch=a.epoch AND NOT(o.packet?'direction');
+ IF NOT FOUND OR NOT sync_transport_candidate.valid_manifest(packet#>'{payload,staged}') THEN RAISE EXCEPTION 'Unknown staged local operation';END IF;
+ result:=sync_transport_candidate.read_payload_chunk(p_operation,p_index);IF result IS NULL OR result->'manifest' IS DISTINCT FROM packet#>'{payload,staged}' THEN RAISE EXCEPTION 'Local chunk unavailable';END IF;RETURN result;
+END $$;
+CREATE FUNCTION sync_transport_candidate.require_staged_mirror_packet(p_packet jsonb) RETURNS void
+LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE cfg sync_gate_candidate.control%rowtype;a sync_candidate.authority%rowtype;
+BEGIN
+ cfg:=sync_worker_candidate.require_local_config();SELECT * INTO STRICT a FROM sync_candidate.authority WHERE singleton FOR SHARE;
+ IF a.device IS NOT NULL OR cfg.mirror_device IS DISTINCT FROM (p_packet->>'device')::uuid OR a.epoch IS DISTINCT FROM (p_packet->>'epoch')::bigint OR p_packet->>'direction' IS DISTINCT FROM 'cloud-to-local' OR NOT sync_transport_candidate.valid_manifest(p_packet#>'{payload,staged}') OR ((p_packet->'payload')-'staged')<>'{}' THEN RAISE EXCEPTION 'Local staged mirror unavailable';END IF;
+END $$;
+-- The worker has verified the signed cloud packet. A partial mirror can
+-- request only missing chunks, then the ordinary replay checks full hash.
+CREATE FUNCTION public.farmi_sync_local_mirror_missing_candidate(p_packet jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE m sync_transport_candidate.payload_manifests%rowtype;op uuid;
+BEGIN
+ PERFORM sync_transport_candidate.require_staged_mirror_packet(p_packet);op:=(p_packet->>'operationId')::uuid;
+ SELECT * INTO m FROM sync_transport_candidate.payload_manifests WHERE operation_id=op;
+ IF FOUND AND (m.actor,m.kind,m.manifest) IS DISTINCT FROM ((p_packet->>'actor')::uuid,p_packet->>'kind',p_packet#>'{payload,staged}') THEN RAISE EXCEPTION 'Staged mirror manifest conflict';END IF;
+ RETURN (SELECT coalesce(jsonb_agg(i ORDER BY i),'[]') FROM generate_series(0,(p_packet#>>'{payload,staged,chunks}')::int-1)i WHERE NOT EXISTS(SELECT 1 FROM sync_transport_candidate.payload_chunks c WHERE c.operation_id=op AND c.chunk_index=i));
+END $$;
+CREATE FUNCTION public.farmi_sync_local_mirror_stage_candidate(p_packet jsonb,p_index integer,p_chunk text) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ PERFORM sync_transport_candidate.require_staged_mirror_packet(p_packet);
+ RETURN sync_transport_candidate.store_payload_chunk((p_packet->>'actor')::uuid,(p_packet->>'operationId')::uuid,p_packet->>'kind',p_packet#>'{payload,staged}',p_index,p_chunk,true);
+END $$;
+REVOKE ALL ON FUNCTION sync_transport_candidate.require_staged_mirror_packet(jsonb), public.farmi_sync_stage_browser_candidate(uuid,uuid,text,jsonb,integer,text,jsonb),public.farmi_sync_service_stage_device_candidate(jsonb,jsonb,text,integer,text),public.farmi_sync_service_mirror_chunk_candidate(uuid,bigint,uuid,integer,text),public.farmi_sync_local_outbox_chunk_candidate(uuid,integer),public.farmi_sync_local_mirror_missing_candidate(jsonb),public.farmi_sync_local_mirror_stage_candidate(jsonb,integer,text) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.farmi_sync_stage_browser_candidate(uuid,uuid,text,jsonb,integer,text,jsonb),public.farmi_sync_service_stage_device_candidate(jsonb,jsonb,text,integer,text),public.farmi_sync_service_mirror_chunk_candidate(uuid,bigint,uuid,integer,text),public.farmi_sync_local_outbox_chunk_candidate(uuid,integer),public.farmi_sync_local_mirror_missing_candidate(jsonb),public.farmi_sync_local_mirror_stage_candidate(jsonb,integer,text) TO service_role;
