@@ -19,7 +19,7 @@ export async function readBoundedJson(path,max){
   }finally{buf.fill(0)}
  }finally{await h.close()}
 }
-export function readPrivatePhrase(){
+export function readPrivatePhrase(prompt='Frase de cifrado (no se muestra): '){
  return new Promise((resolve,reject)=>{
   const input=process.stdin,output=process.stderr;
   if(!input.isTTY||typeof input.setRawMode!=='function'){reject(Error('Usa una consola interactiva privada'));return;}
@@ -36,7 +36,7 @@ export function readPrivatePhrase(){
    if(key.name==='backspace'){chars.pop();return;}
    if(!key.ctrl&&!key.meta&&typeof str==='string'&&!/[\x00-\x1f\x7f]/.test(str)&&chars.length<1024)for(const c of str)if(chars.length<1024)chars.push(c);
   }
-  output.write('Frase de cifrado (no se muestra): ');input.setRawMode(true);input.resume();input.on('keypress',keypress);
+  output.write(prompt);input.setRawMode(true);input.resume();input.on('keypress',keypress);
  });
 }
 async function main(){

@@ -8,6 +8,7 @@ import {createHash} from 'node:crypto';
 import {localChildEnv,localFrontendEnv,publicKey,prepareRestoreProfile} from '../local-lib.mjs';
 import {createLocalServer} from '../http-server.mjs';
 import {openWindowsBoundSyncRuntime} from './sync-worker-runtime.mjs';
+import {auditRestoreNetwork} from './restore-network.mjs';
 const root=process.cwd(),api='http://127.0.0.1:15421',web='http://127.0.0.1:4181',env=localChildEnv();
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const ensure=(ok,msg)=>{if(!ok)throw Error(msg)};
@@ -35,7 +36,8 @@ async function main(){
  const [command,...extra]=process.argv.slice(2);
  ensure(process.platform==='win32'&&process.env.FARMI_SYNC_ACTIVE_UI_CANDIDATE_ENABLED==='true'&&!extra.length&&['build','serve'].includes(command),'Interfaz activa candidata deshabilitada.');
  ensure(!['.env','.env.local','.env.production','.env.production.local','.vercel'].some(p=>existsSync(join(root,p))),'Usa el perfil independiente sin entorno remoto.');
- const runtime=await openWindowsBoundSyncRuntime(root);
+ const st=lstatSync(join(root,'.farmi-local-restore-v1','manifest.json'));ensure(st.isFile()&&!st.isSymbolicLink(),'Perfil separado requerido');
+ ensure((await auditRestoreNetwork()).verified===true,'Red local separada no confirmada');
  const cwd=prepareRestoreProfile(root),dist=join(cwd,'web-active-candidate'),manifest=join(cwd,'web-active-candidate-manifest.json'),key=keyForProfile(cwd);
  if(command==='build'){
   const child={...localFrontendEnv('http://127.0.0.1:57421',key,env),VITE_SUPABASE_URL:api,VITE_FARMI_SYNC_PREVIEW:'false',VITE_FARMI_SYNC_CANDIDATE:'true',VITE_FARMI_SYNC_CANDIDATE_MODE:'local',VITE_FARMI_VERIFIED_BACKUPS:'false',VITE_FARMI_CURRENT_BACKUP_EXPORT:'false',VITE_FARMI_SYNC_BOOTSTRAP_CANDIDATE:'false'};
@@ -47,6 +49,7 @@ async function main(){
   return;
  }
  ensure(existsSync(manifest)&&readFileSync(manifest,'utf8')===JSON.stringify({version:1,key:sha(key),files:files(dist)})+'\n','Compila y verifica la interfaz activa primero.');
+ const runtime=await openWindowsBoundSyncRuntime(root);
  const controller=new AbortController();
  const server=createLocalServer({staticRoot:dist,syncCandidate:true,handlers:{
   'farmi-sync-local-candidate':async(req,res)=>{

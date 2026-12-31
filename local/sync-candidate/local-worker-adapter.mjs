@@ -8,6 +8,7 @@ export function createLocalWorkerAdapter(rpc,prepareProviderIdentity,preparePort
  if(typeof rpc!=='function')throw Error('Local worker RPC required');
  return {
   status:()=>rpc('farmi_sync_local_status_candidate',{}),
+  cutoverState:()=>rpc('farmi_sync_cutover_local_state_candidate',{}),
   prepareOnline:(actor,body)=>rpc('farmi_sync_local_prepare_online_candidate',{p_actor:actor,p_operation:body.operationId,p_kind:body.kind,p_payload:body.payload,p_inventory:body.revision.inventory_revision,p_personal:body.revision.personal_revision}),
   finishOnline:(actor,id)=>rpc('farmi_sync_local_finish_online_candidate',{p_actor:actor,p_operation:id}),
   cancelOnline:(actor,intent)=>rpc('farmi_sync_local_cancel_online_candidate',{p_actor:actor,p_intent:intent}),

@@ -16,6 +16,7 @@ import {seedIdentities,seedOperations,ADMIN,SELLER,q} from './restore-fixture.mj
 import {planLocalIdentities} from './identity-plan.mjs';
 import {restoreSnapshotPsqlInput} from './restore-input.mjs';
 import {createSupabaseSyncGateway} from './gateway-supabase.mjs';
+import {createSyncGateway,SyncGatewayError} from './gateway-core.mjs';
 import {createGatewayClient} from './gateway-client.mjs';
 import {createLocalWorkerAdapter,createLocalMutationGateway} from './local-worker-adapter.mjs';
 import {ensureProviderStage,ensurePortalShadow} from './identity-provider.mjs';
@@ -23,7 +24,8 @@ import {createSyncWorker} from './sync-worker.mjs';
 import {publicFingerprint} from './signed-frame.mjs';
 assert.equal(process.env.GITHUB_ACTIONS,'true');assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');
 assert.equal(process.env.GITHUB_REF,'refs/heads/candidate/farmi-bidirectional-sync-20261231');assert.ok(process.env.RUNNER_TEMP);
-const root=process.cwd(),cloudProject='farmi-testing-restore-isolated-v1',localProject='farmi-sync-ci-replica-v1',localNetwork='farmi-sync-ci-replica-loopback-v1',device='00000000-0000-4000-8000-000000000001',issuer='farmi-testing-sync';
+const browserMode=process.env.FARMI_SYNC_CI_ACTIVE_BROWSER==='true',primaryProject='farmi-testing-restore-isolated-v1',secondaryProject='farmi-sync-ci-replica-v1';
+const root=process.cwd(),cloudProject=browserMode?secondaryProject:primaryProject,localProject=browserMode?primaryProject:secondaryProject,localNetwork='farmi-sync-ci-replica-loopback-v1',device='00000000-0000-4000-8000-000000000001',issuer='farmi-testing-sync';
 const env=localChildEnv(),read=n=>readFile(new URL(n,import.meta.url),'utf8'),authOptions={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 function run(cmd,args,opts={}){
  const r=spawnSync(cmd,args,{env,encoding:'utf8',timeout:600000,maxBuffer:4*1024*1024,...opts});
@@ -34,7 +36,7 @@ const credential=()=> 'Fl!'+randomBytes(26).toString('base64url')+'9';
 async function prepareSecond(cwd){
  const dir=await mkdtemp(join(process.env.RUNNER_TEMP,'farmi-sync-ci-replica-')),sup=join(dir,'supabase');await mkdir(sup);
  let config=await readFile(join(cwd,'supabase','config.toml'),'utf8');
- const changes=[[cloudProject,localProject],...[15420,15421,15422,15423,15424].map(p=>['port = '+p,'port = '+(p+100)]),['site_url = "http://127.0.0.1:4181"','site_url = "http://127.0.0.1:4182"'],['additional_redirect_urls = ["http://127.0.0.1:4181"]','additional_redirect_urls = ["http://127.0.0.1:4182"]']];
+ const changes=[[primaryProject,secondaryProject],...[15420,15421,15422,15423,15424].map(p=>['port = '+p,'port = '+(p+100)]),['site_url = "http://127.0.0.1:4181"','site_url = "http://127.0.0.1:4182"'],['additional_redirect_urls = ["http://127.0.0.1:4181"]','additional_redirect_urls = ["http://127.0.0.1:4182"]']];
  for(const [before,after] of changes){assert.equal(config.split(before).length,2);config=config.replace(before,after);}
  assert(!/1542[0-4]|farmi-testing-restore-isolated-v1/.test(config));
  await writeFile(join(sup,'config.toml'),config,{flag:'wx'});await cp(join(cwd,'supabase','migrations'),join(sup,'migrations'),{recursive:true,errorOnExist:true,force:false});
@@ -42,9 +44,9 @@ async function prepareSecond(cwd){
 }
 function verifySecondNetwork(){
  const [n]=JSON.parse(run('docker',['network','inspect',localNetwork]));assert.equal(n.Driver,'bridge');assert.equal(n.Options['com.docker.network.bridge.host_binding_ipv4'],'127.0.0.1');
- const names=Object.values(n.Containers).map(c=>c.Name);assert.ok(names.includes('supabase_db_'+localProject)&&names.includes('supabase_kong_'+localProject));
+ const names=Object.values(n.Containers).map(c=>c.Name);assert.ok(names.includes('supabase_db_'+secondaryProject)&&names.includes('supabase_kong_'+secondaryProject));
  const views=JSON.parse(run('docker',['inspect',...names]));
- for(const c of views){assert.ok(c.Name.endsWith('_'+localProject));assert.deepEqual(Object.keys(c.NetworkSettings.Networks),[localNetwork]);assert.equal(c.State.Running,true);
+ for(const c of views){assert.ok(c.Name.endsWith('_'+secondaryProject));assert.deepEqual(Object.keys(c.NetworkSettings.Networks),[localNetwork]);assert.equal(c.State.Running,true);
   for(const binds of Object.values(c.NetworkSettings.Ports))for(const b of binds??[]){assert.ok(['127.0.0.1','::1'].includes(b.HostIp));assert.ok([15521,15522,15523,15524].includes(Number(b.HostPort)));}}
 }
 function clientInfo(cwd,port){
@@ -66,13 +68,19 @@ async function rpc(info,name,args={}){
 async function waitApi(info){for(let i=0;i<40;i++){try{await rpc(info,'farmi_sync_service_device_candidate',{p_device:device});return;}catch{await delay(500)}}throw Error('Candidate RPC schema not available');}
 const fixture=await replaySchema();let cloudCwd,localCwd,server;
 try{
- assertLocalDockerEngine();await seedIdentities(fixture);await seedOperations(fixture);await fixture.exec(await read('./bootstrap-export.sql'));
+ assertLocalDockerEngine();await seedIdentities(fixture);await seedOperations(fixture);
+ if(browserMode){
+  const b=await q(fixture,'SELECT public.farmi_shared_inventory_read() result');
+  const p={id:98701001,code:'CI-PURCHASE-SKU',name:'Synthetic browser purchase product',stock:0,cost:10,retail:20,wholesale:15,taxEnabled:false,taxRate:0,priceIncludesTax:false};
+  await q(fixture,'SELECT public.farmi_shared_inventory_commit($1,$2,$3::jsonb) result',[b.inventory_revision,b.personal_revision,JSON.stringify({products:[...b.state.products,p]})]);
+ }
+ await fixture.exec(await read('./bootstrap-export.sql'));
  const envelope=await q(fixture,'SELECT sync_bootstrap_candidate.export_snapshot() result'),snapshot=JSON.parse(envelope.payloadText),identities=planLocalIdentities(JSON.parse(snapshot.accounts.rowsText));
- await prepareIsolatedRestoreTarget(root);cloudCwd=prepareRestoreProfile(root);
- localCwd=await prepareSecond(cloudCwd);
+ await prepareIsolatedRestoreTarget(root);const primaryCwd=prepareRestoreProfile(root),secondaryCwd=await prepareSecond(primaryCwd);
+ cloudCwd=browserMode?secondaryCwd:primaryCwd;localCwd=browserMode?primaryCwd:secondaryCwd;
  run('docker',['network','create','--driver','bridge','--opt','com.docker.network.bridge.host_binding_ipv4=127.0.0.1',localNetwork]);
- run('supabase',['start','--network-id',localNetwork],{cwd:localCwd});verifySecondNetwork();
- const c=clientInfo(cloudCwd,15421),l=clientInfo(localCwd,15521),cloudSessions=await provision(c,identities),localSessions=await provision(l,identities);
+ run('supabase',['start','--network-id',localNetwork],{cwd:secondaryCwd});verifySecondNetwork();
+ const c=clientInfo(cloudCwd,browserMode?15521:15421),l=clientInfo(localCwd,browserMode?15421:15521),cloudSessions=await provision(c,identities),localSessions=await provision(l,identities);
  assert.notEqual(cloudSessions.get(ADMIN).password,localSessions.get(ADMIN).password);
  const wrong=createClient(l.api,l.key,authOptions);assert.ok((await wrong.auth.signInWithPassword({email:cloudSessions.get(ADMIN).email,password:cloudSessions.get(ADMIN).password})).error);
  const install=await Promise.all(['bootstrap-restore-marker.sql','bootstrap-export.sql','bootstrap-restore.sql'].map(n=>read('./'+n)));
@@ -89,12 +97,19 @@ try{
  db(cloudProject,"NOTIFY pgrst, 'reload schema';");
  await waitApi(c);
  const cloudKey=generateKeyPairSync('ed25519'),machine=generateKeyPairSync('ed25519'),cloudFingerprint=publicFingerprint(cloudKey.publicKey);
- const gateway=createSupabaseSyncGateway({apiUrl:c.api,serviceKey:c.secret,cloudPrivateKey:cloudKey.privateKey,issuer});
+ // Production adapter is unchanged: only the optional browser CI fixture
+ // reverses the test stacks, with an explicitly scoped real cloud API client.
+ const gateway=browserMode?createSyncGateway({issuer,cloudPrivateKey:cloudKey.privateKey,
+  verifyUser:async token=>{const r=await c.admin.auth.getUser(token);return r.error?null:{id:r.data.user.id}},
+  rpc:async(name,args)=>{try{return await rpc(c,name,args)}catch(e){throw new SyncGatewayError(e.status??503)}},
+  createIdentityStage:(id,plan,password)=>ensureProviderStage(c.admin.auth.admin,id,plan,password)
+ }):createSupabaseSyncGateway({apiUrl:c.api,serviceKey:c.secret,cloudPrivateKey:cloudKey.privateKey,issuer});
  const cert=await readFile(process.env.FARMI_SYNC_CI_TLS_CERT),tlsKey=await readFile(process.env.FARMI_SYNC_CI_TLS_KEY);
  server=createServer({cert,key:tlsKey},async(req,res)=>{try{const chunks=[];let size=0;for await(const part of req){size+=part.length;if(size>2*1024*1024){res.writeHead(413);res.end();return;}chunks.push(part)}
   const answer=await gateway({method:req.method,authorization:req.headers.authorization,body:JSON.parse(Buffer.concat(chunks).toString('utf8'))});res.writeHead(answer.status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(answer.body));}catch{res.writeHead(400,{'Content-Type':'application/json'});res.end('{"error":"Invalid synthetic request"}')}});
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});
- const origin='https://127.0.0.1:'+server.address().port,cloud=createGatewayClient({origin,issuer,device,devicePrivateKey:machine.privateKey,cloudPublicKey:cloudKey.publicKey,cloudFingerprint});
+ let linkAvailable=true;
+ const origin='https://127.0.0.1:'+server.address().port,cloud=createGatewayClient({origin,issuer,device,devicePrivateKey:machine.privateKey,cloudPublicKey:cloudKey.publicKey,cloudFingerprint,fetchImpl:(url,options)=>{if(!linkAvailable)throw Error('Synthetic internet outage');return fetch(url,options)}});
  const cloudToken=cloudSessions.get(ADMIN).token,localToken=localSessions.get(ADMIN).token;
  assert.equal(await cloud.cutoverPairStatus(cloudToken),false);
  assert.equal((await cloud.pairDevice(ADMIN,cloudToken)).device,device);
@@ -132,7 +147,7 @@ try{
  const localPasswords=new Map(),passFor=id=>{if(!localPasswords.has(id))localPasswords.set(id,credential());return localPasswords.get(id);};
  const local=createLocalWorkerAdapter((name,args)=>rpc(l,name,args),(id,plan)=>ensureProviderStage(l.admin.auth.admin,id,plan,passFor(id),{allowFinalized:true}),(id,email)=>ensurePortalShadow(l.admin.auth.admin,id,email,passFor(id)));
  const worker=createSyncWorker({local,cloud,device,getGrant:p=>local.getGrant(p)});
- const localGateway=createLocalMutationGateway({device,cloudPublicKey:cloudKey.publicKey,cloudFingerprint,verifyUser:async token=>{const r=await l.admin.auth.getUser(token);return r.error?null:{id:r.data.user.id}},rpc:(name,args)=>rpc(l,name,args),online:{local,cloud,worker,getCloudAccessToken:async a=>a===ADMIN?cloudToken:null,cloudFingerprint}});
+ const localGateway=createLocalMutationGateway({device,cloudPublicKey:cloudKey.publicKey,cloudFingerprint,verifyUser:async token=>{const r=await l.admin.auth.getUser(token);return r.error?null:{id:r.data.user.id}},rpc:(name,args)=>rpc(l,name,args),online:{local,cloud,worker,getCloudAccessToken:async a=>a===ADMIN?cloudToken:null,cloudFingerprint,vault:{hasSession:async a=>a===ADMIN}}});
  const localRequest=body=>localGateway({method:'POST',authorization:'Bearer '+localToken,body});
  const readState=async session=>{const r=await session.client.rpc('farmi_shared_inventory_read');assert.equal(r.error,null);return r.data;};
  const customer=i=>({customer:{id:993000+i,name:'Dual real synthetic '+i,code:'DUAL-'+i,phone:'',active:true}});
@@ -164,6 +179,7 @@ try{
  assert.notEqual(localPasswords.get(portalId),portalPassword);assertEqualDigest();
  const portalLocal=createClient(l.api,l.key,authOptions);assert.equal((await portalLocal.auth.signInWithPassword({email:portalEmail,password:localPasswords.get(portalId)})).error,null);
  assert.ok((await portalLocal.rpc('farmi_shared_inventory_read')).error);assert.equal((await portalLocal.rpc('farmi_portal_available')).data,false);
+ if(browserMode){const {testActiveBrowser}=await import('./active-browser-ci.mjs');await testActiveBrowser({localInfo:l,localSession:localSessions.get(ADMIN),cloudSession:cloudSessions.get(ADMIN),localGateway,local,worker,device,assertEqualDigest,setLinkAvailable:v=>{linkAvailable=v}});}
  console.log('Two real Docker Auth/PostgREST/PostgreSQL instances: online Local, exclusive offline and return, same ERP UUID with independent credentials, signed portal placeholder without ERP rights, exact semantic digest.');
 }finally{
  if(server)await new Promise(r=>server.close(r));await fixture.close();

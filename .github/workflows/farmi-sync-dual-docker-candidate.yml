@@ -4,6 +4,11 @@ on:
     branches: ['candidate/farmi-bidirectional-sync-20261231']
     paths:
       - 'local/sync-candidate/dual-docker-ci.mjs'
+      - 'local/sync-candidate/active-browser-ci.mjs'
+      - 'src/components/POS.tsx'
+      - 'src/components/Purchases.tsx'
+      - 'src/components/CashShifts.tsx'
+      - 'src/services/syncCandidateRpc.ts'
       - 'local/sync-candidate/cutover*'
       - 'local/sync-candidate/*.sql'
       - 'local/sync-candidate/gateway-*.mjs'
@@ -20,6 +25,12 @@ jobs:
   two-real-local-profiles:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: ['false', 'true']
+    env:
+      FARMI_SYNC_CI_ACTIVE_BROWSER: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020

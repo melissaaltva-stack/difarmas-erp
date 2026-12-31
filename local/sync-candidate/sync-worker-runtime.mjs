@@ -12,6 +12,7 @@ import {openTestingCloudSessionVault} from './cloud-session-vault.mjs';
 import {publicFingerprint} from './signed-frame.mjs';
 import {createGatewayClient} from './gateway-client.mjs';
 import {createBoundLocalRuntime} from './sync-worker.mjs';
+import {validCutoverManifest} from './cutover-proof.mjs';
 const api='http://127.0.0.1:15421',issuer='farmi-testing-sync';
 const ensure=(ok,message)=>{if(!ok)throw Error(message)};
 export function parseMachineTrust(record){
@@ -59,6 +60,8 @@ export async function openWindowsBoundSyncRuntime(root){
  await audit();
  const {openLocalWorkerAdapter,createLocalSupabaseMutationGateway}=await import('./local-worker-adapter.mjs');
  const serviceKey=localCredentials(cwd),local=openLocalWorkerAdapter(api,serviceKey);
+ const activation=await local.cutoverState();
+ ensure(activation?.phase==='active'&&validCutoverManifest(activation.manifest)&&activation.manifest.device===identity.device&&activation.manifest.deviceFingerprint===identity.fingerprint&&activation.manifest.cloudFingerprint===trust.cloudFingerprint&&activation.manifest.cloudOrigin===trust.cloudOrigin,'Signed initial cutover must be completed before the active UI starts');
  const cloud=createGatewayClient({origin:trust.cloudOrigin,issuer,device:identity.device,devicePrivateKey:identity.privateKey,cloudPublicKey:trust.cloudPublicKey,cloudFingerprint:trust.cloudFingerprint});
  const cloudAuth=await readCloudAuthConfig(directory);
  const vault=cloudAuth?await openTestingCloudSessionVault({directory,device:identity.device,authOrigin:cloudAuth.authOrigin,publicKey:cloudAuth.publicKey}):undefined;
