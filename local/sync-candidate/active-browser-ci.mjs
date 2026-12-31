@@ -72,7 +72,7 @@ export async function testActiveBrowser({localInfo,localSession,cloudSession,loc
    await page.getByText(/^(Datos locales al día|Local · control exclusivo)$/).waitFor({timeout:30000});
   };
   await sell(salesBefore+1);await waitFor(async()=>(await read(cloudSession)).sales.length===salesBefore+1,'online POS mirror');assertEqualDigest();console.log('Active browser: connected POS mirrored.');
-  const transfer=page.getByRole('button',{name:'Sincronización',exact:true});await transfer.click();let modal=page.getByRole('dialog',{name:'Sincronización',exact:true});
+  const transfer=page.getByRole('button',{name:'Sincronización',exact:true});assert.equal(await transfer.count(),1,'One synchronization button after user/session/authority updates');await transfer.click();let modal=page.getByRole('dialog',{name:'Sincronización',exact:true});
   await modal.getByRole('button',{name:'Preparar trabajo sin conexión',exact:true}).click();await modal.getByRole('button',{name:'Confirmar',exact:true}).click();
   await modal.getByText('Este usuario tiene permiso para registrar sin conexión.',{exact:true}).waitFor({timeout:30000});
   assert.equal((await local.status()).authorityHolder,device);
