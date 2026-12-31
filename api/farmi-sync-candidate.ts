@@ -24,7 +24,7 @@ export default async function handler(req:Req,res:Res){
   let cloudPrivateKey;
   try{cloudPrivateKey=createPrivateKey({key:der,format:'der',type:'pkcs8'});}finally{der.fill(0);}
   if(cloudPrivateKey.asymmetricKeyType!=='ed25519')return reply(res,503,{error:'Configuración de sincronización no disponible.'});
-  const gateway=createSupabaseSyncGateway({apiUrl:url,serviceKey,cloudPrivateKey});
+  const gateway=createSupabaseSyncGateway({apiUrl:url,serviceKey,cloudPrivateKey,invitationOrigin:process.env.FARMI_SYNC_INVITATION_ORIGIN?.trim()||undefined});
   const outcome=await gateway({method:req.method,authorization:typeof req.headers.authorization==='string'?req.headers.authorization:undefined,body:req.body});
   return reply(res,outcome.status,outcome.body);
  }catch{

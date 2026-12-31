@@ -73,3 +73,23 @@ test('cross-account command returns only the confirmed receipt belonging to the 
  confirmation={...confirmation,ownerId:actor};
  assert.notEqual((await gateway(input)).status,200);
 });
+
+test('email invitation sends once after durable reservation; a lost provider response remains unknown',async()=>{
+ const targetId=randomUUID();let state=null,mailCalls=0;
+ const gateway=createSyncGateway({issuer,cloudPrivateKey:cloud.privateKey,verifyUser:async token=>token==='valid-session'?{id:actor}:null,
+  sendIdentityInvitation:async email=>{assert.equal(email,'fixture@example.invalid');mailCalls++;throw Error('lost provider response')},
+  rpc:async(name,args)=>{
+   assert.equal(args.p_actor,actor);assert.equal(args.p_target,targetId);
+   if(name==='farmi_sync_service_begin_invitation_candidate'){
+    if(state)return {status:state==='submitted'?'submitted':'unknown'};
+    state='dispatching';return {status:'dispatch',email:'fixture@example.invalid'};
+   }
+   if(name==='farmi_sync_service_finish_invitation_candidate'){state=args.p_status;return true;}
+   throw Error('Unexpected action');
+  }});
+ assert.equal((await gateway(req('identity.invite-mail',{targetId},null))).status,403);
+ assert.equal(mailCalls,0);
+ assert.deepEqual((await gateway(req('identity.invite-mail',{targetId}))).body,{targetId,status:'unknown'});
+ assert.deepEqual((await gateway(req('identity.invite-mail',{targetId}))).body,{targetId,status:'unknown'});
+ assert.equal(mailCalls,1);
+});

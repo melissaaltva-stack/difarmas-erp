@@ -65,7 +65,7 @@ DECLARE cfg sync_gate_candidate.control%rowtype;
 BEGIN
  SELECT * INTO STRICT cfg FROM sync_gate_candidate.control WHERE singleton;
  IF cfg.enabled AND cfg.online_journal AND cfg.node_kind='cloud' AND OLD.device IS NULL AND NEW.device IS NOT NULL THEN
-  IF EXISTS(SELECT 1 FROM sync_transport_candidate.identity_provision_intents WHERE finished_at IS NULL) THEN RAISE EXCEPTION 'Identity provision pending';END IF;
+  IF EXISTS(SELECT 1 FROM sync_transport_candidate.identity_provision_intents WHERE finished_at IS NULL AND cancelled_at IS NULL) THEN RAISE EXCEPTION 'Identity provision pending';END IF;
   IF NEW.device IS DISTINCT FROM cfg.mirror_device OR EXISTS(SELECT 1 FROM sync_transport_candidate.outbox o WHERE o.epoch=OLD.epoch AND o.device=cfg.mirror_device AND o.acknowledged_at IS NULL) THEN RAISE EXCEPTION 'Mirror not caught up';END IF;
  END IF;
  RETURN NEW;

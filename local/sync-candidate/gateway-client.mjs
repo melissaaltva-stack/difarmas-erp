@@ -55,6 +55,17 @@ export function createGatewayClient({origin,issuer,device,devicePrivateKey,cloud
   ensure(packet.operationId===operationId&&packet.actor===actor&&packet.device===device&&packet.kind==='identity.provision'&&packet.payload?.targetId===operationId,'Identity provision receipt mismatch');
   return packet;
  }
+ async function sendIdentityInvitation(targetId,accessToken){
+  ensure(uuid(targetId),'Invalid invitation target');
+  const result=await post('identity.invite-mail',{targetId},accessToken);ensure(result?.targetId===targetId&&['submitted','unknown'].includes(result.status),'Invitation status mismatch');return result;
+ }
+ async function pendingIdentities(accessToken){
+  const result=await post('identity.pending',{},accessToken);ensure(Array.isArray(result?.pending),'Invalid pending identity list');return result;
+ }
+ async function cancelIdentity(operationId,accessToken){
+  ensure(uuid(operationId),'Invalid provision identity');
+  const result=await post('identity.cancel',{operationId},accessToken);ensure(result?.status==='cancelled'&&result.operationId===operationId,'Cancellation mismatch');return result;
+ }
  async function authorizePassword(actor,targetId,accessToken){
   ensure(uuid(actor)&&uuid(targetId),'Invalid identity');
   const result=await post('identity.password-check',{targetId},accessToken);
@@ -125,5 +136,5 @@ export function createGatewayClient({origin,issuer,device,devicePrivateKey,cloud
   const result=await post('handoff.release',{seal:signed}),receipt=verifyFrame(result.release,serverTrust('release','local-to-cloud'));
   ensure(receipt.device===device&&receipt.epoch===seal.epoch&&receipt.releasedEpoch===seal.epoch+1,'Release receipt mismatch');return receipt;
  }
- return {pairDevice,createIdentity,authorizePassword,createGrant,enqueueOnline,cancelOnline,pull,ackMirror,receiveOffline,prepareHandoff,refreshHandoff,acquireHandoff,cancelHandoff,recoverHandoff,releaseHandoff};
+ return {pairDevice,createIdentity,sendIdentityInvitation,pendingIdentities,cancelIdentity,authorizePassword,createGrant,enqueueOnline,cancelOnline,pull,ackMirror,receiveOffline,prepareHandoff,refreshHandoff,acquireHandoff,cancelHandoff,recoverHandoff,releaseHandoff};
 }

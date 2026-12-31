@@ -86,7 +86,7 @@ BEGIN
   IF NEW.raw_app_meta_data->>'farmi_sync_provision_id' IS NOT NULL THEN
    IF NEW.raw_app_meta_data->>'farmi_sync_provision_id'<>NEW.id::text THEN RAISE EXCEPTION 'Invalid provider identity stage';END IF;
    IF cfg.node_kind='cloud' THEN
-    PERFORM 1 FROM sync_transport_candidate.identity_provision_intents i WHERE i.request_id=NEW.id AND i.finished_at IS NULL AND i.plan->>'email'=NEW.email AND i.plan->>'name'=NEW.raw_user_meta_data->>'full_name' AND i.plan->>'username'=coalesce(NEW.raw_user_meta_data->>'username','') FOR SHARE;
+    PERFORM 1 FROM sync_transport_candidate.identity_provision_intents i WHERE i.request_id=NEW.id AND i.finished_at IS NULL AND i.cancelled_at IS NULL AND i.plan->>'email'=NEW.email AND i.plan->>'name'=NEW.raw_user_meta_data->>'full_name' AND i.plan->>'username'=coalesce(NEW.raw_user_meta_data->>'username','') FOR SHARE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Provider identity stage not reserved';END IF;
    END IF;
   END IF;

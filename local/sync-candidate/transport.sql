@@ -90,7 +90,7 @@ BEGIN
   active:=(changes->>'active')::boolean AND NOT preserve_pending;
   SELECT count(*) INTO admins FROM auth.users u WHERE u.raw_app_meta_data->>'farmi_role'='Administrador' AND u.raw_app_meta_data->'farmi_active'='true'::jsonb AND (u.banned_until IS NULL OR u.banned_until<=now()) AND u.deleted_at IS NULL;
   IF ((oldrole='Administrador' AND projection->>'active'='true' AND role<>'Administrador') OR NOT active) AND (uid=auth.uid() OR oldrole='Administrador' AND projection->>'active'='true' AND admins<=1) THEN RAISE EXCEPTION 'Last administrator or self access forbidden' USING ERRCODE='42501';END IF;
-  IF cfg.node_kind='cloud' AND (role<>'Administrador' OR NOT active) AND EXISTS(SELECT 1 FROM sync_transport_candidate.identity_provision_intents i WHERE i.actor=uid AND i.finished_at IS NULL) THEN RAISE EXCEPTION 'Pending identity provision must be reconciled';END IF;
+  IF cfg.node_kind='cloud' AND (role<>'Administrador' OR NOT active) AND EXISTS(SELECT 1 FROM sync_transport_candidate.identity_provision_intents i WHERE i.actor=uid AND i.finished_at IS NULL AND i.cancelled_at IS NULL) THEN RAISE EXCEPTION 'Pending identity provision must be reconciled';END IF;
   metadata:=metadata||jsonb_build_object('farmi_role',role,'farmi_admin',role='Administrador','farmi_permissions',permissions,'farmi_active',CASE WHEN preserve_pending THEN 'null'::jsonb ELSE to_jsonb(active) END);
   eligible:=role='Administrador' OR role IN ('Ventas','Supervisor') AND permissions?'ventas';
   IF NOT active OR NOT eligible THEN metadata:=metadata||'{"farmi_pos_edit_product":false}'::jsonb;
@@ -108,9 +108,9 @@ END $$;
 -- A stage has no ERP role or permissions, so a crash cannot activate it.
 CREATE TABLE sync_transport_candidate.identity_provision_intents(
  request_id uuid PRIMARY KEY,actor uuid NOT NULL,plan jsonb NOT NULL,
- created_at timestamptz NOT NULL DEFAULT now(),finished_at timestamptz
+ created_at timestamptz NOT NULL DEFAULT now(),finished_at timestamptz,cancelled_at timestamptz, CHECK(finished_at IS NULL OR cancelled_at IS NULL)
 );
-CREATE UNIQUE INDEX farmi_candidate_pending_email ON sync_transport_candidate.identity_provision_intents(lower(plan->>'email')) WHERE finished_at IS NULL;
+CREATE UNIQUE INDEX farmi_candidate_pending_email ON sync_transport_candidate.identity_provision_intents(lower(plan->>'email')) WHERE finished_at IS NULL AND cancelled_at IS NULL;
 ALTER TABLE sync_transport_candidate.identity_provision_intents ENABLE ROW LEVEL SECURITY;
 CREATE FUNCTION sync_transport_candidate.identity_provision_plan(p_input jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE SET search_path='' AS $$
@@ -136,7 +136,7 @@ BEGIN
  IF NOT FOUND OR NOT cfg.enabled OR NOT cfg.online_journal OR a.device IS NOT NULL OR NOT (cfg.node_kind='cloud' AND NOT c.is_replay OR cfg.node_kind='local' AND c.is_replay) THEN RAISE EXCEPTION 'Provision requires cloud authority';END IF;
  IF cfg.node_kind='cloud' THEN
   SELECT * INTO reserved FROM sync_transport_candidate.identity_provision_intents i WHERE i.request_id=target_id_value FOR UPDATE;
-  IF NOT FOUND OR reserved.finished_at IS NOT NULL OR reserved.actor IS DISTINCT FROM auth.uid() OR reserved.plan IS DISTINCT FROM plan THEN RAISE EXCEPTION 'Provision reservation mismatch';END IF;
+  IF NOT FOUND OR reserved.finished_at IS NOT NULL OR reserved.cancelled_at IS NOT NULL OR reserved.actor IS DISTINCT FROM auth.uid() OR reserved.plan IS DISTINCT FROM plan THEN RAISE EXCEPTION 'Provision reservation mismatch';END IF;
  END IF;
  SELECT * INTO target FROM auth.users u WHERE u.id=target_id_value FOR UPDATE;
  IF NOT FOUND OR target.deleted_at IS NOT NULL OR target.raw_app_meta_data->>'farmi_role' IS NOT NULL OR target.raw_app_meta_data->>'farmi_sync_provision_id' IS DISTINCT FROM target_id_value::text OR target.email IS DISTINCT FROM plan->>'email' OR target.raw_user_meta_data->>'full_name' IS DISTINCT FROM plan->>'name' OR coalesce(target.raw_user_meta_data->>'username','') IS DISTINCT FROM plan->>'username' THEN RAISE EXCEPTION 'Provider stage identity mismatch';END IF;

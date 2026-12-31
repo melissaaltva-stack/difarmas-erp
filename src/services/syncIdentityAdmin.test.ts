@@ -45,3 +45,26 @@ it('uses an actor-bound deterministic request across browsers and keeps password
  expect(await provisionRequestId('11111111-1111-4111-8111-111111111111',plan)).not.toBe(request);
  expect(await provisionRequestId(id,{...plan,role:'Compras'})).not.toBe(request);
 });
+
+it('lists pending cloud registrations and only cancels an exact request; offline local is denied',async()=>{
+ const manage=vi.fn(async(action:string,request?:string)=>action==='identity.pending'?{pending:[]}:{status:'cancelled',operationId:request});
+ const write=vi.fn(),read=vi.fn(async()=>({}));
+ const client=createSyncIdentityAdmin({read,write,manage,localStatus:async()=>({authority:'cloud',connected:true})});
+ expect(await client({action:'identity.pending'})).toEqual({pending:[]});
+ expect(await client({action:'identity.cancel',operationId:id})).toEqual({status:'cancelled',operationId:id});
+ await expect(client({action:'identity.cancel',operationId:'not-an-id'})).rejects.toThrow(/válida/);
+ const offline=createSyncIdentityAdmin({read,write,manage,localStatus:async()=>({authority:'local',connected:false})});
+ await expect(offline({action:'identity.cancel',operationId:id})).rejects.toThrow(/vincula/i);
+ expect(manage).toHaveBeenCalledTimes(2);expect(write).not.toHaveBeenCalled();
+});
+
+it('invites only after confirmed provisioning, uses an ephemeral password and reports uncertain mail honestly',async()=>{
+ const create=vi.fn(async(_plan:unknown,_password:string)=>({userId:id}));const manage=vi.fn(async()=>({status:'unknown'}));
+ const read=vi.fn(async(action:string)=>action==='status'?{isAdmin:true,canManageAccess:true}:{users:[{id,role:'Ventas'}]});
+ const client=createSyncIdentityAdmin({read,write:vi.fn(),create,manage});
+ const r=await client({action:'invite',email:'invite@example.invalid',name:'Prueba',role:'Ventas',permissions:['ventas']});
+ expect(r).toMatchObject({user:{id},message:expect.stringContaining('No se confirmó')});
+ expect(create.mock.calls[0][1]).toMatch(/^Fl!/);
+ expect(manage).toHaveBeenCalledWith('identity.invite-mail',id);
+ expect(create.mock.invocationCallOrder[0]).toBeLessThan(manage.mock.invocationCallOrder[0]);
+});

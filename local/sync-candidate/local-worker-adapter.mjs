@@ -153,6 +153,19 @@ export function createLocalMutationGateway({device,cloudPublicKey,cloudFingerpri
  if(!uuid(device)||pinned.asymmetricKeyType!=='ed25519'||publicFingerprint(pinned)!==cloudFingerprint||typeof verifyUser!=='function'||typeof rpc!=='function')throw Error('Invalid local mutation configuration');
  return async function handle({method,authorization,body},runtimeOnline=online,runtimeHealth){
   if(method!=='POST')return reject(405);
+  if(body?.action==='identity.pending'||body?.action==='identity.cancel'||body?.action==='identity.invite-mail'){
+   const pending=body.action==='identity.pending',invite=body.action==='identity.invite-mail';
+   if(!(pending?fields(body,['action']):invite?fields(body,['action','targetId'])&&uuid(body.targetId):fields(body,['action','operationId'])&&uuid(body.operationId)))return reject(400);
+   if(typeof authorization!=='string'||!/^Bearer [A-Za-z0-9._~-]{1,8192}$/.test(authorization))return reject(403);
+   try{
+    const principal=await verifyUser(authorization.slice(7));if(!uuid(principal?.id)||!runtimeOnline||await runtimeOnline.local.requireAdmin(principal.id)!==true)return reject(403);
+    const status=await runtimeOnline.local.status();if(status?.device!==device||status.authorityHolder!==null||status.sealed!==null)return reject(409);
+    const token=await runtimeOnline.getCloudAccessToken(principal.id);if(!token)return reject(403);
+    const result=pending?await runtimeOnline.cloud.pendingIdentities(token):invite?await runtimeOnline.cloud.sendIdentityInvitation(body.targetId,token):await runtimeOnline.cloud.cancelIdentity(body.operationId,token);
+    if(!(pending?Array.isArray(result?.pending):invite?result?.targetId===body.targetId&&['submitted','unknown'].includes(result.status):result?.status==='cancelled'&&result.operationId===body.operationId))return reject(503);
+    return {status:200,body:result};
+   }catch(e){return reject([403,409].includes(e?.status)?e.status:503)}
+  }
   if(body?.action==='identity.create'){
    if(!fields(body,['action','operationId','plan','password'])||!uuid(body.operationId)||!fields(body.plan,['email','username','name','role','permissions'])||typeof body.password!=='string'||body.password.length<12||body.password.length>2048)return reject(400);
    if(typeof authorization!=='string'||!/^Bearer [A-Za-z0-9._~-]{1,8192}$/.test(authorization))return reject(403);

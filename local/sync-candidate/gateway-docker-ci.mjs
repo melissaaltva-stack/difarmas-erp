@@ -168,7 +168,20 @@ try{
  console.log('Actual HTTPS race: stale acquisition cancelled using signed negative confirmation; both authority and subsequent mirroring preserved.');
  const identityId=randomUUID(),identityPlan={email:'new-ci-seller@users.farmi.invalid',username:'new-ci-seller',name:'CI Seller',role:'Ventas',permissions:['ventas']},identityPassword='Fl!'+randomBytes(24).toString('base64url')+'9';
  await assert.rejects(machineClient.createIdentity(SELLER,identityId,identityPlan,identityPassword,logins.get(SELLER).token));
- await assert.rejects(machineClient.createIdentity(ADMIN,identityId,identityPlan,identityPassword,logins.get(ADMIN).token),/unavailable/i);
+ try{
+  await assert.rejects(machineClient.createIdentity(ADMIN,identityId,identityPlan,identityPassword,logins.get(ADMIN).token),/unavailable/i);
+ }catch(e){
+  // Failure diagnostics ONLY in disposable hosted CI. No real users,
+  // credentials or business data appear here. Report exact DB denial.
+  const stage=(await adminClient.auth.admin.getUserById(identityId)).data?.user;
+  const reserve=await adminClient.rpc('farmi_sync_service_begin_identity_candidate',{p_actor:ADMIN,p_request:identityId,p_input:identityPlan});
+  console.log('Synthetic identity diagnostics',JSON.stringify({stageExists:!!stage,reservation:reserve.data?.status??null,reserveError:reserve.error?{code:reserve.error.code,message:reserve.error.message}:null,authUpdatePrivilege:db("SELECT has_table_privilege(current_user,'auth.users','UPDATE');")}));
+  if(stage&&reserve.data?.status==='pending'){
+   const finish=await adminClient.rpc('farmi_sync_service_finish_identity_candidate',{p_actor:ADMIN,p_request:identityId});
+   console.log('Synthetic identity finish diagnostics',JSON.stringify({code:finish.error?.code,message:finish.error?.message,committed:!!finish.data?.operation}));
+  }
+  throw e;
+ }
  const provision=await machineClient.createIdentity(ADMIN,identityId,identityPlan,identityPassword,logins.get(ADMIN).token);
  assert.equal(provision.operationId,identityId);
  assert.equal((await worker.runOnce()).applied,1);

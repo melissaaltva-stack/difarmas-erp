@@ -25,7 +25,7 @@ function fromSpkiHex(value){
 }
 const response=(status,body)=>({status,body});
 const errorText={400:'Solicitud de sincronización inválida.',403:'Equipo, cuenta o autorización no válidos.',405:'Método no permitido.',409:'Operación no confirmada. Conserva la cola y reconcilia el estado.',503:'Servicio de sincronización temporalmente no disponible.'};
-export function createSyncGateway({issuer,cloudPrivateKey,verifyUser,rpc,createIdentityStage,clock=Date.now}){
+export function createSyncGateway({issuer,cloudPrivateKey,verifyUser,rpc,createIdentityStage,sendIdentityInvitation,clock=Date.now}){
  requireThat(typeof issuer==='string'&&/^[a-zA-Z0-9._-]{3,100}$/.test(issuer)&&cloudPrivateKey?.type==='private'&&cloudPrivateKey.asymmetricKeyType==='ed25519'&&typeof verifyUser==='function'&&typeof rpc==='function');
  const cloudPublicKey=createPublicKey(cloudPrivateKey),cloudFingerprint=publicFingerprint(cloudPublicKey);
  async function user(authorization){
@@ -75,6 +75,23 @@ export function createSyncGateway({issuer,cloudPrivateKey,verifyUser,rpc,createI
     }
     requireThat(packet?.actor===actor&&packet.operationId===operationId&&packet.payload?.targetId===operationId&&packet.kind==='identity.provision'&&packet.direction==='cloud-to-local'&&uuid(packet.device),503);
     return response(200,{operation:signFrame(packet,{issuer,audience:packet.device,kind:'operation',direction:'cloud-to-local'},cloudPrivateKey)});
+   }
+   if(body.action==='identity.invite-mail'){
+    requireThat(fields(body,['action','targetId'])&&uuid(body.targetId));
+    const actor=await user(authorization);requireThat(typeof sendIdentityInvitation==='function',503);
+    const started=await call('farmi_sync_service_begin_invitation_candidate',{p_actor:actor,p_target:body.targetId});
+    if(started?.status==='submitted'||started?.status==='unknown')return response(200,{targetId:body.targetId,status:started.status});
+    requireThat(started?.status==='dispatch'&&typeof started.email==='string',503);
+    let status='unknown';try{if(await sendIdentityInvitation(started.email)===true)status='submitted';}catch{}
+    requireThat(await call('farmi_sync_service_finish_invitation_candidate',{p_actor:actor,p_target:body.targetId,p_status:status})===true,503);
+    return response(200,{targetId:body.targetId,status});
+   }
+   if(body.action==='identity.pending'||body.action==='identity.cancel'){
+    const pending=body.action==='identity.pending';requireThat(pending?fields(body,['action']):fields(body,['action','operationId'])&&uuid(body.operationId));
+    const actor=await user(authorization);
+    const result=await call(pending?'farmi_sync_service_pending_identity_candidate':'farmi_sync_service_cancel_identity_candidate',pending?{p_actor:actor}:{p_actor:actor,p_request:body.operationId});
+    requireThat(pending?Array.isArray(result?.pending):result?.status==='cancelled'&&result.operationId===body.operationId,503);
+    return response(200,result);
    }
    if(body.action==='identity.password-check'){
     requireThat(fields(body,['action','targetId'])&&uuid(body.targetId));
