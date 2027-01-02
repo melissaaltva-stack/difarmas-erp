@@ -1,0 +1,55 @@
+name: Exact supplier lot return candidate
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'supabase/**'
+      - 'e2e/farmi.pw.mjs'
+      - 'scripts/test-supplier-lot-sql.sh'
+      - '.github/workflows/supplier-lot-return-validation.yml'
+  push:
+    branches: ['feat/**', 'audit-remediation/**', 'candidate/**']
+    paths:
+      - 'src/**'
+      - 'supabase/**'
+      - 'e2e/farmi.pw.mjs'
+      - 'scripts/test-supplier-lot-sql.sh'
+      - '.github/workflows/supplier-lot-return-validation.yml'
+permissions:
+  contents: read
+jobs:
+  isolated-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Apply candidate to fresh network-isolated container and test
+        run: bash scripts/test-supplier-lot-sql.sh
+  synthetic-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERCEL: '1'
+      VITE_SUPABASE_URL: https://farmi-e2e.invalid
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_fixture
+      VITE_FARMI_SHARED_INVENTORY: 'true'
+      VITE_FARMI_CLOUD_WORKSPACES: 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: npx playwright install --with-deps chromium
+      - name: Compile gated fixture and test exact lot transitions
+        env:
+          VITE_FARMI_SUPPLIER_LOT_RETURNS: 'true'
+        run: |
+          npm run build
+          npm run test:browser -- --grep 'exact supplier return and replacement'
+      - name: Verify feature flag remains closed with synthetic backend
+        env:
+          VITE_FARMI_SUPPLIER_LOT_RETURNS: 'false'
+        run: |
+          npm run build
+          npm run test:browser -- --grep 'legacy supplier return feature remains fail-closed'

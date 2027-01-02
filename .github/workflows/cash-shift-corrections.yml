@@ -1,0 +1,21 @@
+name: Cash shift correction regression
+on:
+  push:
+    branches: [main, 'feat/**', 'security/**', 'audit-remediation/**']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  isolated-cash-shift-corrections:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Install pinned disposable PostgreSQL runtime
+        run: npm install --prefix "$RUNNER_TEMP/pglite" --no-fund --no-audit @electric-sql/pglite@0.4.1
+      - name: Run cash-shift migration regression entirely in memory
+        run: node scripts/test_cash_shift_corrections.mjs "$RUNNER_TEMP/pglite/node_modules/@electric-sql/pglite/dist/index.js"

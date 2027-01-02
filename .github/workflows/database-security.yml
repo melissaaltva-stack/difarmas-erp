@@ -132,3 +132,27 @@ jobs:
           set -euo pipefail
           npm install --prefix "$RUNNER_TEMP/farmi-loss-pg" --ignore-scripts --no-audit --no-fund pg@8.23.1
           FARMI_TEST_DISPOSABLE_CLUSTER=YES FARMI_TEST_PG_LOOPBACK=127.0.0.1 FARMI_TEST_PG_PORT=5432 FARMI_TEST_PG_MODULE="$RUNNER_TEMP/farmi-loss-pg/node_modules/pg" PGPASSWORD=disposable-test-only node supabase/tests/testing_inventory_loss_concurrency.mjs
+
+  legacy-erp-access-isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: disposable-test-only
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Revoke stale JWT access after account or role change, without touching real records
+        shell: bash
+        run: |
+          set -euo pipefail
+          cid="${{ job.services.postgres.id }}"
+          for file in supabase/tests/bootstrap_test_database.sql supabase/migrations/202610170001_erp_state.sql supabase/migrations/202611020001_erp_state_role_write_guard.sql supabase/migrations/20261201000100_erp_state_fail_closed.sql supabase/migrations/20270102183000_legacy_erp_live_access.sql supabase/tests/legacy_erp_live_access.sql; do
+            docker exec -i "$cid" psql -U postgres -v ON_ERROR_STOP=1 -d postgres -f - < "$file"
+          done

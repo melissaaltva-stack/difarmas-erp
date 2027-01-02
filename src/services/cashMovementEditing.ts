@@ -20,15 +20,16 @@ const manual=(m:CashMovement)=>cashMovementCategories.some(category=>category===
  !['refundAdjustmentId','refundPaymentMethod','refundReference','companyCashRequestId'].some(key=>Object.prototype.hasOwnProperty.call(m,key))&&
  (m.type==='Entrada'||m.type==='Salida')&&validMoney(m.amount)&&m.amount>0&&
  (m.cashCorrectionKind===undefined&&m.cashCorrectionOf===undefined||m.cashCorrectionKind==='replacement'&&Number.isSafeInteger(m.cashCorrectionOf));
-export function canEditCashMovement(m:CashMovement,all:CashMovement[],closures:CashClosure[],now=new Date()):boolean{
+export type CashCorrectionScope={enabled:boolean;eligibleIds:number[]};
+export function canEditCashMovement(m:CashMovement,all:CashMovement[],closures:CashClosure[],now=new Date(),scope:CashCorrectionScope|null={enabled:false,eligibleIds:[]}):boolean{
  const today=businessDateKey(now);
- return Boolean(today)&&manual(m)&&businessDateKey(m.date)===today&&
+ return scope!==null&&(!scope.enabled||scope.eligibleIds.includes(m.id))&&Boolean(today)&&manual(m)&&businessDateKey(m.date)===today&&
   !closures.some(c=>businessDateKey(c.date)===today)&&
   all.filter(row=>row.id===m.id).length===1&&
   !all.some(row=>row.cashCorrectionOf===m.id);
 }
-export function buildCashCorrection(original:CashMovement,draft:CashMovementDraft,all:CashMovement[],closures:CashClosure[],now:Date,reversalId:number,replacementId:number):[CashMovement,CashMovement]|null{
- if(!canEditCashMovement(original,all,closures,now)||!manual({...draft,id:replacementId,date:now.toISOString()})||!draft.description.trim()||
+export function buildCashCorrection(original:CashMovement,draft:CashMovementDraft,all:CashMovement[],closures:CashClosure[],now:Date,reversalId:number,replacementId:number,scope?:CashCorrectionScope|null):[CashMovement,CashMovement]|null{
+ if(!canEditCashMovement(original,all,closures,now,scope)||!manual({...draft,id:replacementId,date:now.toISOString()})||!draft.description.trim()||
   ![reversalId,replacementId].every(id=>Number.isSafeInteger(id)&&id>0)||reversalId===replacementId||all.some(row=>row.id===reversalId||row.id===replacementId))return null;
  const current=all.find(row=>row.id===original.id)!;
  if(current.amount!==original.amount||current.type!==original.type||current.category!==original.category||current.description!==original.description||current.date!==original.date)return null;

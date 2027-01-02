@@ -1,0 +1,46 @@
+/* Small-screen operational density. These targeted rules do not affect print
+   layouts, the general design tokens, or transactional behavior. */
+@media screen {
+ #root .app .farmi-assistant-mobile-trigger{display:none}
+ #root .app .farmi-screen-report-kpis>.grid.metrics{width:100%;max-width:none}
+}
+@media screen and (max-width:760px){
+ #root .app .farmi-page .farmi-screen-report-kpis>.grid.metrics{
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;max-width:none;width:100%;margin:0!important;
+ }
+ #root .app .farmi-screen-report-kpis>.grid.metrics>.metric{max-width:none!important;width:100%!important;min-width:0}
+ :root #root .app.app .farmi-page .inventory-products-card .inventory-list-heading>.list-export-actions{
+  display:grid!important;grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr);align-items:stretch!important;justify-content:stretch!important;
+  flex:1 1 100%;width:100%!important;margin:0!important;gap:6px!important;
+ }
+ :root #root .app.app .farmi-page .inventory-products-card .inventory-list-heading>.list-export-actions>button{
+  width:100%!important;min-width:0!important;min-height:44px!important;height:auto!important;white-space:normal!important;padding-inline:6px!important;
+ }
+ #root .app .inventory-products-card .inventory-list-heading>.list-export-actions>.download-split{
+  display:flex!important;width:100%!important;min-width:0!important;align-items:stretch;
+ }
+ #root .app .inventory-products-card .inventory-list-heading>.list-export-actions>.download-split>.download-main{
+  width:auto!important;min-width:0!important;flex:1 1 0;min-height:44px!important;white-space:normal!important;padding-inline:6px!important;
+ }
+ #root .app .inventory-products-card .inventory-list-heading>.list-export-actions>.download-split>.download-toggle{flex:0 0 40px;min-width:40px!important;min-height:44px!important}
+ #root .app .inventory-products-card .inventory-list-heading>.list-export-actions>.form-error{grid-column:1/-1}
+}
+@media screen and (max-width:360px){
+ #root .app .farmi-page .farmi-screen-report-kpis>.grid.metrics{grid-template-columns:minmax(0,1fr)!important}
+}
+@media screen and (max-width:385px){
+ :root #root .app.app .farmi-page .inventory-products-card .inventory-list-heading>.list-export-actions{grid-template-columns:minmax(0,1fr)}
+}
+@media screen and (max-width:560px){
+ /* The assistant belongs in the top bar on phones; its trigger never floats
+    over a form field. The optional, explicitly opened popover stays separate. */
+ #root .app .topbar:has(>.farmi-assistant-mobile-trigger){grid-template-columns:40px minmax(0,1fr) 44px!important}
+ #root .app .topbar>.farmi-assistant-mobile-trigger{
+  display:grid!important;place-items:center;grid-column:3;grid-row:1;width:44px;height:44px;min-width:44px;
+  padding:0;border:1px solid var(--farmi-ui-line);border-radius:var(--farmi-control-radius,8px);
+  color:var(--farmi-ui-primary-dark);background:var(--farmi-ui-primary-soft);cursor:pointer;
+ }
+ #root .app .topbar>.farmi-assistant-mobile-trigger[aria-expanded=true]{background:var(--farmi-ui-primary);color:white}
+ #root .app .topbar>.farmi-assistant-mobile-trigger:focus-visible{outline:2px solid var(--farmi-ux-focus);outline-offset:2px}
+ #root .app .farmi-floating-assistant>.farmi-assistant-fab{display:none!important}
+}

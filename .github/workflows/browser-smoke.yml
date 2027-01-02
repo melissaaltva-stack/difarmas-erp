@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 20
-      - run: npm install
+      - run: npm ci
       - run: npm run check:design
       - run: npx playwright install --with-deps chromium
       - name: Build with synthetic credentials and no real database
@@ -81,7 +81,7 @@ jobs:
         if: always() && github.ref == 'refs/heads/feat/qa-farmi-81-revalidation'
         run: |
           npm run build
-          npm run test:browser -- --grep 'cash shift mandatory POS opening'
+          npm run test:browser -- --grep 'cash shift mandatory POS opening|cash shift correction scope protects'
         env:
           VERCEL: '1'
           VITE_SUPABASE_URL: https://farmi-e2e.invalid
@@ -118,7 +118,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 20
-      - run: npm install
+      - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run build
       - name: Verify simulation never writes

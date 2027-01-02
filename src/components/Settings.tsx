@@ -35,14 +35,16 @@ const modules:{id:Module;label:string}[]=[
   {id:'clientes',label:'Clientes'},{id:'cotizaciones',label:'Cotizaciones'},{id:'compras',label:'Compras'},{id:'finanzas',label:'Finanzas'},{id:'cuentas_cobrar',label:'Cuentas por cobrar'},{id:'cuentas_pagar',label:'Cuentas por pagar'},{id:'reportes',label:'Reportes e impresión'},{id:'asistente_ia',label:'Asistente IA'},{id:'proveedores',label:'Proveedores'},{id:'rrhh',label:'Recursos Humanos'},{id:'configuracion',label:'Configuración'}
 ];
 const rolePermissions:Record<UserAccess['role'],Module[]> = {
-  Administrador:modules.map(m=>m.id),
-  Supervisor:['dashboard','contabilidad','facturacion_estandar','ventas','redes_sociales','clientes','cotizaciones','inventario','compras','finanzas','cuentas_cobrar','cuentas_pagar','reportes','asistente_ia','proveedores','rrhh'],
+  Administrador:modules.map(m=>m.id).filter(id=>id!=='contabilidad'),
+  Supervisor:['dashboard','facturacion_estandar','ventas','redes_sociales','clientes','cotizaciones','inventario','compras','finanzas','cuentas_cobrar','cuentas_pagar','reportes','asistente_ia','proveedores','rrhh'],
   Ventas:['dashboard','facturacion_estandar','ventas','redes_sociales','clientes','cotizaciones'],
   Compras:['dashboard','inventario','compras','proveedores'],
-  Finanzas:['dashboard','contabilidad','facturacion_estandar','finanzas','cuentas_cobrar','cuentas_pagar','reportes','asistente_ia','compras'],
+  Finanzas:['dashboard','facturacion_estandar','finanzas','cuentas_cobrar','cuentas_pagar','reportes','asistente_ia','compras'],
   RRHH:['rrhh'],
-  'Solo lectura':['dashboard','contabilidad','ventas','redes_sociales','clientes','cotizaciones','inventario','compras','finanzas','cuentas_cobrar','cuentas_pagar','reportes','asistente_ia','proveedores']
+  'Solo lectura':['dashboard','ventas','redes_sociales','clientes','cotizaciones','inventario','compras','finanzas','cuentas_cobrar','cuentas_pagar','reportes','asistente_ia','proveedores']
 };
+// Match api/admin-users.ts safePermissions: metadata cannot expand a role.
+const grantPermissions=(role:UserAccess['role'],value:readonly Module[])=>role==='Administrador'?[...rolePermissions.Administrador]:[...new Set(value.filter(id=>rolePermissions[role].includes(id)))];
 const roleOptions:UserAccess['role'][]=['Administrador','Supervisor','Ventas','Compras','Finanzas','RRHH','Solo lectura'];
 type SettingsTab='modules'|'empresa'|'documentos'|'usuarios'|'sistema'|'monedas'|'locations'|'backups'|'preferences'|'appearance';
 type ManagedUser = {id:string;email:string;username?:string;name:string;role:UserAccess['role'];permissions:Module[];active:boolean;createdAt:string;lastSignInAt:string|null;emailConfirmed:boolean;isAdmin:boolean;posEditProduct?:boolean};
@@ -58,8 +60,11 @@ function normalizeFiscalRange(value:string|undefined):string {
   return digits.length>8?digits.slice(-8):digits;
 }
 
-export function Settings({notificationNavigation,settings,setSettings,saveDocumentSettings,userEmail,userId,orders,customers,canManageBackups=false,canEditPreferences=false,goalSettings,canAccessModule=()=>true,menuLayout='sidebar',onMenuLayoutChange}:{notificationNavigation?:NotificationNavigation;canAccessModule?:(module:Module)=>boolean;menuLayout?:MenuLayout;onMenuLayoutChange?:(value:MenuLayout)=>void;canEditPreferences?:boolean;goalSettings?:ReactNode;canManageBackups?:boolean;settings:ErpSettings;setSettings:(s:ErpSettings)=>void;saveDocumentSettings:(s:ErpSettings,notice?:{title:string;description:string})=>Promise<boolean>;userEmail:string;userId:string;orders:OrderRecord[];customers:Customer[]}) {
-  const [tab,setTab]=useState<SettingsTab>('modules');
+export function Settings({notificationNavigation,settings,setSettings,saveDocumentSettings,userEmail,userId,orders,customers,canManageBackups=false,canManageCompanySettings=false,canBootstrapAccount=false,canEditPreferences=false,goalSettings,canAccessModule=()=>true,menuLayout='sidebar',onMenuLayoutChange}:{notificationNavigation?:NotificationNavigation;canAccessModule?:(module:Module)=>boolean;menuLayout?:MenuLayout;onMenuLayoutChange?:(value:MenuLayout)=>void;canEditPreferences?:boolean;goalSettings?:ReactNode;canManageBackups?:boolean;canManageCompanySettings?:boolean;canBootstrapAccount?:boolean;settings:ErpSettings;setSettings:(s:ErpSettings)=>void;saveDocumentSettings:(s:ErpSettings,notice?:{title:string;description:string})=>Promise<boolean>;userEmail:string;userId:string;orders:OrderRecord[];customers:Customer[]}) {
+  const canManageAccounts=canManageCompanySettings||canBootstrapAccount;
+  const sectionAllowed=(section:SettingsTab)=>section==='modules'||section==='appearance'||section==='preferences'||(section==='usuarios'?canManageAccounts:section==='backups'?canManageBackups:canManageCompanySettings);
+  const [requestedTab,setTab]=useState<SettingsTab>('modules');
+  const tab=sectionAllowed(requestedTab)?requestedTab:'modules';
   const [selected,setSelected]=useState<DocumentTemplate['id']|'cotizacion'>('factura');
   const [notice,setNotice]=useState('');
   const [documentState,setDocumentState]=useState({dirty:false,busy:false});
@@ -67,7 +72,7 @@ export function Settings({notificationNavigation,settings,setSettings,saveDocume
   const [selectedModule,setSelectedModule]=useState<Module>('dashboard');
   const [initialFormat,setInitialFormat]=useState<PrintDesignKey>('standard');
   const selectTab=(next:SettingsTab)=>{
-    if(next===tab)return false;
+    if(next===tab||!sectionAllowed(next))return false;
     if(tab==='modules'&&moduleDirty&&!window.confirm('¿Descartar los ajustes del módulo sin guardar?'))return false;
     if(tab==='documentos'){
       if(documentState.busy){setNotice('Espera a que termine la operación del formato.');return;}
@@ -79,7 +84,7 @@ export function Settings({notificationNavigation,settings,setSettings,saveDocume
   };
   useNotificationNavigation(notificationNavigation,route=>{
     if(route.section==='backups'&&canManageBackups)selectTab('backups');
-    if(route.section==='fiscal'&&canEditPreferences){
+    if(route.section==='fiscal'&&canManageCompanySettings&&canEditPreferences){
       if(tab==='empresa'||selectTab('empresa'))requestAnimationFrame(()=>document.getElementById('farmi-fiscal-monitor')?.scrollIntoView({block:'center'}));
     }
   });
@@ -187,6 +192,7 @@ export function Settings({notificationNavigation,settings,setSettings,saveDocume
   const saveQuotePrintFormat=()=>{setSettings({...draftSettings,quotePrintFormat});setNotice('');};
 
   const callAdminApi=async(payload:Record<string,unknown>):Promise<AdminApiResult>=>{
+    if(!canManageAccounts)throw new Error('Esta cuenta no puede administrar usuarios.');
     const client=requireSupabase();
     const {data:sessionData,error:sessionError}=await client.auth.getSession();
     if(sessionError||!sessionData.session?.access_token)throw new Error('La sesión ha caducado. Inicia sesión de nuevo.');
@@ -199,27 +205,27 @@ export function Settings({notificationNavigation,settings,setSettings,saveDocume
   const currentTemplate=selected==='cotizacion'?undefined:(settings.templates.find(t=>t.id===selected)??settings.templates[0]);
 
   useEffect(()=>{
-    if(tab!=='usuarios')return;
+    if(tab!=='usuarios'||!canManageAccounts)return;
     let live=true;
     setUserAdminStatus('checking');
     callAdminApi({action:'status'}).then(async result=>{
       if(!live)return;
-      if(result.isAdmin){
+      if(result.isAdmin&&canManageCompanySettings){
         setUserAdminStatus('admin');
         try{const users=await callAdminApi({action:'list'});if(live)setManagedUsers(users.users??[]);}
         catch(error){if(live)setNotice(error instanceof Error?error.message:'No se pudo cargar el listado de usuarios.');}
-      }else setUserAdminStatus(result.canBootstrap?'bootstrap':'blocked');
+      }else setUserAdminStatus(result.canBootstrap&&canBootstrapAccount?'bootstrap':'blocked');
     }).catch(error=>{if(live){setUserAdminStatus('blocked');setNotice(error instanceof Error?error.message:'No se pudo comprobar el acceso administrativo.');}});
     return()=>{live=false;};
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[tab,userId]);
+  },[tab,userId,canManageCompanySettings,canBootstrapAccount]);
 
   useEffect(()=>{setDraftTemplate(currentTemplate?{...currentTemplate,customFields:[...currentTemplate.customFields]}:null)},[selected,settings.templates]);
   useEffect(()=>{setDraftSettings(settings)},[settings]);
 
   const [logoLoading,setLogoLoading]=useState(false);
   const handleLogoUpload=async(file?:File)=>{
-    if(!file||logoLoading)return;
+    if(!canManageCompanySettings||!file||logoLoading)return;
     setLogoLoading(true);
     try{
       const logoDataUrl=await readCompanyLogo(file);
@@ -231,12 +237,13 @@ export function Settings({notificationNavigation,settings,setSettings,saveDocume
       setLogoLoading(false);
     }
   };
-  const saveBusiness=()=>{setSettings({...draftSettings,currencies,paymentMethods,billingInfo});setNotice('');};
-  const detectPrinters=async()=>{setPrinterLoading(true);setNotice('');try{const result=await getThermalPrinters();setAvailablePrinters(result.printers);setDefaultPrinter(result.defaultPrinter);if(!result.printers.length)setNotice('QZ Tray está conectado, pero no detecta impresoras instaladas en Windows.');else setNotice(`Se detectaron ${result.printers.length} impresora(s).`);}catch(error){setNotice(error instanceof Error?error.message:'No se pudo conectar con QZ Tray. Comprueba que esté instalado y abierto.');}finally{setPrinterLoading(false);}};
+  const saveBusiness=()=>{if(!canManageCompanySettings)return;setSettings({...draftSettings,currencies,paymentMethods,billingInfo});setNotice('');};
+  const detectPrinters=async()=>{if(!canManageCompanySettings)return;setPrinterLoading(true);setNotice('');try{const result=await getThermalPrinters();setAvailablePrinters(result.printers);setDefaultPrinter(result.defaultPrinter);if(!result.printers.length)setNotice('QZ Tray está conectado, pero no detecta impresoras instaladas en Windows.');else setNotice(`Se detectaron ${result.printers.length} impresora(s).`);}catch(error){setNotice(error instanceof Error?error.message:'No se pudo conectar con QZ Tray. Comprueba que esté instalado y abierto.');}finally{setPrinterLoading(false);}};
   const updateInvoicePrintFormat=(format:'ticket'|'carta',patch:Partial<NonNullable<ErpSettings['invoicePrintFormats']>['ticket']>)=>setDraftSettings(current=>({...current,invoicePrintFormats:{...invoicePrintFormats,[format]:{...invoicePrintFormats[format],...patch}}}));
   const saveInvoicePrintFormats=()=>{setSettings({...draftSettings,invoicePrintFormats});setNotice('');};
   const saveTemplate=()=>{if(!draftTemplate)return;setSettings({...settings,templates:settings.templates.map(t=>t.id===draftTemplate.id?draftTemplate:t)});setNotice('');};
   const bootstrapAdmin=async()=>{
+    if(!canBootstrapAccount||userAdminStatus!=='bootstrap')return;
     if(!bootstrapToken.trim()){setNotice('Introduce el código de activación de administrador.');return;}
     setAdminBusy(true);setNotice('');
     try{const result=await callAdminApi({action:'bootstrap',bootstrapToken:bootstrapToken.trim()});await requireSupabase().auth.refreshSession();setBootstrapToken('');setUserAdminStatus('admin');await refreshManagedUsers();publishFloatingFeedback('success','Administración activada',result.message??'Ya puedes crear cuentas desde Farmi.');}
@@ -244,7 +251,7 @@ export function Settings({notificationNavigation,settings,setSettings,saveDocume
     finally{setAdminBusy(false);}
   };
   const addUser=async()=>{
-    if(adminBusy)return;
+    if(!canManageCompanySettings||userAdminStatus!=='admin'||adminBusy)return;
     const email=newEmail.trim().toLowerCase(),username=newUsername.trim().toLowerCase(),name=newName.trim();
     const fail=(text:string)=>setCreateNotice({error:true,text});
     if(accountMode==='username'&&!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(username)){fail('El usuario debe tener entre 3 y 30 caracteres, sin espacios, y comenzar con una letra o un número.');return;}
@@ -255,7 +262,7 @@ export function Settings({notificationNavigation,settings,setSettings,saveDocume
     setAdminBusy(true);setNotice('');setCreateNotice(null);
     try{
       const action=accountMode==='username'?'create-username':accountMode;
-      const result=await callAdminApi({action,email:accountMode==='username'?undefined:email,username:accountMode==='username'?username:undefined,name,role:newRole,permissions:newPermissions,password:accountMode!=='invite'?newPassword:undefined});
+      const result=await callAdminApi({action,email:accountMode==='username'?undefined:email,username:accountMode==='username'?username:undefined,name,role:newRole,permissions:grantPermissions(newRole,newPermissions),password:accountMode!=='invite'?newPassword:undefined});
       if(!result.user)throw Error('El servidor no confirmó la cuenta. Actualiza la lista antes de intentar nuevamente.');
       const confirmed=result.user;
       setManagedUsers(current=>[...current.filter(user=>user.id!==confirmed.id),confirmed].sort((a,b)=>a.name.localeCompare(b.name,'es')));
@@ -271,10 +278,11 @@ export function Settings({notificationNavigation,settings,setSettings,saveDocume
     finally{setAdminBusy(false);}
   };
   const updateManagedUser=async(user:ManagedUser,patch:Partial<Pick<ManagedUser,'role'|'active'|'permissions'|'posEditProduct'>>)=>{
+    if(!canManageCompanySettings||userAdminStatus!=='admin'||adminBusy)return;
     const next={...user,...patch};
     setAdminBusy(true);setNotice('');
     try{
-      const result=await callAdminApi(patch.posEditProduct===undefined?{action:'update',userId:user.id,role:next.role,active:next.active,permissions:next.permissions}:{action:'update',userId:user.id,posEditProduct:patch.posEditProduct});
+      const result=await callAdminApi(patch.posEditProduct===undefined?{action:'update',userId:user.id,role:next.role,active:next.active,permissions:grantPermissions(next.role,next.permissions)}:{action:'update',userId:user.id,posEditProduct:patch.posEditProduct});
       if(!result.user)throw Error('El servidor no confirmó el permiso. Actualiza la lista.');
       setManagedUsers(current=>current.map(currentUser=>currentUser.id===user.id?result.user!:currentUser));
       if(patch.role!==undefined||patch.active!==undefined||patch.permissions!==undefined)setSettings({...settings,users:settings.users.map(currentUser=>currentUser.id===user.id?{...currentUser,role:result.user!.role,active:result.user!.active,permissions:result.user!.permissions}:currentUser)});
@@ -283,12 +291,14 @@ export function Settings({notificationNavigation,settings,setSettings,saveDocume
     finally{setAdminBusy(false);}
   };
   const sendRecovery=async(user:ManagedUser)=>{
+    if(!canManageCompanySettings||userAdminStatus!=='admin'||adminBusy)return;
     setAdminBusy(true);setNotice('');
     try{const {error}=await requireSupabase().auth.resetPasswordForEmail(user.email,{redirectTo:window.location.origin});if(error)throw error;setNotice(`Se solicitó enviar un correo de recuperación a ${user.email}. Comprueba la configuración de correo de Supabase.`);}
     catch(error){setNotice(error instanceof Error?error.message:'No se pudo solicitar la recuperación de contraseña.');}
     finally{setAdminBusy(false);}
   };
   const resetManagedPassword=async(user:ManagedUser)=>{
+    if(!canManageCompanySettings||userAdminStatus!=='admin'||adminBusy)return;
     if(managedPassword.length<12){setNotice('La contraseña nueva debe tener al menos 12 caracteres.');return;}
     setAdminBusy(true);setNotice('');
     try{
@@ -309,7 +319,7 @@ export function Settings({notificationNavigation,settings,setSettings,saveDocume
 
   const userMatches=(user:ManagedUser)=>directoryMatches([user.name,user.username,user.email],managedQuery)&&(!managedRole||user.role===managedRole)&&(managedStatus==='all'||user.active===(managedStatus==='active'));
   const visibleManagedUsers=managedUsers.filter(user=>userMatches(user)||user.id===managedUserEdit||user.id===managedPasswordEdit);
-  const settingsSections:{id:SettingsTab;label:string;icon:ReactNode}[]=[
+  const allSettingsSections:{id:SettingsTab;label:string;icon:ReactNode}[]=[
     {id:'modules',label:'Módulos',icon:<Settings2 size={17}/>},
     {id:'documentos',label:'Formatos de documentos',icon:<FileText size={17}/>},
     {id:'empresa',label:'Datos de empresa',icon:<Building2 size={17}/>},
@@ -317,15 +327,18 @@ export function Settings({notificationNavigation,settings,setSettings,saveDocume
     {id:'monedas',label:'Monedas y pagos',icon:<Coins size={17}/>},
     {id:'locations',label:'Sucursales y almacenes',icon:<Warehouse size={17}/>}
   ];
-  if(onMenuLayoutChange)settingsSections.push({id:'appearance',label:'Apariencia',icon:<Eye size={17}/>});
-  settingsSections.push({id:'preferences',label:'Preferencias del sistema',icon:<ShieldCheck size={17}/>},{id:'sistema',label:'Sistema',icon:<ShieldCheck size={17}/>});
-  if(canManageBackups)settingsSections.push({id:'backups',label:'Copias de seguridad',icon:<DatabaseBackup size={17}/>});
+  if(onMenuLayoutChange)allSettingsSections.push({id:'appearance',label:'Apariencia',icon:<Eye size={17}/>});
+  allSettingsSections.push({id:'preferences',label:'Preferencias del sistema',icon:<ShieldCheck size={17}/>},{id:'sistema',label:'Sistema',icon:<ShieldCheck size={17}/>});
+  if(canManageBackups)allSettingsSections.push({id:'backups',label:'Copias de seguridad',icon:<DatabaseBackup size={17}/>});
+  const settingsSections=allSettingsSections.filter(s=>sectionAllowed(s.id));
   return <div className="content settings-page">
 
     <SectionNavigation<SettingsTab> label="Secciones de configuración" className="settings-tabs" active={tab} onSelect={next=>{if(selectTab(next)&&next==='documentos')setInitialFormat('standard');}} items={settingsSections}/>
+    {!canManageCompanySettings&&<p className="settings-hint"><Info size={16}/> La configuración empresarial está reservada al administrador. Puedes personalizar tu cuenta; los ajustes empresariales visibles son de solo lectura.</p>}
     {notice&&<div className="settings-notice" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Cerrar aviso">×</button></div>}
     {tab==='modules'&&<ModuleSettings selectedModule={selectedModule} onSelectModule={setSelectedModule} available={canAccessModule} availableTargets={settingsSections.filter(s=>s.id!=='modules').map(s=>s.id as Exclude<SettingsTab,'modules'>)} onOpen={openModuleSetting} onDirtyChange={setModuleDirty} extra={(id,onDirty)=>id==='inventario'?<InventoryCatalogSettings settings={settings} canEdit={canEditPreferences} onSave={saveDocumentSettings} onDirty={onDirty}/>:id==='dashboard'?<><SystemPreferences scope="dashboard" settings={settings} canEdit={canEditPreferences} onSave={saveDocumentSettings} onDirty={onDirty}/>{goalSettings}</>:id==='notificaciones'?<SystemPreferences scope="alerts" settings={settings} canEdit={canEditPreferences} onSave={saveDocumentSettings} onDirty={onDirty}/>:null}/>}
     {tab==='documentos'&&<DocumentDesigner key={userId+'-'+initialFormat} initialKey={initialFormat} settings={settings} orders={orders} customers={customers} onDraftStateChange={setDocumentState} onSave={async next=>{
+      if(!canManageCompanySettings)return false;
       setNotice('');
       const saved=await saveDocumentSettings(next,{title:'Formato guardado',description:'El formato de documento se guardó correctamente.'});
       if(!saved)setNotice('No se confirmó el guardado del formato. Revisa la sincronización.');
@@ -337,14 +350,14 @@ export function Settings({notificationNavigation,settings,setSettings,saveDocume
       {userAdminStatus==='checking'&&<section className="card settings-editor"><p className="settings-empty"><RefreshCw size={16}/> Verificando permisos administrativos…</p></section>}
       {userAdminStatus==='bootstrap'&&<section className="card settings-editor"><div className="settings-section-head"><div><h3><ShieldCheck size={18}/> Activar administrador</h3><p>Activa de forma segura la primera cuenta administradora de Farmi.</p></div></div><label className="admin-form-label">Código de activación<FarmiInput type="password" autoComplete="off" value={bootstrapToken} onChange={e=>setBootstrapToken(e.target.value)} placeholder="Introduce el código de activación"/></label><FarmiButton variant="primary" className="primary" type="button" disabled={adminBusy||!bootstrapToken.trim()} onClick={bootstrapAdmin}><ShieldCheck size={16}/>{adminBusy?'Activando…':'Activar administración segura'}</FarmiButton><p className="settings-hint"><Info size={16}/> Esta activación se realiza una sola vez. Luego podrás administrar las cuentas desde esta pantalla.</p></section>}
       {userAdminStatus==='blocked'&&<section className="card settings-editor"><h3>Administración de usuarios no disponible</h3><p>El servidor no pudo comprobar el acceso de administrador. Revisa el aviso y vuelve a intentarlo.</p></section>}
-      {userAdminStatus==='admin'&&<>
+      {userAdminStatus==='admin'&&canManageCompanySettings&&<>
         <section className="card settings-editor"><div className="settings-section-head"><div><h3><UserPlus size={18}/> Crear cuenta de acceso</h3><p>Crea un vendedor con usuario y contraseña sin enviar correo, o usa los métodos por correo para otras cuentas.</p></div><span className="pill">SEGURO</span></div>
           <div className="admin-account-mode"><button type="button" className={accountMode==='username'?'active':''} onClick={()=>setAccountMode('username')}><KeyRound size={16}/> Usuario y contraseña</button><button type="button" className={accountMode==='create'?'active':''} onClick={()=>setAccountMode('create')}><UserPlus size={16}/> Correo y contraseña</button><button type="button" className={accountMode==='invite'?'active':''} onClick={()=>setAccountMode('invite')}><Mail size={16}/> Invitar por correo</button></div>
           <div className="settings-form-grid"><label>Nombre del colaborador<FarmiInput value={newName} onChange={e=>setNewName(e.target.value)} placeholder="Nombre del vendedor" maxLength={160}/></label>
           {accountMode==='username'?<label>Nombre de usuario<FarmiInput type="text" autoComplete="off" value={newUsername} onChange={e=>setNewUsername(e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g,''))} placeholder="Ej. vendedor01" maxLength={30}/><small>De 3 a 30 caracteres, sin espacios. Este será su usuario para entrar a Farmi.</small></label>:<label>Correo electrónico<FarmiInput type="email" value={newEmail} onChange={e=>setNewEmail(e.target.value)} placeholder="usuario@empresa.com" maxLength={254}/></label>}
           <label>Rol inicial<FarmiSelect value={newRole} onChange={e=>{const role=e.target.value as UserAccess['role'];setNewRole(role);setNewPermissions([...rolePermissions[role]]);}}>{roleOptions.map(role=><option key={role}>{role}</option>)}</FarmiSelect></label>
           {accountMode!=='invite'&&<label className="admin-password-field">Contraseña inicial<div className="admin-password-control"><FarmiInput type={showNewPassword?'text':'password'} autoComplete="new-password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="Mínimo 12 caracteres" minLength={12}/><button type="button" className="icon-btn" aria-label={showNewPassword?'Ocultar contraseña':'Mostrar contraseña'} onClick={()=>setShowNewPassword(value=>!value)}>{showNewPassword?<EyeOff size={16}/>:<Eye size={16}/>}</button></div><small>Compártela de forma privada con el vendedor. No se envía ningún correo.</small></label>}</div>
-          <div className="admin-permission-editor"><strong>Permisos por módulo</strong><div className="access-permissions">{modules.map(module=><label key={module.id}><FarmiInput type="checkbox" checked={newPermissions.includes(module.id)} disabled={newRole==='Administrador'||adminBusy} onChange={e=>setNewPermissions(current=>e.target.checked?[...current,module.id]:current.filter(permission=>permission!==module.id))}/>{module.label}</label>)}</div>{newRole==='Administrador'&&<p className="settings-hint"><Info size={16}/> El rol Administrador mantiene todos los módulos y la gestión de usuarios.</p>}</div>
+          <div className="admin-permission-editor"><strong>Permisos por módulo</strong><div className="access-permissions">{modules.map(module=><label key={module.id}><FarmiInput type="checkbox" checked={grantPermissions(newRole,newPermissions).includes(module.id)} disabled={newRole==='Administrador'||adminBusy||!rolePermissions[newRole].includes(module.id)} onChange={e=>setNewPermissions(current=>grantPermissions(newRole,e.target.checked?[...current,module.id]:current.filter(permission=>permission!==module.id)))}/>{module.label}</label>)}</div><p className="helper">Solo se pueden asignar los módulos permitidos por el rol. Contabilidad tiene controles de acceso propios del sistema.</p>{newRole==='Administrador'&&<p className="settings-hint"><Info size={16}/> El rol Administrador mantiene todos los módulos y la gestión de usuarios.</p>}</div>
           {createNotice&&<p role={createNotice.error?'alert':'status'} className={createNotice.error?'form-error':'settings-notice'}>{createNotice.text}</p>}
           <div className="settings-form-action"><FarmiButton variant="primary" className="primary" type="button" onClick={addUser} disabled={adminBusy}><UserPlus size={16}/>{adminBusy?'Procesando…':accountMode==='invite'?'Enviar invitación':accountMode==='username'?'Crear vendedor':'Crear usuario'}</FarmiButton></div>
           <p className="settings-hint"><Info size={16}/>{accountMode==='invite'?'El correo de invitación depende de la configuración de correo de Supabase.':accountMode==='username'?'El vendedor entrará con el usuario y la contraseña asignados. No necesita correo; si pierde la contraseña, el administrador puede asignar otra desde la lista de cuentas.':'Se crea una cuenta confirmada con contraseña, sin enviar invitación. Puedes asignar otra contraseña desde la lista si fuera necesario.'}</p>
@@ -361,7 +374,7 @@ export function Settings({notificationNavigation,settings,setSettings,saveDocume
             <div className="access-user-head"><div className="access-avatar">{(user.name||user.username||user.email).slice(0,1).toUpperCase()}</div><div className="access-user-identity"><strong>{user.name}</strong><small>{user.username?'Usuario de acceso: '+user.username:user.email}</small><small>{user.username?'Inicio de sesión con usuario y contraseña':user.emailConfirmed?'Correo confirmado':'Invitación/confirmación pendiente'}{user.lastSignInAt?' · Último acceso: '+new Date(user.lastSignInAt).toLocaleString('es-HN'):' · Sin acceso registrado'}</small></div><span className={user.active?'stock':'stock low'}>{user.active?'Activo':'Inactivo'}</span>{user.isAdmin&&<span className="pill">Administrador</span>}</div>
             <div className="access-user-controls"><label className="managed-account-role">Rol<FarmiSelect value={user.role} disabled={adminBusy||user.id===userId} onChange={e=>{const role=e.target.value as UserAccess['role'];void updateManagedUser(user,{role,permissions:[...rolePermissions[role]]});}}>{roleOptions.map(role=><option key={role}>{role}</option>)}</FarmiSelect></label><label className="access-active"><FarmiInput type="checkbox" checked={user.active} disabled={adminBusy||user.id===userId} onChange={e=>void updateManagedUser(user,{active:e.target.checked})}/> Acceso activo</label><FarmiButton variant="secondary" className="secondary" type="button" onClick={()=>setManagedUserEdit(managedUserEdit===user.id?null:user.id)}>{managedUserEdit===user.id?'Ocultar permisos':'Editar permisos'}</FarmiButton>{user.username?<FarmiButton variant="secondary" className="secondary" type="button" disabled={adminBusy} onClick={()=>{setManagedPasswordEdit(managedPasswordEdit===user.id?null:user.id);setManagedPassword('');}}><KeyRound size={14}/>{managedPasswordEdit===user.id?'Cerrar cambio':'Asignar contraseña nueva'}</FarmiButton>:<FarmiButton variant="secondary" className="secondary" type="button" disabled={adminBusy} onClick={()=>void sendRecovery(user)}><Mail size={14}/> Recuperar contraseña</FarmiButton>}</div>
             {managedPasswordEdit===user.id&&<div className="settings-form-grid"><label className="admin-password-field">Nueva contraseña para {user.username}<FarmiInput type="password" autoComplete="new-password" minLength={12} value={managedPassword} onChange={e=>setManagedPassword(e.target.value)} placeholder="Mínimo 12 caracteres"/></label><div className="settings-form-action"><FarmiButton variant="primary" className="primary" type="button" disabled={adminBusy||managedPassword.length<12} onClick={()=>void resetManagedPassword(user)}><KeyRound size={15}/>{adminBusy?'Guardando…':'Guardar contraseña nueva'}</FarmiButton></div></div>}
-            {managedUserEdit===user.id&&<><div className="access-permissions">{modules.map(module=><label key={module.id}><FarmiInput type="checkbox" checked={user.permissions.includes(module.id)} disabled={adminBusy||user.role==='Administrador'||user.id===userId} onChange={e=>void updateManagedUser(user,{permissions:e.target.checked?[...user.permissions,module.id]:user.permissions.filter(permission=>permission!==module.id)})}/>{module.label}</label>)}</div><div className="admin-permission-editor"><strong>Permisos de operación</strong><div className="access-permissions"><label><FarmiInput type="checkbox" checked={user.posEditProduct??user.role==='Administrador'} disabled={adminBusy||!user.active||!eligibleForPosProductEdit(user.role,user.permissions)} onChange={e=>void updateManagedUser(user,{posEditProduct:e.target.checked})}/> Editar productos desde POS Venta</label></div><p className="settings-hint">Permite modificar los datos del catálogo y precios normales, sin acceso a ajustes de inventario. El cambio se aplica al renovar la sesión; el servidor valida el permiso al guardar.</p></div></>}
+            {managedUserEdit===user.id&&<><div className="access-permissions">{modules.map(module=><label key={module.id}><FarmiInput type="checkbox" checked={grantPermissions(user.role,user.permissions).includes(module.id)} disabled={adminBusy||user.role==='Administrador'||user.id===userId||!rolePermissions[user.role].includes(module.id)} onChange={e=>void updateManagedUser(user,{permissions:grantPermissions(user.role,e.target.checked?[...user.permissions,module.id]:user.permissions.filter(permission=>permission!==module.id))})}/>{module.label}</label>)}</div><div className="admin-permission-editor"><strong>Permisos de operación</strong><div className="access-permissions"><label><FarmiInput type="checkbox" checked={user.posEditProduct??user.role==='Administrador'} disabled={adminBusy||!user.active||!eligibleForPosProductEdit(user.role,user.permissions)} onChange={e=>void updateManagedUser(user,{posEditProduct:e.target.checked})}/> Editar productos desde POS Venta</label></div><p className="settings-hint">Permite modificar los datos del catálogo y precios normales, sin acceso a ajustes de inventario. El cambio se aplica al renovar la sesión; el servidor valida el permiso al guardar.</p></div></>}
           </div>)}
         </section>
       </>}

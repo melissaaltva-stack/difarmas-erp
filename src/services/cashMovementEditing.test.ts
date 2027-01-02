@@ -26,3 +26,11 @@ describe('cash movement input and append-only correction',()=>{
   expect(buildCashCorrection(original,draft,[original],[],now,1,3)).toBeNull();
  });
 });
+
+it('fails closed whenever the configured shift scope is unknown or does not prove membership',()=>{
+ expect(canEditCashMovement(original,[original],[],now,null)).toBe(false);
+ expect(canEditCashMovement(original,[original],[],now,{enabled:true,eligibleIds:[]})).toBe(false);
+ expect(buildCashCorrection(original,draft,[original],[],now,2,3,{enabled:true,eligibleIds:[]})).toBeNull();
+ expect(canEditCashMovement(original,[original],[],now,{enabled:true,eligibleIds:[1]})).toBe(true);
+ expect(buildCashCorrection(original,draft,[original],[],now,2,3,{enabled:true,eligibleIds:[1]})).toHaveLength(2);
+});
