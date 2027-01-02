@@ -22,3 +22,22 @@ test('wildcard, missing port, unexpected container or second network blocks impo
   assert.throws(()=>verifyRestoreNetworkInspection(n,c));
  }
 });
+
+test('Windows timeouts are accepted only with complete loopback listener proof before and after probes',async()=>{
+ const {verifyRestoreHostProof}=await import('./restore-network.mjs');
+ const sockets=RESTORE_PORTS.flatMap(LocalPort=>['127.0.0.1','::1'].map(LocalAddress=>({LocalPort,LocalAddress})));
+ const proof={platform:'win32',windowsBefore:sockets,windowsAfter:sockets,local:RESTORE_PORTS.map(()=> 'reachable'),other:Array(8).fill('timeout')};
+ assert.doesNotThrow(()=>verifyRestoreHostProof(proof));
+ for(const override of [
+  {platform:'linux'},
+  {windowsBefore:[]},
+  {windowsBefore:sockets.filter(s=>s.LocalPort!==15422)},
+  {windowsAfter:[...sockets,{LocalAddress:'0.0.0.0',LocalPort:15421}]},
+  {windowsAfter:[...sockets,{LocalAddress:'::',LocalPort:15424}]},
+  {windowsAfter:sockets.filter(s=>s.LocalPort!==15424)},
+  {other:['reachable',...proof.other.slice(1)]},
+  {other:['unknown',...proof.other.slice(1)]},
+  {local:['timeout',...proof.local.slice(1)]}
+ ])assert.throws(()=>verifyRestoreHostProof({...proof,...override}));
+ assert.doesNotThrow(()=>verifyRestoreHostProof({...proof,platform:'linux',other:Array(8).fill('refused')}));
+});

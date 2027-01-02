@@ -45,7 +45,7 @@ function probe(host,port){
   const c=connect({host,port});let done=false;
   const finish=x=>{if(done)return;done=true;c.destroy();resolve(x)};
   c.setTimeout(1200);
-  c.once('connect',()=>finish('reachable'));c.once('timeout',()=>finish('unknown'));c.once('error',e=>finish(e.code==='ECONNREFUSED'?'refused':'unknown'));
+  c.once('connect',()=>finish('reachable'));c.once('timeout',()=>finish('timeout'));c.once('error',e=>finish(e.code==='ECONNREFUSED'?'refused':'unknown'));
  });
 }
 export function assertLocalDockerEngine(){
@@ -57,6 +57,27 @@ export function assertLocalDockerEngine(){
  checkDockerEndpoint(context[0]?.Endpoints?.docker?.Host);
  return true;
 }
+// Docker Desktop on Windows may silently drop connections to host LAN or WSL
+// addresses rather than reject them. A timeout alone is NOT evidence of safety.
+// Require complete OS-level loopback listener evidence before AND after
+// probes, in addition to the unchanged Docker metadata check. Never accept
+// a successful non-loopback connection or an unknown connection error.
+function verifyWindowsListeners(sockets){
+ requireCondition(Array.isArray(sockets)&&sockets.length>=RESTORE_PORTS.length&&sockets.every(s=>s&&loopback(s.LocalAddress)&&RESTORE_PORTS.includes(s.LocalPort))&&RESTORE_PORTS.every(p=>sockets.some(s=>s.LocalPort===p)),'Windows listeners missing or not exclusively loopback');
+}
+function readWindowsListeners(){
+ const ps=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command','Get-NetTCPConnection -State Listen | Where-Object { $_.LocalPort -in @(15421,15422,15423,15424) } | Select-Object LocalAddress,LocalPort | ConvertTo-Json -Compress'],{encoding:'utf8',timeout:30000,windowsHide:true});
+ requireCondition(ps.status===0,'Windows listening address check failed');
+ const sockets=ps.stdout.trim()?JSON.parse(ps.stdout):[];
+ const records=Array.isArray(sockets)?sockets:[sockets];
+ verifyWindowsListeners(records);return records;
+}
+export function verifyRestoreHostProof({platform,windowsBefore,windowsAfter,local,other}){
+ requireCondition(Array.isArray(local)&&local.length===RESTORE_PORTS.length&&local.every(x=>x==='reachable'),'Restore loopback port unavailable');
+ if(platform==='win32'){verifyWindowsListeners(windowsBefore);verifyWindowsListeners(windowsAfter);}
+ requireCondition(Array.isArray(other)&&other.length%RESTORE_PORTS.length===0&&other.every(x=>x==='refused'||(platform==='win32'&&x==='timeout')),'Restore ports reachable or unverified on another host interface');
+ return {verified:true,nonLoopbackTimeouts:other.filter(x=>x==='timeout').length};
+}
 export async function auditRestoreNetwork(){
  assertLocalDockerEngine();
  const network=JSON.parse(docker(['network','inspect',RESTORE_NETWORK]));
@@ -64,22 +85,15 @@ export async function auditRestoreNetwork(){
  const names=Object.values(network[0].Containers??{}).map(c=>c.Name);
  requireCondition(names.length>0&&names.every(n=>n.startsWith('supabase_')&&n.endsWith(suffix)),'Unexpected Docker profile');
  const result=verifyRestoreNetworkInspection(network[0],JSON.parse(docker(['inspect',...names])));
- // Docker Desktop may publish ports differently from the VM's inspect
- // result. Verify reachability from host interfaces as a separate check.
- if(process.platform==='win32'){
-  const ps=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command','Get-NetTCPConnection -State Listen | Where-Object { $_.LocalPort -in @(15421,15422,15423,15424) } | Select-Object LocalAddress,LocalPort | ConvertTo-Json -Compress'],{encoding:'utf8',timeout:30000,windowsHide:true});
-  requireCondition(ps.status===0,'Windows listening address check failed');
-  const sockets=ps.stdout.trim()?JSON.parse(ps.stdout):[];
-  requireCondition((Array.isArray(sockets)?sockets:[sockets]).every(s=>loopback(s.LocalAddress)),'Windows published an ERP port on a non-loopback address');
- }
+ const windowsBefore=process.platform==='win32'?readWindowsListeners():null;
  const addresses=new Set(Object.values(networkInterfaces()).flat().filter(a=>a&&!a.internal&&a.family==='IPv4').map(a=>a.address));
  const local=await Promise.all(RESTORE_PORTS.map(p=>probe('127.0.0.1',p)));
- requireCondition(local.every(x=>x==='reachable'),'Restore loopback port unavailable');
  const other=await Promise.all([...addresses].flatMap(a=>RESTORE_PORTS.map(p=>probe(a,p))));
- requireCondition(other.every(x=>x==='refused'),'Restore ports reachable or unverified on another host interface');
- return {...result,nonLoopbackInterfacesChecked:addresses.size};
+ const windowsAfter=process.platform==='win32'?readWindowsListeners():null;
+ const proof=verifyRestoreHostProof({platform:process.platform,windowsBefore,windowsAfter,local,other});
+ return {...result,nonLoopbackInterfacesChecked:addresses.size,nonLoopbackTimeouts:proof.nonLoopbackTimeouts};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- try{const r=await auditRestoreNetwork();console.log('Dedicated restore loopback ports verified: '+r.ports.join(', ')+'; non-loopback IPv4 interfaces checked: '+r.nonLoopbackInterfacesChecked);}
+ try{const r=await auditRestoreNetwork();console.log('Dedicated restore loopback ports verified: '+r.ports.join(', ')+'; non-loopback IPv4 interfaces checked: '+r.nonLoopbackInterfacesChecked+'; timeouts with verified Windows loopback listeners: '+r.nonLoopbackTimeouts);}
  catch(e){console.error(e.message);process.exitCode=1}
 }
