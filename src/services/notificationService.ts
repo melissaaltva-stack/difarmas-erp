@@ -2,6 +2,7 @@ import type {Product,InventoryLot,OrderRecord,Receivable,Payable,Module,SaleReco
 import {buildPurchaseRecommendations} from './purchaseRecommendationService';
 import {estimatedSupplierLeadTimes,pendingPurchaseQuantities} from './purchasePlanner';
 import {businessDateKey,receivableBalance,roundMoney} from './reportingService';
+import {isExpiryDate,supplierExpiryNoticeDate} from './supplierExpiryWindow';
 export type AlertPriority='Crítica'|'Alta'|'Media';
 export type AlertCategory='Inventario'|'Pedidos'|'Finanzas'|'Rentabilidad'|'Sistema'|'Respaldos'|'Tienda en línea';
 export type FarmiAlert={id:string;version:string;title:string;description:string;priority:AlertPriority;category:AlertCategory;target:Module};
@@ -42,23 +43,25 @@ export function buildNotifications(input:AlertInput):FarmiAlert[]{
  const rows:FarmiAlert[]=[...(input.storeAlerts??[]),...(input.fiscalAlerts??[]),...rotationAlerts];
  const add=(id:string,version:string,title:string,description:string,priority:AlertPriority,category:AlertCategory,target:Module)=>rows.push({id,version,title,description,priority,category,target});
  const catalog=products.filter(p=>!p.archivedAt&&p.itemType!=='Servicio'),byId=new Map(catalog.map(p=>[p.id,p])),fefo=new Set(fefoIds);
- function expiry(id:string,name:string,date:string,qty:number,lot:string){
-  if(qty<=0||!valid(date)||days(today,date)>120)return;
+ function expiry(id:string,name:string,date:string,qty:number,lot:string,supplier:string){
+  const notice=supplierExpiryNoticeDate(date);
+  if(!Number.isFinite(qty)||qty<=0||!notice||!isExpiryDate(today)||today<notice)return;
   const left=days(today,date),expired=left<0;
-  add('expiry:'+id,date+':'+(expired?'expired':left<=30?'soon':'near'),expired?'Producto vencido':'Vencimiento próximo',name+(lot?' · Lote '+lot:'')+' · '+date+' · '+qty+' unidades',expired?'Crítica':left<=30?'Alta':'Media','Inventario','inventario');
+  const detail=name+(lot?' · Lote '+lot:'')+' · Vence '+date+' · '+qty+' unidades · Proveedor: '+(supplier?.trim()||'sin registrar')+' · '+(expired?'No vender; gestionar devolución según corresponda':'Solicitar cambio o devolución al proveedor');
+  add('expiry:'+id,date+':'+(expired?'expired':left<=30?'soon':'near'),expired?'Producto vencido':'Vencimiento próximo',detail,expired?'Crítica':left<=30?'Alta':'Media','Inventario','inventario');
  }
  for(const p of catalog){
   if(!rotationIds.has('stock:'+p.id)){
    if(Number.isFinite(p.stock)&&p.stock<=0&&p.minStock>0)add('stock:'+p.id,'out','Producto agotado',p.name+' · Existencia '+p.stock,'Alta','Inventario','inventario');
    else if(p.minStock>0&&p.stock<=p.minStock)add('stock:'+p.id,'low','Existencia baja',p.name+' · '+p.stock+' de mínimo '+p.minStock,'Media','Inventario','inventario');
   }
-  if(!fefo.has(p.id))expiry('p:'+p.id,p.name,p.expiry,p.stock,p.lot);
+  if(!fefo.has(p.id))expiry('p:'+p.id,p.name,p.expiry,p.stock,p.lot,p.supplier);
   if(checkMargins&&p.cost>0){
    const retail=p.retail>0?(p.retail-p.cost)/p.retail:null,wholesale=p.wholesale>0?(p.wholesale-p.cost)/p.wholesale:null;
    if((retail!==null&&retail<.4)||(wholesale!==null&&wholesale<.2))add('margin:'+p.id,[p.cost,p.retail,p.wholesale].join(':'),'Margen bajo objetivo',p.name+' · Minorista '+(retail===null?'—':(retail*100).toFixed(1)+'%')+' · Mayorista '+(wholesale===null?'—':(wholesale*100).toFixed(1)+'%'),(retail!==null&&retail<0)||(wholesale!==null&&wholesale<0)?'Alta':'Media','Rentabilidad','inteligencia_360');
   }
  }
- for(const l of lots){const p=byId.get(l.productId);if(p&&fefo.has(p.id))expiry('lot:'+l.id,p.name,l.expiry,l.quantityRemaining,l.lotCode);}
+ for(const l of lots){const p=byId.get(l.productId);if(p&&fefo.has(p.id))expiry('lot:'+l.id,p.name,l.expiry,l.quantityRemaining,l.lotCode,l.supplier);}
  for(const o of orders)if(o.status==='Pendiente')add('order:'+o.id,o.updatedAt||o.date,'Pedido pendiente',o.number+' · '+(o.customer||'Cliente general')+' · '+money(o.total),'Media','Pedidos','pedidos');
  function debt(id:string,name:string,due:string,balance:number,target:Module){
   const date=businessDateKey(due);if(!valid(date)||!Number.isFinite(balance)||balance<=0)return;const left=days(today,date);if(left>7)return;

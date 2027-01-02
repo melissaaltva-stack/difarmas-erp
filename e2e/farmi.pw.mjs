@@ -10452,3 +10452,33 @@ for(const mayEdit of [false,true]){
   expect(backend.commits()).toBe(0);
  });
 }
+
+test('Farmi alerts supplier expiry at six calendar months with actual lot and remaining stock',async({page})=>{
+ const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Tegucigalpa',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const expiryAfter=(days)=>{const date=new Date(day+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+days);return date.toISOString().slice(0,10);};
+ const expiry=expiryAfter(170),future=expiryAfter(195);
+ const eligible={...product,id:101,code:'EARLY-LOT',name:'Producto devolución anticipada',stock:3,supplier:'Proveedor de catálogo',expiry:future};
+ const outside={...product,id:102,code:'OUTSIDE',name:'Producto fuera del plazo',stock:2,expiry:future};
+ const emptyStock={...product,id:103,code:'EMPTY-EXP',name:'Producto sin existencias',stock:0,expiry,minStock:0};
+ const lot={id:'early-lot',productId:101,lotCode:'DEV-LOT-A',expiry,receivedAt:day+'T10:00:00Z',supplier:'Distribuidor lote XYZ',unitCost:10,quantityReceived:3,quantityRemaining:3,sourceReference:'DEV-TEST',opening:true};
+ const fixture={...structuredClone(empty),products:[eligible,outside,emptyStock],inventoryLots:[lot],fefoProductIds:[101]};
+ const backend=await setup(page,{fixture});backend.release();await page.goto('/');
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await expect(page.getByText('Vencen en los próximos 6 meses',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:/^Notificaciones: \d+ sin leer$/}).click();
+ const preview=page.getByRole('dialog',{name:'Notificaciones',exact:true});
+ await expect(preview.getByRole('button',{name:/Vencimiento próximo: Producto devolución anticipada.*DEV-LOT-A.*Distribuidor lote XYZ.*Solicitar cambio o devolución/})).toBeVisible();
+ await preview.getByRole('button',{name:'Ver todas'}).click();
+ const center=page.locator('.farmi-notification-center:visible');
+ const search=center.getByRole('textbox',{name:'Buscar notificaciones'});
+ await search.fill('Distribuidor lote XYZ');
+ const rows=center.locator('tbody tr');
+ await expect(rows).toHaveCount(1);await expect(rows).toContainText('3 unidades');await expect(rows).toContainText(expiry);await expect(rows).not.toContainText('Proveedor de catálogo');
+ await search.fill('Producto fuera del plazo');await expect(rows).toContainText('No hay alertas');
+ await search.fill('Producto sin existencias');await expect(rows).toContainText('No hay alertas');
+ await selectInventoryPage(page,'Control de vencimientos');
+ await page.getByRole('button',{name:'Próximos 6 meses',exact:true}).click();
+ const expiryRows=page.locator('.expiry-products-table:visible tbody tr');
+ await expect(expiryRows).toHaveCount(1);await expect(expiryRows).toContainText('Producto devolución anticipada');
+ expect(backend.commits()).toBe(0);
+});

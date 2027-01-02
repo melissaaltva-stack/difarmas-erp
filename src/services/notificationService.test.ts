@@ -36,3 +36,36 @@ describe('high rotation stock alerts',()=>{
  it('merges with the existing minimum warning without duplicates and keeps generic warnings otherwise',()=>{const product={...fast,minStock:5};const rows=buildNotifications({...base,products:[product],rotationAlerts:alerts(product),checkMargins:false});expect(rows.filter(x=>x.id==='stock:1')).toHaveLength(1);expect(rows.find(x=>x.id==='stock:1')?.priority).toBe('Crítica');expect(buildNotifications({...base,products:[product],rotationAlerts:[],checkMargins:false}).find(x=>x.id==='stock:1')?.title).toBe('Producto agotado');});
  it('does not re-notify on each sale within one risk stage but renews an escalated or resolved warning',()=>{const low=alerts({...fast,stock:10})[0],same=alerts({...fast,stock:8})[0],out=alerts()[0];const read={[low.id]:low.version,'store:new_requests':'saved'};expect(isRead(same,read)).toBe(true);expect(isRead(out,read)).toBe(false);expect(pruneResolvedStockReads([out],read)).toEqual({'store:new_requests':'saved'});expect(pruneResolvedStockReads([],read)).toEqual({'store:new_requests':'saved'});});
 });
+
+describe('supplier expiry notice six calendar months ahead',()=>{
+ const forDate=(today:string,expiry:string,extra:Partial<Product>={})=>buildNotifications({...base,today,products:[{...p,expiry,supplier:'Distribuidor A',...extra}]}).filter(x=>x.id.startsWith('expiry:'));
+ it('alerts exactly six calendar months ahead, not a day before',()=>{
+  expect(forDate('2027-01-01','2027-07-02')).toEqual([]);
+  const row=forDate('2027-01-02','2027-07-02')[0];
+  expect(row).toMatchObject({id:'expiry:p:1',priority:'Media'});
+  expect(row.description).toContain('Proveedor: Distribuidor A');
+  expect(row.description).toContain('Solicitar cambio o devolución');
+ });
+ it('clamps calendar months at the end of February, including leap years',()=>{
+  expect(forDate('2027-02-27','2027-08-31')).toEqual([]);
+  expect(forDate('2027-02-28','2027-08-31')).toHaveLength(1);
+  expect(forDate('2028-02-28','2028-08-31')).toEqual([]);
+  expect(forDate('2028-02-29','2028-08-31')).toHaveLength(1);
+ });
+ it('uses the actual lot supplier and quantity, never a guessed supplier for a lot',()=>{
+  const lots=[{id:'L1',productId:1,expiry:'2027-07-02',quantityRemaining:2,lotCode:'LOT-A',supplier:'Proveedor lote'},{id:'L2',productId:1,expiry:'2027-06-02',quantityRemaining:0,lotCode:'LOT-B',supplier:'Otro'},{id:'L3',productId:1,expiry:'2027-07-01',quantityRemaining:1,lotCode:'LOT-C',supplier:''},{id:'L4',productId:1,expiry:'2027-07-03',quantityRemaining:1,lotCode:'LOT-D',supplier:'Otro'}] as InventoryLot[];
+  const rows=buildNotifications({...base,today:'2027-01-02',products:[{...p,supplier:'Catálogo'}],lots,fefoIds:[1]}).filter(x=>x.id.startsWith('expiry:'));
+  expect(rows.map(x=>x.id)).toEqual(['expiry:lot:L1','expiry:lot:L3']);
+  expect(rows[0].description).toContain('Lote LOT-A');
+  expect(rows[0].description).toContain('2 unidades');
+  expect(rows[0].description).toContain('Proveedor: Proveedor lote');
+  expect(rows[1].description).toContain('Proveedor: sin registrar');
+  expect(rows[1].description).not.toContain('Catálogo');
+ });
+ it('does not alert for sold-out or invalid dates and escalates at 30 days and expiry',()=>{
+  expect(forDate('2027-01-02','2027-07-02',{stock:0})).toEqual([]);
+  expect(forDate('2027-01-02','2027-02-30')).toEqual([]);
+  expect(forDate('2027-06-02','2027-07-02')[0].priority).toBe('Alta');
+  expect(forDate('2027-07-03','2027-07-02')[0].priority).toBe('Crítica');
+ });
+});
