@@ -9423,6 +9423,7 @@ test('Badges A: cápsula sólida de alto contraste en acciones y accesos de Farm
  };
  const bell=page.locator('.farmi-notifications-trigger');await check(bell,null);
  await selectInventoryPage(page,'Productos');const archive=page.locator('.inventory-archived-trigger:visible');await check(archive,108,true);
+ await archive.hover();await check(archive,108,true);await page.mouse.move(1,1);
  await archive.click();await expect(page.getByRole('dialog',{name:'Productos eliminados'})).toBeVisible();await page.getByRole('dialog',{name:'Productos eliminados'}).getByRole('button',{name:'Cerrar productos eliminados',exact:true}).click();
  await visualNavigate(page,'Compras','Nueva compra','Nueva compra',false);
  await page.getByPlaceholder('Buscar producto para agregar...').fill(active.code);await page.getByRole('button',{name:'Agregar '+active.name+' a la compra',exact:true}).click();
