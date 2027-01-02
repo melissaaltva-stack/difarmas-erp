@@ -1,5 +1,6 @@
 import {DashboardQuickActions,type NavigationCommand} from './NavigationSearch';
 import {useMemo,useState} from 'react';
+import {withinSupplierExpiryWindow,isExpiryDate} from '../services/supplierExpiryWindow';
 import {FarmiSelect} from './FarmiFields';
 import {FarmiButton} from './FarmiButton';
 import {DashboardMetric,DashboardTrend,DashboardPayments} from './DashboardVisuals';
@@ -59,7 +60,6 @@ export function Dashboard({ quickActions=[], historicalAccess=false, products, s
   const safePage=Math.min(recentPage,maxRecentPage);
   const showRecent=showAllRecent?dashboard.recent.slice(safePage*20,(safePage+1)*20):dashboard.recent.slice(0,5);
   const newSale=quickActions.find(a=>a.id==='ventas');
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const activeFefoIds = new Set(fefoProductIds);
   const activeLotsByProduct = new Map<number, InventoryLot[]>();
   for (const lot of lots) {
@@ -68,24 +68,19 @@ export function Dashboard({ quickActions=[], historicalAccess=false, products, s
     current.push(lot);
     activeLotsByProduct.set(lot.productId, current);
   }
-  const validExpiry = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
-  const daysUntil = (value: string) => {
-    const expiryDate = new Date(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1, Number(value.slice(8, 10)));
-    return Math.round((expiryDate.getTime() - today.getTime()) / 86400000);
-  };
   const hasExpiredStock = (product: Product) => activeFefoIds.has(product.id)
-    ? (activeLotsByProduct.get(product.id) ?? []).some(lot => validExpiry(lot.expiry) && lot.expiry < todayKey)
-    : product.stock > 0 && validExpiry(product.expiry) && product.expiry < todayKey;
+    ? (activeLotsByProduct.get(product.id) ?? []).some(lot => isExpiryDate(lot.expiry) && lot.expiry < todayKey)
+    : product.stock > 0 && isExpiryDate(product.expiry) && product.expiry < todayKey;
   const hasSoonExpiry = (product: Product) => activeFefoIds.has(product.id)
-    ? (activeLotsByProduct.get(product.id) ?? []).some(lot => validExpiry(lot.expiry) && daysUntil(lot.expiry) >= 0 && daysUntil(lot.expiry) <= 120)
-    : product.stock > 0 && validExpiry(product.expiry) && daysUntil(product.expiry) >= 0 && daysUntil(product.expiry) <= 120;
+    ? (activeLotsByProduct.get(product.id) ?? []).some(lot => withinSupplierExpiryWindow(lot.expiry,todayKey))
+    : product.stock > 0 && withinSupplierExpiryWindow(product.expiry,todayKey);
   const expired = products.filter(hasExpiredStock);
   const expiringSoon = products.filter(hasSoonExpiry);
 
   const alerts = [
     { title:'Productos vencidos', count:expired.length, Icon:CalendarX, tone:'danger' },
     { title:'Stock bajo', count:lowStock.length, Icon:Package, tone:'warning' },
-    { title:'Vencen en 120 días o menos', count:expiringSoon.length, Icon:CalendarClock, tone:'warning' },
+    { title:'Vencen en los próximos 6 meses', count:expiringSoon.length, Icon:CalendarClock, tone:'warning' },
   ];
   return <div className="content dashboard-content modular-dashboard">
     <div className="modular-dashboard-heading"><div><h2>Dashboard</h2><span>{period.from===period.to?formatDay(period.to):formatDay(period.from)+' – '+formatDay(period.to)} · {todayKey.slice(0,4)} · Comparación con el periodo anterior</span></div><div className="modular-dashboard-actions"><label className="dashboard-period-control"><CalendarDays size={17} aria-hidden="true"/><FarmiSelect aria-label="Periodo del Dashboard" value={choice} onChange={e=>{setPeriodChoice(e.target.value as DashboardPeriodChoice);setShowAllRecent(false);setRecentPage(0);}}><option value="1">Hoy</option><option value="7">Últimos 7 días</option><option value="14">Últimos 14 días</option><option value="30">Últimos 30 días</option><option value="month">Este mes</option><option value="60">Últimos 60 días</option></FarmiSelect></label>{newSale&&<FarmiButton variant="primary" type="button" onClick={newSale.onSelect}><Plus size={17} aria-hidden="true"/>Nueva venta</FarmiButton>}</div></div>
