@@ -989,6 +989,12 @@
    --farmi-count-bg:#fff;
    --farmi-count-ink:var(--farmi-semantic-solid,var(--farmi-count-accent));
   }
+  /* An inverted counter follows the semantic button's active surface.
+     Both colors switch atomically on pointer hover (not on disabled actions). */
+  #root .app button[data-farmi-action]:hover:not(:disabled,.orders-pending-shortcut) .farmi-button-count,
+  #root .app .download-split>button[data-farmi-action][aria-expanded="true"]:not(:disabled) .farmi-button-count{
+   --farmi-count-ink:var(--farmi-button-hover,var(--farmi-semantic-hover,var(--farmi-count-accent)));
+  }
   #root .app button[data-farmi-action]:disabled .farmi-button-count{
    --farmi-count-ink:#526171;
   }
