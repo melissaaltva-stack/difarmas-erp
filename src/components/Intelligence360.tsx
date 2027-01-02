@@ -1,3 +1,4 @@
+import {useNotificationNavigation,type NotificationNavigation} from '../hooks/useNotificationNavigation';
 import {FarmiInput,FarmiSelect} from './FarmiFields';
 import {FarmiButton} from './FarmiButton';
 import {FarmiTable} from './FarmiTable';
@@ -14,7 +15,7 @@ const money=(n:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency
 const pct=(n:number|null)=>n===null?'—':(n*100).toFixed(1)+'%';
 type DetailTab='profit'|'rotation'|'expiry'|'margins'|'clients';
 type Tab='overview'|DetailTab|'commissions'|'historical'|'company';
-export function Intelligence360({companyManagement,historicalSimulation=false,products,sales,adjustments,customers,lots,fefoIds,monthlyGoal,remoteReady,onInventory,onCustomers}:{companyManagement?:ReactNode;historicalSimulation?:boolean;products:Product[];sales:SaleRecord[];adjustments:SaleAdjustmentRecord[];customers:Customer[];lots:InventoryLot[];fefoIds:number[];monthlyGoal:number;remoteReady:boolean;onInventory:()=>void;onCustomers:()=>void}){
+export function Intelligence360({notificationNavigation,companyManagement,historicalSimulation=false,products,sales,adjustments,customers,lots,fefoIds,monthlyGoal,remoteReady,onInventory,onCustomers}:{notificationNavigation?:NotificationNavigation;companyManagement?:ReactNode;historicalSimulation?:boolean;products:Product[];sales:SaleRecord[];adjustments:SaleAdjustmentRecord[];customers:Customer[];lots:InventoryLot[];fefoIds:number[];monthlyGoal:number;remoteReady:boolean;onInventory:()=>void;onCustomers:()=>void}){
  const today=businessDateKey(new Date());
  const model=useMemo(()=>buildIntelligence360({products,sales,adjustments,customers,lots,fefoIds,today,monthlyGoal}),[products,sales,adjustments,customers,lots,fefoIds,today,monthlyGoal]);
  const [tab,setTab]=useState<Tab>('overview'),[search,setSearch]=useState('');
@@ -23,6 +24,11 @@ export function Intelligence360({companyManagement,historicalSimulation=false,pr
  const selectedTab=(tab==='historical'&&!historicalSimulation)||(tab==='company'&&!companyManagement)?'overview':tab;
  const comparison=useMemo(()=>selectedTab==='profit'?buildComparableProfitability({sales,adjustments,products,today,month:profitMonth,span:profitSpan}):null,[selectedTab,sales,adjustments,products,today,profitMonth,profitSpan]);
  const open=(next:Tab)=>{setTab(next);setSearch('');if(next==='commissions'||next==='historical'||next==='company')setVisited(v=>({...v,[next]:true}));};
+ useNotificationNavigation(notificationNavigation,route=>{
+  if(route.section!=='margins')return;
+  open('margins');setSearch(products.find(p=>p.id===route.recordId)?.name??'');
+ });
+
  const tables=useMemo<Record<DetailTab,{headers:string[];rows:{id:string;name:string;cells:string[]}[]}>>(()=>({
   profit:{headers:['Producto','Unidades netas','Ventas netas','Costo de ventas','Utilidad bruta','Margen bruto'],rows:(comparison?.products??[]).map(r=>({id:String(r.id),name:r.name,cells:[String(r.units),money(r.revenue),money(r.cost),money(r.profit),pct(r.margin)]}))},
   rotation:{headers:['Producto','Existencia','Valor al costo'],rows:model.slow.map(r=>({id:String(r.id),name:r.name,cells:[String(r.stock),r.value===null?'Sin conciliar':money(r.value)]}))},

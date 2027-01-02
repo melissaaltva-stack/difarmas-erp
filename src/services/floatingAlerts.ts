@@ -1,6 +1,7 @@
 import type {FarmiAlert} from './notificationService';
+import {notificationRoute,type NotificationRoute} from './notificationNavigation';
 export type ToastKind='success'|'warning'|'error'|'info';
-export type AlertToast={id:string;kind:ToastKind;title:string;description:string;target?:FarmiAlert['target'];sources?:string[]};
+export type AlertToast={id:string;kind:ToastKind;title:string;description:string;target?:FarmiAlert['target'];route?:NotificationRoute;sources?:string[]};
 export const alertKey=(a:FarmiAlert)=>JSON.stringify([a.id,a.version]);
 export const MAX_FLOATING_ALERTS=4;
 export const FLOATING_FEEDBACK_EVENT='farmi:operation-feedback';
@@ -18,10 +19,11 @@ export function alertKind(a:FarmiAlert):ToastKind{
 }
 export function batchFloatingAlerts(rows:FarmiAlert[],seen:Set<string>):AlertToast[]{
  const groups=new Map<string,FarmiAlert[]>();
- for(const a of rows){const key=alertKey(a);if(seen.has(key)||a.id==='sync')continue;seen.add(key);const group=JSON.stringify([alertKind(a),a.title,a.target]);const list=groups.get(group)??[];list.push(a);groups.set(group,list);}
+ for(const a of rows){const key=alertKey(a);if(seen.has(key)||a.id==='sync')continue;seen.add(key);const route=notificationRoute(a);const group=JSON.stringify([alertKind(a),a.title,a.target,route.section,route.filter]);const list=groups.get(group)??[];list.push(a);groups.set(group,list);}
  return [...groups.values()].map(list=>{
   const first=list[0],kind=alertKind(first),sources=list.map(alertKey);
-  return {id:'alert:'+sources[0],kind,title:first.title,description:list.length===1?first.description:list.length+' avisos',target:first.target,sources};
+  const route=notificationRoute(first);if(list.length>1){delete route.recordId;delete route.lotId;}
+  return {id:'alert:'+sources[0],kind,title:first.title,description:list.length===1?first.description:list.length+' avisos',target:first.target,route,sources};
  }).sort((a,b)=>rank[a.kind]-rank[b.kind]).slice(0,3);
 }
 export function enqueueFloatingAlerts(current:AlertToast[],incoming:AlertToast[]):AlertToast[]{

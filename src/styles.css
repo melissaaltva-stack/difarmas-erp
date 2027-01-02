@@ -8621,3 +8621,10 @@ button.icon-btn:focus-visible svg,
 }
 
 .cash-movement-row-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-shrink:0;flex-wrap:wrap}.cash-movement-row-actions strong{white-space:nowrap}
+
+/* A notification's text is a navigable action, with the normal keyboard focus. */
+.notification-table-link{display:block;width:100%;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
+.notification-table-link:focus-visible{outline:2px solid var(--primary,#167b61);outline-offset:3px}
+.notification-table-link:hover strong{text-decoration:underline}
+.notification-focused-row>td:first-child{box-shadow:inset 3px 0 var(--primary,#167b61);font-weight:700}
+.notification-focused-lot{box-shadow:inset 3px 0 var(--primary,#167b61);padding-left:6px}

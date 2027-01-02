@@ -3,6 +3,7 @@ import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {CheckCircle2,AlertTriangle,XCircle,Info,X} from 'lucide-react';
 import type {FarmiAlert} from '../services/notificationService';
+import type {NotificationRoute} from '../services/notificationNavigation';
 import {alertKey,batchFloatingAlerts,enqueueFloatingAlerts,FLOATING_FEEDBACK_EVENT,type AlertToast} from '../services/floatingAlerts';
 export function useFloatingAlerts(){
  const [toasts,setToasts]=useState<AlertToast[]>([]);
@@ -25,7 +26,7 @@ function Toast({toast,onClose,onNavigate,seconds}:{toast:AlertToast;onClose:()=>
   <button type="button" className="farmi-toast-close" aria-label={'Cerrar aviso: '+toast.title} onClick={onClose}><X size={16}/></button>
  </article>;
 }
-export function FloatingAlerts({model,rows,unread,syncError,ready=true,onNavigate,preferences}:{ready?:boolean;preferences?:FloatingAlertPreferences;model:Model;rows:FarmiAlert[];unread:FarmiAlert[];syncError:boolean;onNavigate:(target:FarmiAlert['target'])=>void}){
+export function FloatingAlerts({model,rows,unread,syncError,ready=true,onNavigate,preferences}:{ready?:boolean;preferences?:FloatingAlertPreferences;model:Model;rows:FarmiAlert[];unread:FarmiAlert[];syncError:boolean;onNavigate:(route:NotificationRoute)=>boolean}){
  const prefs=normalizeFloatingAlertPreferences(preferences);
  const seen=useRef(new Set<string>());
  const [syncDismissed,setSyncDismissed]=useState(false);
@@ -41,7 +42,7 @@ export function FloatingAlerts({model,rows,unread,syncError,ready=true,onNavigat
  const showSync=syncError&&!syncDismissed;
  const visible=active.slice(0,Math.max(0,prefs.maxVisible-(showSync?1:0)));
  const syncToast:AlertToast={id:'sync-error',kind:'error',title:'Error de sincronización',description:'No se confirmó la conexión con el sistema central. Revisa el aviso de sincronización antes de repetir una operación.'};
- const content=<aside ref={host} className={"farmi-floating-toasts no-print "+(prefs.position==="bottom-right"?"farmi-floating-toasts-bottom":"")} aria-label="Alertas flotantes">{showSync&&<Toast toast={syncToast} seconds={prefs.noticeSeconds} onClose={()=>setSyncDismissed(true)}/>}
- {visible.map(t=><Toast key={t.id} toast={t} seconds={t.kind==='success'?prefs.successSeconds:prefs.noticeSeconds} onClose={()=>dismiss(t.id)} onNavigate={t.target?()=>{dismiss(t.id);onNavigate(t.target!);}:undefined}/>)}</aside>;
+ const content=<aside ref={host} className={"farmi-floating-toasts no-print "+(prefs.position==="bottom-right"?"farmi-floating-toasts-bottom":"")} aria-label="Alertas flotantes">{showSync&&<Toast toast={syncToast} seconds={prefs.noticeSeconds} onClose={()=>setSyncDismissed(true)} onNavigate={()=>{if(onNavigate({module:'dashboard'}))setSyncDismissed(true);}}/>}
+ {visible.map(t=><Toast key={t.id} toast={t} seconds={t.kind==='success'?prefs.successSeconds:prefs.noticeSeconds} onClose={()=>dismiss(t.id)} onNavigate={t.route?()=>{if(onNavigate(t.route!))dismiss(t.id);}:undefined}/>)}</aside>;
  return modalTarget?.isConnected?createPortal(content,modalTarget):content;
 }
