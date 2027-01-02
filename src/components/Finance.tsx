@@ -1,4 +1,5 @@
-import {parseCashAmount,canEditCashMovement,buildCashCorrection,cashMovementCategories} from '../services/cashMovementEditing';
+import {parseCashAmount,canEditCashMovement,buildCashCorrection,cashMovementCategories,type CashCorrectionScope} from '../services/cashMovementEditing';
+import {cashShiftsConfigured,getCashMovementCorrectionScope} from '../services/cashShifts';
 import {CashDenominations} from './CashDenominations';
 import {calculateCashDenominations,HNL_BANKNOTES} from '../services/cashDenominations';
 import {FarmiInput,FarmiSelect,FarmiTextarea} from './FarmiFields';
@@ -32,7 +33,25 @@ import { canWriteFinance, sumSales, sumProfit, sumExpenses, cashExpenses, cashMo
 
 const money = (value: number) => new Intl.NumberFormat('es-HN', { style: 'currency', currency: 'HNL', maximumFractionDigits: 2 }).format(value);
 
-export function Finance({historicalAccess=false,section='resumen',hideSectionHeading=false,onOpenHistoricalReport,sales,saleAdjustments,purchases,expenses,setExpenses,receivables,setReceivables,payables,setPayables,closures,setClosures,movements,setMovements,openingBalances,setOpeningBalances,paymentTransactions,setPaymentTransactions,saveFinance,remoteReady,syncStatus}:{historicalAccess?:boolean;section?:'resumen'|'gastos'|'ventas'|'compras_recibidas'|'cobrar'|'pagar'|'historial_pagos'|'movimientos'|'cierre'|'historial_cierres';hideSectionHeading?:boolean;onOpenHistoricalReport?:()=>void;sales:SaleRecord[];saleAdjustments:SaleAdjustmentRecord[];purchases:PurchaseRecord[];expenses:Expense[];setExpenses:React.Dispatch<React.SetStateAction<Expense[]>>;receivables:Receivable[];setReceivables:React.Dispatch<React.SetStateAction<Receivable[]>>;payables:Payable[];setPayables:React.Dispatch<React.SetStateAction<Payable[]>>;closures:CashClosure[];setClosures:React.Dispatch<React.SetStateAction<CashClosure[]>>;movements:CashMovement[];setMovements:React.Dispatch<React.SetStateAction<CashMovement[]>>;openingBalances:CashOpeningBalance[];setOpeningBalances:React.Dispatch<React.SetStateAction<CashOpeningBalance[]>>;paymentTransactions:PaymentTransaction[];setPaymentTransactions:React.Dispatch<React.SetStateAction<PaymentTransaction[]>>;saveFinance:SaveFinance;remoteReady:boolean;syncStatus:'loading'|'saving'|'synced'|'error'}) {
+export function Finance({demoMode=false,historicalAccess=false,section='resumen',hideSectionHeading=false,onOpenHistoricalReport,sales,saleAdjustments,purchases,expenses,setExpenses,receivables,setReceivables,payables,setPayables,closures,setClosures,movements,setMovements,openingBalances,setOpeningBalances,paymentTransactions,setPaymentTransactions,saveFinance,remoteReady,syncStatus}:{demoMode?:boolean;historicalAccess?:boolean;section?:'resumen'|'gastos'|'ventas'|'compras_recibidas'|'cobrar'|'pagar'|'historial_pagos'|'movimientos'|'cierre'|'historial_cierres';hideSectionHeading?:boolean;onOpenHistoricalReport?:()=>void;sales:SaleRecord[];saleAdjustments:SaleAdjustmentRecord[];purchases:PurchaseRecord[];expenses:Expense[];setExpenses:React.Dispatch<React.SetStateAction<Expense[]>>;receivables:Receivable[];setReceivables:React.Dispatch<React.SetStateAction<Receivable[]>>;payables:Payable[];setPayables:React.Dispatch<React.SetStateAction<Payable[]>>;closures:CashClosure[];setClosures:React.Dispatch<React.SetStateAction<CashClosure[]>>;movements:CashMovement[];setMovements:React.Dispatch<React.SetStateAction<CashMovement[]>>;openingBalances:CashOpeningBalance[];setOpeningBalances:React.Dispatch<React.SetStateAction<CashOpeningBalance[]>>;paymentTransactions:PaymentTransaction[];setPaymentTransactions:React.Dispatch<React.SetStateAction<PaymentTransaction[]>>;saveFinance:SaveFinance;remoteReady:boolean;syncStatus:'loading'|'saving'|'synced'|'error'}) {
+  const shiftsConfigured=!demoMode&&cashShiftsConfigured();
+  const [verifiedCashScope,setVerifiedCashScope]=useState<CashCorrectionScope|null>(null);
+  const checkingCorrection=useRef(false);
+  const [checkingCashEdit,setCheckingCashEdit]=useState(false);
+  const cashScope=shiftsConfigured?verifiedCashScope:{enabled:false,eligibleIds:[]};
+  useEffect(()=>{
+   if(!shiftsConfigured||section!=='movimientos'||!remoteReady||syncStatus!=='synced'){setVerifiedCashScope(null);return;}
+   let active=true,sequence=0;
+   const refresh=async()=>{
+    const request=++sequence;
+    try{const scope=await getCashMovementCorrectionScope();if(active&&request===sequence)setVerifiedCashScope(scope);}
+    catch{if(active&&request===sequence)setVerifiedCashScope(null);}
+   };
+   setVerifiedCashScope(null);void refresh();
+   const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},20000);
+   const focus=()=>void refresh();window.addEventListener('focus',focus);
+   return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',focus);};
+  },[shiftsConfigured,section,remoteReady,syncStatus,movements]);
   const [cashEdit,setCashEdit]=useState<CashMovement|null>(null);const [cashType,setCashType]=useState<CashMovement['type']>('Entrada'),[cashDesc,setCashDesc]=useState(''),[cashAmount,setCashAmount]=useState(''),[cashCategory,setCashCategory]=useState<string>('Otros');
   const [description,setDescription]=useState(''); const [amount,setAmount]=useState(0); const [category,setCategory]=useState('Operación'); const [expensePaymentMethod,setExpensePaymentMethod]=useState<'Efectivo'|'Transferencia'>('Efectivo');
   const [paymentAmount,setPaymentAmount]=useState<Record<number,number>>({}); const [supplierPaymentMethod,setSupplierPaymentMethod]=useState<'Efectivo'|'Transferencia'>('Efectivo'); const [collectionPaymentMethod,setCollectionPaymentMethod]=useState<'Efectivo'|'Transferencia'>('Efectivo');
@@ -89,15 +108,25 @@ export function Finance({historicalAccess=false,section='resumen',hideSectionHea
   const todayClosure=closures.find(closure=>businessDateKey(closure.date)===today);
   const alreadyClosedToday=Boolean(todayClosure);
   const clearCashForm=()=>{setCashEdit(null);setCashType('Entrada');setCashDesc('');setCashAmount('');setCashCategory('Otros');};
-  const beginCashEdit=(m:CashMovement)=>{if(!canWrite||!canEditCashMovement(m,movements,closures))return;setCashEdit(m);setCashType(m.type);setCashDesc(m.description);setCashAmount(m.amount.toFixed(2));setCashCategory(m.category);setNotice('');};
+  const beginCashEdit=(m:CashMovement)=>{if(!canWrite||!canEditCashMovement(m,movements,closures,new Date(),cashScope))return;setCashEdit(m);setCashType(m.type);setCashDesc(m.description);setCashAmount(m.amount.toFixed(2));setCashCategory(m.category);setNotice('');};
   const submitCash=async()=>{
-   if(!canWrite||savingRef.current)return;
+   if(!canWrite||savingRef.current||checkingCorrection.current)return;
    const now=new Date(),value=parseCashAmount(cashAmount);
    if(closures.some(c=>businessDateKey(c.date)===businessDateKey(now))){setNotice('La caja de hoy está cerrada. No se pueden registrar ni corregir movimientos.');return;}
    if(!cashDesc.trim()||value===null){setNotice('Ingresa una descripción y un monto válido en lempiras (hasta dos decimales).');return;}
    let next:CashMovement[];
    if(cashEdit){
-    const rows=buildCashCorrection(cashEdit,{type:cashType,description:cashDesc,amount:value,category:cashCategory},movements,closures,now,nextFinanceId('movement',movements),nextFinanceId('movement',movements));
+    let scope=cashScope;
+    if(shiftsConfigured){
+      checkingCorrection.current=true;setCheckingCashEdit(true);
+      try{scope=await getCashMovementCorrectionScope();setVerifiedCashScope(scope);}
+      catch{scope=null;setVerifiedCashScope(null);}
+      finally{checkingCorrection.current=false;setCheckingCashEdit(false);}
+      if(!canEditCashMovement(cashEdit,movements,closures,new Date(),scope)){
+       setNotice('No se puede corregir: el turno original está cerrado o no se puede verificar que siga abierto. El historial no se modificó.');return;
+      }
+    }
+    const rows=buildCashCorrection(cashEdit,{type:cashType,description:cashDesc,amount:value,category:cashCategory},movements,closures,now,nextFinanceId('movement',movements),nextFinanceId('movement',movements),scope);
     if(!rows){setNotice('No hay cambios válidos o el movimiento ya no puede editarse. Revisa el historial.');return;}
     next=[rows[1],rows[0],...movements];
    }else next=[addCashMovement(cashType,cashDesc.trim(),value,cashCategory,now,nextFinanceId('movement',movements)),...movements];
@@ -182,15 +211,17 @@ export function Finance({historicalAccess=false,section='resumen',hideSectionHea
   {section === 'historial_pagos' && (<section className="card"><div className="card-title"><div><h3>Historial de cobros y pagos</h3><p>Abonos individuales registrados para evitar sumar saldos acumulados como si fueran efectivo del día.</p></div><ListExportActions title="Historial de cobros y pagos" rows={paymentRows} columns={[{title:"Persona / empresa",value:t=>t.party},{title:"Tipo",value:t=>t.type},{title:"Forma de pago",value:t=>t.paymentMethod},{title:"Fecha",value:t=>new Date(t.date).toLocaleString("es-HN")},{title:"Monto",value:t=>t.amount}]}/><Activity size={20}/></div>{historySearch('Buscar cobros y pagos','Cliente, proveedor, referencia o fecha…',paymentRows.length,paymentTransactions.length)}<ListPagination {...paymentPage} position="top"/>{paymentRows.length===0?<div className="cart-empty">{paymentTransactions.length?'No hay registros que coincidan con la búsqueda.':'Todavía no hay cobros o pagos individuales registrados.'}</div>:paymentPage.rows.map(t=><div className="expense-row" key={t.id}><div><strong>{t.party}</strong><small>{t.type}{t.paymentMethod?' · '+t.paymentMethod:''}{t.cashCollectorId?' · Recibido en otra caja':''} · {new Date(t.date).toLocaleString('es-HN')}</small></div><strong>{t.type==='Cobro'?'+':'−'}{money(t.amount)}</strong></div>)}<ListPagination {...paymentPage} position="bottom"/></section>)}
   {section === 'movimientos' && (<section className="card">{!hideSectionHeading&&<div className="card-title"><div><h3>Movimientos de caja</h3></div><Activity size={20}/></div>}
    {alreadyClosedToday&&<p role="status">Caja cerrada hoy. Los movimientos y cierres guardados se conservan sin cambios.</p>}
+   {shiftsConfigured&&cashScope===null&&<p role="status">No se pudo verificar el turno original. La edición de movimientos está protegida hasta confirmar el turno con el servidor.</p>}
+   {shiftsConfigured&&cashScope?.enabled&&<p role="status">Solo se pueden corregir movimientos vinculados al turno abierto actual. Los de turnos cerrados o sin vínculo confirmado se conservan sin cambios.</p>}
    {cashEdit&&<p role="status">Editando movimiento: {cashEdit.description}. Se conserva el original y se registra la reversión junto al nuevo valor.</p>}
    <form className="expense-form" onSubmit={event=>{event.preventDefault();void submitCash();}}>
    <FarmiSelect data-cash-type="" aria-label="Tipo de movimiento de caja" value={cashType} onChange={e=>setCashType(e.target.value as CashMovement['type'])}><option>Entrada</option><option>Salida</option></FarmiSelect>
    <FarmiInput data-cash-desc="" aria-label="Descripción del movimiento" placeholder="Descripción" value={cashDesc} onChange={e=>setCashDesc(e.target.value)}/>
    <FarmiInput data-cash-amount="" aria-label="Monto del movimiento" type="text" inputMode="decimal" placeholder="L 0.00" value={cashAmount} onChange={e=>setCashAmount(e.target.value)}/>
    <FarmiSelect data-cash-cat="" aria-label="Categoría del movimiento" value={cashCategory} onChange={e=>setCashCategory(e.target.value)}>{cashMovementCategories.map(category=><option key={category}>{category}</option>)}</FarmiSelect>
-   <FarmiButton variant="primary" className="primary" type="submit" disabled={!canWrite||alreadyClosedToday}>{cashEdit?'Guardar cambios':'Registrar'}</FarmiButton>{cashEdit&&<FarmiButton variant="secondary" type="button" disabled={saving} onClick={clearCashForm}>Cancelar edición</FarmiButton>}</form>
+   <FarmiButton variant="primary" className="primary" type="submit" disabled={!canWrite||alreadyClosedToday||checkingCashEdit}>{cashEdit?'Guardar cambios':'Registrar'}</FarmiButton>{cashEdit&&<FarmiButton variant="secondary" type="button" disabled={saving||checkingCashEdit} onClick={clearCashForm}>Cancelar edición</FarmiButton>}</form>
    {historySearch('Buscar movimientos de caja','Descripción, tipo, categoría o fecha…',movementRows.length,movements.length)}<ListPagination {...movementPage} position="top"/>{!movementRows.length&&<div className="cart-empty">{movements.length?'No hay registros que coincidan con la búsqueda.':'No hay movimientos de caja registrados.'}</div>}
-   {movementPage.rows.map(m=>{const corrected=movements.some(row=>row.cashCorrectionOf===m.id);return <div className="expense-row" key={m.id}><div><strong>{m.description}</strong><small>{m.type} · {m.category} · {new Date(m.date).toLocaleDateString('es-HN')}{corrected?' · Movimiento corregido':m.cashCorrectionKind==='reversal'?' · Reversión':m.cashCorrectionKind==='replacement'?' · Corrección registrada':''}</small></div><div className="cash-movement-row-actions"><strong>{m.type==='Entrada'?'+':'-'}{money(m.amount)}</strong>{canEditCashMovement(m,movements,closures)&&<FarmiButton variant="secondary" size="icon" type="button" aria-label={'Editar movimiento '+m.description} title="Editar movimiento" disabled={!canWrite||cashEdit!==null} onClick={()=>beginCashEdit(m)}><Pencil size={16}/></FarmiButton>}</div></div>;})}<ListPagination {...movementPage} position="bottom"/></section>)}
+   {movementPage.rows.map(m=>{const corrected=movements.some(row=>row.cashCorrectionOf===m.id);return <div className="expense-row" key={m.id}><div><strong>{m.description}</strong><small>{m.type} · {m.category} · {new Date(m.date).toLocaleDateString('es-HN')}{corrected?' · Movimiento corregido':m.cashCorrectionKind==='reversal'?' · Reversión':m.cashCorrectionKind==='replacement'?' · Corrección registrada':''}</small></div><div className="cash-movement-row-actions"><strong>{m.type==='Entrada'?'+':'-'}{money(m.amount)}</strong>{canEditCashMovement(m,movements,closures,new Date(),cashScope)&&<FarmiButton variant="secondary" size="icon" type="button" aria-label={'Editar movimiento '+m.description} title="Editar movimiento" disabled={!canWrite||cashEdit!==null} onClick={()=>beginCashEdit(m)}><Pencil size={16}/></FarmiButton>}</div></div>;})}<ListPagination {...movementPage} position="bottom"/></section>)}
   {section === 'cierre' && (<div className="cash-closing-page">
     <div className="cash-closing-intro"><div className="cash-closing-date"><span>Fecha de cierre</span><strong>{new Date().toLocaleDateString('es-HN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'})}</strong></div><div className="cash-closing-actions no-print"><FarmiButton variant="secondary" type="button" className="secondary cash-print-button" disabled={!todayClosure} onClick={()=>{if(todayClosure)window.print()}}><Printer size={16}/> Imprimir cierre</FarmiButton></div></div>
     <div className="cash-closing-metrics">{todayClosure?<><article className="cash-closing-metric"><SummaryIndicatorIcon label="Saldo inicial"/><span>Saldo inicial</span><strong>{money(todayClosure.opening)}</strong><small>Guardado</small></article><article className="cash-closing-metric expected"><SummaryIndicatorIcon label="Efectivo esperado"/><span>Efectivo esperado</span><strong>{money(todayClosure.expected)}</strong><small>Guardado</small></article><article className="cash-closing-metric"><SummaryIndicatorIcon label="Efectivo contado"/><span>Efectivo contado</span><strong>{money(todayClosure.counted)}</strong><small>Guardado</small></article><article className="cash-closing-metric"><SummaryIndicatorIcon label="Diferencia de caja"/><span>Diferencia de caja</span><strong>{money(todayClosure.difference)}</strong><small>Cierre confirmado</small></article></>:<>

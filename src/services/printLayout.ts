@@ -221,7 +221,7 @@ export function orderData(order:OrderPrintInput,settings:ErpSettings):LayoutData
    name:item.name,
    qty:String(item.qty),
    unit:item.saleUnit||item.baseUnitName||item.presentation||'Unidad',
-   price:money(item.price),
+   price:money(item.standardOrderPricingVersion===1?item.originalUnitPrice??item.price:item.price),
    discount:(item.effectiveDiscountPercent??0)+'%',
    tax:(item.taxEnabled?item.taxRate??15:0)+'%',
    total:money(item.price*item.qty),

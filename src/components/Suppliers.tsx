@@ -10,13 +10,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ListExportActions } from './ListExportActions';
 import type { Dispatch, SetStateAction } from 'react';
 import { Truck, Pencil, X, Save, CheckCircle2, Ban, FileText, CreditCard } from 'lucide-react';
-import type { Product, Supplier, SupplierReturnRecord, PurchaseRecord, PurchaseCostHistoryEntry } from '../domain/types';
+import type { Product, Supplier, SupplierReturnRecord,SupplierReturnReplacementInput, PurchaseRecord, PurchaseCostHistoryEntry } from '../domain/types';
 import { SupplierReturns } from './SupplierReturns';
 import { nextSupplierCode } from '../services/supplierCodeService';
 import {supplierPaymentTermsOptions,supplierPaymentTerm} from '../services/purchaseTerms';
 type SupplierForm = Omit<Supplier, 'id' | 'code'>;
 const emptySupplier = (): SupplierForm => ({ name:'', contact:'', phone:'', email:'', rtn:'', address:'', paymentTerms:'Contado', notes:'', active:true });
-export function Suppliers({suppliers,setSuppliers,products,purchases,costHistory,records,setRecords,onDispatch,onResolve}:{suppliers:Supplier[];setSuppliers:Dispatch<SetStateAction<Supplier[]>>;products:Product[];purchases:PurchaseRecord[];costHistory:PurchaseCostHistoryEntry[];records:SupplierReturnRecord[];setRecords:Dispatch<SetStateAction<SupplierReturnRecord[]>>;onDispatch:(record:SupplierReturnRecord)=>boolean;onResolve:(record:SupplierReturnRecord,status:SupplierReturnRecord['status'])=>boolean}) {
+export function Suppliers({suppliers,setSuppliers,products,purchases,costHistory,records,setRecords,onDispatch,onResolve}:{suppliers:Supplier[];setSuppliers:Dispatch<SetStateAction<Supplier[]>>;products:Product[];purchases:PurchaseRecord[];costHistory:PurchaseCostHistoryEntry[];records:SupplierReturnRecord[];setRecords:Dispatch<SetStateAction<SupplierReturnRecord[]>>;onDispatch:(record:SupplierReturnRecord)=>Promise<boolean>;onResolve:(record:SupplierReturnRecord,status:SupplierReturnRecord['status'],receipt?:SupplierReturnReplacementInput)=>Promise<boolean>}) {
   const lastSupplierId = useRef(0);
   const nextSupplierId = () => {
     const highestStoredId = suppliers.reduce((highest,supplier)=>Math.max(highest,Number(supplier.id)||0),0);

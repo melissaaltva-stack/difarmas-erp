@@ -73,6 +73,11 @@ export function ModuleSettings({available,availableTargets,onOpen,extra,onDirtyC
  return <div className="farmi-module-settings">
   <div className="farmi-module-settings-layout">
    <aside className="card farmi-module-settings-nav"><div><h3>Configuración por módulo</h3><small>{accessible.length} aplicaciones autorizadas</small></div><label className="farmi-module-settings-search"><Search size={16}/><FarmiInput type="search" aria-label="Buscar módulo de configuración" placeholder="Buscar aplicación…" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+    <label className="farmi-module-settings-compact">Aplicación
+      <FarmiSelect aria-label="Seleccionar módulo de configuración" value={active?.id??''} disabled={!accessible.length} onChange={e=>{const chosen=e.target.value as Module;select(chosen);}}>
+        {(['Operaciones','Gestión','Herramientas'] as const).map(group=>{const rows=accessible.filter(m=>m.group===group);return rows.length>0&&<optgroup key={group} label={group}>{rows.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</optgroup>;})}
+      </FarmiSelect>
+    </label>
     <nav aria-label="Módulos configurables">{(['Operaciones','Gestión','Herramientas'] as const).map(group=>{const rows=matches.filter(m=>m.group===group);return rows.length>0&&<div key={group} className="farmi-module-settings-group"><small>{group}</small>{rows.map(m=>{const Icon=moduleIcons[m.id as keyof typeof moduleIcons]??Box;return <button type="button" key={m.id} aria-pressed={active?.id===m.id} aria-label={'Configurar '+m.label} className={active?.id===m.id?'active':''} onClick={()=>select(m.id)}><Icon size={16}/><span>{m.label}</span><ChevronRight size={15}/></button>;})}</div>;})}{!matches.length&&<p role="status">No hay módulos que coincidan.</p>}</nav>
    </aside>
    {active&&<div className="farmi-module-settings-detail"><header className="card farmi-module-settings-heading"><div className="farmi-module-settings-icon"><ActiveIcon size={24}/></div><div><small>{active.group}</small><h2>{active.label}</h2><p>{active.description}</p></div><span className="farmi-settings-scope">Aplicación</span></header>

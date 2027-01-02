@@ -1,7 +1,7 @@
 import {requireSupabase} from './supabaseClient';
 import {syncCandidateRequested,syncCandidateRpc} from './syncCandidateRpc';
 import type {CashDenominationCount} from '../domain/types';
-import {parseCashAmount} from './cashMovementEditing';
+import {parseCashAmount,type CashCorrectionScope} from './cashMovementEditing';
 
 export type CashShift={
  id:string;ownerId:string;ownerName:string;openedAt:string;opening:number;closedAt:string|null;
@@ -43,3 +43,10 @@ async function request(name:string,args:Record<string,unknown>):Promise<CashShif
 export const getCashShiftStatus=(company=false)=>request('farmi_cash_shift_status',{p_company:company});
 export const openCashShift=(id:string,opening:number)=>request('farmi_open_cash_shift',{p_id:id,p_opening:opening});
 export const closeCashShift=(id:string,counted:number,note:string,denominations?:CashDenominationCount)=>request('farmi_close_cash_shift',{p_id:id,p_counted:counted,p_note:note,p_denominations:denominations??null});
+
+export async function getCashMovementCorrectionScope():Promise<CashCorrectionScope>{
+ const {data,error}=await requireSupabase().rpc('farmi_cash_movement_correction_scope');
+ if(error)throw error;
+ if(!object(data)||typeof data.enabled!=='boolean'||!Array.isArray(data.eligibleIds)||!data.eligibleIds.every(id=>Number.isSafeInteger(id)&&id>0))throw new Error('No se pudo verificar el turno original.');
+ return {enabled:data.enabled,eligibleIds:data.eligibleIds};
+}

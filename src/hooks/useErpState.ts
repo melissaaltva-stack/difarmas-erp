@@ -1,3 +1,6 @@
+import {inventoryTransferScope} from '../services/inventoryTransferScope';
+import { prepareSupplierLotDispatch, prepareSupplierLotReplacement } from '../services/supplierReturnLots';
+import { requireSupabase } from '../services/supabaseClient';
 import {OrderSaveValidationError} from '../services/orderAvailability';
 import {normalizePosProductEdit,mergePosProductEdit,type PosProductEdit} from '../services/posProductEdit';
 import type {PurchasePriceOverride} from '../services/inventoryService';
@@ -14,7 +17,7 @@ import { prepareReturn, matchesPreparedReturn } from '../services/returnIntegrit
 import {pendingInternalCreditAttempt} from '../services/internalCreditNote';
 import type { FinancePatch } from '../services/financeService';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CartItem, CashClosure, CashMovement, CashOpeningBalance, Customer, ErpSettings, Expense, InventoryMovement, Module, Payable, PaymentTransaction, Product, PurchaseCostHistoryEntry, PurchaseItem, PurchaseRecord, PurchaseLogisticsRecord, Receivable, SaleRecord, OrderRecord, OrderPrintDetails, Supplier, MissingProductRequest, SupplierReturnRecord, SaleAdjustmentRecord, QuoteRecord, StandardInvoiceDetails, AccountingAccount, AccountingEntry, HrEmployee, HrAttendanceRecord, HrLeaveRequest, InventoryLot, LotKardexMovement, LotAllocation, InventoryTransfer, SalePayment, PosReceiptDetails } from '../domain/types';
+import type { CartItem, CashClosure, CashMovement, CashOpeningBalance, Customer, ErpSettings, Expense, InventoryMovement, Module, Payable, PaymentTransaction, Product, PurchaseCostHistoryEntry, PurchaseItem, PurchaseRecord, PurchaseLogisticsRecord, Receivable, SaleRecord, OrderRecord, OrderPrintDetails, Supplier, MissingProductRequest, SupplierReturnRecord, SupplierReturnReplacementInput, SaleAdjustmentRecord, QuoteRecord, StandardInvoiceDetails, AccountingAccount, AccountingEntry, HrEmployee, HrAttendanceRecord, HrLeaveRequest, InventoryLot, LotKardexMovement, LotAllocation, InventoryTransfer, SalePayment, PosReceiptDetails } from '../domain/types';
 import { loadJson as loadStoredJson, saveJson as saveStoredJson, loadNumber as loadStoredNumber, saveNumber as saveStoredNumber } from '../utils/storage';
 import { applyPurchaseToInventory, applySaleToInventory, purchaseItemsInBaseUnits } from '../services/inventoryService';
 import { fractionPlan } from '../services/fractionService';
@@ -1004,7 +1007,26 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     return ok?updatedSale:false;
   };
 
-  const recordSupplierDispatch=(record:SupplierReturnRecord):boolean=>{
+  const supplierLotReturnsEnabled=import.meta.env.VITE_FARMI_SUPPLIER_LOT_RETURNS==='true'&&sharedInventoryEnabled();
+  const supplierLotContext=()=>({products,lots:inventoryLots,fefoProductIds,purchases,costHistory:purchaseCostHistory,records:supplierReturns,now:new Date(),nextId:()=>crypto.randomUUID()});
+  const persistSupplierReturn=(next:ErpSnapshot,requiresLot:boolean)=>async()=>{
+    if(requiresLot){
+      // A new client cannot authorize lot mutations against a pre-migration server.
+      const {data,error}=await requireSupabase().rpc('farmi_supplier_lot_returns_capability');
+      if(error||data!==1)throw new Error('La devolución por lote requiere la actualización y verificación del servidor.');
+    }
+    await saveErpSnapshot(userId,next);
+  };
+  const createSupplierReturn=async(record:SupplierReturnRecord):Promise<boolean>=>{
+    if(!canWriteSnapshotNow()||supplierReturns.some(r=>r.id===record.id)||record.status!=='Pendiente')return false;
+    const hasLots=record.items.some(i=>fefoProductIds.includes(i.productId));
+    if(hasLots&&(!supplierLotReturnsEnabled||!prepareSupplierLotDispatch(record,supplierLotContext(),true).ok))return false;
+    const rows=[record,...supplierReturns];const next={...snapshot,supplierReturns:rows};
+    return confirmSaleSnapshot(next,()=>setSupplierReturns(rows),persistSupplierReturn(next,hasLots));
+  };
+  const recordSupplierDispatch=async(requested:SupplierReturnRecord):Promise<boolean>=>{
+    const record=supplierReturns.find(r=>r.id===requested.id);
+    if(!record||record.status!=='Pendiente')return false;
     if(!canWriteSnapshotNow())return false;
     const dispatchNote='Devolución enviada al proveedor: ';
     if(supplierDispatchInProgress.current.has(record.id)||inventoryMovements.some(movement=>movement.referenceId===record.id&&movement.note?.startsWith(dispatchNote)))return false;
@@ -1012,8 +1034,14 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
     const quantitiesByProduct=new Map<number,number>();
     record.items.forEach(item=>quantitiesByProduct.set(item.productId,(quantitiesByProduct.get(item.productId)??0)+item.quantity));
     if([...quantitiesByProduct].some(([productId,quantity])=>!products.some(product=>product.id===productId&&product.stock>=quantity)))return false;
-    let workingLots=inventoryLots;const supplierLotMovements:LotKardexMovement[]=[];
-    for(const [productId,quantity] of quantitiesByProduct){if(!fefoProductIds.includes(productId))continue;const allocated=allocateFefo(workingLots,productId,quantity,'DEV-PROV-'+record.id,'Devolución a proveedor',true);if(!allocated)return false;workingLots=allocated.lots;supplierLotMovements.push(...allocated.movements);}
+    let workingLots=inventoryLots;let supplierLotMovements:LotKardexMovement[]=[];
+    const hasLots=record.items.some(i=>fefoProductIds.includes(i.productId));
+    if(hasLots){
+      if(!supplierLotReturnsEnabled)return false;
+      const plan=prepareSupplierLotDispatch(record,supplierLotContext());
+      if(!plan.ok)return false;
+      workingLots=plan.lots;supplierLotMovements=plan.movements;
+    }
     const updated=products.map(product=>{
       const quantity=quantitiesByProduct.get(product.id)??0;
       return quantity?{...product,stock:product.stock-quantity}:product;
@@ -1028,20 +1056,24 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       return [{id:nextInventoryMovementId(),productId,productName:matchingItems[0]?.productName??product.name,type:'Ajuste' as const,quantity,stockBefore:product.stock,stockAfter:product.stock-quantity,unitCost,referenceId:record.id,date:movementDate,note:'Devolución enviada al proveedor: '+record.reason}];
     });
     supplierDispatchInProgress.current.add(record.id);
-    setProducts(updated);
-    setInventoryMovements(current=>[...current,...movements]);
-    if(supplierLotMovements.length){setInventoryLots(workingLots);setLotKardex(current=>[...current,...supplierLotMovements]);}
-    return true;
+    try{
+      const nextReturns:SupplierReturnRecord[]=supplierReturns.map(r=>r.id===record.id?{...r,status:'Enviado al proveedor'}:r);
+      const nextMovements=[...inventoryMovements,...movements],nextKardex=[...lotKardex,...supplierLotMovements];
+      const next={...snapshot,products:updated,inventoryMovements:nextMovements,inventoryLots:workingLots,lotKardex:nextKardex,supplierReturns:nextReturns};
+      return await confirmSaleSnapshot(next,()=>{setProducts(updated);setInventoryMovements(nextMovements);setInventoryLots(workingLots);setLotKardex(nextKardex);setSupplierReturns(nextReturns);},persistSupplierReturn(next,hasLots));
+    }finally{supplierDispatchInProgress.current.delete(record.id);}
   };
 
-  const resolveSupplierReturn=(record:SupplierReturnRecord,status:SupplierReturnRecord['status']):boolean=>{
+  const resolveSupplierReturn=async(requested:SupplierReturnRecord,status:SupplierReturnRecord['status'],receipt?:SupplierReturnReplacementInput):Promise<boolean>=>{
+    const record=supplierReturns.find(r=>r.id===requested.id);if(!record)return false;
     if(!canWriteSnapshotNow())return false;
     if(supplierReturnResolutionInProgress.current.has(record.id))return false;
     supplierReturnResolutionInProgress.current.add(record.id);
     try {
     const current=supplierReturns.find(item=>item.id===record.id);
     if(!current||current.status!=='Enviado al proveedor'||record.status!=='Enviado al proveedor')return false;
-    if(status==='Rechazado') { setSupplierReturns(rows=>rows.map(row=>row.id===record.id?{...row,status}:row)); return true; }
+    const nextReturns:SupplierReturnRecord[]=supplierReturns.map(row=>row.id===record.id?{...row,status}:row);
+    if(status==='Rechazado')return await confirmSaleSnapshot({...snapshot,supplierReturns:nextReturns},()=>setSupplierReturns(nextReturns));
     if(status==='Nota de crédito recibida') {
       const ref=record.purchaseReference.trim().toLowerCase();
       const purchase=purchases.find(item=>item.supplier.trim().toLowerCase()===record.supplier.trim().toLowerCase()&&!!ref&&(String(item.id)===ref||(item.invoiceNumber??'').trim().toLowerCase()===ref));
@@ -1052,17 +1084,27 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
       // Do not silently discard any credit-note value that exceeds this invoice's outstanding balance.
       if(record.totalCost>outstanding)return false;
       const reduction=record.totalCost;
-      setPayables(rows=>rows.map(item=>item.id===payable.id?{...item,total:Math.max(item.paid,item.total-reduction)}:item));
-      setSupplierReturns(rows=>rows.map(row=>row.id===record.id?{...row,status}:row));
-      return true;
+      const nextPayables=payables.map(item=>item.id===payable.id?{...item,total:Math.max(item.paid,item.total-reduction)}:item);
+      return await confirmSaleSnapshot({...snapshot,payables:nextPayables,supplierReturns:nextReturns},()=>{setPayables(nextPayables);setSupplierReturns(nextReturns);});
     }
     if(status==='Cambio recibido') {
-      if(record.items.some(item=>fefoProductIds.includes(item.productId)))return false;
+      if(record.items.some(item=>fefoProductIds.includes(item.productId))){
+        if(!supplierLotReturnsEnabled||!receipt)return false;
+        const plan=prepareSupplierLotReplacement(record,receipt,{...supplierLotContext(),kardex:lotKardex});
+        if(!plan.ok)return false;
+        const item=record.items[0],previous=products.find(p=>p.id===plan.product.id)!;
+        const movements:InventoryMovement[]=[...inventoryMovements,{id:nextInventoryMovementId(),productId:previous.id,productName:previous.name,type:'Compra',quantity:item.quantity,stockBefore:previous.stock,stockAfter:plan.product.stock,unitCost:item.unitCost,referenceId:record.id,date:plan.replacement.receivedAt,note:'Reposición por cambio · '+receipt.document.trim()}];
+        const nextProducts=products.map(p=>p.id===plan.product.id?plan.product:p);
+        const nextLots=[...inventoryLots,plan.lot],nextKardex=[...lotKardex,plan.movement];
+        const resolved=nextReturns.map(r=>r.id===record.id?{...r,replacement:plan.replacement}:r);
+        const next={...snapshot,products:nextProducts,inventoryMovements:movements,inventoryLots:nextLots,lotKardex:nextKardex,supplierReturns:resolved};
+        return await confirmSaleSnapshot(next,()=>{setProducts(nextProducts);setInventoryMovements(movements);setInventoryLots(nextLots);setLotKardex(nextKardex);setSupplierReturns(resolved);},persistSupplierReturn(next,true));
+      }
       const quantities=new Map<number,number>();record.items.forEach(item=>quantities.set(item.productId,(quantities.get(item.productId)??0)+item.quantity));
       if([...quantities.keys()].some(id=>!products.some(product=>product.id===id)))return false;
       const date=new Date().toISOString();
       const movements:InventoryMovement[]=[...quantities].map(([productId,quantity])=>{const product=products.find(item=>item.id===productId)!;const lines=record.items.filter(item=>item.productId===productId);const cost=lines.reduce((sum,item)=>sum+item.quantity*item.unitCost,0)/quantity;return {id:nextInventoryMovementId(),productId,productName:product.name,type:'Compra' as const,quantity,stockBefore:product.stock,stockAfter:product.stock+quantity,unitCost:cost,referenceId:record.id,date,note:'Reposición por cambio recibido de proveedor'};});
-      setProducts(rows=>rows.map(product=>{
+      const nextProducts=products.map(product=>{
         const quantity=quantities.get(product.id)??0;
         if(!quantity)return product;
         const lines=record.items.filter(item=>item.productId===product.id);
@@ -1070,10 +1112,9 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
         const newStock=product.stock+quantity;
         const weightedCost=newStock>0?(product.stock*product.cost+receivedCost)/newStock:product.cost;
         return {...product,stock:newStock,cost:weightedCost};
-      }));
-      setInventoryMovements(rows=>[...rows,...movements]);
-      setSupplierReturns(rows=>rows.map(row=>row.id===record.id?{...row,status}:row));
-      return true;
+      });
+      const nextMovements=[...inventoryMovements,...movements];
+      return await confirmSaleSnapshot({...snapshot,products:nextProducts,inventoryMovements:nextMovements,supplierReturns:nextReturns},()=>{setProducts(nextProducts);setInventoryMovements(nextMovements);setSupplierReturns(nextReturns);});
     }
     return false;
     } finally {
@@ -1251,6 +1292,7 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   };
 
   const createInventoryTransfer=(origin:string,destination:string,productId:number,quantity:number,note=''):InventoryTransfer|null=>{
+    if(inventoryTransferScope(origin,destination,settings.branches??[],settings.warehouses??[])==='cross-branch')return null;
     if(!canWriteSnapshotNow()||!origin.trim()||!destination.trim()||origin.trim()===destination.trim()||!Number.isInteger(quantity)||quantity<1)return null;
     const product=products.find(item=>item.id===productId);if(!product||product.archivedAt||product.stock<quantity||product.itemType==='Servicio')return null;
     let updatedLots=inventoryLots;const allocations:Array<{lotId:string;quantity:number}>=[];
@@ -1456,5 +1498,5 @@ export function useErpState(userId: string, demoMode = false, readOnly = false, 
   const guardedSetPurchaseLogistics=guardSnapshotSetter(setPurchaseLogistics,canWriteSnapshotNow);
   const guardedSetSaleAdjustments = guardSnapshotSetter(setSaleAdjustments, canWriteSnapshotNow);
 
-  return {active,setActive,accountingDeferred,purchaseCostsDeferred,applyPhysicalCount,recordInventoryLoss,assignPhysicalLocation,saveAccounting,saveFinance,saveDocumentSettings,inventoryTransfers,createInventoryTransfer,receiveInventoryTransfer,fractionInventoryProduct,purchaseLogistics,saveProcurement,saveProcurementAllocation,setPurchaseLogistics:guardedSetPurchaseLogistics,inventoryLots,lotKardex,fefoProductIds,registerOpeningLot,activateFefo,adjustInventoryLot,hrEmployees,setHrEmployees:guardedSetHrEmployees,hrAttendance,setHrAttendance:guardedSetHrAttendance,hrLeaveRequests,setHrLeaveRequests:guardedSetHrLeaveRequests,accountingAccounts,setAccountingAccounts:guardedSetAccountingAccounts,accountingEntries,setAccountingEntries:guardedSetAccountingEntries,orders,saveOrder,saveConfirmedOrder,saveWebOrder,updateOrder,updateConfirmedOrder,deleteOrder,customers,setCustomers:guardedSetCustomers,quotes,setQuotes:guardedSetQuotes,saveQuote,suppliers,createSupplier,setSuppliers:guardedSetSuppliers,products,setProducts:guardedSetProducts,monthlyGoal,setMonthlyGoal:guardedSetMonthlyGoal,saveDashboardGoals,fixedExpenses,setFixedExpenses:guardedSetFixedExpenses,settings,setSettings:guardedSetSettings,showForm,setShowForm,editing,setEditing,cart,setCart,saleType,setSaleType,payment,setPayment,saleSearch,setSaleSearch,purchaseCart,setPurchaseCart,purchasePricesIncludeTax,setPurchasePricesIncludeTax,purchaseSearch,setPurchaseSearch,purchaseSupplier,setPurchaseSupplier,sales,setSales:guardedSetSales,purchases,purchaseCostHistory,receivePurchaseLogistics,expenses,setExpenses:guardedSetExpenses,receivables,setReceivables:guardedSetReceivables,payables,setPayables:guardedSetPayables,inventoryMovements,cashClosures,setCashClosures:guardedSetCashClosures,cashMovements,setCashMovements:guardedSetCashMovements,cashOpenings,setCashOpenings:guardedSetCashOpenings,paymentTransactions,setPaymentTransactions:guardedSetPaymentTransactions,missingProductRequests,setMissingProductRequests:guardedSetMissingProductRequests,supplierReturns,setSupplierReturns:guardedSetSupplierReturns,saleAdjustments,setSaleAdjustments:guardedSetSaleAdjustments,recordSupplierDispatch,resolveSupplierReturn,recordSaleAdjustment,recordMissingProduct,recordSale,updateStandardInvoice,saveProduct,editPosProduct,importProducts,deleteProduct,restoreProduct,deactivateProduct,reactivateProduct,receivePurchase,syncStatus,syncError,remoteReady,retrySync,canRetrySync,recoveryChecking,candidateAuthority,candidateRefreshPending};
+  return {active,setActive,accountingDeferred,purchaseCostsDeferred,applyPhysicalCount,recordInventoryLoss,assignPhysicalLocation,saveAccounting,saveFinance,saveDocumentSettings,inventoryTransfers,createInventoryTransfer,receiveInventoryTransfer,fractionInventoryProduct,purchaseLogistics,saveProcurement,saveProcurementAllocation,setPurchaseLogistics:guardedSetPurchaseLogistics,inventoryLots,lotKardex,fefoProductIds,registerOpeningLot,activateFefo,adjustInventoryLot,hrEmployees,setHrEmployees:guardedSetHrEmployees,hrAttendance,setHrAttendance:guardedSetHrAttendance,hrLeaveRequests,setHrLeaveRequests:guardedSetHrLeaveRequests,accountingAccounts,setAccountingAccounts:guardedSetAccountingAccounts,accountingEntries,setAccountingEntries:guardedSetAccountingEntries,orders,saveOrder,saveConfirmedOrder,saveWebOrder,updateOrder,updateConfirmedOrder,deleteOrder,customers,setCustomers:guardedSetCustomers,quotes,setQuotes:guardedSetQuotes,saveQuote,suppliers,createSupplier,setSuppliers:guardedSetSuppliers,products,setProducts:guardedSetProducts,monthlyGoal,setMonthlyGoal:guardedSetMonthlyGoal,saveDashboardGoals,fixedExpenses,setFixedExpenses:guardedSetFixedExpenses,settings,setSettings:guardedSetSettings,showForm,setShowForm,editing,setEditing,cart,setCart,saleType,setSaleType,payment,setPayment,saleSearch,setSaleSearch,purchaseCart,setPurchaseCart,purchasePricesIncludeTax,setPurchasePricesIncludeTax,purchaseSearch,setPurchaseSearch,purchaseSupplier,setPurchaseSupplier,sales,setSales:guardedSetSales,purchases,purchaseCostHistory,receivePurchaseLogistics,expenses,setExpenses:guardedSetExpenses,receivables,setReceivables:guardedSetReceivables,payables,setPayables:guardedSetPayables,inventoryMovements,cashClosures,setCashClosures:guardedSetCashClosures,cashMovements,setCashMovements:guardedSetCashMovements,cashOpenings,setCashOpenings:guardedSetCashOpenings,paymentTransactions,setPaymentTransactions:guardedSetPaymentTransactions,missingProductRequests,setMissingProductRequests:guardedSetMissingProductRequests,supplierReturns,setSupplierReturns:guardedSetSupplierReturns,saleAdjustments,setSaleAdjustments:guardedSetSaleAdjustments,recordSupplierDispatch,resolveSupplierReturn,createSupplierReturn,supplierLotReturnsEnabled,recordSaleAdjustment,recordMissingProduct,recordSale,updateStandardInvoice,saveProduct,editPosProduct,importProducts,deleteProduct,restoreProduct,deactivateProduct,reactivateProduct,receivePurchase,syncStatus,syncError,remoteReady,retrySync,canRetrySync,recoveryChecking,candidateAuthority,candidateRefreshPending};
 }

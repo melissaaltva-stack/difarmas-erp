@@ -53,3 +53,12 @@
   #root .app .settings-page>.settings-tabs>button{flex:0 0 auto!important;width:auto!important;min-width:max-content!important;white-space:nowrap!important}
  }
 }
+
+@media screen {
+ #root .app .farmi-module-settings-compact{display:none!important}
+ @media(max-width:760px){
+  #root .app .farmi-module-settings-compact{display:grid!important;gap:5px;min-width:0;font-weight:600;text-align:start}
+  #root .app .farmi-module-settings-compact select{margin:0;width:100%;min-width:0}
+  #root .app .farmi-module-settings-nav :is(.farmi-module-settings-search,nav){display:none!important}
+ }
+}

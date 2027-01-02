@@ -23,6 +23,7 @@ import './farmi-issued-document.css';
 import './farmi-legibility.css';
 import './farmi-paper-preview.css';
 import './farmi-module-tones.css';
+import './farmi-visual-remediation.css';
 import {installFarmiCalendar} from './services/farmiCalendar';
 import {installFarmiDropdown} from './services/farmiDropdown';
 import {installMobileDialogViewport} from './services/mobileDialogViewport';
