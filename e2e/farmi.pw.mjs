@@ -8130,10 +8130,10 @@ test('POS Enter advances from an empty product search to payment without confirm
  await expect(checkoutDialog).toBeVisible();await expect(checkoutDialog.getByRole('spinbutton',{name:'Monto entregado por el cliente'})).toBeFocused();
  expect(backend.commits()).toBe(0);
  await checkoutDialog.getByRole('button',{name:'Cerrar ventana de cobro',exact:true}).click();await expect(checkoutDialog).not.toBeVisible();await expect(search).toBeFocused();
- // A mouse selection returns focus to the empty search for a deliberate Enter.
+ // A mouse selection retains the results and returns focus for a deliberate Enter.
  await search.fill('AUDIT-001');await page.locator('.pos-result-row').getByRole('button').filter({hasText:product.name}).click();
- await expect(search).toHaveValue('');await expect(search).toBeFocused();
- await page.keyboard.press('Enter');await expect(checkoutDialog).toBeVisible();expect(backend.commits()).toBe(0);
+ await expect(search).toHaveValue('AUDIT-001');await expect(search).toBeFocused();await expect(page.locator('.qty b')).toHaveText('2');
+ await page.keyboard.press('Enter');await expect(checkoutDialog).toBeVisible();await expect(page.locator('.qty b')).toHaveText('2');expect(backend.commits()).toBe(0);
  await checkoutDialog.getByRole('button',{name:'Cerrar ventana de cobro',exact:true}).click();
  // An invalid typed query is never treated as a checkout instruction.
  await search.fill('NO-EXISTE');await search.press('Enter');await expect(checkoutDialog).not.toBeVisible();await expect(search).toHaveValue('NO-EXISTE');
@@ -9770,13 +9770,13 @@ for(const tracked of [true,false])test('Nueva compra agrega lotes desde el campo
  else{expect(fixture.inventoryLots).toHaveLength(0);expect(fixture.fefoProductIds).toEqual([]);}
 });
 
-test('POS: vendedor autorizado edita por doble clic sin agregar ni alterar existencias y conserva la venta',async({page},testInfo)=>{
+test('POS: vendedor autorizado edita desde lápiz en búsqueda y doble clic en detalle sin alterar existencias',async({page},testInfo)=>{
  test.setTimeout(120000);
  const fixture={...structuredClone(empty)};
  const backend=await setup(page,{fixture,persistFixture:true,extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:true}});backend.release();
  await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible({timeout:30000});
  const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'});
- await search.fill(product.code);await page.locator('.pos-result-add').dblclick();
+ await search.fill(product.code);await page.getByRole('region',{name:'Catálogo de productos'}).getByRole('button',{name:'Editar '+product.name,exact:true}).click();
  const modal=page.getByRole('dialog',{name:'Editar producto'});await expect(modal).toBeVisible();
  await expect(modal).toHaveClass(/product-edit-modal/);
  await expect(modal.getByRole('tablist',{name:'Secciones del producto'})).toBeVisible();
@@ -10106,7 +10106,7 @@ test('POS opens the latest 25 distinct sold products without pagination and refr
  await search.fill('Laboratorio reciente');await expect(rows).toHaveCount(25);await expect(catalog.getByRole('status').filter({hasText:'32 productos'})).toBeVisible();await catalog.locator('.pos-catalog-results').evaluate(el=>{el.scrollTop=el.scrollHeight;});await expect(rows).toHaveCount(32);await expect(catalog.getByRole('button',{name:'Página siguiente',exact:true})).toHaveCount(0);
  await search.fill('REC-32');await expect(rows).toHaveCount(1);await rows.locator('.pos-result-add').click();
  await expect(page.locator('.cart-row')).toHaveCount(1);
- await expect(rows).toHaveCount(25);expect((await codes())[0]).toBe('#REC-30');
+ await expect(rows).toHaveCount(1);await expect(search).toHaveValue('REC-32');expect((await codes())[0]).toBe('#REC-32');
  expect(backend.commits()).toBe(0);
  await page.getByRole('button',{name:'Cobrar',exact:true}).click();
  await page.getByRole('spinbutton',{name:'Monto entregado por el cliente'}).fill('20');
@@ -10414,3 +10414,41 @@ test('cash shift mandatory POS opening, sale attribution, denominations and seco
  await expect(page.getByRole('button',{name:'Ver turno de caja',exact:true})).toBeVisible();await expect(turn).toBeHidden();
  expect(shiftStatus.history).toHaveLength(2);expect(backend.commits()).toBe(1);
 });
+
+for(const mayEdit of [false,true]){
+ test('POS search keeps results and accumulates rapid clicks, with edit permission '+mayEdit,async({page})=>{
+  const backend=await setup(page,{fixture:{...structuredClone(empty),products:[product]},extraAppMetadata:{farmi_role:'Ventas',farmi_permissions:['dashboard','ventas'],farmi_pos_edit_product:mayEdit}});backend.release();
+  await openPos(page);await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+  const search=page.getByRole('textbox',{name:'Buscar o escanear código de producto'}),results=page.getByRole('region',{name:'Catálogo de productos'}),button=results.locator('.pos-result-add');
+  const qty=page.locator('.qty b');
+  await search.fill(product.name);
+  await expect(button).toHaveCount(1);
+  await button.dblclick();
+  await expect(qty).toHaveText('2');
+  await expect(search).toHaveValue(product.name);
+  await expect(button).toBeVisible();
+  await expect(page.getByRole('dialog',{name:'Editar producto'})).toHaveCount(0);
+  await button.click();
+  await expect(qty).toHaveText('3');
+  await results.getByRole('button',{name:'Vista de lista',exact:true}).click();
+  await button.dblclick();
+  await expect(qty).toHaveText('5');
+  await button.click();
+  await expect(qty).toHaveText('5');
+  await expect(results.getByText(/Stock insuficiente/)).toBeVisible();
+  await expect(search).toHaveValue(product.name);
+  await expect(page.locator('.cart-row')).toHaveCount(1);
+  if(mayEdit){
+   await results.getByRole('button',{name:'Editar '+product.name,exact:true}).click();
+   await expect(page.getByRole('dialog',{name:'Editar producto'})).toBeVisible();
+   await page.keyboard.press('Escape');
+   await expect(qty).toHaveText('5');
+  }
+  await page.locator('.cart-row').getByRole('button',{name:'Disminuir cantidad de '+product.name}).click();
+  await expect(qty).toHaveText('4');
+  await search.fill(product.code);await search.press('Enter');
+  await expect(qty).toHaveText('5');
+  await expect(search).toHaveValue('');
+  expect(backend.commits()).toBe(0);
+ });
+}
