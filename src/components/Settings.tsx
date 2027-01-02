@@ -1,3 +1,4 @@
+import {useNotificationNavigation,type NotificationNavigation} from '../hooks/useNotificationNavigation';
 import {eligibleForPosProductEdit} from '../services/posProductEdit';
 import {FarmiInput,FarmiSelect} from './FarmiFields';
 import {BranchDirectoryButton} from './BranchDirectory';
@@ -57,7 +58,7 @@ function normalizeFiscalRange(value:string|undefined):string {
   return digits.length>8?digits.slice(-8):digits;
 }
 
-export function Settings({settings,setSettings,saveDocumentSettings,userEmail,userId,orders,customers,canManageBackups=false,canEditPreferences=false,goalSettings,canAccessModule=()=>true,menuLayout='sidebar',onMenuLayoutChange}:{canAccessModule?:(module:Module)=>boolean;menuLayout?:MenuLayout;onMenuLayoutChange?:(value:MenuLayout)=>void;canEditPreferences?:boolean;goalSettings?:ReactNode;canManageBackups?:boolean;settings:ErpSettings;setSettings:(s:ErpSettings)=>void;saveDocumentSettings:(s:ErpSettings,notice?:{title:string;description:string})=>Promise<boolean>;userEmail:string;userId:string;orders:OrderRecord[];customers:Customer[]}) {
+export function Settings({notificationNavigation,settings,setSettings,saveDocumentSettings,userEmail,userId,orders,customers,canManageBackups=false,canEditPreferences=false,goalSettings,canAccessModule=()=>true,menuLayout='sidebar',onMenuLayoutChange}:{notificationNavigation?:NotificationNavigation;canAccessModule?:(module:Module)=>boolean;menuLayout?:MenuLayout;onMenuLayoutChange?:(value:MenuLayout)=>void;canEditPreferences?:boolean;goalSettings?:ReactNode;canManageBackups?:boolean;settings:ErpSettings;setSettings:(s:ErpSettings)=>void;saveDocumentSettings:(s:ErpSettings,notice?:{title:string;description:string})=>Promise<boolean>;userEmail:string;userId:string;orders:OrderRecord[];customers:Customer[]}) {
   const [tab,setTab]=useState<SettingsTab>('modules');
   const [selected,setSelected]=useState<DocumentTemplate['id']|'cotizacion'>('factura');
   const [notice,setNotice]=useState('');
@@ -76,6 +77,12 @@ export function Settings({settings,setSettings,saveDocumentSettings,userEmail,us
     if(tab==='modules')setModuleDirty(false);
     setTab(next);return true;
   };
+  useNotificationNavigation(notificationNavigation,route=>{
+    if(route.section==='backups'&&canManageBackups)selectTab('backups');
+    if(route.section==='fiscal'&&canEditPreferences){
+      if(tab==='empresa'||selectTab('empresa'))requestAnimationFrame(()=>document.getElementById('farmi-fiscal-monitor')?.scrollIntoView({block:'center'}));
+    }
+  });
   const openModuleSetting=(link:ModuleSettingLink)=>{if(selectTab(link.target)&&link.format)setInitialFormat(link.format);};
   const [createNotice,setCreateNotice]=useState<{error:boolean;text:string}|null>(null);
   const [newEmail,setNewEmail]=useState('');

@@ -1,3 +1,4 @@
+import {useNotificationNavigation,type NotificationNavigation} from '../hooks/useNotificationNavigation';
 import {DocumentTabTitle} from './DocumentTabTitle';
 import {additionalPricingEnabled,catalogPriceForLevel,catalogPriceLevelLabel,catalogPriceLevels,isAdditionalPriceLevel,customerPriceLevelMatches,RETAIL_LEVEL} from '../services/customerSelections';
 import {FarmiInput,FarmiSelect} from './FarmiFields';
@@ -129,13 +130,13 @@ function OrderEditor({settings,products,customers,initialItems,initialCustomer='
  </div>;
 }
 
-type OrdersProps={settings:ErpSettings;workspace:ReturnType<typeof useOrderWorkspace>;orders:OrderRecord[];onDelete:(id:number)=>boolean;onInvoice:(order:OrderRecord)=>void;onInvoiceBatch?:(ids:number[])=>boolean;userId:string;products:Product[];customers:Customer[];onCreateCustomer:(customer:Customer)=>void;remoteReady:boolean;onSaveOrder:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails)=>Promise<OrderRecord|null>;onSaveWebOrder:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails,webRequestId:string)=>Promise<OrderRecord|null>;onUpdateOrder:(id:number,items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails)=>Promise<OrderRecord|null>};
+type OrdersProps={notificationNavigation?:NotificationNavigation;settings:ErpSettings;workspace:ReturnType<typeof useOrderWorkspace>;orders:OrderRecord[];onDelete:(id:number)=>boolean;onInvoice:(order:OrderRecord)=>void;onInvoiceBatch?:(ids:number[])=>boolean;userId:string;products:Product[];customers:Customer[];onCreateCustomer:(customer:Customer)=>void;remoteReady:boolean;onSaveOrder:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails)=>Promise<OrderRecord|null>;onSaveWebOrder:(items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails,webRequestId:string)=>Promise<OrderRecord|null>;onUpdateOrder:(id:number,items:CartItem[],customer:string,rtn:string,total:number,details:OrderPrintDetails)=>Promise<OrderRecord|null>};
 export function Orders(props:OrdersProps){
  const workspace=props.workspace;
  if(!workspace.loaded)return workspace.status==='error'?<div className="content"><WorkspaceStatus {...workspace}/><FarmiButton variant="secondary" type="button" className="secondary" onClick={workspace.retryLoad}>Reintentar conexión</FarmiButton></div>:<div className="farmi-workspace-loading" role="status" aria-label="Cargando espacio de trabajo" aria-busy="true"><span aria-hidden="true"/></div>;
  return <><WorkspaceStatus {...workspace}/><OrdersEditor {...props} workspace={workspace}/></>;
 }
-function OrdersEditor({settings,orders,onDelete,onInvoice,onInvoiceBatch,userId,products,customers,onSaveOrder,onSaveWebOrder,onUpdateOrder,onCreateCustomer,remoteReady,workspace}:OrdersProps){
+function OrdersEditor({notificationNavigation,settings,orders,onDelete,onInvoice,onInvoiceBatch,userId,products,customers,onSaveOrder,onSaveWebOrder,onUpdateOrder,onCreateCustomer,remoteReady,workspace}:OrdersProps){
  const [notice,setNotice]=useState('');
  const [pendingModalOpen,setPendingModalOpen]=useState(false);
  const [showHistory,setShowHistory]=useState(false);
@@ -175,6 +176,12 @@ function OrdersEditor({settings,orders,onDelete,onInvoice,onInvoiceBatch,userId,
  const createDraft=():OrderDraft=>({id:'new-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),customer:'',customerRtn:'',items:[]});
  const addDraft=()=>{const draft=createDraft();setNewDrafts(current=>[draft,...current]);setActiveTab('new:'+draft.id);};
  const openSavedOrder=(id:number)=>{setPendingModalOpen(false);setEditingIds(current=>current.includes(id)?current:[...current,id]);setActiveTab('saved:'+id);};
+ useNotificationNavigation(notificationNavigation,route=>{
+  if(route.section!=='orders')return;
+  const order=pending.find(o=>o.id===route.recordId);
+  if(order)openSavedOrder(order.id);else{setPendingSearch('');setPendingModalOpen(true);}
+ });
+
  const closeTab=(tabId:string)=>{
   const index=tabIds.indexOf(tabId);
   if(index===-1)return;

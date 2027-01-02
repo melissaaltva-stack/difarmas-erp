@@ -1,6 +1,7 @@
 import {FarmiSelect,FarmiInput} from './FarmiFields';
 import {FarmiFilterField} from './FarmiFilters';
 import {FarmiButton} from './FarmiButton';
+import {businessDateKey} from '../services/reportingService';
 import {FarmiTable} from './FarmiTable';
 import {ListPagination,useListPagination} from './ListPagination';
 import { useEffect, useRef, useState } from 'react';
@@ -11,12 +12,12 @@ import { ListExportActions } from './ListExportActions';
 
 const money=(value:number)=>new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL',maximumFractionDigits:2}).format(value);
 
-export function SupplierReturns({products,suppliers,purchases,costHistory,records,setRecords,onDispatch,onResolve}:{products:Product[];suppliers:Supplier[];purchases:PurchaseRecord[];costHistory:PurchaseCostHistoryEntry[];records:SupplierReturnRecord[];setRecords:Dispatch<SetStateAction<SupplierReturnRecord[]>>;onDispatch:(record:SupplierReturnRecord)=>boolean;onResolve:(record:SupplierReturnRecord,status:SupplierReturnRecord['status'])=>boolean}) {
-  const [supplier,setSupplier]=useState('');
+export function SupplierReturns({initialContext,products,suppliers,purchases,costHistory,records,setRecords,onDispatch,onResolve}:{initialContext?:{productName:string;lotCode:string;expiry:string;supplier:string};products:Product[];suppliers:Supplier[];purchases:PurchaseRecord[];costHistory:PurchaseCostHistoryEntry[];records:SupplierReturnRecord[];setRecords:Dispatch<SetStateAction<SupplierReturnRecord[]>>;onDispatch:(record:SupplierReturnRecord)=>boolean;onResolve:(record:SupplierReturnRecord,status:SupplierReturnRecord['status'])=>boolean}) {
+  const [supplier,setSupplier]=useState(()=>suppliers.find(s=>s.active&&s.name.trim().toLocaleLowerCase()===initialContext?.supplier.trim().toLocaleLowerCase())?.name??'');
   const [purchaseReference,setPurchaseReference]=useState('');
   const [productId,setProductId]=useState('');
   const [quantity,setQuantity]=useState('1');
-  const [reason,setReason]=useState('Producto dañado');
+  const [reason,setReason]=useState(initialContext?(initialContext.expiry&&initialContext.expiry<businessDateKey(new Date())?'Producto vencido':'Vencimiento próximo'):'Producto dañado');
   const [notes,setNotes]=useState('');
   const [filter,setFilter]=useState('Todos');
   const [notice,setNotice]=useState('');
@@ -67,6 +68,7 @@ export function SupplierReturns({products,suppliers,purchases,costHistory,record
     
     <div className="card supplier-return-form-card"><div className="card-title"><div><h3><PackageMinus size={17}/> Nueva devolución</h3><p>La salida de inventario solo se registra al confirmar el envío.</p></div></div>
       <div className="form-grid supplier-return-form-grid">
+        {initialContext&&<p className="settings-hint" role="status">{initialContext.productName} · Lote {initialContext.lotCode||'Sin registrar'} · Vence {initialContext.expiry||'Sin fecha'} · Proveedor: {initialContext.supplier||'Sin registrar'}. Selecciona la factura real y verifica el lote antes de registrar la devolución.</p>}
         <label>Proveedor<FarmiSelect value={supplier} onChange={e=>{setSupplier(e.target.value);setPurchaseReference('');setProductId("");}}><option value="">Seleccionar proveedor</option>{suppliers.filter(s=>s.active).map(s=><option key={s.id} value={s.name}>{s.name}</option>)}</FarmiSelect></label>
         <label>Factura de compra<FarmiSelect value={purchaseReference} onChange={e=>setPurchaseReference(e.target.value)} disabled={!supplier}><option value="">Seleccionar factura de compra</option>{supplierPurchases.map(p=><option key={p.id} value={String(p.id)}>{p.invoiceNumber?.trim()||`Compra #${p.id}`} · {new Date(p.date).toLocaleDateString("es-HN")}</option>)}</FarmiSelect>{supplier&&supplierPurchases.length===0&&<small className="helper">No hay compras registradas para este proveedor.</small>}</label>
         <label>Producto<FarmiSelect value={productId} onChange={e=>setProductId(e.target.value)} disabled={!supplier}><option value="">Seleccionar producto</option>{supplierProducts.map(p=>{const line=purchaseLines.find(entry=>entry.productId===p.id);return <option key={p.id} value={p.id}>{p.name} · Facturado: {line?.quantity??0} · Stock: {p.stock}</option>;})}</FarmiSelect>{supplier&&purchaseReference&&!supplierProducts.length&&<small className="helper">Esta factura no tiene detalle de productos disponible. No se puede validar la devolución contra ella.</small>}</label>

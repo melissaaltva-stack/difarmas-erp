@@ -10461,7 +10461,7 @@ test('Farmi alerts supplier expiry at six calendar months with actual lot and re
  const outside={...product,id:102,code:'OUTSIDE',name:'Producto fuera del plazo',stock:2,expiry:future};
  const emptyStock={...product,id:103,code:'EMPTY-EXP',name:'Producto sin existencias',stock:0,expiry,minStock:0};
  const lot={id:'early-lot',productId:101,lotCode:'DEV-LOT-A',expiry,receivedAt:day+'T10:00:00Z',supplier:'Distribuidor lote XYZ',unitCost:10,quantityReceived:3,quantityRemaining:3,sourceReference:'DEV-TEST',opening:true};
- const fixture={...structuredClone(empty),products:[eligible,outside,emptyStock],inventoryLots:[lot],fefoProductIds:[101]};
+ const fixture={...structuredClone(empty),products:[eligible,outside,emptyStock],inventoryLots:[lot],fefoProductIds:[101],suppliers:[{id:12,code:'PR-12',name:'Distribuidor lote XYZ',contact:'',phone:'',email:'',rtn:'',address:'',paymentTerms:'Contado',notes:'',active:true}]};
  const backend=await setup(page,{fixture});backend.release();await page.goto('/');
  await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
  await expect(page.getByText('Vencen en los próximos 6 meses',{exact:true})).toBeVisible();
@@ -10476,9 +10476,73 @@ test('Farmi alerts supplier expiry at six calendar months with actual lot and re
  await expect(rows).toHaveCount(1);await expect(rows).toContainText('3 unidades');await expect(rows).toContainText(expiry);await expect(rows).not.toContainText('Proveedor de catálogo');
  await search.fill('Producto fuera del plazo');await expect(rows).toContainText('No hay alertas');
  await search.fill('Producto sin existencias');await expect(rows).toContainText('No hay alertas');
- await selectInventoryPage(page,'Control de vencimientos');
- await page.getByRole('button',{name:'Próximos 6 meses',exact:true}).click();
+ await search.fill('Distribuidor lote XYZ');
+ await center.getByRole('button',{name:/Resolver: Vencimiento próximo/}).click();
+ await expect(page.getByRole('button',{name:'Ir a pestaña Control de vencimientos',exact:true})).toHaveAttribute('aria-current','page');
+ await expect(page.getByRole('textbox',{name:'Buscar productos por vencimiento'})).toHaveValue('EARLY-LOT');
  const expiryRows=page.locator('.expiry-products-table:visible tbody tr');
- await expect(expiryRows).toHaveCount(1);await expect(expiryRows).toContainText('Producto devolución anticipada');
+ await expect(expiryRows).toHaveCount(1);await expect(expiryRows).toContainText('Producto devolución anticipada');await expect(expiryRows).toContainText('DEV-LOT-A');await expect(expiryRows).toContainText('Distribuidor lote XYZ');
+ await page.getByRole('button',{name:'Gestionar cambio o devolución',exact:true}).click();
+ const supplierReturn=page.getByRole('dialog',{name:'Cambios y devoluciones de productos',exact:true});
+ await expect(supplierReturn).toBeVisible();await expect(supplierReturn.getByRole('status').filter({hasText:'DEV-LOT-A'})).toBeVisible();
+ await expect(supplierReturn.getByRole('combobox',{name:'Proveedor',exact:true})).toHaveValue('Distribuidor lote XYZ');
+ await expect(supplierReturn.getByRole('combobox',{name:/Factura de compra/})).toHaveValue('');
+ expect(backend.commits()).toBe(0);
+});
+
+test('Notification bell opens exact inventory product without any inventory write',async({page})=>{
+ const scarce={...product,id:22,code:'NOT-LOW-22',name:'Aviso existencia específica',stock:1,minStock:4};
+ const backend=await setup(page,{fixture:{...empty,products:[scarce]}});backend.release();await page.goto('/');
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await page.locator('.farmi-notifications-trigger').click();
+ await page.getByRole('dialog',{name:'Notificaciones',exact:true}).getByRole('button',{name:/Existencia baja: Aviso existencia específica/}).click();
+ await expect(page.getByRole('button',{name:'Ir a pestaña Productos',exact:true})).toHaveAttribute('aria-current','page');
+ await expect(page.getByRole('dialog',{name:'Detalle del producto'}).filter({hasText:'Aviso existencia específica'})).toBeVisible();
+ expect(backend.commits()).toBe(0);
+});
+
+for(const kind of ['receivable','payable','order','margin','backup'])test('Notification opens relevant section and record: '+kind,async({page})=>{
+ const currentDate=new Date().toISOString();
+ const order={id:991,number:'PED-NOTIF-991',customer:'Cliente de pedido alertado',date:currentDate,updatedAt:currentDate,status:'Pendiente',total:20,items:[{...product,qty:1,price:20}]};
+ const fixture={...structuredClone(empty),products:[{...product,name:'Producto margen alertado',cost:19,retail:20,wholesale:20}],orders:kind==='order'?[order]:[],receivables:kind==='receivable'?[{id:901,saleId:9010,customer:'Cliente alerta',total:120,paid:0,date:'2026-06-01',dueDate:'2026-06-05'}]:[],payables:kind==='payable'?[{id:902,invoiceNumber:'FACT-NOTIF-902',supplier:'Proveedor alerta',total:150,paid:0,date:'2026-06-01',dueDate:'2026-06-05'}]:[]};
+ const backend=await setup(page,{fixture});backend.release();
+ if(kind==='backup'){const cors={'access-control-allow-origin':'*','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'*'};await page.route('**/rest/v1/rpc/farmi_backup_history',route=>route.fulfill({status:route.request().method()==='OPTIONS'?204:200,headers:cors,...(route.request().method()==='OPTIONS'?{body:''}:{json:{backups:[],scheduled:false,lastAutomaticStatus:'failed',storedBytes:0,limitBytes:400*1024*1024}})}));}
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await page.locator('.farmi-notifications-trigger').click();
+ const preview=page.getByRole('dialog',{name:'Notificaciones',exact:true});
+ const labels={receivable:/Cuenta por cobrar vencida: Cliente alerta/,payable:/Cuenta por pagar vencida: Proveedor alerta/,order:/Pedido pendiente: PED-NOTIF-991/,margin:/Margen bajo objetivo: Producto margen alertado/,backup:/Respaldo automático fallido/};
+ await preview.getByRole('button',{name:labels[kind]}).click();
+ if(kind==='receivable'){await expect(page.locator('.farmi-receivables-page:visible .notification-focused-row')).toContainText('#9010');await expect(page.getByRole('heading',{name:'Cliente alerta',exact:true})).toBeVisible();}
+ if(kind==='payable'){await expect(page.locator('.farmi-payables-page:visible .notification-focused-row')).toContainText('FACT-NOTIF-902');await expect(page.getByRole('heading',{name:'Proveedor alerta',exact:true})).toBeVisible();}
+ if(kind==='order'){await expect(page.locator('.orders-tab[aria-selected="true"]').getByRole('button',{name:'Cerrar PED-NOTIF-991',exact:true})).toBeVisible();}
+ if(kind==='margin'){await expect(page.getByRole('heading',{name:'Márgenes de precios',exact:true})).toBeVisible();await expect(page.getByLabel('Buscar registro')).toHaveValue('Producto margen alertado');}
+ if(kind==='backup'){await expect(page.locator('.farmi-backup-settings:visible')).toBeVisible();}
+ expect(backend.commits()).toBe(0);
+});
+
+test('Notification for high rotation stock opens intelligent purchases filtered by product',async({page})=>{
+ const item={...product,id:81,name:'Producto alta rotación alerta',code:'ROT-NOT-81',stock:0,minStock:0};
+ const saleDate=new Date(Date.now()-2*86400000).toISOString();
+ const sale={id:191,type:'minorista',date:saleDate,items:[{...item,productId:item.id,qty:120,price:20,baseUnitsPerSale:1}],total:2400,payment:'Efectivo'};
+ const backend=await setup(page,{fixture:{...structuredClone(empty),products:[item],sales:[sale]}});backend.release();await page.goto('/');
+ await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await page.locator('.farmi-notifications-trigger').click();
+ await page.getByRole('dialog',{name:'Notificaciones',exact:true}).getByRole('button',{name:/Producto de alta rotación agotado: Producto alta rotación alerta/}).click();
+ const planner=page.getByRole('dialog',{name:/Compras inteligentes/});
+ await expect(planner).toBeVisible();
+ await expect(planner.getByPlaceholder('Producto, código o laboratorio')).toHaveValue('ROT-NOT-81');
+ expect(backend.commits()).toBe(0);
+});
+
+test('Notification of a web request opens requests with the appropriate status',async({page})=>{
+ const backend=await setup(page);backend.release();
+ const codes=['new_requests','review_requests','customer_approvals','dispatch_pending','delivery_pending','promotions_expiring'];
+ const cors={'access-control-allow-origin':'*','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'*'};
+ await page.route('**/rest/v1/rpc/farmi_store_notification_summary',route=>route.fulfill({status:route.request().method()==='OPTIONS'?204:200,headers:cors,...(route.request().method()==='OPTIONS'?{body:''}:{json:codes.map(code=>({code,count:code==='review_requests'?1:0,version:'a'.repeat(32)}))})}));
+ await page.goto('/');await expect(page.getByText('Sincronizado con Supabase',{exact:true})).toBeVisible();
+ await page.locator('.farmi-notifications-trigger').click();
+ await page.getByRole('dialog',{name:'Notificaciones',exact:true}).getByRole('button',{name:/Solicitudes web en revisión/}).click();
+ await expect(page.getByRole('button',{name:'Solicitudes',exact:true})).toHaveAttribute('aria-pressed','true');
+ await expect(page.locator('#store-panel-requests:visible').getByLabel('Estado de solicitud')).toHaveValue('En revisión');
  expect(backend.commits()).toBe(0);
 });
